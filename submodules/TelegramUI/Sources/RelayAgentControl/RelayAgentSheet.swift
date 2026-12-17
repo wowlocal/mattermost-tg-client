@@ -49,6 +49,12 @@ final class RelayAgentSheetHost {
     }
 
     static func installProviders() {
+        // Telegram's minimize morph for the sheet (rc-3 AGEN-016): the bar's header and the chat's glass header sit at
+        // different heights, so they swap at once instead of cross-fading (one title and one ✕ at every frame; the card
+        // comes back up with its header).
+        MinimizedContainerImpl.relaySwapsHeaderAtOnce = { controller in
+            return (controller as? ChatControllerImpl)?.relayAgentSheet == true
+        }
         MattermostSync.relayScreenProvider = { _, channelId, _ in
             guard let current = RelayAgentSheetHost.screenBox.with({ $0 }), current.channel == channelId else {
                 return nil
@@ -108,6 +114,13 @@ final class RelayAgentSheetHost {
             self.collapseIntoOtter(sheet, root: root, animated: animated)
             return
         }
+        // iPad's split layout (regular width): Telegram's navigation controller has no minimized bar there (it removes
+        // the container in split mode), so the sheet goes back into the agent button left of the tab bar, which stays
+        // in the master column on every screen and brings the same conversation back (rc-3 AGEN-017).
+        if case .regular = root.validLayout?.metrics.widthClass {
+            self.collapseIntoEntry(sheet, root: root, animated: animated)
+            return
+        }
         let context = sheet.context
         RelayAgentControl.shared.sheetWillMinimize(context: context)
         // The bar shows the controller's title; the chat draws its own title view, so the title is set only while it
@@ -140,6 +153,14 @@ final class RelayAgentSheetHost {
     }
 
     private func collapseIntoOtter(_ sheet: ChatControllerImpl, root: NavigationController, animated: Bool) {
+        self.park(sheet, root: root, animated: animated, into: { snapshot, from in
+            RelayOtter.shared.receiveCollapse(snapshot: snapshot, from: from)
+        })
+    }
+
+    /// The sheet kept alive off screen (the otter's or the agent button's tap brings it back as it was), the card's
+    /// picture handed to `into` to fly away.
+    private func park(_ sheet: ChatControllerImpl, root: NavigationController, animated: Bool, into: (UIView?, CGRect) -> Void) {
         let context = sheet.context
         RelayAgentControl.shared.sheetWillMinimize(context: context)
         var snapshot: UIView?
@@ -153,7 +174,49 @@ final class RelayAgentSheetHost {
         root.filterController(sheet, animated: animated && snapshot == nil)
         let _ = RelayAgentSheetHost.screenBox.swap(nil)
         UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
-        RelayOtter.shared.receiveCollapse(snapshot: snapshot, from: from)
+        into(snapshot, from)
+    }
+
+    /// iPad: the card shrinks into the round agent button left of the tab bar (as into the otter's window).
+    private func collapseIntoEntry(_ sheet: ChatControllerImpl, root: NavigationController, animated: Bool) {
+        let window = sheet.isViewLoaded ? sheet.view.window : nil
+        self.park(sheet, root: root, animated: animated, into: { snapshot, from in
+            guard let snapshot, let window, !from.isEmpty, let button = RelayAgentSheetHost.findView(in: root.view, identifier: "relay-agent-entry-tabbar"), button.window === window else {
+                return
+            }
+            let target = button.convert(button.bounds, to: nil)
+            let clip = UIView(frame: target)
+            clip.clipsToBounds = true
+            clip.layer.cornerRadius = target.height / 2.0
+            clip.isUserInteractionEnabled = false
+            snapshot.isUserInteractionEnabled = false
+            snapshot.layer.anchorPoint = CGPoint()
+            snapshot.bounds = CGRect(origin: CGPoint(), size: from.size)
+            snapshot.layer.position = CGPoint()
+            let scale = target.width / max(1.0, from.width)
+            snapshot.layer.transform = CATransform3DMakeScale(scale, scale, 1.0)
+            clip.addSubview(snapshot)
+            window.addSubview(clip)
+            let duration = 0.4
+            clip.layer.animateFrame(from: from, to: target, duration: duration, timingFunction: kCAMediaTimingFunctionSpring)
+            clip.layer.animate(from: 38.0 as NSNumber, to: (target.height / 2.0) as NSNumber, keyPath: "cornerRadius", timingFunction: CAMediaTimingFunctionName.easeInEaseOut.rawValue, duration: duration)
+            snapshot.layer.animateScale(from: 1.0, to: scale, duration: duration, timingFunction: kCAMediaTimingFunctionSpring)
+            clip.layer.animateAlpha(from: 1.0, to: 0.0, duration: duration * 0.6, delay: duration * 0.4, removeOnCompletion: false, completion: { [weak clip] _ in
+                clip?.removeFromSuperview()
+            })
+        })
+    }
+
+    static func findView(in view: UIView, identifier: String) -> UIView? {
+        if view.accessibilityIdentifier == identifier, !view.isHidden {
+            return view
+        }
+        for subview in view.subviews {
+            if let found = RelayAgentSheetHost.findView(in: subview, identifier: identifier) {
+                return found
+            }
+        }
+        return nil
     }
 
     /// The otter was turned off with the sheet in it: the conversation closes (its draft stays in the topic), so the
@@ -372,6 +435,9 @@ final class RelayAgentSheetHost {
             let chat = context.sharedContext.makeChatController(context: context, chatLocation: location, subject: nil, botStart: nil, mode: .standard(.default), params: nil)
             chat.navigationPresentation = .modal
             chat.view.accessibilityIdentifier = "relay-agent-sheet"
+            if let chat = chat as? ChatControllerImpl {
+                RelayAgentSheetDrag.attach(to: chat)
+            }
             (chat as? ChatControllerImpl)?.relayAgentSheet = true
             (chat as? ChatControllerImpl)?.relayAgentSheetTitle = bot.title
             self.sheetTitle = bot.title
@@ -717,6 +783,127 @@ func relayAskAgentContextMenuItem(context: AccountContext, message: Message, str
 
 // MARK: - The sheet minimizes like a mini app
 
+/// iPad (rc-3 AGEN-017): at regular width the sheet is Telegram's centred form sheet. Its modal container's drag did not
+/// always move the card (on rc2-ipad not at all with the otter on), and where it did, the minimize went into Telegram's
+/// bar, which the split layout does not have (the sheet was gone). A drag down from the sheet's header moves the card
+/// with the finger and, let go far or fast enough, minimizes it: into the otter when it is on, else into the agent
+/// button (`RelayAgentSheetHost.minimize`); a short drag springs back. A tap on the dim keeps closing it, as Telegram's
+/// minimizable mini apps do at regular width (AttachmentController minimizes on a dim tap only when not on a tablet).
+/// The phone keeps Telegram's own modal drag.
+@MainActor
+final class RelayAgentSheetDrag: NSObject, UIGestureRecognizerDelegate {
+    private weak var chat: ChatControllerImpl?
+    private weak var card: UIView?
+    private weak var dim: UIView?
+    private var cardTransform = CATransform3DIdentity
+    private var touchInHeader = false
+
+    /// The drag of the sheet that is open (one at a time; the gesture recognizer does not keep its target).
+    private static var current: RelayAgentSheetDrag?
+
+    static func attach(to chat: ChatControllerImpl) {
+        let drag = RelayAgentSheetDrag()
+        RelayAgentSheetDrag.current = drag
+        drag.chat = chat
+        let pan = UIPanGestureRecognizer(target: drag, action: #selector(RelayAgentSheetDrag.panned(_:)))
+        pan.delegate = drag
+        pan.cancelsTouchesInView = true
+        chat.view.addGestureRecognizer(pan)
+    }
+
+    /// The sheet is a form sheet (narrower than its window: iPad regular width), up and not on its way into the bar.
+    private var isFormSheet: Bool {
+        guard let chat, chat.relayAgentSheet, !chat.relayAgentSheetMinimized, chat.isViewLoaded, let window = chat.view.window else {
+            return false
+        }
+        return window.bounds.width - chat.view.bounds.width > 100.0
+    }
+
+    private var headerHeight: CGFloat {
+        let bar = self.chat?.navigationBar?.frame.maxY ?? 0.0
+        return min(120.0, max(76.0, bar))
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard self.isFormSheet, let view = gestureRecognizer.view else {
+            self.touchInHeader = false
+            return false
+        }
+        self.touchInHeader = touch.location(in: view).y < self.headerHeight
+        return self.touchInHeader
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard self.touchInHeader, self.isFormSheet, let pan = gestureRecognizer as? UIPanGestureRecognizer else {
+            return false
+        }
+        let velocity = pan.velocity(in: pan.view)
+        return velocity.y > 0.0 && velocity.y > abs(velocity.x)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        // From the header the drag wins over the history list under the glass header (it would scroll instead).
+        return self.touchInHeader && otherGestureRecognizer is UIPanGestureRecognizer
+    }
+
+    /// The card is the modal container's clipping view around the chat; the dim is its container's first view.
+    private func findCard() -> UIView? {
+        var current = self.chat?.view.superview
+        while let view = current {
+            if view.clipsToBounds && view.layer.cornerRadius >= 20.0 {
+                return view
+            }
+            current = view.superview
+        }
+        return nil
+    }
+
+    @objc private func panned(_ pan: UIPanGestureRecognizer) {
+        guard let chat = self.chat else {
+            return
+        }
+        let translation = max(0.0, pan.translation(in: pan.view?.window).y)
+        switch pan.state {
+        case .began:
+            self.card = self.findCard()
+            self.cardTransform = self.card?.layer.transform ?? CATransform3DIdentity
+            if let card = self.card, let modal = card.superview?.superview {
+                self.dim = modal.subviews.first(where: { $0 !== card.superview && $0.frame.size == modal.bounds.size })
+            }
+            chat.view.endEditing(true)
+        case .changed:
+            self.card?.layer.transform = CATransform3DTranslate(self.cardTransform, 0.0, translation, 0.0)
+            if let card = self.card, card.bounds.height > 0.0 {
+                self.dim?.alpha = max(0.0, 1.0 - translation / card.bounds.height)
+            }
+        case .ended, .cancelled:
+            let velocity = pan.velocity(in: pan.view?.window).y
+            if pan.state == .ended, translation > 110.0 || (velocity > 700.0 && translation > 24.0) {
+                let top = self.card.flatMap { $0.superview?.convert($0.frame, to: nil).minY } ?? 0.0
+                self.dim?.alpha = 0.0
+                // Points per millisecond, as Telegram's modal drag hands its velocity to the minimize.
+                RelayAgentSheetHost.shared.minimize(chat, topEdgeOffset: top, velocity: velocity / 1000.0, animated: true)
+                if let card = self.card {
+                    card.layer.transform = self.cardTransform
+                }
+            } else {
+                let transition = ContainedViewLayoutTransition.animated(duration: 0.4, curve: .spring)
+                if let card = self.card {
+                    transition.updateTransform(layer: card.layer, transform: self.cardTransform)
+                }
+                if let dim = self.dim {
+                    transition.updateAlpha(layer: dim.layer, alpha: 1.0)
+                }
+            }
+            self.card = nil
+            self.dim = nil
+            self.touchInHeader = false
+        default:
+            break
+        }
+    }
+}
+
 extension ChatControllerImpl: MinimizableController {
     public var isMinimizable: Bool {
         return self.relayAgentSheet
@@ -729,12 +916,11 @@ extension ChatControllerImpl: MinimizableController {
         set {
             let wasMinimized = self.relayAgentSheetMinimized
             self.relayAgentSheetMinimized = newValue
-            if self.relayAgentSheet, wasMinimized != newValue, let navigationBar = self.navigationBar {
-                // The bar's own header (✕ and the agent's name) fades in while the card morphs into it: the chat's
-                // header fades out with it, and back in on the way up, so one ✕ and one title cross-fade (as
-                // Telegram's mini apps; rc-2 UX AGEN-004).
-                let transition = ContainedViewLayoutTransition.animated(duration: 0.25, curve: .easeInOut)
-                transition.updateAlpha(node: navigationBar, alpha: newValue ? 0.0 : 1.0)
+            // The chat's own header stays as it is: the bar's opaque header covers it in the bar and leaves it at once
+            // on the way up (`MinimizedContainerImpl.relaySwapsHeaderAtOnce`), so the snapshot the bar keeps has it and
+            // the card rises with it (rc-3 AGEN-016; fading it here left the snapshot headerless).
+            if self.relayAgentSheet, !newValue, let navigationBar = self.navigationBar, navigationBar.alpha < 1.0 {
+                navigationBar.alpha = 1.0
             }
             if self.relayAgentSheet, wasMinimized, !newValue {
                 // Back up from the bar: what the person writes now is about the screen under it.

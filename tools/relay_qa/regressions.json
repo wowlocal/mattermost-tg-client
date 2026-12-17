@@ -424,6 +424,38 @@
    "scenario": "android/agent-control-navigate",
    "bad": "ec78423b5a",
    "stage_should_have_caught": "3 (the otter's Android scenarios never ran agent navigation with the otter on)"
+  },
+  "AGEN-016": {
+   "title": "Sheet ↔ minimized bar: the title doubles on the way down; the card rises headerless, the header fades in after it lands",
+   "found_by": "ux-reviewer (Opus 5.5)",
+   "platform": "ios",
+   "scenario": "agent-control/sheet-morph",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "4 (motion was not recorded frame by frame)"
+  },
+  "AGEN-017": {
+   "title": "iPad: the agent's form sheet cannot be minimized (no drag; a tap outside closes it)",
+   "found_by": "ux-reviewer (Opus 5.5)",
+   "platform": "ios",
+   "scenario": "agent-control/sheet-minimize",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "3 (the sheet scenarios were limited to phones)"
+  },
+  "AGEN-018": {
+   "title": "Agent toast over the browser covers its bottom toolbar / address bar for 5 s",
+   "found_by": "ux-reviewer (Opus 5.5)",
+   "platform": "ios",
+   "scenario": "agent-control/toast-above-browser-bar",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "3 (toast placement was checked over the tab bar and composer only)"
+  },
+  "AGEN-019": {
+   "title": "Never-yank misses chat-list and message long-press menus: the agent's navigation pulls the person out from under an open context menu",
+   "found_by": "otter reviewer (Opus)",
+   "platform": "ios",
+   "scenario": "agent-control/nav-under-menu",
+   "bad": "fdc456ae61",
+   "stage_should_have_caught": "2b (independent review) and 3 (no scenario opened a menu before a navigation)"
   }
  },
  "quarantine": {

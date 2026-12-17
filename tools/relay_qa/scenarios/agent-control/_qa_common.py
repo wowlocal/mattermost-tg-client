@@ -44,10 +44,7 @@ def to_root(q, which="chats"):
         kind = screen(q)
         k = kind.get("kind")
         if k == "agent_sheet":
-            if is_ipad(q):
-                close_sheet(q)            # iPad: the form sheet cannot minimize (AGEN-017)
-            else:
-                minimize_sheet(q)
+            minimize_sheet(q)             # the iPad's form sheet too (AGEN-017)
             continue
         if k == "chats" or (k == "settings" and kind.get("page") == "settings"):
             break
@@ -87,8 +84,16 @@ def minimize_sheet(q):
     relay/otter) the sheet collapses into the otter instead (docs/relay-otter.md, OTTER-F14): agent control's flows
     are about the bar, so the otter is turned off first (SETUP; the otter's own scenarios turn it back on)."""
     q.setup("otter", do="enable", on="0")
-    q.swipe("down", at=(210, 110), distance=0.65)
+    swipe_sheet_down(q)
     time.sleep(1.6)
+
+
+def swipe_sheet_down(q, sheet=None):
+    """A swipe down from the sheet's header, wherever the card is (the phone's card under the status bar, the iPad's
+    centred form sheet: AGEN-017)."""
+    sheet = sheet or q.see(id="relay-agent-sheet", timeout=5)
+    H(q)
+    q.swipe("down", at=(sheet.x + sheet.w / 2, sheet.y + 40), distance=0.65 if q.screen_w < 700 else 0.5)
 
 
 def close_sheet(q):
@@ -96,6 +101,14 @@ def close_sheet(q):
     # Telegram's modal ✕ (top-left of the card) has no label in the tree: its place in the card.
     q.tap_xy(sheet.x + 37, sheet.y + 39, "the agent sheet's ✕ (Telegram's modal close, unlabelled in the tree)")
     time.sleep(1.5)
+
+
+def restore_minimized(q):
+    """The minimized sheet back: Telegram's bar on a phone; on the iPad's split layout (no bar there) the agent button,
+    which the sheet went into (AGEN-017)."""
+    if is_ipad(q):
+        return open_sheet(q)
+    return restore_from_bar(q)
 
 
 def restore_from_bar(q):

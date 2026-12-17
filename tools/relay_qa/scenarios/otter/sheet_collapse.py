@@ -32,7 +32,9 @@ def run(q):
     time.sleep(1.5)
     q.paste(DRAFT)
     time.sleep(0.8)
-    q.swipe("down", at=(210, 110), distance=0.65)
+    sheet = q.see(id="relay-agent-sheet", timeout=5)
+    # From the card's header: the phone's card, or the iPad's form sheet (AGEN-017).
+    q.swipe("down", at=(sheet.x + sheet.w / 2, sheet.y + 40), distance=0.65 if q.screen_w < 700 else 0.5)
     time.sleep(1.8)
     q.not_see(id="relay-agent-sheet", timeout=3)
     otter(q)

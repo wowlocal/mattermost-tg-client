@@ -2079,6 +2079,32 @@ public class BrowserScreen: ViewController, MinimizableController {
             return self.scrollingPanelOffsetFraction
         }
 
+        /// How far an overlay laid out in this screen's layout (a toast) must rise above the layout's bottom inset to
+        /// clear the bottom controls: Relay's bar (with the keyboard it rides on while the address is edited) or
+        /// Telegram's toolbar, and the agent's dock over them (rc-3 AGEN-018).
+        var relayOverlayBottomInset: CGFloat {
+            guard let (layout, _) = self.validLayout else {
+                return 0.0
+            }
+            var controls: CGFloat = 0.0
+            if self.relayUsesBottomChrome(layout: layout) {
+                // The bar's own bottom inset (the environment's: the layout's intrinsic and safe insets).
+                let safeBottom = layout.intrinsicInsets.bottom + layout.safeInsets.bottom
+                let keyboard = self.presentationState.addressFocused ? (layout.inputHeight ?? 0.0) : 0.0
+                controls = BrowserChromeInsets.relayBarHeight + (keyboard > 0.0 ? keyboard : safeBottom)
+            } else if !layout.metrics.isTablet || self.presentationState.isSearching {
+                // Telegram's toolbar (56 pt over its inset), which slides away as the page scrolls.
+                let safeBottom = layout.intrinsicInsets.bottom + layout.safeInsets.bottom
+                let keyboard = self.presentationState.isSearching ? (layout.inputHeight ?? 0.0) : 0.0
+                controls = (56.0 + (keyboard > 0.0 ? keyboard : safeBottom)) * (1.0 - self.scrollingPanelOffsetFraction)
+            }
+            if self.relayAccessoryShown, let accessory = self.relayAccessory, accessory.alpha > 0.0 {
+                controls = max(controls, self.view.bounds.height - accessory.frame.minY)
+            }
+            let layoutBottom = max(layout.inputHeight ?? 0.0, layout.intrinsicInsets.bottom)
+            return max(0.0, controls - layoutBottom)
+        }
+
         /// The page's colour at its top: its `theme-color`, else the colour WebKit shows past its edge; the theme's on
         /// the blank start page.
         private func relayPageTopColor() -> UIColor {
@@ -2545,6 +2571,12 @@ public class BrowserScreen: ViewController, MinimizableController {
 
     public var relayChromeCollapse: CGFloat {
         return self.isNodeLoaded ? self.node.relayChromeCollapse : 0.0
+    }
+
+    /// Relay (AGEN-018): what a toast presented in this screen adds to its bottom inset to sit above the browser's own
+    /// bottom controls.
+    public var relayOverlayBottomInset: CGFloat {
+        return self.isNodeLoaded ? self.node.relayOverlayBottomInset : 0.0
     }
 
     /// Relay (docs/relay-browser-v2.md, review 14): ✕ on a page an agent drives. True when the app handled it (it asks

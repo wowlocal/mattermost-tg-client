@@ -541,6 +541,60 @@ class Q:
         b, a = len(before.get(id, [])), len(after.get(id, []))
         self.check(a - b == delta, "%s: %s %d -> %d (expected %+d)" % (message, id, b, a, delta))
 
+    # --- motion -------------------------------------------------------------------------------------------------
+    def record(self, name, action, fps=30):
+        """The screen recorded (simctl recordVideo on the device host) while `action()` runs the real input, as frames:
+        a list of (seconds from the first frame, png path) under `<run>/<name>-frames/`, the mp4 beside them. For what
+        only shows during an animation (rc-3 AGEN-016: two titles for a few frames of a minimize)."""
+        self.screen()
+        self.d.op("record_start")
+        try:
+            action()
+        finally:
+            out = self.d.op("record_stop", timeout=120)
+        mp4 = os.path.join(self.out, "%s.%s.mp4" % (name, self._variant_suffix()))
+        with open(mp4, "wb") as f:
+            f.write(base64.b64decode(out["mp4"]))
+        frames_dir = os.path.join(self.out, "%s-frames" % name)
+        os.makedirs(frames_dir, exist_ok=True)
+        ffmpeg = next((p for p in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg") if os.path.exists(p)), "ffmpeg")
+        subprocess.check_call([ffmpeg, "-loglevel", "error", "-y", "-i", mp4, "-vf", "fps=%d" % fps,
+                               os.path.join(frames_dir, "%04d.png")], timeout=120)
+        files = sorted(f for f in os.listdir(frames_dir) if f.endswith(".png"))
+        self.log("RECORD %s: %d frames at %d fps (%s)" % (name, len(files), fps, os.path.basename(mp4)))
+        return [(i / float(fps), os.path.join(frames_dir, f)) for i, f in enumerate(files)]
+
+    def frame_motion(self, frames, rect):
+        """How much a region (x, y, w, h in points) of recorded frames differs from the last frame's, per frame: the mean
+        absolute difference of its pixels (0–255). Something that passes through the region (a card shrinking into a
+        button) shows as a peak; a region nothing touches stays near 0."""
+        from PIL import Image, ImageChops, ImageStat
+        if not hasattr(self, "screen_w"):
+            self.screen()
+        last = Image.open(frames[-1][1]).convert("L")
+        scale = last.width / float(self.screen_w)
+        box = tuple(int(v * scale) for v in (rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]))
+        ref = last.crop(box)
+        out = []
+        for t, path in frames:
+            region = Image.open(path).convert("L").crop(box)
+            out.append((t, ImageStat.Stat(ImageChops.difference(region, ref)).mean[0]))
+        return out
+
+    def frame_texts(self, path):
+        """Text on a recorded frame (or any screenshot file), in screen points, read on this Mac (tools/relay-ocr)."""
+        binary = os.environ.get("RELAY_QA_LOCAL_OCR") or os.path.expanduser("~/relay-builds/qa/bin/relay-ocr")
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "relay-ocr.swift")
+        if not os.path.exists(binary) or os.path.getmtime(binary) < os.path.getmtime(source):
+            os.makedirs(os.path.dirname(binary), exist_ok=True)
+            subprocess.check_call(["xcrun", "swiftc", "-O", "-o", binary, source], timeout=300)
+        if not hasattr(self, "screen_w"):
+            self.screen()
+        width_px = int(subprocess.check_output(["sips", "-g", "pixelWidth", path], text=True).split()[-1])
+        out = subprocess.check_output([binary, path, str(width_px / float(self.screen_w))], text=True, timeout=60)
+        return [El({"type": "Text", "label": t["text"], "value": "", "x": t["x"], "y": t["y"], "w": t["w"], "h": t["h"]})
+                for t in json.loads(out)]
+
     # --- evidence ---------------------------------------------------------------------------------------------
     def _variant_suffix(self):
         v = self.variant

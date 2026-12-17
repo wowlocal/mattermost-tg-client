@@ -11,6 +11,7 @@ import MattermostSyncCore
 import RelayBrowserKit
 import MattermostUI
 import SettingsUI
+import BrowserUI
 
 // Agent control (docs/relay-agent-control.md): the person's agent reads and changes Relay's settings, asks which screen
 // they are on, and takes them to a screen. The plugin's `ui_*` commands arrive through the agent session
@@ -121,6 +122,21 @@ final class RelayAgentControl {
         return controller is TextSizeSelectionController
     }
 
+    /// Where a toast goes on a screen in front: over Text Size's controls at the top (they fill its bottom); over the
+    /// browser above its bottom bar (‹ · address · ⧉ · ⋯, Telegram's toolbar, the keyboard the bar rides on), as over
+    /// the tab bar and the composer (AGEN-018); elsewhere above the bottom of the screen's layout.
+    static func placement(on host: ViewController) -> RelayToastPlacement {
+        if RelayAgentControl.hasOwnBottomControls(host) {
+            return RelayToastPlacement(elevated: false, position: .top)
+        }
+        if let browser = host as? BrowserScreen {
+            let inset = browser.relayOverlayBottomInset
+            RelayAgentControl.shared.debugLog.append("toast over the browser: +\(Int(inset)) pt (layout \(Int(browser.currentlyAppliedLayout?.intrinsicInsets.bottom ?? -1)), safe \(Int(browser.currentlyAppliedLayout?.safeInsets.bottom ?? -1)), h \(Int(browser.currentlyAppliedLayout?.size.height ?? -1)))")
+            return RelayToastPlacement(elevated: false, position: .bottom, bottomInset: inset > 0.0 ? inset : nil)
+        }
+        return RelayToastPlacement(elevated: false, position: .bottom)
+    }
+
     /// A live agent toast and the screen it is on. A toast stays on its screen, so after a jump (a tab switch, a pushed
     /// chat) or the sheet going into the bar it would sit hidden, holding the change toast's slot with an Undo nobody
     /// sees: such toasts move to the screen in front (review fixes).
@@ -148,10 +164,10 @@ final class RelayAgentControl {
     @MainActor
     func presentToast(context: AccountContext, followSheet: Bool = true, _ make: @escaping (_ placement: RelayToastPlacement) -> UndoOverlayController) {
         if let host = RelayScreenDescriptor.visibleControllers(app: self.app).first, host.isViewLoaded, host.view.window != nil {
-            // A screen with its own bottom controls outside its layout (Text Size's switch, slider and Cancel/Apply):
-            // the toast goes to the top, as Telegram's over its editors, so it covers none of them (an Apply tap hit
-            // the toast's Undo, rc-2 QA AGEN-009 run).
-            let toast = make(RelayToastPlacement(elevated: false, position: RelayAgentControl.hasOwnBottomControls(host) ? .top : .bottom))
+            // A screen with its own bottom controls outside its layout (Text Size's switch, slider and Cancel/Apply:
+            // the toast goes to the top, as Telegram's over its editors, so it covers none of them, rc-2 QA AGEN-009;
+            // the browser's bar: above it, AGEN-018).
+            let toast = make(RelayAgentControl.placement(on: host))
             host.present(toast, in: .current)
             if followSheet {
                 self.liveToasts.removeAll(where: { $0.toast == nil })
@@ -497,7 +513,7 @@ final class RelayAgentControl {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         let text = lang == "ru" ? "Не удалось отменить: \(title)" : "Couldn't undo: \(title)"
         self.presentToast(context: context) { placement in
-            UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: placement.elevated, position: placement.position, action: { _ in return false })
+            UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: placement.elevated, position: placement.position, appearance: placement.appearance, action: { _ in return false })
         }
     }
 
@@ -576,7 +592,7 @@ final class RelayAgentControl {
                 content = .info(title: title, text: text, timeout: nil, customUndoText: undoTitle)
             }
             self.presentToast(context: context) { placement in
-            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: placement.elevated, position: placement.position, action: { action in
+            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: placement.elevated, position: placement.position, appearance: placement.appearance, action: { action in
                 switch action {
                 case .undo:
                     let undos = self.changeToastUndo
@@ -623,7 +639,7 @@ final class RelayAgentControl {
             let content: UndoOverlayContent = peer.map { .peers(context: context, peers: [$0], title: title, text: target, customUndoText: action) }
                 ?? .info(title: title, text: target, timeout: nil, customUndoText: action)
             self.presentToast(context: context) { placement in
-            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: placement.elevated, position: placement.position, action: { action in
+            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: placement.elevated, position: placement.position, appearance: placement.appearance, action: { action in
                 if case .undo = action {
                     back()
                     return true
@@ -653,4 +669,10 @@ final class RelayHoldView: UIView, UndoOverlayControllerAdditionalView {
 struct RelayToastPlacement {
     let elevated: Bool
     let position: UndoOverlayController.Position
+    /// Above the screen's own bottom controls that its layout does not inset (the browser's bar, AGEN-018).
+    var bottomInset: CGFloat? = nil
+
+    var appearance: UndoOverlayController.Appearance? {
+        return self.bottomInset.map { UndoOverlayController.Appearance(bottomInset: $0) }
+    }
 }

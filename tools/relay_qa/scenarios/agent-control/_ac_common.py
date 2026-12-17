@@ -77,14 +77,9 @@ def chat_list(q):
         if kind == "chats":
             return
         if kind == "agent_sheet":
-            if is_ipad(q):
-                # iPad: the form sheet cannot minimize (AGEN-017): its ✕ (Telegram's modal close, unlabelled).
-                sheet = q.see(id="relay-agent-sheet", timeout=5)
-                q.tap_xy(sheet.x + 37, sheet.y + 39, "the agent sheet's ✕ (iPad: it cannot minimize, AGEN-017)")
-                time.sleep(1.5)
-                continue
-            # The agent's sheet: a swipe down from its top minimizes it into the bar.
-            q.swipe("down", at=(210, 110), distance=0.65)
+            # The agent's sheet: a swipe down from its header minimizes it (the iPad's form sheet too, AGEN-017).
+            sheet = q.see(id="relay-agent-sheet", timeout=5)
+            q.swipe("down", at=(sheet.x + sheet.w / 2, sheet.y + 40), distance=0.65 if not is_ipad(q) else 0.5)
             time.sleep(1.5)
             continue
         q.back()

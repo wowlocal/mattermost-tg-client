@@ -25,6 +25,13 @@ final class ScrollViewImpl: UIScrollView {
 }
 
 public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScrollViewDelegate, ASGestureRecognizerDelegate {
+    /// Relay (rc-3 AGEN-016): a controller whose own header sits lower than the bar's (Relay's agent chat sheet: a
+    /// glass header with a two-line title) does not cross-fade with the bar's header, which showed both titles and
+    /// both ✕ for a few frames; the bar's header replaces it at once on the way down and gives way to it at once on
+    /// the way up, so the card rises with its header (one title and one ✕ at every frame). Mini apps and the browser,
+    /// whose headers sit where the bar's does, keep Telegram's cross-fade.
+    public static var relaySwapsHeaderAtOnce: ((MinimizableController) -> Bool)?
+    
     final class Item {
         let id: AnyHashable
         let controller: MinimizableController
@@ -161,6 +168,12 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
         }
         
         func animateIn() {
+            if MinimizedContainerImpl.relaySwapsHeaderAtOnce?(self.item.controller) == true {
+                // Relay: the bar's header takes the controller's place at once (see `relaySwapsHeaderAtOnce`).
+                self.headerNode.layer.removeAnimation(forKey: "opacity")
+                self.headerNode.alpha = 1.0
+                return
+            }
             self.headerNode.alpha = 0.0
             let alphaTransition = ContainedViewLayoutTransition.animated(duration: 0.25, curve: .easeInOut)
             alphaTransition.updateAlpha(node: self.headerNode, alpha: 1.0)
@@ -170,7 +183,12 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
         func animateOut() {
             self.isDismissed = true
             let transition = ContainedViewLayoutTransition.animated(duration: 0.25, curve: .easeInOut)
-            transition.updateAlpha(node: self.headerNode, alpha: 0.0)
+            if MinimizedContainerImpl.relaySwapsHeaderAtOnce?(self.item.controller) == true {
+                self.headerNode.layer.removeAnimation(forKey: "opacity")
+                self.headerNode.alpha = 0.0
+            } else {
+                transition.updateAlpha(node: self.headerNode, alpha: 0.0)
+            }
             transition.updateAlpha(node: self.shadowNode, alpha: 0.0)
         }
         

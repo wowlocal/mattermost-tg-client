@@ -15,6 +15,7 @@ META = {
     "flows": ["AC-ANY-F5"],
     "tags": ["agent-control", "sheet", "navigation", "smoke"],
     "surfaces": ["relay-agent-sheet", "relay-agent-entry-tabbar"],
+    "run_on": {"size": ["default", "small", "large"]},   # Telegram's minimized bar is the phone's: in the iPad's split layout the sheet goes into the agent button (AGEN-017)
 }
 
 ASK = "открой настройки уведомлений"
