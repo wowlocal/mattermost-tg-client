@@ -49,6 +49,12 @@ final class RelayAgentSheetHost {
     }
 
     static func installProviders() {
+        // Telegram's minimize morph for the sheet (rc-3 AGEN-016): the bar's header and the chat's glass header sit at
+        // different heights, so they swap at once instead of cross-fading (one title and one ✕ at every frame; the card
+        // comes back up with its header).
+        MinimizedContainerImpl.relaySwapsHeaderAtOnce = { controller in
+            return (controller as? ChatControllerImpl)?.relayAgentSheet == true
+        }
         MattermostSync.relayScreenProvider = { _, channelId, _ in
             guard let current = RelayAgentSheetHost.screenBox.with({ $0 }), current.channel == channelId else {
                 return nil
@@ -729,12 +735,11 @@ extension ChatControllerImpl: MinimizableController {
         set {
             let wasMinimized = self.relayAgentSheetMinimized
             self.relayAgentSheetMinimized = newValue
-            if self.relayAgentSheet, wasMinimized != newValue, let navigationBar = self.navigationBar {
-                // The bar's own header (✕ and the agent's name) fades in while the card morphs into it: the chat's
-                // header fades out with it, and back in on the way up, so one ✕ and one title cross-fade (as
-                // Telegram's mini apps; rc-2 UX AGEN-004).
-                let transition = ContainedViewLayoutTransition.animated(duration: 0.25, curve: .easeInOut)
-                transition.updateAlpha(node: navigationBar, alpha: newValue ? 0.0 : 1.0)
+            // The chat's own header stays as it is: the bar's opaque header covers it in the bar and leaves it at once
+            // on the way up (`MinimizedContainerImpl.relaySwapsHeaderAtOnce`), so the snapshot the bar keeps has it and
+            // the card rises with it (rc-3 AGEN-016; fading it here left the snapshot headerless).
+            if self.relayAgentSheet, !newValue, let navigationBar = self.navigationBar, navigationBar.alpha < 1.0 {
+                navigationBar.alpha = 1.0
             }
             if self.relayAgentSheet, wasMinimized, !newValue {
                 // Back up from the bar: what the person writes now is about the screen under it.
