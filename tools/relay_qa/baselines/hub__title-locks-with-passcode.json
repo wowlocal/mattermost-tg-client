@@ -1,0 +1,398 @@
+{
+ "locked.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-17T00:07:11",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261216-231559-fdc4-tl"
+  },
+  "png": "29b2d9202e0891977a18fc72b32ce777a8fe214c95150cffcf32dbfabaa76887",
+  "tree": [
+   {
+    "frame": [
+     54,
+     294,
+     75,
+     75
+    ],
+    "key": "Button:1",
+    "label": "1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     157,
+     294,
+     75,
+     75
+    ],
+    "key": "Button:2",
+    "label": "2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     260,
+     294,
+     75,
+     75
+    ],
+    "key": "Button:3",
+    "label": "3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     385,
+     75,
+     75
+    ],
+    "key": "Button:4",
+    "label": "4",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     157,
+     385,
+     75,
+     75
+    ],
+    "key": "Button:5",
+    "label": "5",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     260,
+     385,
+     75,
+     75
+    ],
+    "key": "Button:6",
+    "label": "6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     476,
+     75,
+     75
+    ],
+    "key": "Button:7",
+    "label": "7",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     157,
+     476,
+     75,
+     75
+    ],
+    "key": "Button:8",
+    "label": "8",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     260,
+     476,
+     75,
+     75
+    ],
+    "key": "Button:9",
+    "label": "9",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     157,
+     567,
+     75,
+     75
+    ],
+    "key": "Button:0",
+    "label": "0",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     265,
+     784,
+     65,
+     20
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   }
+  ]
+ },
+ "locked.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-17T00:07:11",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261216-231955-fdc-rc2"
+  },
+  "png": "9da5b0712f13a215990217e2e302ff6b9205edc7f521c48c24ecc76628057a2b",
+  "tree": [
+   {
+    "frame": [
+     60,
+     294,
+     75,
+     75
+    ],
+    "key": "Button:1",
+    "label": "1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     294,
+     75,
+     75
+    ],
+    "key": "Button:2",
+    "label": "2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     266,
+     294,
+     75,
+     75
+    ],
+    "key": "Button:3",
+    "label": "3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     60,
+     385,
+     75,
+     75
+    ],
+    "key": "Button:4",
+    "label": "4",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     385,
+     75,
+     75
+    ],
+    "key": "Button:5",
+    "label": "5",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     266,
+     385,
+     75,
+     75
+    ],
+    "key": "Button:6",
+    "label": "6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     60,
+     476,
+     75,
+     75
+    ],
+    "key": "Button:7",
+    "label": "7",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     476,
+     75,
+     75
+    ],
+    "key": "Button:8",
+    "label": "8",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     266,
+     476,
+     75,
+     75
+    ],
+    "key": "Button:9",
+    "label": "9",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     567,
+     75,
+     75
+    ],
+    "key": "Button:0",
+    "label": "0",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     271,
+     814,
+     65,
+     20
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   }
+  ]
+ },
+ "title-with-lock.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-17T00:07:32",
+   "by": "ux-reviewer",
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261216-231559-fdc4-tl"
+  },
+  "png": "785c2bab9dcd2f1d89268dbe483193ed9542fb511e8c71bfb8fe02efeaf5f23d",
+  "tree": [
+   {
+    "frame": [
+     173,
+     56,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     50,
+     258,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     166,
+     65,
+     65,
+     28
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "title-with-lock.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-17T00:07:32",
+   "by": "ux-reviewer",
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261216-231955-fdc-rc2"
+  },
+  "png": "5ed06596724c4a13b355555ed631f599e548481fff96d4c32fb9d9651f604a4f",
+  "tree": [
+   {
+    "frame": [
+     179,
+     63,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     172,
+     72,
+     65,
+     28
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ }
+}
