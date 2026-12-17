@@ -33,13 +33,20 @@ def run(q):
     text = "Меню открыто %d" % (uuid.uuid4().int % 9000 + 1000)
     q.seed("bot_post", message=text)
     time.sleep(1.5)
+    # The agent's row on the chat list (a row, not the tab bar's agent button; on iPad in the list's column). A row
+    # the list has scrolled under the folder tabs is tapped on its lower part.
     q.screen()
-    rows = [e for e in q.find(BOT) if e.y > 100 and e.cy < q.screen_h - 130 and e.type not in ("Group", "Button")
-            and not (q.screen_w >= 700 and e.x >= 300)]
-    if rows:
-        q.tap_xy(rows[0].cx, rows[0].cy, "the agent's chat row")
-    else:
-        q.tap(BOT)
+    for attempt in range(2):
+        rows = [e for e in q.find(BOT) if e.type == "GenericElement" and e.h >= 50 and e.y + e.h > 170
+                and e.cy < q.screen_h - 130 and not (q.screen_w >= 700 and e.x >= 300)]
+        if rows:
+            row = sorted(rows, key=lambda e: e.cy)[0]
+            q.tap_xy(row.cx, max(row.cy, row.y + row.h * 0.75), "the agent's chat row")
+        else:
+            q.tap(BOT, type="GenericElement")
+        time.sleep(1.8)
+        if screen(q).get("kind") in ("chat", "thread"):
+            break
     time.sleep(1.8)
     dm = screen(q)
     expect(q, dm.get("kind") in ("chat", "thread"), "the agent's DM is not open: %s" % dm)
