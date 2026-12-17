@@ -2088,12 +2088,15 @@ public class BrowserScreen: ViewController, MinimizableController {
             }
             var controls: CGFloat = 0.0
             if self.relayUsesBottomChrome(layout: layout) {
+                // The bar's own bottom inset (the environment's: the layout's intrinsic and safe insets).
+                let safeBottom = layout.intrinsicInsets.bottom + layout.safeInsets.bottom
                 let keyboard = self.presentationState.addressFocused ? (layout.inputHeight ?? 0.0) : 0.0
-                controls = BrowserChromeInsets.relayBarHeight + (keyboard > 0.0 ? keyboard : layout.safeInsets.bottom)
+                controls = BrowserChromeInsets.relayBarHeight + (keyboard > 0.0 ? keyboard : safeBottom)
             } else if !layout.metrics.isTablet || self.presentationState.isSearching {
                 // Telegram's toolbar (56 pt over its inset), which slides away as the page scrolls.
+                let safeBottom = layout.intrinsicInsets.bottom + layout.safeInsets.bottom
                 let keyboard = self.presentationState.isSearching ? (layout.inputHeight ?? 0.0) : 0.0
-                controls = (56.0 + (keyboard > 0.0 ? keyboard : layout.safeInsets.bottom)) * (1.0 - self.scrollingPanelOffsetFraction)
+                controls = (56.0 + (keyboard > 0.0 ? keyboard : safeBottom)) * (1.0 - self.scrollingPanelOffsetFraction)
             }
             if self.relayAccessoryShown, let accessory = self.relayAccessory, accessory.alpha > 0.0 {
                 controls = max(controls, self.view.bounds.height - accessory.frame.minY)
