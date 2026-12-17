@@ -349,9 +349,13 @@ def widget_sees(q, text, index=0, timeout=10.0, w=None, exact=False, probe=False
         l = re.sub(r"(?<=\d)[Оо]|[Оо](?=[\d%])", "0", l)
         return re.sub(r"(?<=[\d\-−])З|З(?=[\d°%])", "3", l)     # «-3°c» read as «-З°c»
 
+    def yo(t):
+        # Vision drops the diaeresis now and then (iPad, rc-3 full run: «Виджет удалён» read «Виджет удален»).
+        return t.lower().replace("ё", "е")
+
     def match(labels):
         labels = labels + [digits(l) for l in labels]
-        return [x for x in wants if any((x.lower() == l.strip().lower()) if exact else (x.lower() in l.lower())
+        return [x for x in wants if any((yo(x) == yo(l.strip())) if exact else (yo(x) in yo(l))
                                         for l in labels)]
     seen = []
     while True:
