@@ -114,6 +114,13 @@ final class RelayAgentSheetHost {
             self.collapseIntoOtter(sheet, root: root, animated: animated)
             return
         }
+        // iPad's split layout (regular width): Telegram's navigation controller has no minimized bar there (it removes
+        // the container in split mode), so the sheet goes back into the agent button left of the tab bar, which stays
+        // in the master column on every screen and brings the same conversation back (rc-3 AGEN-017).
+        if case .regular = root.validLayout?.metrics.widthClass {
+            self.collapseIntoEntry(sheet, root: root, animated: animated)
+            return
+        }
         let context = sheet.context
         RelayAgentControl.shared.sheetWillMinimize(context: context)
         // The bar shows the controller's title; the chat draws its own title view, so the title is set only while it
@@ -146,6 +153,14 @@ final class RelayAgentSheetHost {
     }
 
     private func collapseIntoOtter(_ sheet: ChatControllerImpl, root: NavigationController, animated: Bool) {
+        self.park(sheet, root: root, animated: animated, into: { snapshot, from in
+            RelayOtter.shared.receiveCollapse(snapshot: snapshot, from: from)
+        })
+    }
+
+    /// The sheet kept alive off screen (the otter's or the agent button's tap brings it back as it was), the card's
+    /// picture handed to `into` to fly away.
+    private func park(_ sheet: ChatControllerImpl, root: NavigationController, animated: Bool, into: (UIView?, CGRect) -> Void) {
         let context = sheet.context
         RelayAgentControl.shared.sheetWillMinimize(context: context)
         var snapshot: UIView?
@@ -159,7 +174,49 @@ final class RelayAgentSheetHost {
         root.filterController(sheet, animated: animated && snapshot == nil)
         let _ = RelayAgentSheetHost.screenBox.swap(nil)
         UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
-        RelayOtter.shared.receiveCollapse(snapshot: snapshot, from: from)
+        into(snapshot, from)
+    }
+
+    /// iPad: the card shrinks into the round agent button left of the tab bar (as into the otter's window).
+    private func collapseIntoEntry(_ sheet: ChatControllerImpl, root: NavigationController, animated: Bool) {
+        let window = sheet.isViewLoaded ? sheet.view.window : nil
+        self.park(sheet, root: root, animated: animated, into: { snapshot, from in
+            guard let snapshot, let window, !from.isEmpty, let button = RelayAgentSheetHost.findView(in: root.view, identifier: "relay-agent-entry-tabbar"), button.window === window else {
+                return
+            }
+            let target = button.convert(button.bounds, to: nil)
+            let clip = UIView(frame: target)
+            clip.clipsToBounds = true
+            clip.layer.cornerRadius = target.height / 2.0
+            clip.isUserInteractionEnabled = false
+            snapshot.isUserInteractionEnabled = false
+            snapshot.layer.anchorPoint = CGPoint()
+            snapshot.bounds = CGRect(origin: CGPoint(), size: from.size)
+            snapshot.layer.position = CGPoint()
+            let scale = target.width / max(1.0, from.width)
+            snapshot.layer.transform = CATransform3DMakeScale(scale, scale, 1.0)
+            clip.addSubview(snapshot)
+            window.addSubview(clip)
+            let duration = 0.4
+            clip.layer.animateFrame(from: from, to: target, duration: duration, timingFunction: kCAMediaTimingFunctionSpring)
+            clip.layer.animate(from: 38.0 as NSNumber, to: (target.height / 2.0) as NSNumber, keyPath: "cornerRadius", timingFunction: CAMediaTimingFunctionName.easeInEaseOut.rawValue, duration: duration)
+            snapshot.layer.animateScale(from: 1.0, to: scale, duration: duration, timingFunction: kCAMediaTimingFunctionSpring)
+            clip.layer.animateAlpha(from: 1.0, to: 0.0, duration: duration * 0.6, delay: duration * 0.4, removeOnCompletion: false, completion: { [weak clip] _ in
+                clip?.removeFromSuperview()
+            })
+        })
+    }
+
+    static func findView(in view: UIView, identifier: String) -> UIView? {
+        if view.accessibilityIdentifier == identifier, !view.isHidden {
+            return view
+        }
+        for subview in view.subviews {
+            if let found = RelayAgentSheetHost.findView(in: subview, identifier: identifier) {
+                return found
+            }
+        }
+        return nil
     }
 
     /// The otter was turned off with the sheet in it: the conversation closes (its draft stays in the topic), so the
