@@ -48,6 +48,12 @@ def run(q):
         q.swipe("up", distance=0.3)
     q.tap(q.L("Push Notifications and Mentions", "Push-уведомления и упоминания"))
     time.sleep(1.5)
+    # A person whose name fills «О моём имени (…)» has the section lower: scroll it into view (rc-3 full run).
+    for _ in range(3):
+        if q.wait_for(q.L("THREADS", "ТРЕДЫ"), ocr="only", timeout=2) and q.find("@channel", ocr="only"):
+            break
+        q.swipe("up", distance=0.25)
+        time.sleep(0.8)
     q.see(q.L("THREADS", "ТРЕДЫ"), ocr="only", timeout=8)
     q.shot("push-and-mentions")
 
