@@ -36,10 +36,11 @@ def to_settings(q):
 def open_language(q):
     """Settings → Язык / Language (scrolls down to the row Telegram puts under Power Saving)."""
     for _ in range(5):  # rc-2's Settings is longer (Home Screen Widgets, Agent): 3 swipes fell short on a phone
-        if q.find(("Язык", "Language"), exact=True, ocr=True):
+        # Above the floating tab bar (the iPad's 11-inch list had the row at y 1167, under the bar: the tap missed).
+        if q.find(("Язык", "Language"), exact=True, ocr=True, above=q.screen_h - 130):
             break
         list_swipe(q, "up", 0.4)
-    q.tap(("Язык", "Language"), exact=True, ocr=True)
+    q.tap(("Язык", "Language"), exact=True, ocr=True, above=q.screen_h - 130)
     q.see("Русский", ocr="only", timeout=6)
     q.see("English", ocr="only")
 
