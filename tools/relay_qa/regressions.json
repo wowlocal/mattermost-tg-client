@@ -576,6 +576,14 @@
    "scenario": "otter/search-tabs",
    "bad": "d7aac2b422",
    "stage_should_have_caught": "2 (obstruction list: tab bar, composer, minimized bar, keyboard; not the search strip) and 3"
+  },
+  "OTTE-013": {
+   "title": "iOS: a real agent turn ends without the otter's «done»",
+   "found_by": "qa (otter, rc-3)",
+   "platform": "ios",
+   "scenario": "otter/moods-hermes",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (F10/F11 scenarios used the demo strip and seeded posts, never a real turn)"
   }
  },
  "quarantine": {
