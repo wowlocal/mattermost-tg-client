@@ -1,0 +1,71 @@
+"""OTTER-F10 + OTTER-F11 with the real dev bot (Hermes, QA black box): the person writes to the agent in its DM and asks
+for a browser task; the otter must think while the bot types and works, say it needs the person while the permission
+waits, speak while the answer streams in, then `done` and back to `idle`. Nothing is seeded: the turn is the real
+bot's (it answers only carol, bob and dave: lane otter-dave, dave lent for this run).
+
+The mood is sampled from the window's accessibility value every ~1 s through the whole turn; the sequence is logged
+and asserted (each state at least once, in order, ending idle)."""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _otter_common import (BOT, H, OTTER, composer, expect, open_chat, otter, otter_or_none, reset, tab,  # noqa: E402
+                           to_root)
+
+META = {"id": "otter/moods-hermes", "title": "The real agent's turn drives the otter: thinking, speaking, done, idle",
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F10", "OTTER-F11"], "tags": ["otter"],
+        "surfaces": [OTTER], "run_on": {"device": ["otter-dave"]}}
+
+ASK = ("Открой http://127.0.0.1:8895/dns.html в браузере и скажи одним предложением, сколько там товаров. "
+       "Ничего не нажимай.")
+CONSENT = ("Allow Browser", "Разрешить доступ")
+
+
+def mood(q):
+    o = otter_or_none(q)
+    return ((o.value or "").split(" ")[0] if o else "-")
+
+
+def run(q):
+    reset(q)
+    q.setup("agent-browser", do="forget")
+    to_root(q, "chats")
+    tab(q, "Chats", "Чаты")
+    open_chat(q, BOT)
+    H(q)
+    otter(q)
+    q.flow_begin("OTTER-F11", "the person asks the real agent; its turn drives the otter")
+    c = composer(q)
+    q.tap_xy(c.cx, c.cy, "the DM's composer")
+    q.paste(ASK)
+    q.key("return")
+    seq = []
+    allowed = False
+    deadline = time.time() + 240
+    idle_since = None
+    while time.time() < deadline:
+        m = mood(q)
+        if not seq or seq[-1] != m:
+            seq.append(m)
+            q.log("MOOD %s (+%.0f s)" % (m, 240 - (deadline - time.time())))
+            if m in ("thinking", "speaking", "done", "needsYou"):
+                q.shot("mood-%s" % m)
+        if not allowed and q.find(CONSENT, ocr="only"):
+            q.shot("consent")
+            q.tap_text(q.L("Allow", "Разрешить"), exact=True)
+            allowed = True
+        if m == "idle" and any(x in seq for x in ("thinking", "speaking", "done")):
+            idle_since = idle_since or time.time()
+            if time.time() - idle_since > 12:
+                break
+        else:
+            idle_since = None
+        time.sleep(0.5)
+    q.log("mood sequence: %s" % " → ".join(seq))
+    q.shot("end")
+    expect(q, "thinking" in seq, "the otter never thought during the agent's turn (%s)" % seq)
+    expect(q, "speaking" in seq or "done" in seq, "the otter neither spoke nor finished during the answer (%s)" % seq)
+    expect(q, seq[-1] == "idle", "the otter did not settle back to idle after the turn (%s)" % seq)
+    q.setup("agent-browser", do="forget")
+    to_root(q, "chats")

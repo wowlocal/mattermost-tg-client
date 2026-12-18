@@ -279,6 +279,48 @@
       "size": "large",
       "person": "qa-browserui",
       "note": "browser UI v4 lane (relay-browser-ui), port 5690; qa-browserui on mmdev"
+    },
+    "otter-1": {
+      "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "qa-otter",
+      "note": "otter QA lane (relay/qa-otter), the ac-1 simulator; qa-otter on mmdev 8065 (its own person: the dev bot's ui_* commands reach only this lane)"
+    },
+    "otter-ipad": {
+      "udid": "3F7BEE63-47E5-41A2-AA78-D25673B6B077",
+      "platform": "ios",
+      "model": "iPad Pro 13-inch (M5)",
+      "size": "ipad",
+      "person": "qa-otter-ipad",
+      "note": "otter QA lane (iPad split view), the ac-ipad simulator; qa-otter-ipad on mmdev 8065 (its own person, so the bot's ui_* commands for the iPhone lane never reach it)"
+    },
+    "otter-dave": {
+      "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "dave",
+      "note": "otter QA lane, OTTER-F11 only: ac-1 logged in as dave (lent for the real dev bot, which answers only carol, bob and dave); logged out after the run"
+    },
+    "otter-android": {
+      "udid": "emulator-5650",
+      "platform": "android",
+      "avd": "relay-ru-api35",
+      "model": "Android emulator API 35",
+      "size": "large",
+      "person": "qa-otter-android",
+      "note": "otter QA lane (Android), port 5650, reusing ac-android's AVD relay-ru-api35; qa-otter-android on mmdev"
+    },
+    "otter-android-dave": {
+      "udid": "emulator-5650",
+      "platform": "android",
+      "avd": "relay-ru-api35",
+      "model": "Android emulator API 35",
+      "size": "large",
+      "person": "dave",
+      "note": "otter QA lane (Android), real-bot flows only: emulator-5650 logged in as dave (lent for the real dev bot); logged out after the run"
     }
   },
   "matrix": {
@@ -611,6 +653,50 @@
       },
       {
         "device": "rc2-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "otter": [
+      {
+        "device": "otter-1",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "otter-ux": [
+      {
+        "device": "otter-1",
+        "appearance": "dark",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "otter-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "otter-android": [
+      {
+        "device": "otter-android",
+        "appearance": "light",
+        "lang": "en"
+      }
+    ],
+    "otter-android-dave": [
+      {
+        "device": "otter-android-dave",
+        "appearance": "light",
+        "lang": "en"
+      }
+    ],
+    "otter-dave": [
+      {
+        "device": "otter-dave",
         "appearance": "light",
         "lang": "ru",
         "telegram_lang": "ru"
