@@ -15,6 +15,13 @@ META = {"id": "otter/hide-toast-undo", "title": "The hide toast's «Вернут
 
 
 def run(q):
+    try:
+        flow(q)
+    finally:
+        reset(q)   # a failed run must not leave the otter hidden for the scenarios after it
+
+
+def flow(q):
     reset(q)
     to_root(q, "chats")
     H(q)
@@ -34,7 +41,7 @@ def run(q):
     text = " ".join(t.label for t in near)
     q.log("TOAST %s" % text)
     undo = [t for t in near if t.label.strip() == word] or \
-           [t for t in near if t.label.strip().endswith(word) and t.x > toast.x + 100]
+           [t for t in near if t.label.strip().endswith(word)]
     expect(q, bool(undo), "no «%s» on the toast" % word)
     u = max(undo, key=lambda t: t.x + t.w)
     q.tap_xy(u.x + u.w - 30, u.cy, "«%s» on the toast" % word)

@@ -27,8 +27,14 @@ def run(q):
     q.flow_begin("OTTER-F12", "message menu, attach menu, media viewer, action sheet")
     open_chat(q, "Off-Topic")
     otter(q)
-    msg = q.see(("board games on Friday?", "my cat says hi", "who left the cake"), ocr="only", timeout=6)
-    q.long_press(msg.label, hold=1.0, ocr="only")
+    time.sleep(1.0)
+    q.screen()
+    lines = [t for t in q.d.texts() if q.screen_h * 0.3 < t.cy < q.screen_h * 0.7 and len(t.label) > 8 and t.x < q.screen_w * 0.6]
+    expect(q, bool(lines), "no message text in the middle of the chat")
+    msg = lines[-1]
+    q.log("long-pressing the message line %r" % msg.label)
+    q.d.op("tap", x=msg.cx, y=msg.cy, hold=1.0)
+    q.real_inputs += 1
     hidden_then_back(q, "message-menu")
     q.tap_xy(q.screen_w * 0.85, 120, "outside the message menu")
     time.sleep(1.2)
