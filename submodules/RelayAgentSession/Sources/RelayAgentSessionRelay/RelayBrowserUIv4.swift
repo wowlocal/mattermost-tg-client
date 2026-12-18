@@ -152,7 +152,7 @@ extension RelayAgentBrowserCoordinator {
             self.switchTab(to: .own(other))
             return true
         case .newTab:
-            if let browser = self.makeStartPage(), screen.relaySlide(to: browser, forward: next) {
+            if screen.relayCanSlide, let browser = self.makeStartPage(), screen.relaySlide(to: browser, forward: next) {
                 return true
             }
             self.switchTab(to: .newTab)

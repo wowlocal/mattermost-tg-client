@@ -136,7 +136,9 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
                 self.isReady = true
                 // Relay (BROW-071): not once the controller has left the strip (a maximize without animation, the bar
                 // swipe's tab switch): its view is on screen again and must not be taken from there.
-                if !self.isDismissed, self.supernode != nil, self.controllerView?.superview === self.containerNode.view, let snapshotView = self.item.controller.makeContentSnapshotView() {
+                // (Not `supernode`: item nodes live in a plain UIScrollView, so it is always nil — the rc-3 review
+                // found every strip item kept its live view.)
+                if !self.isDismissed, self.isNodeLoaded, self.view.superview != nil, self.controllerView?.superview === self.containerNode.view, let snapshotView = self.item.controller.makeContentSnapshotView() {
                     self.containerNode.view.addSubview(self.snapshotContainerView)
                     self.snapshotView = snapshotView
                     self.controllerView?.removeFromSuperview()

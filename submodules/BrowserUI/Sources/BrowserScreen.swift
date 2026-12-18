@@ -2716,14 +2716,23 @@ public class BrowserScreen: ViewController, MinimizableController {
     /// swipes do; this browser goes into the strip at once, unseen, so the strip and the tab order end as after
     /// Telegram's minimize. Before, the switch was that minimize and a maximize, resting on the chat list (~1.4 s).
     /// False when it cannot (not on top, the strip busy, iPad): the caller switches the old way.
-    public func relaySlide(to other: BrowserScreen, forward: Bool) -> Bool {
-        guard other !== self, !self.isMinimized, self.isNodeLoaded, let layout = self.validLayout, case .compact = layout.metrics.widthClass else {
+    /// Whether this browser can slide to another tab now (compact width, on top, the strip idle): checked before a
+    /// new tab is built for a slide, so none is built only to be thrown away (rc-3 review).
+    public var relayCanSlide: Bool {
+        guard !self.isMinimized, self.isNodeLoaded, let layout = self.validLayout, case .compact = layout.metrics.widthClass else {
             return false
         }
         guard let navigationController = self.navigationController as? NavigationController, navigationController.viewControllers.last === self else {
             return false
         }
         if let container = navigationController.minimizedContainer, !container.relayIsIdle {
+            return false
+        }
+        return true
+    }
+
+    public func relaySlide(to other: BrowserScreen, forward: Bool) -> Bool {
+        guard other !== self, self.relayCanSlide, let layout = self.validLayout, let navigationController = self.navigationController as? NavigationController else {
             return false
         }
         if other.isMinimized {

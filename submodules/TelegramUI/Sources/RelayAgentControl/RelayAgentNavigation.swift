@@ -235,7 +235,7 @@ enum RelayScreenDescriptor {
         }
         // UIKit's own alerts and sheets presented over the app's window (a system share sheet, a UIAlertController).
         if reason == nil, app.rootController.isViewLoaded, let window = app.rootController.view.window,
-           let presented = window.rootViewController?.presentedViewController, !presented.isBeingDismissed {
+           let presented = window.rootViewController?.presentedViewController, !presented.isBeingDismissed, presented.viewIfLoaded?.window != nil {
             reason = presented is UIAlertController ? "alert" : "presented"
         }
         return reason

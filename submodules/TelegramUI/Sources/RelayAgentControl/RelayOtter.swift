@@ -724,6 +724,12 @@ final class RelayOtter {
                 return false
             }
             for later in stack[(index + 1)...] {
+                // The agent's sheet never covers what the otter avoids: while it is being parked into the otter it is
+                // still on the stack for a moment, and counting it dropped the tab bar and composer from the zones, so
+                // the card flew to the screen's bottom edge (rc-3 review of OTTE-006).
+                if let sheet = later as? ChatControllerImpl, sheet.relayAgentSheet {
+                    continue
+                }
                 if later.isViewLoaded, later.view.window != nil, !later.view.isHidden, RelayOtter.frameInWindow(later.view).contains(point) {
                     return true
                 }

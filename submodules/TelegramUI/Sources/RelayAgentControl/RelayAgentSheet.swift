@@ -147,6 +147,8 @@ final class RelayAgentSheetHost {
     /// The sheet while it is collapsed into the otter: kept alive (as Telegram's `MinimizedContainer` keeps a
     /// minimized controller), so the otter's tap brings back the same topic, scroll position and draft.
     private var parkedSheet: ChatControllerImpl?
+    /// The parked sheet's modal dismissal runs until then (`park`; `open` waits for it).
+    private var parkDismissUntil: Date?
 
     var isParked: Bool {
         return self.parkedSheet != nil
@@ -191,6 +193,7 @@ final class RelayAgentSheetHost {
             // flying over it; the card itself is hidden meanwhile and shown again when it comes back (`open`).
             sheet.displayNode.alpha = 0.0
             root.filterController(sheet, animated: true)
+            self.parkDismissUntil = Date().addingTimeInterval(0.45)
         } else {
             root.filterController(sheet, animated: animated)
         }
@@ -409,6 +412,18 @@ final class RelayAgentSheetHost {
                     root.setViewControllers(Array(root.viewControllers[...index]), animated: true)
                 }
                 self.prefill(sheet, text: prefill)
+                return
+            }
+            if self.parkedSheet === sheet, let until = self.parkDismissUntil, until > Date() {
+                // The otter was tapped while the modal's dismissal still runs: come back once it is over, or the push
+                // would race the old transition and the card could blink or vanish (rc-3 review).
+                let delay = until.timeIntervalSinceNow
+                Queue.mainQueue().after(max(0.05, delay)) {
+                    MainActor.assumeIsolated {
+                        self.parkDismissUntil = nil
+                        self.open(context: context, app: app, quoted: quoted, minimized: minimized, prefill: prefill)
+                    }
+                }
                 return
             }
             if self.parkedSheet === sheet {
