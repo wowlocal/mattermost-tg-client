@@ -35,7 +35,8 @@ def run(q):
     # Settings still on screen).
     q.see(q.L("LIVE SUMMARY", "КРАТКАЯ СВОДКА НА ХОДУ"), ocr="only", timeout=6)
     q.see(q.L("Rules Only", "Только правила"), ocr="only", exact=True, timeout=3)
-    q.not_see(q.L("Cloud Browser", "Облачный браузер"), ocr="only", timeout=1)
+    if q.screen_w < 700:   # iPad: the screen opens in the detail column; Settings stays in the list column
+        q.not_see(q.L("Cloud Browser", "Облачный браузер"), ocr="only", timeout=1)
     q.shot("agent-progress-screen")
     q.back()
     q.see(q.L("Cloud Browser", "Облачный браузер"), ocr="only", timeout=6)
