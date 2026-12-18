@@ -37,9 +37,17 @@ def switch_left(q, row):
 def run(q):
     q.step("Settings › Уведомления и звуки › Push-уведомления и упоминания")
     q.screen()
-    q.tap_text(q.L("Settings", "Настройки"), exact=True, below=q.screen_h - 160)
-    time.sleep(1.2)
-    q.swipe("up", distance=0.3)
+    if q.screen_w >= 700:
+        # iPad: an icon-only tab bar (agent-control's helper finds Settings) and Settings in the list column.
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agent-control"))
+        from _qa_common import tab  # noqa: E402
+        tab(q, "Settings", "Настройки")
+        time.sleep(1.2)
+        q.swipe("up", at=(0.18, 0.6), distance=0.3)
+    else:
+        q.tap_text(q.L("Settings", "Настройки"), exact=True, below=q.screen_h - 160)
+        time.sleep(1.2)
+        q.swipe("up", distance=0.3)
     q.tap(q.L("Notifications and Sounds", "Уведомления и звуки"), exact=True, below=120)
     time.sleep(1.2)
     for _ in range(4):

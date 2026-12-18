@@ -9,6 +9,7 @@ META = {
     "title": "Native Telegram screens for side-by-side parity review",
     "flows": [],
     "tags": ["reference"],
+    "run_on": {"size": ["default", "small", "large"]},   # phone captures (tab titles, the phone's search); the iPad's own set is not written yet
 }
 
 
