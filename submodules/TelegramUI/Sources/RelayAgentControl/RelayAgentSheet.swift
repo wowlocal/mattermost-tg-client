@@ -111,14 +111,14 @@ final class RelayAgentSheetHost {
         // The floating otter (docs/relay-otter.md, decision 7): the sheet goes back into the agent's face instead
         // of Telegram's minimized bar, as Telegram's player goes into its PiP.
         if RelayOtterDefaults.sheetCollapsesIntoOtter, RelayOtter.enabled, RelayOtter.shared.controller != nil {
-            self.collapseIntoOtter(sheet, root: root, animated: animated)
+            self.collapseIntoOtter(sheet, root: root, animated: animated, velocity: velocity)
             return
         }
         // iPad's split layout (regular width): Telegram's navigation controller has no minimized bar there (it removes
         // the container in split mode), so the sheet goes back into the agent button left of the tab bar, which stays
         // in the master column on every screen and brings the same conversation back (rc-3 AGEN-017).
         if case .regular = root.validLayout?.metrics.widthClass {
-            self.collapseIntoEntry(sheet, root: root, animated: animated)
+            self.collapseIntoEntry(sheet, root: root, animated: animated, velocity: velocity)
             return
         }
         let context = sheet.context
@@ -152,58 +152,60 @@ final class RelayAgentSheetHost {
         return self.parkedSheet != nil
     }
 
-    private func collapseIntoOtter(_ sheet: ChatControllerImpl, root: NavigationController, animated: Bool) {
-        self.park(sheet, root: root, animated: animated, into: { snapshot, from in
-            RelayOtter.shared.receiveCollapse(snapshot: snapshot, from: from)
+    private func collapseIntoOtter(_ sheet: ChatControllerImpl, root: NavigationController, animated: Bool, velocity: CGFloat?) {
+        self.park(sheet, root: root, animated: animated, velocity: velocity, into: { flight in
+            RelayOtter.shared.receiveCollapse(flight)
         })
+        // The window comes up for the card once the sheet is off the stack.
+        RelayOtter.shared.tick()
     }
 
     /// The sheet kept alive off screen (the otter's or the agent button's tap brings it back as it was), the card's
     /// picture handed to `into` to fly away.
-    private func park(_ sheet: ChatControllerImpl, root: NavigationController, animated: Bool, into: (UIView?, CGRect) -> Void) {
+    ///
+    /// rc-3 OTTE-006: the card keeps moving from where the finger let go, as Telegram's minimize does: the flight is
+    /// committed (`CATransaction.flush`) before the stack changes, so the render server runs it while the main thread
+    /// lays the screen under it out (that work held the card still for ~0.2 s at the release point), it starts with
+    /// the swipe's speed, and the dim under the card fades with the modal's own dismissal instead of dropping in one
+    /// frame.
+    private func park(_ sheet: ChatControllerImpl, root: NavigationController, animated: Bool, velocity: CGFloat?, into: (RelayCardFlight) -> Void) {
         let context = sheet.context
         RelayAgentControl.shared.sheetWillMinimize(context: context)
-        var snapshot: UIView?
-        var from = CGRect()
-        if animated, sheet.isViewLoaded, sheet.view.window != nil {
-            from = sheet.view.convert(sheet.view.bounds, to: nil)
-            snapshot = sheet.view.snapshotView(afterScreenUpdates: false)
+        var flight: RelayCardFlight?
+        if animated, sheet.isViewLoaded, let window = sheet.view.window {
+            let from = sheet.view.convert(sheet.view.bounds, to: nil)
+            if let snapshot = sheet.view.snapshotView(afterScreenUpdates: false) {
+                // Telegram's modal hands over points per millisecond, negative while the card moves down (the scroll
+                // offset shrinks); the iPad's drag the same (`RelayAgentSheetDrag`).
+                let down = max(0.0, -(velocity ?? 0.0) * 1000.0)
+                flight = RelayCardFlight(snapshot: snapshot, from: from, velocity: down, window: window)
+            }
         }
+        self.noteDebug("park (animated \(flight != nil), \(Int(flight?.velocity ?? 0)) pt/s)")
         self.frontAtMinimize = RelayScreenDescriptor.visibleControllers(app: RelayAgentControl.shared.app).first(where: { $0 !== sheet }) as? ChatControllerImpl
         self.parkedSheet = sheet
-        root.filterController(sheet, animated: animated && snapshot == nil)
+        if let flight {
+            into(flight)
+            CATransaction.flush()
+            // The modal's own dismissal runs (its dim fades, the screen under it comes back) with the card's picture
+            // flying over it; the card itself is hidden meanwhile and shown again when it comes back (`open`).
+            sheet.displayNode.alpha = 0.0
+            root.filterController(sheet, animated: true)
+        } else {
+            root.filterController(sheet, animated: animated)
+        }
         let _ = RelayAgentSheetHost.screenBox.swap(nil)
         UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
-        into(snapshot, from)
     }
 
     /// iPad: the card shrinks into the round agent button left of the tab bar (as into the otter's window).
-    private func collapseIntoEntry(_ sheet: ChatControllerImpl, root: NavigationController, animated: Bool) {
-        let window = sheet.isViewLoaded ? sheet.view.window : nil
-        self.park(sheet, root: root, animated: animated, into: { snapshot, from in
-            guard let snapshot, let window, !from.isEmpty, let button = RelayAgentSheetHost.findView(in: root.view, identifier: "relay-agent-entry-tabbar"), button.window === window else {
+    private func collapseIntoEntry(_ sheet: ChatControllerImpl, root: NavigationController, animated: Bool, velocity: CGFloat?) {
+        self.park(sheet, root: root, animated: animated, velocity: velocity, into: { flight in
+            guard let button = RelayAgentSheetHost.findView(in: root.view, identifier: "relay-agent-entry-tabbar"), button.window === flight.window else {
                 return
             }
             let target = button.convert(button.bounds, to: nil)
-            let clip = UIView(frame: target)
-            clip.clipsToBounds = true
-            clip.layer.cornerRadius = target.height / 2.0
-            clip.isUserInteractionEnabled = false
-            snapshot.isUserInteractionEnabled = false
-            snapshot.layer.anchorPoint = CGPoint()
-            snapshot.bounds = CGRect(origin: CGPoint(), size: from.size)
-            snapshot.layer.position = CGPoint()
-            let scale = target.width / max(1.0, from.width)
-            snapshot.layer.transform = CATransform3DMakeScale(scale, scale, 1.0)
-            clip.addSubview(snapshot)
-            window.addSubview(clip)
-            let duration = 0.4
-            clip.layer.animateFrame(from: from, to: target, duration: duration, timingFunction: kCAMediaTimingFunctionSpring)
-            clip.layer.animate(from: 38.0 as NSNumber, to: (target.height / 2.0) as NSNumber, keyPath: "cornerRadius", timingFunction: CAMediaTimingFunctionName.easeInEaseOut.rawValue, duration: duration)
-            snapshot.layer.animateScale(from: 1.0, to: scale, duration: duration, timingFunction: kCAMediaTimingFunctionSpring)
-            clip.layer.animateAlpha(from: 1.0, to: 0.0, duration: duration * 0.6, delay: duration * 0.4, removeOnCompletion: false, completion: { [weak clip] _ in
-                clip?.removeFromSuperview()
-            })
+            flight.fly(to: target, fromRadius: 38.0, toRadius: target.height / 2.0, in: flight.window, below: nil)
         })
     }
 
@@ -225,7 +227,7 @@ final class RelayAgentSheetHost {
         guard self.parkedSheet != nil else {
             return
         }
-        self.forget()
+        self.forget("otter-went-away")
     }
 
     /// The otter was turned on with the sheet in Telegram's minimized bar: the bar goes (the otter is the handle now).
@@ -238,12 +240,12 @@ final class RelayAgentSheetHost {
         } else {
             root.dismissMinimizedControllers(animated: true)
         }
-        self.forget()
+        self.forget("otter-came")
     }
 
     /// Another account (or none) is on screen: nothing of the previous account's agent sheet may come back.
     func resetForAccountChange() {
-        self.forget()
+        self.forget("account-change")
         self.frontAtMinimize = nil
     }
 
@@ -304,7 +306,7 @@ final class RelayAgentSheetHost {
             // shows the sheet's topic.
             if let top = RelayScreenDescriptor.topChat(app: app), top !== sheet, top !== self.frontAtMinimize, top.chatLocation.peerId == self.sheetPeer {
                 let sheetThread = sheet.chatLocation.threadId
-                self.forget()
+                self.forget("parked: the agent's DM opened")
                 if let sheetThread, sheetThread != EngineMessage.newTopicThreadId, top.chatLocation.threadId == nil {
                     top.updateChatLocationThread(threadId: sheetThread)
                 }
@@ -324,7 +326,7 @@ final class RelayAgentSheetHost {
                     }
                 }
                 // Closed (✕ on the bar, or swiped away): forgotten, with its context.
-                self.forget()
+                self.forget("off the stack and out of the bar")
                 return
             }
             self.missingSamples = 0
@@ -338,7 +340,7 @@ final class RelayAgentSheetHost {
                 } else {
                     app.rootController.dismissMinimizedControllers(animated: true)
                 }
-                self.forget()
+                self.forget("bar: the agent's DM opened")
                 if let sheetThread, sheetThread != EngineMessage.newTopicThreadId, top.chatLocation.threadId == nil {
                     top.updateChatLocationThread(threadId: sheetThread)
                 }
@@ -357,7 +359,18 @@ final class RelayAgentSheetHost {
         UserDefaults.standard.synchronize()
     }
 
-    private func forget() {
+    /// The last things the host did, for the debug remote's `otter do=state` (rc-3 OTTE-004).
+    private(set) var debugEvents: [String] = []
+
+    func noteDebug(_ event: String) {
+        self.debugEvents.append(String(format: "%.2f ", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000.0)) + event)
+        if self.debugEvents.count > 12 {
+            self.debugEvents.removeFirst(self.debugEvents.count - 12)
+        }
+    }
+
+    private func forget(_ reason: String) {
+        self.noteDebug("forget: " + reason)
         self.parkedSheet = nil
         self.sheet = nil
         self.missingSamples = 0
@@ -374,10 +387,11 @@ final class RelayAgentSheetHost {
         }
         if let sheet = self.sheet as? ChatControllerImpl, sheet.context.account.id != context.account.id {
             // A sheet of another account (review fix): never brought back here.
-            self.forget()
+            self.forget("another account")
         }
         if let sheet = self.sheet as? ChatControllerImpl {
             if self.isMinimized {
+                self.noteDebug("open: from the bar")
                 // The bar: bring it back up (same topic, draft kept), with the new context.
                 self.underScreen = RelayScreenDescriptor.describe(context: context, app: app)["screen"] as? [String: Any]
                 self.quoted = quoted
@@ -390,6 +404,7 @@ final class RelayAgentSheetHost {
             }
             if let index = root.viewControllers.firstIndex(where: { $0 === sheet }) {
                 // On the stack under a screen pushed from it (a profile, a thread): back to the sheet (review fix).
+                self.noteDebug("open: on the stack at \(index)")
                 if index < root.viewControllers.count - 1 {
                     root.setViewControllers(Array(root.viewControllers[...index]), animated: true)
                 }
@@ -398,7 +413,10 @@ final class RelayAgentSheetHost {
             }
             if self.parkedSheet === sheet {
                 // Out of the otter: the same chat again, about the screen it is over now.
+                self.noteDebug("open: out of the otter")
                 self.parkedSheet = nil
+                // Hidden while its picture flew away (`park`).
+                sheet.displayNode.alpha = 1.0
                 self.underScreen = RelayScreenDescriptor.describe(context: context, app: app)["screen"] as? [String: Any]
                 self.quoted = quoted
                 self.publishScreen()
@@ -408,6 +426,7 @@ final class RelayAgentSheetHost {
                 return
             }
         }
+        self.noteDebug("open: a new sheet (had one: \(self.sheet != nil))")
         let under = RelayScreenDescriptor.describe(context: context, app: app)["screen"] as? [String: Any]
         self.underScreen = under
         self.quoted = quoted
@@ -881,9 +900,10 @@ final class RelayAgentSheetDrag: NSObject, UIGestureRecognizerDelegate {
             let velocity = pan.velocity(in: pan.view?.window).y
             if pan.state == .ended, translation > 110.0 || (velocity > 700.0 && translation > 24.0) {
                 let top = self.card.flatMap { $0.superview?.convert($0.frame, to: nil).minY } ?? 0.0
-                self.dim?.alpha = 0.0
-                // Points per millisecond, as Telegram's modal drag hands its velocity to the minimize.
-                RelayAgentSheetHost.shared.minimize(chat, topEdgeOffset: top, velocity: velocity / 1000.0, animated: true)
+                // Points per millisecond, negative downwards, as Telegram's modal drag hands its velocity to the
+                // minimize. The card's picture leaves from where the finger let go and the dim fades with the modal's
+                // dismissal (rc-3 OTTE-006: the dim dropped at once and the card waited at the release point).
+                RelayAgentSheetHost.shared.minimize(chat, topEdgeOffset: top, velocity: -velocity / 1000.0, animated: true)
                 if let card = self.card {
                     card.layer.transform = self.cardTransform
                 }
