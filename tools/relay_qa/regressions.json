@@ -569,6 +569,22 @@
    "bad": "d7aac2b422",
    "stage_should_have_caught": "4 (motion not recorded frame by frame)"
   },
+  "OTTE-012": {
+   "title": "On the chat list's search the otter sits on Telegram's search filter strip",
+   "found_by": "qa (Opus 5.5, black box)",
+   "platform": "ios",
+   "scenario": "otter/search-tabs",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "2 (decision 3 listed the tab bar, not the bars that take its place)"
+  },
+  "OTTE-013": {
+   "title": "A real agent turn that works on after its answer ends without the otter's «done»",
+   "found_by": "qa (Opus 5.5, real dev bot)",
+   "platform": "ios",
+   "scenario": "otter/moods-turn-done",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (moods-reply seeded a turn that ends with its answer)"
+  },
   "OTTE-009": {
    "title": "The «Выдра спряталась» toast names a path that does not exist and runs to 5 lines on the iPad",
    "found_by": "qa (Opus 5.5, black box)",

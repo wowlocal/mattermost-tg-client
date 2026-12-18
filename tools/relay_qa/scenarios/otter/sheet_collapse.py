@@ -58,6 +58,7 @@ def run(q):
     if over is not None:
         q.shot("otter-over-sheet-again")
         q.log("otter state: %r" % (otter_state(q),))
+    q.log("otter state with the sheet up again: %r" % (otter_state(q),))
     expect(q, over is None, "the otter came back over the reopened sheet at %.0f,%.0f (OTTE-004)" % (over.x, over.y) if over else "")
     q.shot("sheet-again")
     # Leave no draft in the agent's topic for later scenarios.

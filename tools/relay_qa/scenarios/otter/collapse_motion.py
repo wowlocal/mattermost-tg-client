@@ -2,7 +2,7 @@
 dim dropped in one frame and the card shrank into the otter from rest; the iPad's drag-down into the agent button
 (AGEN-017, the otter off) did the same. Telegram's minimize goes on from the release in the next frame. The collapse is
 recorded (simctl, 30 fps) and every pair of consecutive frames compared: between the first and the last frame that
-moves, the screen never stands still for 0.15 s or more."""
+moves, the screen never stands still for two frames in a row."""
 import os
 import sys
 import time
@@ -16,7 +16,7 @@ META = {"id": "otter/collapse-motion", "title": "The sheet goes on from the rele
         "bugs": ["OTTE-006"], "surfaces": [OTTER, "relay-agent-sheet"]}
 
 STILL = 0.6        # mean pixel change (0–255, quarter-size grey) below which two frames are the same picture
-FREEZE = 0.15      # seconds
+FREEZE = 0.06      # seconds: two frames in a row at 30 fps (d7aac2b422 on rc2: 3, the UX lane: 6)
 
 
 def changes(frames):

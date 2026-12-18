@@ -517,7 +517,7 @@ final class RelayOtter {
                 let typing = activities.contains(where: { space, list in
                     return space.peerId == bot.peerId && list.contains(where: { $0.0 == bot.peerId })
                 })
-                RelayOtter.shared.moodState.noteTyping(typing)
+                RelayOtter.shared.moodState.noteTyping(typing, now: Date())
                 RelayOtter.shared.updateMood()
             }
         })
@@ -693,6 +693,18 @@ final class RelayOtter {
         return result
     }
 
+    /// Shown: neither it nor any view above it hidden or transparent.
+    static func isVisible(_ view: UIView) -> Bool {
+        var current: UIView? = view
+        while let item = current {
+            if item.isHidden || item.alpha < 0.01 {
+                return false
+            }
+            current = item.superview
+        }
+        return true
+    }
+
     private static func frameInWindow(_ view: UIView) -> CGRect {
         return view.convert(view.bounds, to: nil)
     }
@@ -752,6 +764,27 @@ final class RelayOtter {
                 if !covered(CGPoint(x: rect.midX, y: rect.minY + 10.0), after: index) {
                     rects.append(rect)
                 }
+            }
+        }
+        // Telegram's bars in the tab bar's place (the chat list search's filter strip: rc-3 OTTE-012), where they show
+        // and no screen pushed later covers them.
+        for view in RelayBottomChrome.views {
+            guard view.window === window, RelayOtter.isVisible(view) else {
+                continue
+            }
+            let frame = RelayOtter.frameInWindow(view)
+            guard frame.height > 1.0, frame.minY > height * 0.5 else {
+                continue
+            }
+            let probe = CGPoint(x: frame.midX, y: frame.midY)
+            let coveredByLater = stack.contains(where: { controller in
+                guard !(controller is TabBarController), controller.isViewLoaded, controller.view.window != nil, !view.isDescendant(of: controller.view) else {
+                    return false
+                }
+                return RelayOtter.frameInWindow(controller.view).contains(probe) && !controller.view.isHidden
+            })
+            if !coveredByLater {
+                rects.append(CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: max(1.0, height - frame.minY)))
             }
         }
         // The tab overview (over everything, presented on the window): its bottom bar («+», the count, «Готово»), which

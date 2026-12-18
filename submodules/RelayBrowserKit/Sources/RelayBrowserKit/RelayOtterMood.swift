@@ -24,6 +24,13 @@ public struct RelayOtterMoodState: Equatable, Sendable {
     public private(set) var lastAnswerAt: Date?
     /// Debug remote only: the drawn mood is pinned (screenshots of each state).
     public var forced: RelayOtterMood?
+    /// The answer of the run going on (or just ended) that has not had its «done» yet (rc-3 OTTE-013: a real Hermes turn
+    /// keeps working after its answer — progress, typing, the strip — so the 2.4 s after the answer passed under
+    /// «thinking» and the turn ended without the ✓).
+    public private(set) var pendingAnswerAt: Date?
+    /// When the strip stopped working / needing the person, and when the bot stopped typing.
+    public private(set) var stripEndedAt: Date?
+    public private(set) var typingEndedAt: Date?
 
     /// An answer edited within this long is being spoken.
     public static let speakingWindow: TimeInterval = 2.5
@@ -38,22 +45,70 @@ public struct RelayOtterMoodState: Equatable, Sendable {
     }
 
     public mutating func noteStrip(_ kind: RelayAgentStrip.Kind?, now: Date) {
+        let busy = kind == .working || kind == .needsYou
+        if busy {
+            self.noteActivityStarts(now: now)
+        }
         if kind == .done && self.strip != .done {
             self.stripDoneAt = now
+        }
+        if (self.strip == .working || self.strip == .needsYou) && !busy {
+            self.stripEndedAt = now
         }
         self.strip = kind
     }
 
-    public mutating func noteTyping(_ typing: Bool) {
+    /// `now` nil: the typing state alone (no run boundaries; tests of the plain priority).
+    public mutating func noteTyping(_ typing: Bool, now: Date? = nil) {
+        if let now {
+            if typing {
+                self.noteActivityStarts(now: now)
+            } else if self.typing {
+                self.typingEndedAt = now
+            }
+        }
         self.typing = typing
     }
 
     public mutating func noteProgress(now: Date) {
+        self.noteActivityStarts(now: now)
         self.lastProgressAt = now
     }
 
     public mutating func noteAnswer(now: Date) {
+        self.noteActivityStarts(now: now)
         self.lastAnswerAt = now
+        self.pendingAnswerAt = now
+    }
+
+    /// Work comes in after the last run had ended: an answer of that run is not this run's (its «done» was then, or
+    /// was due then), so this run ends with a ✓ only if it answers too.
+    private mutating func noteActivityStarts(now: Date) {
+        if self.pendingAnswerAt != nil, !self.busy(now: now), let end = self.activityEnd(), end <= now {
+            self.pendingAnswerAt = nil
+        }
+    }
+
+    private func busy(now: Date) -> Bool {
+        return self.within(self.lastAnswerAt, RelayOtterMoodState.speakingWindow, now: now) || self.thinking(now: now) || self.strip == .needsYou
+    }
+
+    /// When the last run's signs of work end: the answer's speaking window, the progress window, the strip, typing.
+    private func activityEnd() -> Date? {
+        var ends: [Date] = []
+        if let answer = self.lastAnswerAt {
+            ends.append(answer.addingTimeInterval(RelayOtterMoodState.speakingWindow))
+        }
+        if let progress = self.lastProgressAt {
+            ends.append(progress.addingTimeInterval(RelayOtterMoodState.progressWindow))
+        }
+        if let strip = self.stripEndedAt {
+            ends.append(strip)
+        }
+        if let typing = self.typingEndedAt {
+            ends.append(typing)
+        }
+        return ends.max()
     }
 
     private func within(_ date: Date?, _ window: TimeInterval, now: Date) -> Bool {
@@ -85,10 +140,10 @@ public struct RelayOtterMoodState: Equatable, Sendable {
         if self.within(self.stripDoneAt, RelayOtterMoodState.stripDoneDuration, now: now) {
             return .done
         }
-        // The answer stopped streaming: done, once.
-        if let answer = self.lastAnswerAt {
-            let elapsed = now.timeIntervalSince(answer)
-            if elapsed >= RelayOtterMoodState.speakingWindow && elapsed < RelayOtterMoodState.speakingWindow + RelayOtterMoodState.doneDuration {
+        // The run that answered has ended (the answer stopped streaming and nothing else is going on): done, once.
+        if self.pendingAnswerAt != nil, let end = self.activityEnd() {
+            let elapsed = now.timeIntervalSince(end)
+            if elapsed >= 0.0 && elapsed < RelayOtterMoodState.doneDuration {
                 return .done
             }
         }
@@ -100,7 +155,10 @@ public struct RelayOtterMoodState: Equatable, Sendable {
         var candidates: [Date] = []
         if let answer = self.lastAnswerAt {
             candidates.append(answer.addingTimeInterval(RelayOtterMoodState.speakingWindow))
-            candidates.append(answer.addingTimeInterval(RelayOtterMoodState.speakingWindow + RelayOtterMoodState.doneDuration))
+        }
+        if self.pendingAnswerAt != nil, let end = self.activityEnd() {
+            candidates.append(end)
+            candidates.append(end.addingTimeInterval(RelayOtterMoodState.doneDuration))
         }
         if let progress = self.lastProgressAt {
             candidates.append(progress.addingTimeInterval(RelayOtterMoodState.progressWindow))

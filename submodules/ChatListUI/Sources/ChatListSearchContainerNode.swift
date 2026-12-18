@@ -602,6 +602,8 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
     
     public override func didLoad() {
         super.didLoad()
+        // Relay (rc-3 OTTE-012): the filter strip takes the tab bar's place; the floating otter keeps above it.
+        RelayBottomChrome.register(self.filterContainerNode.view)
     }
     
     public override var hasDim: Bool {
