@@ -80,7 +80,9 @@ def run(q):
     headless, card_frames = [], 0
     for t, path in frames:
         texts = q.frame_texts(path)
-        field = [e for e in texts if e.label.strip() == placeholder]
+        # The placeholder may be cut short beside a wide Apps pill («Сооб…»).
+        field = [e for e in texts if e.label.strip() == placeholder or
+                 (e.label.strip().rstrip("…. ") and placeholder.startswith(e.label.strip().rstrip("…. ")) and len(e.label.strip()) >= 4)]
         if not field and not card_frames:
             continue
         card_frames += 1
