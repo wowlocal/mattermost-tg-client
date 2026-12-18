@@ -1,0 +1,134 @@
+{
+ "back-list.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "475c7bd0d682ab62a92a8a8161c8a683f9dd5ecb5b42c34cb9279637725041b8",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -129,
+     440,
+     1085
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     818,
+     232,
+     39
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     857,
+     232,
+     59
+    ],
+    "key": "Button:Длинная страница",
+    "label": "Длинная страница",
+    "type": "Button"
+   }
+  ]
+ },
+ "back-list.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "f7239bddd97b1ddeeb940066768f3eea0bfe96b69ce66b7071eaa2d293bc6421",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -158,
+     440,
+     1114
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     789,
+     231,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     837,
+     231,
+     79
+    ],
+    "key": "Button:Длинная страница",
+    "label": "Длинная страница",
+    "type": "Button"
+   }
+  ]
+ },
+ "back-list.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
+  },
+  "png": "f4233b1ccacd59d05fc5d50a0b092664c840d7a4a4c8d05c869b74dbc666657d",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -129,
+     390,
+     973
+    ],
+    "key": "Button:Dismiss Context Menu",
+    "label": "Dismiss Context Menu",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     706,
+     232,
+     39
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     745,
+     232,
+     59
+    ],
+    "key": "Button:Длинная страница",
+    "label": "Длинная страница",
+    "type": "Button"
+   }
+  ]
+ }
+}

@@ -11,7 +11,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import open_browser  # noqa: E402
+from _common import open_browser, seed_chat_links  # noqa: E402
 
 META = {
     "id": "browser/start-hold-menu",
@@ -25,6 +25,17 @@ META = {
 
 
 def run(q):
+    posted = seed_chat_links(q, 'start-hold')
+    try:
+        _run(q)
+    finally:
+        try:
+            q.seed("person_delete", post_id=posted["id"])
+        except Exception:  # noqa: BLE001 - the original failure is what matters
+            pass
+
+
+def _run(q):
     q.flow_begin("START-HOLD", "start page → hold a From your chats row")
     open_browser(q)
     q.see(id="relay-start-chat-0", timeout=8)

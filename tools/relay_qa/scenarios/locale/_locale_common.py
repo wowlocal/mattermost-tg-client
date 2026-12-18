@@ -1,12 +1,34 @@
 """Shared steps for the Russian-interface scenarios (docs/relay-ru-locale.md). Files starting with _ are not scenarios."""
 
 
+def ipad(q):
+    q.screen()
+    return q.screen_w >= 700
+
+
+def tab_bar(q, en, ru):
+    """A tab of the bar in either language; the iPad's bar has icons only (agent-control's helper finds them)."""
+    if q.find((ru, en), exact=True, ocr="only", below=q.screen_h - 160):
+        q.tap_text((ru, en), exact=True, below=q.screen_h - 160)
+        return
+    import os
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agent-control"))
+    from _qa_common import tab  # noqa: E402
+    tab(q, en, ru)
+
+
+def list_swipe(q, direction, distance):
+    """A swipe on the list: the iPad's Settings is its left column (the centre is the empty detail column)."""
+    q.swipe(direction, at=(0.18, 0.55) if ipad(q) else None, distance=distance)
+
+
 def to_settings(q):
     """The tab bar's Settings tab, in either language."""
-    q.tap_text(("Настройки", "Settings"), exact=True)
+    tab_bar(q, "Settings", "Настройки")
     # Settings keeps its scroll between visits: after the Language row (at the bottom) the first rows sit under the bar
     # (rc-2: Home Screen Widgets made the list one row longer). Back to its top first.
-    q.swipe("down", distance=0.5)
+    list_swipe(q, "down", 0.5)
     q.see(("Сохранённые", "Saved Posts", "Избранное", "Saved Messages"), ocr="only", timeout=6)
 
 
@@ -15,7 +37,7 @@ def open_language(q):
     for _ in range(5):  # rc-2's Settings is longer (Home Screen Widgets, Agent): 3 swipes fell short on a phone
         if q.find(("Язык", "Language"), exact=True, ocr=True):
             break
-        q.swipe("up", distance=0.4)
+        list_swipe(q, "up", 0.4)
     q.tap(("Язык", "Language"), exact=True, ocr=True)
     q.see("Русский", ocr="only", timeout=6)
     q.see("English", ocr="only")

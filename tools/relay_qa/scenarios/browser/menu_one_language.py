@@ -23,7 +23,8 @@ def run(q):
     open_browser(q)
     go(q, "long.html", ("Длинная страница", "Длинная"))
     bar(q, "relay-browser-menu", "Menu", "Меню")
-    q.see(q.L("Minimize to Chat", "Свернуть в чат"), ocr="only", timeout=4)
+    # The phone's ⋯ has «Свернуть в чат»; the iPad keeps Telegram's own ⋯ (no minimize at regular width): «Обновить».
+    q.see(q.L(("Minimize to Chat", "Reload"), ("Свернуть в чат", "Обновить")), ocr="only", timeout=4)
     rows = [e.label for e in q.screen() if e.type == "Button" and 100 < e.y < q.screen_h - 60]
     ru = q.L(False, True)
     foreign = [r for r in rows if (re.fullmatch(r"[A-Za-z .]+", r) if ru else re.search("[А-Яа-яЁё]", r))]

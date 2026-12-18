@@ -13,6 +13,7 @@ META = {
     "tags": ["browser", "regression"],
     "bugs": ["BROW-009"],
     "surfaces": ["relay-browser-menu"],
+    "run_on": {"size": ["default", "small", "large"]},   # phones: the iPad's browser has no «Свернуть в чат» (put-away is off at regular width)
 }
 
 

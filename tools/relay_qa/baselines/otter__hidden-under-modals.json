@@ -1,0 +1,684 @@
+{
+ "back-after-menu.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-17T15:29:06",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-150859-ux-ipad"
+  },
+  "png": "229702d5bfd2335ba093147b247ec1b102d42dc5d38ff439bafe1c4bfcac4b8e",
+  "tree": [
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     734,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     744,
+     1142,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1142,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     378,
+     1148,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     774,
+     1162,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     786,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     916,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     922,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "back-after-menu.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "51dbc9ea8b7b3c7b8416a2680503c253d2fd6b6c6ae88b2d74e3910f31a767c5",
+  "tree": [
+   {
+    "frame": [
+     322,
+     888,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     332,
+     888,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     888,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     895,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     888,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     23,
+     894,
+     394,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     362,
+     908,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     374,
+     888,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     340,
+     680,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     408,
+     686,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "back-after-menu.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
+  },
+  "png": "42db3307af1644d915933af77bf93de15870a7cc9d0d9e10bef1b893cacb0349",
+  "tree": [
+   {
+    "frame": [
+     272,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     282,
+     776,
+     32,
+     40
+    ],
+    "key": "Button:Stickers",
+    "label": "Stickers",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     776,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     783,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     776,
+     40,
+     40
+    ],
+    "key": "Button:Send media",
+    "label": "Send media",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     782,
+     354,
+     50
+    ],
+    "key": "Button:Start ",
+    "label": "Start ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     796,
+     0,
+     0
+    ],
+    "key": "Button:Send",
+    "label": "Send",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:Voice message",
+    "label": "Voice message",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     568,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     574,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "under-menu.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-17T15:29:06",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-150859-ux-ipad"
+  },
+  "png": "de97f57920c6604f672da274825421b9de19764ea35414f5c501d7e737211ac3",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     520,
+     220,
+     42
+    ],
+    "key": "Button:Добавить в папку",
+    "label": "Добавить в папку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     582,
+     220,
+     62
+    ],
+    "key": "Button:Пометить как прочитанное",
+    "label": "Пометить как прочитанное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     644,
+     220,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     686,
+     220,
+     62
+    ],
+    "key": "Button:Выключить уведомления",
+    "label": "Выключить уведомления",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     748,
+     220,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-menu.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "3ce80031a3091e20b1c1f8d944a792b1107f45244c1ec04f5fbb2a9692bad13e",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     440,
+     956
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     208,
+     646,
+     220,
+     42
+    ],
+    "key": "Button:Добавить в папку",
+    "label": "Добавить в папку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     208,
+     708,
+     220,
+     62
+    ],
+    "key": "Button:Пометить как прочитанное",
+    "label": "Пометить как прочитанное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     208,
+     770,
+     220,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     208,
+     812,
+     220,
+     62
+    ],
+    "key": "Button:Выключить уведомления",
+    "label": "Выключить уведомления",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     208,
+     874,
+     220,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-menu.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "04c241338352679a5fa908a9c91ffcb1a27dbdf8ede4e343c638124177bec78a",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     440,
+     956
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     189,
+     538,
+     239,
+     84
+    ],
+    "key": "Button:Добавить в папку",
+    "label": "Добавить в папку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     189,
+     642,
+     239,
+     84
+    ],
+    "key": "Button:Пометить как прочитанное",
+    "label": "Пометить как прочитанное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     189,
+     726,
+     239,
+     53
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     189,
+     779,
+     239,
+     84
+    ],
+    "key": "Button:Выключить уведомления",
+    "label": "Выключить уведомления",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     189,
+     863,
+     239,
+     53
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-menu.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
+  },
+  "png": "cd4855bd4f73f57aebd1ebd5dddeff5dd218e91d86b31ea39e42a1beea153665",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     844
+    ],
+    "key": "Button:Dismiss Context Menu",
+    "label": "Dismiss Context Menu",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     158,
+     574,
+     220,
+     42
+    ],
+    "key": "Button:Add to Folder",
+    "label": "Add to Folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     158,
+     636,
+     220,
+     42
+    ],
+    "key": "Button:Mark as Read",
+    "label": "Mark as Read",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     158,
+     678,
+     220,
+     42
+    ],
+    "key": "Button:Pin",
+    "label": "Pin",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     158,
+     720,
+     220,
+     42
+    ],
+    "key": "Button:Mute",
+    "label": "Mute",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     158,
+     762,
+     220,
+     42
+    ],
+    "key": "Button:Delete",
+    "label": "Delete",
+    "type": "Button"
+   }
+  ]
+ }
+}

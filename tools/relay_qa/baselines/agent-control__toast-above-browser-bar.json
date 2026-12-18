@@ -1,0 +1,816 @@
+{
+ "toast-over-address-field.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "912260846c7900fffbfd4dca5cb748fb3f64d1bdb76efb316703842961f06615",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     440,
+     816
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     109,
+     416,
+     56
+    ],
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     165,
+     416,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     221,
+     416,
+     56
+    ],
+    "key": "relay-typing-site-2",
+    "label": "127.0.0.1/github.html, wowlocal · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     277,
+     416,
+     56
+    ],
+    "key": "relay-typing-site-3",
+    "label": "localhost/dhl.html, DHL Tracking · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     0,
+     886,
+     440,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     886,
+     314,
+     44
+    ],
+    "key": "relay-browser-address-field",
+    "label": "Поиск или адрес",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     336,
+     886,
+     40,
+     44
+    ],
+    "key": "relay-browser-address-clear",
+    "label": "Очистить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-address-cancel",
+    "label": "Закрыть",
+    "type": "Button"
+   }
+  ]
+ },
+ "toast-over-address-field.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "80bb28316b20c20701482de0c4c66108d2242a61ac078244c68e9d7122a3aa12",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     440,
+     816
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     116,
+     416,
+     70
+    ],
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     186,
+     416,
+     70
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     256,
+     416,
+     70
+    ],
+    "key": "relay-typing-site-2",
+    "label": "127.0.0.1/github.html, wowlocal · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     326,
+     416,
+     70
+    ],
+    "key": "relay-typing-site-3",
+    "label": "localhost/dhl.html, DHL Tracking · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     0,
+     886,
+     440,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     886,
+     314,
+     44
+    ],
+    "key": "relay-browser-address-field",
+    "label": "Поиск или адрес",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     336,
+     886,
+     40,
+     44
+    ],
+    "key": "relay-browser-address-clear",
+    "label": "Очистить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-address-cancel",
+    "label": "Закрыть",
+    "type": "Button"
+   }
+  ]
+ },
+ "toast-over-address-field.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
+  },
+  "png": "f09b3ab254fcb2ea69d8c656a19a6d860d892f771e52b5ba966f9282635c8012",
+  "tree": [
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     711
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     102,
+     366,
+     56
+    ],
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · today",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     158,
+     366,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/long.html, Длинная страница · today",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     214,
+     366,
+     56
+    ],
+    "key": "relay-typing-site-2",
+    "label": "127.0.0.1/github.html, wowlocal · today",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     270,
+     366,
+     56
+    ],
+    "key": "relay-typing-site-3",
+    "label": "localhost/dhl.html, DHL Tracking · today",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     0,
+     774,
+     390,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Address",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     774,
+     264,
+     44
+    ],
+    "key": "relay-browser-address-field",
+    "label": "Search or address",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     286,
+     774,
+     40,
+     44
+    ],
+    "key": "relay-browser-address-clear",
+    "label": "Clear",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-address-cancel",
+    "label": "Close",
+    "type": "Button"
+   }
+  ]
+ },
+ "toast-over-browser.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "21ad03126e29215756fdde004832c4c2a57cf98be54139026a6bf063156e2cbe",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     440,
+     816
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     408,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     218,
+     408,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     388,
+     288,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     324,
+     408,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA UX L Start: Payment: I stop before, example.com · Agent Browser · 13 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     408,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved60855, example.com · QA · 14 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     486,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-8",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     486,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-7",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     486,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-7",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     486,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-7",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     486,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-7",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     886,
+     280,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "toast-over-browser.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "d9a1ca984fbcd4fc7541537e3725048ccb2b6b4f1d2740c04275c59bd862da23",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     440,
+     816
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     169,
+     408,
+     70
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     239,
+     408,
+     70
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     383,
+     323,
+     39,
+     44
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     366,
+     408,
+     70
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA UX L Start: Payment: I stop before, example.com · Agent Browser · 14 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     436,
+     408,
+     70
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved60855, example.com · QA · 15 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     563,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-8",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     563,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-7",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     563,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-7",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     563,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-7",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     563,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-7",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     886,
+     280,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "toast-over-browser.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
+  },
+  "png": "34c04f69604eefc744f0742db62760bef86fd59969c74663552cced07e3fd3d9",
+  "tree": [
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     711
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     155,
+     358,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     358,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     338,
+     281,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "All",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     317,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "saved65929, example.com · QA · 12 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     423,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-9",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     423,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-8",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     774,
+     230,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Address",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Back",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Tabs",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Menu",
+    "type": "Button"
+   }
+  ]
+ }
+}

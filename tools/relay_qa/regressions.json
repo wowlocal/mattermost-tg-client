@@ -576,6 +576,54 @@
    "scenario": "otter/hide-toast-undo",
    "bad": "d7aac2b422",
    "stage_should_have_caught": "1 (the spec's «Выдра спряталась · Вернуть» was not followed)"
+  },
+  "BROW-069": {
+   "title": "The otter covers the browser's agent bar («Стоп», «Взять управление»), ⧉/⋯ and the overview's «Готово»",
+   "found_by": "qa rc3-full",
+   "platform": "ios",
+   "scenario": "browser/otter-clear-of-browser-bars",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (the otter's own QA never opened a watched agent page in the browser)"
+  },
+  "BROW-070": {
+   "title": "A sideways swipe on the collapsed address capsule closes the tab (Telegram's swipe back)",
+   "found_by": "qa rc3-full",
+   "platform": "ios",
+   "scenario": "browser/collapsed-bar-swipe-keeps-tab",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "1 (the spec's edge case named the collapsed bar but no flow or scenario swiped it)"
+  },
+  "OTTE-011": {
+   "title": "The otter covers the newest outgoing message's «1 ответ», time and checks in a chat",
+   "found_by": "qa rc3-full",
+   "platform": "ios",
+   "scenario": "chat/delete-only-reply",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (the otter's QA checked the composer and the tab bar, not the last bubbles above them)"
+  },
+  "OTTE-007": {
+   "title": "Android: the otter never leaves «thinking» after the agent's turn",
+   "found_by": "qa / ux-reviewer",
+   "platform": "android",
+   "scenario": "android/otter-moods-task",
+   "bad": "526e07ab2",
+   "stage_should_have_caught": "3 (the otter's Android F10 scenario was written but never run)"
+  },
+  "OTTE-008": {
+   "title": "Android: the otter keeps the previous session's «thinking» after logging out and in",
+   "found_by": "qa / ux-reviewer",
+   "platform": "android",
+   "scenario": "android/otter-relogin-mood",
+   "bad": "526e07ab2",
+   "stage_should_have_caught": "2 (review fix 2 was iOS-only)"
+  },
+  "OTTE-010": {
+   "title": "Android: a top-corner otter lies on the «Floating Otter» switch its menu opens",
+   "found_by": "qa / ux-reviewer",
+   "platform": "android",
+   "scenario": "android/otter-menu-settings",
+   "bad": "526e07ab2",
+   "stage_should_have_caught": "4 (UX compared only the iOS page)"
   }
  },
  "quarantine": {

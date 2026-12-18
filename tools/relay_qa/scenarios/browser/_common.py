@@ -122,3 +122,13 @@ def swipe_bar(q, direction):
     q.screen()
     room = (e.cx if direction == "left" else q.screen_w - e.cx) - 8
     q.swipe(direction, at=e, distance=min(0.45, room / q.screen_w), settle=2.5)
+
+
+def seed_chat_links(q, tag, n=6):
+    """«Из ваших чатов» lists links from the person's own chats: a lane whose person never got any (a fresh rc-3 lane)
+    has no such section. The person posts one message with `n` links in Town Square (SEED, server side); the caller
+    deletes it with `q.seed("person_delete", post_id=…)` afterwards."""
+    links = ["https://%s-%d.example.org/" % (tag, i) for i in range(n)]
+    posted = q.seed("person_post", message="QA %s %s" % (tag, " ".join(links)))
+    q.seed("wait", seconds=4.0)
+    return posted

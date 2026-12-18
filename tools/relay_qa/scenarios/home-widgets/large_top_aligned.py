@@ -18,7 +18,7 @@ META = {
     "flows": ["HOME-F3"],
     "tags": ["home-widgets", "regression"],
     "bugs": ["HOME-013"],
-    "run_on": {"device": ["hw", "rc2", "rc-fresh"]},
+    "run_on": {"device": ["hw", "rc2", "rc-fresh", "rc3-full"]},
 }
 
 ROWS = [{"label": "Пункт %d" % i, "value": "%d шт" % i} for i in range(1, 4)]

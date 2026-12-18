@@ -17,7 +17,7 @@ META = {
     "tags": ["android", "otter", "regression"],
     "bugs": ["OTTE-008"],
     "platforms": ["android"],
-    "run_on": {"device": ["otter-android"]},
+    "run_on": {"device": ["otter-android", "rc2-android"]},
 }
 
 

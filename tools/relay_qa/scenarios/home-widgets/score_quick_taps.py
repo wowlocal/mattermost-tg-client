@@ -24,7 +24,7 @@ META = {
     "tags": ["home-widgets", "regression"],
     "bugs": ["HOME-014"],
     "surfaces": ["relay-home-score-"],
-    "run_on": {"device": ["hw", "rc2", "rc-fresh"]},
+    "run_on": {"device": ["hw", "rc2", "rc-fresh", "rc3-full"]},
 }
 
 # From 2 : 2: Vision does not read a lone «0» (nor reliably a «1»), so the board never draws one here.

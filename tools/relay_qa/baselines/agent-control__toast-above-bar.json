@@ -1,17 +1,17 @@
 {
  "toast-with-bar.rc-ux-large.dark.ru": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182416-ux142-ac-large"
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
   },
-  "png": "9109d3204386886efbb4d10a653348b4a27060a11320f3b9d9a17301b8d016ef",
+  "png": "ba4e1adbdb247578a103b971630e615485f17bc6f2d647201bedb308810909a9",
   "tree": [
    {
     "frame": [
-     198,
-     63,
+     202,
+     64,
      57,
      44
     ],
@@ -67,17 +67,17 @@
  },
  "toast-with-bar.rc-ux-large.light.ru.AX-XL": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182416-ux142-ac-large"
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
   },
-  "png": "4ff870bc197e009732cd8f7d857557b6eec34e5a29a4c6b92303882ee9da13a8",
+  "png": "2c8b94e0d8fc15e0568f79e0d94ad19b22700254fea6d6afad2eb1435aeaae79",
   "tree": [
    {
     "frame": [
-     198,
-     63,
+     202,
+     64,
      57,
      44
     ],
@@ -133,17 +133,17 @@
  },
  "toast-with-bar.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182413-ux142-ac-small"
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
   },
-  "png": "1a81fbd44cc57b9f52a527c77325c0a9e6ac02e3016af4a5756a2d92347ac6bb",
+  "png": "20e138b980e276f6075c43c3604658ee0e00d85ed273ff1605c746fc21ce3ec4",
   "tree": [
    {
     "frame": [
-     171,
-     56,
+     176,
+     57,
      61,
      44
     ],

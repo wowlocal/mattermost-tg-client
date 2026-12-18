@@ -18,6 +18,7 @@ META = {
     "tags": ["browser", "regression"],
     "bugs": ["BROW-042"],
     "surfaces": ["relay-browser-address"],
+    "run_on": {"size": ["default", "small", "large"]},   # phones: the bottom typing bar; the iPad keeps Telegram's top bar
 }
 
 

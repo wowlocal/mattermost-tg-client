@@ -15,7 +15,7 @@ META = {
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F3", "HOME-F14"],
     "tags": ["home-widgets"],
-    "run_on": {"device": ["hw", "rc2", "rc-fresh"]},
+    "run_on": {"device": ["hw", "rc2", "rc-fresh", "rc3-full"]},
 }
 
 

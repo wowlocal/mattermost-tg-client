@@ -13,6 +13,7 @@ META = {
     "spec": "docs/relay-qa-checklist.md",
     "flows": ["N9"],
     "tags": ["browser"],
+    "run_on": {"size": ["default", "small", "large"]},   # phones: Relay's typing list; the iPad keeps Telegram's address list (docs/relay-browser-v2.md, Phase 2)
     "bugs": [],
     "surfaces": ["relay-browser-address", "relay-browser-start"],
 }

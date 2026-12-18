@@ -29,7 +29,12 @@ def run(q):
     asked = mine_since(q, t0 - 3000)
     expect(q, bool(asked), "the request did not reach the server")
     q.flow_begin("AC-NAV-F6", "the person leaves the DM before the agent answers")
-    q.back()
+    close = [e for e in q.screen() if q.screen_w > 700 and e.w == 44 and e.h == 44 and e.y < 100 and e.x > q.screen_w * 0.3]
+    if close:
+        # iPad: the DM is the detail column's own screen; the person leaves it with Telegram's ✕ (no ‹ there).
+        q.tap_xy(close[0].cx, close[0].cy, "✕ of the DM in the detail column (iPad)")
+    else:
+        q.back()
     time.sleep(1.2)
     expect(q, screen(q).get("kind") == "chats", "not on the chat list")
     out = ui(q, "ui_navigate", route={"to": "settings", "page": "appearance"}, origin_post=asked[0]["id"])

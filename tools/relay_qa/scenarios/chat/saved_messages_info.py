@@ -45,7 +45,10 @@ def run(q):
     time.sleep(2)
     q.shot("saved-empty-title-tapped")
     q.see(("Send media", "Отправить медиа"), timeout=4)
-    q.not_see(("Links", "Ссылки", "Media", "Медиа"), ocr="only", timeout=1)
+    # iPad: the chat list's search (left column) has its own «Медиа · Ссылки» filter tabs; only the chat's column counts.
+    left = q.screen_w * 0.4 if q.screen_w >= 700 else -1
+    tabs = [t for t in q.find(("Links", "Ссылки", "Media", "Медиа"), ocr="only") if t.cx > left]
+    q.check(not tabs, "no shared-media tabs after a tap on an empty Saved Messages' title: %s" % [t.label for t in tabs])
 
     q.step("Send a link, then tap the title: the info shows its Links tab")
     q.tap_text(("Message", "Сообщение"), exact=True)
