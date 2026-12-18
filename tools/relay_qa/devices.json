@@ -763,6 +763,23 @@
         "lang": "ru",
         "telegram_lang": "ru"
       }
+    ],
+    "rc3-fresh-ru": [
+      {
+        "device": "rc-fresh",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc3-ax": [
+      {
+        "device": "rc-fresh",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      }
     ]
   },
   "env": {

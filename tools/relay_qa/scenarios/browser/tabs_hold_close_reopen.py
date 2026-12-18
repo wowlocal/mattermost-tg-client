@@ -8,7 +8,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import open_browser, open_tabs, own_tabs, two_tabs  # noqa: E402
+from _common import menu_row, open_browser, open_tabs, own_tabs, two_tabs  # noqa: E402
 
 META = {
     "id": "browser/tabs-hold-close-reopen",
@@ -28,7 +28,8 @@ def run(q):
     before = own_tabs(q)
     q.step("Hold ⧉ → «Закрыть вкладку»")
     q.long_press(id="relay-browser-tabs", hold=1.0)
-    q.tap_text(("Закрыть вкладку", "Close Tab"))
+    label, exact = menu_row(q, "Закрыть вкладку", "Close Tab")
+    q.tap_text(label, exact=exact)
     q.not_see(id="relay-browser-address", timeout=6)
     q.shot("tab-closed")
     q.step("Open the browser again: hold ⧉ → «Открыть закрытую вкладку»")
@@ -37,9 +38,9 @@ def run(q):
     # The browser tile's start page is one tab more; DHL is one less.
     q.expect_delta(before, middle, "relay-tab-card-yours", 0, "DHL closed (−1), the Browser tile's start page opened (+1)")
     q.long_press(id="relay-browser-tabs", hold=1.0)
-    q.see(("Открыть закрытую", "Reopen Closed"), ocr="only", timeout=6)
+    label, exact = menu_row(q, "Открыть закрытую", "Reopen Closed")
     q.shot("tabs-menu-reopen")
-    q.tap_text(("Открыть закрытую", "Reopen Closed"))
+    q.tap_text(label, exact=exact)
     q.see("DHL", ocr="only", timeout=12)
     q.shot("tab-reopened")
     open_tabs(q)

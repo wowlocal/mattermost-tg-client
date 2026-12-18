@@ -5,13 +5,16 @@ collapse (the pan is off when the bar is collapsed)»).
 Found by the rc-3 full-suite QA (2026-12-17) on d7aac2b422: scroll a page so the bar collapses into the small
 capsule, swipe the capsule to the right (as on the full bar to change tabs) → Telegram's swipe back takes it and the
 tab is closed. The same swipe on the page itself, or on the full bar, keeps the browser.
+
+Fixed (rc-3 round 2): the collapsed capsule walks the tabs like the full bar (Safari's small bar), so with DNS before
+the long page the swipe shows DNS; the long page stays a tab.
 """
 import os
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import go, only_this_tab, own_tabs  # noqa: E402
+from _common import go, only_this_tab, open_tabs, own_tabs  # noqa: E402
 
 META = {
     "id": "browser/collapsed-bar-swipe-keeps-tab",
@@ -28,6 +31,10 @@ META = {
 def run(q):
     q.flow_begin("UI4-F3", "the collapsed bar swiped sideways")
     only_this_tab(q)
+    go(q, "dns.html", "RTX 5070")
+    open_tabs(q)
+    q.tap(id="relay-tab-overview-new")
+    q.see(id="relay-browser-start-page", timeout=10)
     go(q, "long.html", "Статья")
     before = own_tabs(q)
     q.step("Scroll the page so the bar collapses")
@@ -41,6 +48,10 @@ def run(q):
     q.shot("after-swipe")
     q.check(bool(q.wait_for(id="relay-browser-address", timeout=3)),
             "the browser is still open after a sideways swipe on its collapsed capsule (it was closed)")
-    q.see("Статья", ocr="only", timeout=4)
-    after = own_tabs(q)
+    q.see("RTX 5070", ocr="only", timeout=8)
+    q.shot("previous-tab")
+    open_tabs(q)
+    after = q.inventory("relay-tab-card")
     q.expect_delta(before, after, "relay-tab-card-yours", 0, "a swipe on the collapsed bar closes no tab")
+    q.see("Длинная страница", type="Button", ocr=False)
+    q.tap(id="relay-tab-overview-done")

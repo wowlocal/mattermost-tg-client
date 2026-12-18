@@ -7,7 +7,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import go, only_this_tab, open_tabs, own_tabs  # noqa: E402
+from _common import go, menu_row, only_this_tab, open_tabs, own_tabs  # noqa: E402
 
 META = {
     "id": "browser/tabs-hold-new-tab",
@@ -29,7 +29,7 @@ def run(q):
     q.step("Touch and hold ⧉")
     q.long_press(id="relay-browser-tabs", hold=1.0)
     q.see(("Новая вкладка", "New Tab"), ocr="only", timeout=6)
-    q.see(("Закрыть вкладку", "Close Tab"), ocr="only", timeout=3)
+    menu_row(q, "Закрыть вкладку", "Close Tab", timeout=3)
     q.shot("tabs-menu")
     q.tap_text(("Новая вкладка", "New Tab"))
     q.see(id="relay-browser-start-page", timeout=10)
