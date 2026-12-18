@@ -62,7 +62,11 @@ def flow(q, cmd):
     q.shot("thinking")
     q.step("The task ends: done, then idle")
     q.seed("agent_result", id=cmd["id"], wait=40)
-    q.seed("agent_cancel", id=cmd["id"])  # the task ends (the bot's turn is over)
+    q.seed("agent_cancel", id=cmd["id"])
+    # The bot's turn ends as a real one does: its answer in the DM (the bridge's RelayAgentTurns ends the turn; without
+    # it the page stays «Thinking about the next step» for the 3 min keep-awake gap). OTTE-007: on the bad build the
+    # otter kept thinking under an idle page.
+    q.seed("bot_post", message="✓ 1 шаг · DNS открыт")
     end = wait_mood(q, ("done", "idle"), timeout=40)
     expect(q, end is not None, "the otter did not come back from thinking")
     if end == "done":
