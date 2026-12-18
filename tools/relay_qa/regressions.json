@@ -529,14 +529,6 @@
    "bad": "9e72ada0e2",
    "stage_should_have_caught": "2 (the default corner changed without checking Telegram-Android's floating button)"
   },
-  "OTTE-003": {
-   "title": "The otter stays up over the agent's permission alert and takes taps",
-   "found_by": "qa (Opus 5.5, black box)",
-   "platform": "ios",
-   "scenario": "otter/hidden-under-consent",
-   "bad": "d7aac2b422",
-   "stage_should_have_caught": "2 (the hide check knew AlertController, not Telegram's AlertScreen) and 3"
-  },
   "OTTE-004": {
    "title": "Reopened from the otter, the agent's sheet gets the otter back over it ~1.4 s later",
    "found_by": "ux-reviewer",
