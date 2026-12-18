@@ -8,6 +8,7 @@ def ipad(q):
 
 def tab_bar(q, en, ru):
     """A tab of the bar in either language; the iPad's bar has icons only (agent-control's helper finds them)."""
+    q.screen()
     if q.find((ru, en), exact=True, ocr="only", below=q.screen_h - 160):
         q.tap_text((ru, en), exact=True, below=q.screen_h - 160)
         return
