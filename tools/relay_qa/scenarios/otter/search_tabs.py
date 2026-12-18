@@ -20,7 +20,13 @@ def run(q):
     to_root(q, "chats")
     H(q)
     q.flow_begin("OTTER-F1", "the chat list's search")
-    q.tap_text(q.L("Search", "Поиск"))
+    # The search field folds away once the list has scrolled: a pull down brings it back.
+    for _ in range(2):
+        if q.find(q.L("Search", "Поиск"), ocr="only", above=q.screen_h * 0.4):
+            break
+        q.swipe("down", at=(0.5, 0.45), distance=0.25)
+        time.sleep(1.0)
+    q.tap_text(q.L("Search", "Поиск"), above=q.screen_h * 0.4)
     time.sleep(1.2)
     q.type("Saved")
     time.sleep(1.5)
