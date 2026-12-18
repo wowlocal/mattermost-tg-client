@@ -784,6 +784,10 @@ final class RelayOtter {
             }
             let probe = CGPoint(x: frame.midX, y: frame.midY)
             let coveredByLater = stack.contains(where: { controller in
+                // As in `covered`: the agent's sheet being parked never counts (rc-3 review).
+                if let sheet = controller as? ChatControllerImpl, sheet.relayAgentSheet {
+                    return false
+                }
                 guard !(controller is TabBarController), controller.isViewLoaded, controller.view.window != nil, !view.isDescendant(of: controller.view) else {
                     return false
                 }
