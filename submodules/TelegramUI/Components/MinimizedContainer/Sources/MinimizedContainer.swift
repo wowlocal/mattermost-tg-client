@@ -169,9 +169,20 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
         
         func animateIn() {
             if MinimizedContainerImpl.relaySwapsHeaderAtOnce?(self.item.controller) == true {
-                // Relay: the bar's header takes the controller's place at once (see `relaySwapsHeaderAtOnce`).
+                // Relay (rc-3, after AGEN-016): Telegram's 0.25 s cross-fade, staggered so the two titles (the sheet's
+                // sits lower) are never both drawn clearly: the controller's own header fades out over the first
+                // 0.12 s while the bar's fades in from 0.08 s to 0.25 s. Under the bar's opaque header the controller's
+                // comes back afterwards, so the picture the bar keeps of it (and the card on its way up) has it.
                 self.headerNode.layer.removeAnimation(forKey: "opacity")
                 self.headerNode.alpha = 1.0
+                self.headerNode.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.17, delay: 0.08, timingFunction: CAMediaTimingFunctionName.easeOut.rawValue)
+                if let navigationBar = self.item.controller.navigationBar, navigationBar.alpha > 0.0 {
+                    navigationBar.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.12, timingFunction: CAMediaTimingFunctionName.easeIn.rawValue, removeOnCompletion: false, completion: { [weak navigationBar] _ in
+                        Queue.mainQueue().after(0.15) {
+                            navigationBar?.layer.removeAnimation(forKey: "opacity")
+                        }
+                    })
+                }
                 return
             }
             self.headerNode.alpha = 0.0
