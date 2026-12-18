@@ -618,20 +618,20 @@
    "stage_should_have_caught": "3 (the otter's QA checked the composer and the tab bar, not the last bubbles above them)"
   },
   "OTTE-007": {
-   "title": "Android: the otter never leaves «thinking» after the agent's turn",
-   "found_by": "qa / ux-reviewer",
+   "title": "Android: the otter never leaves «thinking» after the agent's turn (no done, no idle)",
+   "found_by": "qa (otter, rc-3)",
    "platform": "android",
    "scenario": "android/otter-moods-task",
    "bad": "526e07ab2",
-   "stage_should_have_caught": "3 (the otter's Android F10 scenario was written but never run)"
+   "stage_should_have_caught": "3 (known before rc-3 QA, F10 not run on Android)"
   },
   "OTTE-008": {
    "title": "Android: the otter keeps the previous session's «thinking» after logging out and in",
-   "found_by": "qa / ux-reviewer",
+   "found_by": "qa (otter, rc-3)",
    "platform": "android",
    "scenario": "android/otter-relogin-mood",
    "bad": "526e07ab2",
-   "stage_should_have_caught": "2 (review fix 2 was iOS-only)"
+   "stage_should_have_caught": "3"
   },
   "OTTE-010": {
    "title": "Android: a top-corner otter lies on the «Floating Otter» switch its menu opens",
@@ -640,6 +640,46 @@
    "scenario": "android/otter-menu-settings",
    "bad": "526e07ab2",
    "stage_should_have_caught": "4 (UX compared only the iOS page)"
+  },
+  "OTTE-002": {
+   "title": "iOS: in the browser the otter covers the bar's ⧉ and ⋯; a tap on ⋯'s top opens the agent's sheet",
+   "found_by": "qa (otter, rc-3)",
+   "platform": "ios",
+   "scenario": "otter/browser-bar",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "2 (spec left «the browser's bar counts as a composer?» open) and 3"
+  },
+  "OTTE-003": {
+   "title": "iOS: the otter stays up over the agent's permission alert and takes taps (opens the sheet behind it)",
+   "found_by": "qa (otter, rc-3)",
+   "platform": "ios",
+   "scenario": "otter/hidden-under-consent",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (OTTER-F12 checked only a chat row's menu)"
+  },
+  "OTTE-009": {
+   "title": "iOS: the hide toast's hint names «Настройки › Агент» (no such row) and runs to 5 lines on the iPad",
+   "found_by": "qa (otter, rc-3)",
+   "platform": "ios",
+   "scenario": "otter/hide-toast-undo",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (hide-restore never read or used the toast)"
+  },
+  "OTTE-012": {
+   "title": "iOS: on the chat list's search the otter covers the right end of the search filter strip",
+   "found_by": "qa (otter, rc-3)",
+   "platform": "ios",
+   "scenario": "otter/search-tabs",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "2 (obstruction list: tab bar, composer, minimized bar, keyboard; not the search strip) and 3"
+  },
+  "OTTE-013": {
+   "title": "iOS: a real agent turn ends without the otter's «done»",
+   "found_by": "qa (otter, rc-3)",
+   "platform": "ios",
+   "scenario": "otter/moods-hermes",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (F10/F11 scenarios used the demo strip and seeded posts, never a real turn)"
   }
  },
  "quarantine": {

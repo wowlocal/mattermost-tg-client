@@ -20,22 +20,19 @@ def run(q):
     to_root(q, "chats")
     H(q)
     q.flow_begin("OTTER-F1", "the chat list's search")
-    # The search field folds away once the list has scrolled: a pull down brings it back.
-    for _ in range(2):
-        if q.find(q.L("Search", "Поиск"), ocr="only", above=q.screen_h * 0.4):
-            break
-        q.swipe("down", at=(0.5, 0.45), distance=0.25)
+    if not q.find(q.L("Search", "Поиск"), ocr="only"):
+        q.swipe("down", at=(0.5, 0.35), distance=0.2)   # the list scrolled: pull the search field back in
         time.sleep(1.0)
-    q.tap_text(q.L("Search", "Поиск"), above=q.screen_h * 0.4)
+    q.tap_text(q.L("Search", "Поиск"))
     time.sleep(1.2)
     q.type("Saved")
     time.sleep(1.5)
     q.screen()
     strip = []
     for pair in FILTERS:
-        strip += [t for t in q.find(q.L(*pair), exact=True, ocr="only") if t.cy > q.screen_h * 0.75]
+        strip += [t for t in q.find(q.L(*pair), exact=True, type="Button") if t.cy > q.screen_h * 0.75]
     expect(q, bool(strip), "no search filter strip at the bottom")
-    top = min(t.y for t in strip) - 8   # the strip's capsule reaches a little above its labels
+    top = min(t.y for t in strip)
     o = otter(q)
     q.log("otter %.0f..%.0f, filter strip top ~%.0f (%s)" % (o.y, o.y + o.h, top, ", ".join(t.label for t in strip)))
     q.shot("search")

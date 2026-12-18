@@ -14,7 +14,7 @@ from _otter_common import (BOT, H, OTTER, composer, expect, open_chat, otter, ot
                            to_root)
 
 META = {"id": "otter/moods-hermes", "title": "The real agent's turn drives the otter: thinking, speaking, done, idle",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F10", "OTTER-F11"], "tags": ["otter"],
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F10", "OTTER-F11"], "tags": ["otter", "regression"], "bugs": ["OTTE-013"],
         "surfaces": [OTTER], "run_on": {"device": ["otter-dave"]}}
 
 ASK = ("Открой http://127.0.0.1:8895/dns.html в браузере и скажи одним предложением, сколько там товаров. "
@@ -65,7 +65,8 @@ def run(q):
     q.log("mood sequence: %s" % " → ".join(seq))
     q.shot("end")
     expect(q, "thinking" in seq, "the otter never thought during the agent's turn (%s)" % seq)
-    expect(q, "speaking" in seq or "done" in seq, "the otter neither spoke nor finished during the answer (%s)" % seq)
+    expect(q, "speaking" in seq, "the otter did not speak while the answer came in (%s)" % seq)
+    expect(q, "done" in seq, "the turn ended without the otter's «done» (✓, the happy jump) (%s)" % seq)
     expect(q, seq[-1] == "idle", "the otter did not settle back to idle after the turn (%s)" % seq)
     q.setup("agent-browser", do="forget")
     to_root(q, "chats")
