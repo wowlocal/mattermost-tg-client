@@ -17,6 +17,14 @@ def run(q):
     title = q.see(("Apps", "Приложения"), ocr="only")
     # Drag the sheet itself down by its title, as a person does: with few apps (a fresh account) the drawer is short
     # and the middle of the screen is the dimmed chat list, which a drag does not move.
-    q.swipe("down", at=title, distance=0.4)
+    if q.screen_w >= 700:
+        # iPad: the Apps button opens the full Apps tab (docs/relay-apps-drawer.md), left by the Chats tab.
+        import os
+        import sys
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agent-control"))
+        from _qa_common import tab  # noqa: E402
+        tab(q, "Chats", "Чаты")
+    else:
+        q.swipe("down", at=title, distance=0.4)
     q.not_see(("Pull up for all", "Потяните вверх"), ocr="only", timeout=3)
     q.see(("Chats", "Чаты"), exact=True)
