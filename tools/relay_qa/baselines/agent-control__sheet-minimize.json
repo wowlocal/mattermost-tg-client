@@ -133,17 +133,17 @@
  },
  "bar-after-relaunch.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182413-ux142-ac-small"
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
   },
-  "png": "dd42296b41c2880d27ccc2ece3b2ea00bbfd59e08822ec1440ac8f21852482c4",
+  "png": "fd523f2ee5d274fc8c6972d6bb60281a3d6cb68851b6062f072dc8e604f0f227",
   "tree": [
    {
     "frame": [
-     171,
-     56,
+     176,
+     57,
      61,
      44
     ],
@@ -507,12 +507,12 @@
  },
  "bar-in-chat.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182413-ux142-ac-small"
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
   },
-  "png": "2de24cf52086548745342648264153000b0d4fb0655a268b1edc8fce82676fb6",
+  "png": "c2b36ef07cd0c615c365969817f3a7fbf10f42e59d86fbf739ae6c21201aa758",
   "tree": [
    {
     "frame": [
@@ -539,6 +539,28 @@
    {
     "frame": [
      26,
+     714,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     721,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
      714,
      40,
      40
@@ -791,6 +813,226 @@
    }
   ]
  },
+ "chat-under.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-17T15:29:06",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-150859-ux-ipad"
+  },
+  "png": "9c03c017b4d383734e73c3792219e97f6995a61c23fcad1617af96af0179d003",
+  "tree": [
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     734,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     744,
+     1142,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1142,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     378,
+     1148,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     774,
+     1162,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     786,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "closed.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-17T15:29:06",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-150859-ux-ipad"
+  },
+  "png": "a3d0e7014bffc3233297a979f0a4141b7cff6a96c2f8fa548582d8f71581f225",
+  "tree": [
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     734,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     744,
+     1142,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1142,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     378,
+     1148,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     774,
+     1162,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     786,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
  "closed.rc-ux-large.dark.ru": {
   "approved": {
    "at": "2026-12-16T19:37:11",
@@ -903,17 +1145,17 @@
  },
  "closed.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182413-ux142-ac-small"
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
   },
-  "png": "5b3742e44ab9c31340cd0f684b334e3b96880631719b80640ddbbcac330eec89",
+  "png": "b07b49febe9cbb7df1fd1bff3572b62b50dc222189be10ad7530547c2ab1a152",
   "tree": [
    {
     "frame": [
-     171,
-     56,
+     176,
+     57,
      61,
      44
     ],
@@ -1066,6 +1308,50 @@
    }
   ]
  },
+ "sheet-minimized.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-17T15:29:06",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-150859-ux-ipad"
+  },
+  "png": "aae48d8be02ffe3aa61d10436b9dfa3f758abd867fc4c9909c6fb9464cb328a1",
+  "tree": [
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "sheet-minimized.rc-ux-large.dark.ru": {
   "approved": {
    "at": "2026-12-16T19:37:11",
@@ -1200,17 +1486,17 @@
  },
  "sheet-minimized.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182413-ux142-ac-small"
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
   },
-  "png": "b3c94695ca0761728990625512d5286e47bc47971d0f6155874bacfda0284de3",
+  "png": "b9ba4e2e846ec09258d9fc4018a08c52dc67b0a9fee32a785371f02ae7249023",
   "tree": [
    {
     "frame": [
-     171,
-     56,
+     176,
+     57,
      61,
      44
     ],
@@ -1396,6 +1682,94 @@
    }
   ]
  },
+ "sheet-open.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-17T15:29:06",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-150859-ux-ipad"
+  },
+  "png": "7a2a466c26bdaa7a51bb72261c016b4dcf91b8c36561b3eacd0d2a984d751d47",
+  "tree": [
+   {
+    "frame": [
+     114,
+     232,
+     605,
+     746
+    ],
+    "key": "relay-agent-sheet",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     619,
+     930,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     629,
+     930,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     930,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     217,
+     936,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     659,
+     950,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     671,
+     930,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
  "sheet-open.rc-ux-large.dark.ru": {
   "approved": {
    "at": "2026-12-16T19:37:11",
@@ -1574,12 +1948,12 @@
  },
  "sheet-open.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-16T20:52:55",
-   "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-201626-fk-ph-small"
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
   },
-  "png": "6e38835ef9b8e994b3afb4e9f8cd6d985f365f86f17744494ffdb458451823c9",
+  "png": "f5bf11f4227093c9ffa1f8764f1a531bdc0676e1e93897b094331be34e4143da",
   "tree": [
    {
     "frame": [
@@ -1591,116 +1965,6 @@
     "key": "relay-agent-sheet",
     "label": "",
     "type": "Group"
-   },
-   {
-    "frame": [
-     9,
-     105,
-     336,
-     42
-    ],
-    "key": "Button:Add to Home Screen",
-    "label": "Add to Home Screen",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     105,
-     336,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     212,
-     270,
-     42
-    ],
-    "key": "Button:Add to Home Screen",
-    "label": "Add to Home Screen",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     212,
-     270,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     318,
-     306,
-     42
-    ],
-    "key": "Button:Add to Home Screen",
-    "label": "Add to Home Screen",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     318,
-     306,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     425,
-     296,
-     42
-    ],
-    "key": "Button:Add to Home Screen",
-    "label": "Add to Home Screen",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     425,
-     296,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     532,
-     330,
-     42
-    ],
-    "key": "Button:Add to Home Screen",
-    "label": "Add to Home Screen",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     532,
-     330,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
    },
    {
     "frame": [
@@ -1727,6 +1991,28 @@
    {
     "frame": [
      26,
+     776,
+     84,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     783,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     116,
      776,
      40,
      40

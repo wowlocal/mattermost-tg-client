@@ -1,0 +1,189 @@
+{
+ "push-and-mentions.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "7a1c4819ec21f2731ff71dcea8ca8ca46fa22176797662fda40f839b94e65091",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     408,
+     52
+    ],
+    "key": "Button:Вся активность",
+    "label": "Вся активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     219,
+     408,
+     52
+    ],
+    "key": "Button:Упоминания, личные и групповые сообщения",
+    "label": "Упоминания, личные и групповые сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     271,
+     408,
+     52
+    ],
+    "key": "Button:Не присылать",
+    "label": "Не присылать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     408,
+     52
+    ],
+    "key": "Button:В сети, отошёл или не в сети",
+    "label": "В сети, отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     432,
+     408,
+     52
+    ],
+    "key": "Button:Отошёл или не в сети",
+    "label": "Отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     484,
+     408,
+     52
+    ],
+    "key": "Button:Не в сети",
+    "label": "Не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     32,
+     893,
+     344,
+     50
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     0,
+     878,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "push-and-mentions.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "6c93c0436adceb484013fda9ad45c38ddade154f3a87cce3adcd9e74fecb3f6d",
+  "tree": [
+   {
+    "frame": [
+     16,
+     175,
+     408,
+     64
+    ],
+    "key": "Button:Вся активность",
+    "label": "Вся активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     239,
+     408,
+     64
+    ],
+    "key": "Button:Упоминания, личные и групповые сообщения",
+    "label": "Упоминания, личные и групповые сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     303,
+     408,
+     64
+    ],
+    "key": "Button:Не присылать",
+    "label": "Не присылать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     432,
+     408,
+     64
+    ],
+    "key": "Button:В сети, отошёл или не в сети",
+    "label": "В сети, отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     496,
+     408,
+     64
+    ],
+    "key": "Button:Отошёл или не в сети",
+    "label": "Отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     560,
+     408,
+     64
+    ],
+    "key": "Button:Не в сети",
+    "label": "Не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     878,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ }
+}

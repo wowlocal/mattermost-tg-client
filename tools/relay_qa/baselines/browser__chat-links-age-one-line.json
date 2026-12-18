@@ -1,0 +1,563 @@
+{
+ "chat-links-all.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-17T15:29:06",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-150859-ux-ipad"
+  },
+  "png": "071b9e9327218d85816a436fcb0234b288c3c431b7535e36c3e41cad67c142f8",
+  "tree": [
+   {
+    "frame": [
+     114,
+     232,
+     605,
+     746
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     130,
+     324,
+     573,
+     68
+    ],
+    "key": "Button:QA BROW-067 https://qq.example.org/ http",
+    "label": "QA BROW-067 https://qq.example.org/ https://qqq.example.org/ https://qqqq.example.org/ htt",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     392,
+     573,
+     68
+    ],
+    "key": "Button:qq.example.org",
+    "label": "qq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     460,
+     573,
+     68
+    ],
+    "key": "Button:qqq.example.org",
+    "label": "qqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     528,
+     573,
+     68
+    ],
+    "key": "Button:qqqq.example.org",
+    "label": "qqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     596,
+     573,
+     68
+    ],
+    "key": "Button:qqqqq.example.org",
+    "label": "qqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     664,
+     573,
+     68
+    ],
+    "key": "Button:qqqqqq.example.org",
+    "label": "qqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     732,
+     573,
+     68
+    ],
+    "key": "Button:qqqqqqq.example.org",
+    "label": "qqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     800,
+     573,
+     68
+    ],
+    "key": "Button:qqqqqqqq.example.org",
+    "label": "qqqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     868,
+     573,
+     68
+    ],
+    "key": "Button:qqqqqqqqq.example.org",
+    "label": "qqqqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     936,
+     573,
+     68
+    ],
+    "key": "Button:qqqqqqqqqq.example.org",
+    "label": "qqqqqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     1004,
+     573,
+     68
+    ],
+    "key": "Button:qqqqqqqqqqq.example.org",
+    "label": "qqqqqqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     1072,
+     573,
+     68
+    ],
+    "key": "Button:qqqqqqqqqqqq.example.org",
+    "label": "qqqqqqqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     1140,
+     573,
+     68
+    ],
+    "key": "Button:qqqqqqqqqqqqq.example.org",
+    "label": "qqqqqqqqqqqqq.example.org",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "19062e93d9e85383cabdf307a2cfee5c66eb90979f249f75b829ca0881dad5a2",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     440,
+     892
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     156,
+     408,
+     68
+    ],
+    "key": "Button:QA BROW-067 https://qq.example.org/ http",
+    "label": "QA BROW-067 https://qq.example.org/ https://qqq.example.org/ https://qqqq.example.org/ htt",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     224,
+     408,
+     87
+    ],
+    "key": "Button:qq.example.org",
+    "label": "qq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     311,
+     408,
+     87
+    ],
+    "key": "Button:qqq.example.org",
+    "label": "qqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     398,
+     408,
+     87
+    ],
+    "key": "Button:qqqq.example.org",
+    "label": "qqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     485,
+     408,
+     87
+    ],
+    "key": "Button:qqqqq.example.org",
+    "label": "qqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     572,
+     408,
+     87
+    ],
+    "key": "Button:qqqqqq.example.org",
+    "label": "qqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     659,
+     408,
+     87
+    ],
+    "key": "Button:qqqqqqq.example.org",
+    "label": "qqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     746,
+     408,
+     87
+    ],
+    "key": "Button:qqqqqqqq.example.org",
+    "label": "qqqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     833,
+     408,
+     87
+    ],
+    "key": "Button:qqqqqqqqq.example.org",
+    "label": "qqqqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     340,
+     814,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     408,
+     820,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "chat-links-all.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "bfe789c59c12473c6ee034f94a149130c63c469290148282efafe07335043364",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     440,
+     892
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     156,
+     408,
+     119
+    ],
+    "key": "Button:QA BROW-067 https://qq.example.org/ http",
+    "label": "QA BROW-067 https://qq.example.org/ https://qqq.example.org/ https://qqqq.example.org/ htt",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     275,
+     408,
+     119
+    ],
+    "key": "Button:qq.example.org",
+    "label": "qq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     394,
+     408,
+     119
+    ],
+    "key": "Button:qqq.example.org",
+    "label": "qqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     513,
+     408,
+     119
+    ],
+    "key": "Button:qqqq.example.org",
+    "label": "qqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     632,
+     408,
+     119
+    ],
+    "key": "Button:qqqqq.example.org",
+    "label": "qqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     751,
+     408,
+     119
+    ],
+    "key": "Button:qqqqqq.example.org",
+    "label": "qqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     870,
+     408,
+     119
+    ],
+    "key": "Button:qqqqqqq.example.org",
+    "label": "qqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     340,
+     814,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     408,
+     820,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "chat-links-all.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
+  },
+  "png": "0290fcca824dc638dfdfdcab564bade30dd2e71a9c987bf0a0a6a2220710cb82",
+  "tree": [
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     787
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     149,
+     358,
+     87
+    ],
+    "key": "Button:QA BROW-067 https://qq.example.org/ http",
+    "label": "QA BROW-067 https://qq.example.org/ https://qqq.example.org/ https://qqqq.example.org/ htt",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     236,
+     358,
+     87
+    ],
+    "key": "Button:qq.example.org",
+    "label": "qq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     323,
+     358,
+     87
+    ],
+    "key": "Button:qqq.example.org",
+    "label": "qqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     410,
+     358,
+     87
+    ],
+    "key": "Button:qqqq.example.org",
+    "label": "qqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     497,
+     358,
+     87
+    ],
+    "key": "Button:qqqqq.example.org",
+    "label": "qqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     584,
+     358,
+     87
+    ],
+    "key": "Button:qqqqqq.example.org",
+    "label": "qqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     671,
+     358,
+     87
+    ],
+    "key": "Button:qqqqqqq.example.org",
+    "label": "qqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     758,
+     358,
+     87
+    ],
+    "key": "Button:qqqqqqqq.example.org",
+    "label": "qqqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     702,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     708,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

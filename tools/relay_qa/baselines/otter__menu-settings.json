@@ -1,0 +1,398 @@
+{
+ "agent-settings.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-17T15:29:06",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-150859-ux-ipad"
+  },
+  "png": "fa19e257bb51e32d5bf8ea14d0a7fc301ea2a75e1a94f5fb1c81e893b9665552",
+  "tree": [
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     145,
+     482,
+     44
+    ],
+    "key": "Button:Agent Browser",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "agent-settings.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "7ccac09388a52348f06a295f23f56eba006c9c8c47eab31e35ec817f61bc09be",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     408,
+     44
+    ],
+    "key": "Button:Agent Browser",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     340,
+     814,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     408,
+     820,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "agent-settings.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
+  },
+  "png": "26bff522d5f6da984bb1dc0d4a61d6da0cd7b2374ee72dca8906a690693161ec",
+  "tree": [
+   {
+    "frame": [
+     16,
+     160,
+     358,
+     44
+    ],
+    "key": "Button:Agent Browser",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     702,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     708,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "menu.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-17T15:29:06",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-150859-ux-ipad"
+  },
+  "png": "9350e8617957f23e206e0c01e1897cf4ce2a60ec40a07dd76aafdb767606f1da",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     590,
+     901,
+     228,
+     62
+    ],
+    "key": "Button:Спросить про этот экран",
+    "label": "Спросить про этот экран",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     590,
+     963,
+     228,
+     42
+    ],
+    "key": "Button:Скрыть выдру",
+    "label": "Скрыть выдру",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     590,
+     1005,
+     228,
+     42
+    ],
+    "key": "Button:Настройки",
+    "label": "Настройки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "menu.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-17T15:07:15",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-140822-ux-large"
+  },
+  "png": "3034ec52e560923120034ef3964500eafd81086bd0f155001d685339af87aa8f",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     440,
+     956
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     196,
+     601,
+     228,
+     62
+    ],
+    "key": "Button:Спросить про этот экран",
+    "label": "Спросить про этот экран",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     196,
+     663,
+     228,
+     42
+    ],
+    "key": "Button:Скрыть выдру",
+    "label": "Скрыть выдру",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     196,
+     705,
+     228,
+     42
+    ],
+    "key": "Button:Настройки",
+    "label": "Настройки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     340,
+     764,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     408,
+     770,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "menu.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-17T14:10:22",
+   "by": "ux-reviewer",
+   "commit": "d7aac2b422600a030ecc4a25a5da6b03a5282a8c",
+   "run": "20261217-131705-ux-small"
+  },
+  "png": "9d88eef0372cadbbd6850b6d9b628f428d581b1d7365772bfecbefb0557b7935",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     844
+    ],
+    "key": "Button:Dismiss Context Menu",
+    "label": "Dismiss Context Menu",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     123,
+     509,
+     251,
+     42
+    ],
+    "key": "Button:Ask About This Screen",
+    "label": "Ask About This Screen",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     123,
+     551,
+     251,
+     42
+    ],
+    "key": "Button:Hide Otter",
+    "label": "Hide Otter",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     123,
+     593,
+     251,
+     42
+    ],
+    "key": "Button:Settings",
+    "label": "Settings",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     652,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     658,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

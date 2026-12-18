@@ -7,14 +7,15 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _android_otter import (MENU_ASK, MENU_HIDE, MENU_SETTINGS, OTTER, SETTING_ROW, SWITCH, chat_list, corner_of,  # noqa: E402
-                            ensure_on, expect, otter, place_top_right, screen, screen_size, setting)
+                            ensure_on, expect, frame_hits, otter, place_top_right, screen, screen_size, setting)
 
 META = {
     "id": "android/otter-menu-settings",
     "title": "Android: the otter's long-press menu; outside closes it; Settings opens the Agent page",
     "spec": "docs/relay-otter.md",
     "flows": ["OTTER-F6"],
-    "tags": ["android", "otter"],
+    "tags": ["android", "otter", "regression"],
+    "bugs": ["OTTE-010"],
     "platforms": ["android"],
 }
 
@@ -40,7 +41,15 @@ def run(q):
     q.tap(MENU_SETTINGS, ocr="only", timeout=4)
     time.sleep(1.5)
     q.see(SETTING_ROW, timeout=5)
-    q.see(id=SWITCH, timeout=4)
+    switch = q.see(id=SWITCH, timeout=4)
+    # OTTE-010: the otter (top right here) keeps below the row its own menu opened: the switch is clear.
+    o = otter(q, timeout=4)
+    expect(q, o is not None, "no otter on the Agent page")
+    row = q.find(SETTING_ROW)
+    expect(q, not frame_hits(o, switch), "the otter lies on the «Floating Otter» switch: %r vs %r" % (o, switch))
+    if row:
+        expect(q, o.y >= row[0].y + row[0].h - 2 or o.y + o.h <= row[0].y, "the otter covers the «Floating Otter» row: %r vs %r"
+               % (o, row[0]))
     expect(q, setting(q, "relay.otter") is True, "the otter's setting is not on")
     s = screen(q)
     expect(q, s.get("kind") == "settings" and s.get("page") == "agent", "not on the Agent page: %s" % s)

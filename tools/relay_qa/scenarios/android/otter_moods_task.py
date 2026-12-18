@@ -18,7 +18,8 @@ META = {
     "title": "Android: the otter mirrors the agent's task: needs you, thinking, done, idle",
     "spec": "docs/relay-otter.md",
     "flows": ["OTTER-F10"],
-    "tags": ["android", "otter"],
+    "tags": ["android", "otter", "regression"],
+    "bugs": ["OTTE-007"],
     "platforms": ["android"],
 }
 
