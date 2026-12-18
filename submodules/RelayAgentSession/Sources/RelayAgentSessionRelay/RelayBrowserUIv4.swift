@@ -132,8 +132,9 @@ extension RelayAgentBrowserCoordinator {
         }
     }
 
-    /// UI4-1: the swipe let go past the point of no return: Safari's tab switch (`TabSwitch`), the same path as a card
-    /// in the overview, or «+» past the last tab.
+    /// UI4-1: the swipe let go past the point of no return: the other tab (or a new one past the last) slides in
+    /// beside this one (BROW-071, `BrowserScreen.relaySlide`), this one going into Telegram's strip unseen. Where it
+    /// cannot (the strip busy, the tab not in the strip), Safari's tab switch (`TabSwitch`), the overview's path.
     @discardableResult
     func swipeTab(from screen: BrowserScreen, next: Bool) -> Bool {
         let screens = self.syncTabStrip()
@@ -145,9 +146,15 @@ extension RelayAgentBrowserCoordinator {
         let blank = url.isEmpty || url == "about:blank"
         switch self.tabStrip.neighbor(of: id, next ? .next : .previous, currentIsBlank: blank, among: Set(screens.keys)) {
         case let .tab(other):
+            if let target = screens[other], target.isMinimized, screen.relaySlide(to: target, forward: next) {
+                return true
+            }
             self.switchTab(to: .own(other))
             return true
         case .newTab:
+            if let browser = self.makeStartPage(), screen.relaySlide(to: browser, forward: next) {
+                return true
+            }
             self.switchTab(to: .newTab)
             return true
         case .none:

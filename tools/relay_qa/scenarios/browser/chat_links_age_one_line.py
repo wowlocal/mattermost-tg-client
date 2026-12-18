@@ -56,7 +56,15 @@ def run(q):
         q.log("rows with a whole age read: %d; a unit alone on a line: %s" % (ages, alone or "none"))
         q.check(not alone, "no subtitle line is a unit alone (%s)" % ", ".join(alone))
         q.check(ages >= 3, "the ages read whole («1 мин»): %d rows" % ages)
-        q.tap_text(("Done", "Готово"), exact=True)
+        # «Готово» is not in the tree; at the largest text sizes OCR misses it over the rows scrolled under the
+        # header: then the button at the right end of the sheet's title row.
+        if q.wait_for(("Done", "Готово"), ocr="only", exact=True, timeout=3):
+            q.tap_text(("Done", "Готово"), exact=True)
+        else:
+            heading = [e for e in q.find(type="Heading") if e.cy < 200]
+            q.check(bool(heading), "the sheet's title is on screen")
+            q.tap_xy(q.screen_w - 50, heading[0].cy, "«Готово» at the right of the sheet's title (not in the tree, "
+                     "OCR missed it over the scrolled rows)")
         q.not_see(id="relay-start-chats-list", timeout=4)
     finally:
         try:

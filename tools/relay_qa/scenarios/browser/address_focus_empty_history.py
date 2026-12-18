@@ -9,7 +9,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import bar, open_browser  # noqa: E402
+from _common import bar, open_browser, seed_chat_links  # noqa: E402
 
 META = {
     "id": "browser/address-focus-empty-history",
@@ -24,6 +24,18 @@ META = {
 
 
 def run(q):
+    # «Из ваших чатов» needs links in the person's chats (a fresh rc-3 lane has none): one message with links.
+    posted = seed_chat_links(q, "empty-history")
+    try:
+        _run(q)
+    finally:
+        try:
+            q.seed("person_delete", post_id=posted["id"])
+        except Exception:  # noqa: BLE001 - the original failure is what matters
+            pass
+
+
+def _run(q):
     q.flow_begin("N9", "no history; focus the bar over the start page")
     open_browser(q)
     q.step("⋯ → Clear Browsing History (a person with no history)")

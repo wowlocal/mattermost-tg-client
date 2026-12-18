@@ -569,6 +569,14 @@
    "bad": "d7aac2b422",
    "stage_should_have_caught": "1 (the spec's edge case named the collapsed bar but no flow or scenario swiped it)"
   },
+  "BROW-071": {
+   "title": "The bar swipe's tab switch goes through the chat list (minimize, rest, maximize: ~1.4 s)",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "browser/bar-swipe-direct-slide",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "ux (the spec chose Telegram's minimize/maximize for the switch; no scenario recorded the motion)"
+  },
   "OTTE-011": {
    "title": "The otter covers the newest outgoing message's «1 ответ», time and checks in a chat",
    "found_by": "qa rc3-full",

@@ -55,7 +55,7 @@ No mockup: each state follows Telegram's own components (below) and the before/a
 | Surface | Telegram screen it mirrors | Component used | Must match |
 |---|---|---|---|
 | Bar swipe (UI4-1/2) | Telegram's interactive gestures (swipe to reply, sheet drag) | pan on `RelayBrowserBottomBar`, `ComponentTransition.spring`, `HapticFeedback.tap()` at the point of no return | finger-following, rubber band where nothing is, spring back, tick once at the threshold |
-| Tab switch after a swipe | the overview's card tap (rc-2) | `RelayAgentBrowserCoordinator.switchTab` (`TabSwitch`) | Telegram's minimize into the strip, then maximize |
+| Tab switch after a swipe | Safari's and Chrome's bar swipe (rc-3 BROW-071; was the overview's card tap) | `BrowserScreen.relaySlide`: the tab comes out of the strip (or a new one) on top of this one in the same card, this one goes into the strip unseen; `switchTab` (`TabSwitch`) only as the fallback | one sideways slide (0.4 s Telegram spring), never the chat list on the way; strip and tab order as after a minimize |
 | Hold ‹ (UI4-3) | Telegram browser toolbar's hold on back | `BrowserScreen.Node.performHoldAction(.navigateBack)` → `ContextController` | identical list (title, URL second line) |
 | Hold ⧉ (UI4-4) | Telegram's context menus | `ContextController`, `Chat/Context Menu/{Add,Unarchive,Clear}` icons | not `UIMenu`; items in the chrome's language |
 | Card swipe (UI4-5) | Telegram's minimized browsers list, Android's `BottomSheetTabsOverlay` | pan on `RelayTabCardView`, spring fly-out; app's `HapticFeedback.tap()` | follows the finger; agent cards come back and ask «Остановить …?» |
@@ -100,8 +100,9 @@ still true: the overview lists two.
 **UI4-F10 (Android).** Two tabs of the person's in Telegram's tab bar → swipe the browser's title sideways → the other
 browser opens → still true: the tab bar holds the same number of tabs (the first one minimized into it).
 
-Edge cases checked by exploration: swipe while the page loads; a swipe during the collapse (the pan is off when the bar
-is collapsed or the address is edited); a watched agent page (no swipe: not the person's tab); iPad (no bottom bar: the
+Edge cases checked by exploration: swipe while the page loads; a swipe during the collapse (the pan is off while the bar
+collapses or the address is edited; the collapsed capsule walks the tabs like the full bar and claims the swipe from
+Telegram's swipe back, rc-3 BROW-070); a watched agent page (no swipe: not the person's tab); iPad (no bottom bar: the
 bar gestures do not exist; UI4-5 works there); dark; EN; a swipe on a page with a horizontal carousel (the bar is
 not the page: unaffected).
 

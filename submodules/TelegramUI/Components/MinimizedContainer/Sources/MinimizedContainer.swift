@@ -134,7 +134,9 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
             
             Queue.mainQueue().after(0.45) {
                 self.isReady = true
-                if !self.isDismissed, let snapshotView = self.item.controller.makeContentSnapshotView() {
+                // Relay (BROW-071): not once the controller has left the strip (a maximize without animation, the bar
+                // swipe's tab switch): its view is on screen again and must not be taken from there.
+                if !self.isDismissed, self.supernode != nil, self.controllerView?.superview === self.containerNode.view, let snapshotView = self.item.controller.makeContentSnapshotView() {
                     self.containerNode.view.addSubview(self.snapshotContainerView)
                     self.snapshotView = snapshotView
                     self.controllerView?.removeFromSuperview()
@@ -182,6 +184,11 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
         }
         
         private var isDismissed = false
+        /// Relay: the controller left the strip without `animateOut` (a maximize without animation).
+        func relayMarkDismissed() {
+            self.isDismissed = true
+        }
+
         func animateOut() {
             self.isDismissed = true
             let transition = ContainedViewLayoutTransition.animated(duration: 0.25, curve: .easeInOut)
@@ -699,6 +706,7 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
         }
         if !animated {
             self.items.removeAll(where: { $0.id == item.id })
+            self.itemNodes[item.id]?.relayMarkDismissed()
             self.itemNodes[item.id]?.removeFromSupernode()
             self.itemNodes[item.id] = nil
             completion(self.items.count == 0)
