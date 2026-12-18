@@ -17,7 +17,7 @@ META = {
     "flows": ["HOME-F1"],
     "tags": ["home-widgets", "regression"],
     "bugs": ["HOME-012"],
-    "run_on": {"device": ["hw", "rc2", "rc-fresh"]},
+    "run_on": {"device": ["hw", "rc2", "rc-fresh", "rc3-full"]},
 }
 
 ETA = ("Доставка в чт", "Arrives Thu")

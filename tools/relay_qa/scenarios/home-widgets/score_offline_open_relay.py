@@ -19,7 +19,7 @@ META = {
     "tags": ["home-widgets", "regression"],
     "bugs": ["HOME-008"],
     "surfaces": ["relay-home-score-"],
-    "run_on": {"device": ["hw"]},
+    "run_on": {"device": ["hw", "rc3-full"]},
 }
 
 SIDES = {"sides": [{"name": "Мы", "score": 0}, {"name": "Они", "score": 0}]}

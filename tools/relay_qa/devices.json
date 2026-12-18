@@ -321,6 +321,32 @@
       "size": "large",
       "person": "dave",
       "note": "otter QA lane (Android), real-bot flows only: emulator-5650 logged in as dave (lent for the real dev bot); logged out after the run"
+    },
+    "rc3-full": {
+      "udid": "50C89706-9F27-4A37-9142-71231DAF2529",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay Agent Browser iPhone)",
+      "size": "large",
+      "person": "qa-rc3-full",
+      "net_port": 18081,
+      "note": "rc-3 full-suite QA lane (relay/qa-rc3-full), the rc-qa/bui-iphone simulator; qa-rc3-full through the conditioner 127.0.0.1:18081 (q.net)"
+    },
+    "rc3-full-ipad": {
+      "udid": "C538B0DA-A37F-4402-8257-D4F5B7DAE4CC",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5)",
+      "size": "ipad",
+      "person": "qa-rc3-full-ipad",
+      "net_port": 18082,
+      "note": "rc-3 full-suite QA lane (iPad), the bui-ipad simulator; its own person qa-rc3-full-ipad (the bot's commands for the iPhone lane never reach it), through the conditioner 127.0.0.1:18082"
+    },
+    "rc3-full-carol": {
+      "udid": "C538B0DA-A37F-4402-8257-D4F5B7DAE4CC",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5)",
+      "size": "ipad",
+      "person": "carol",
+      "note": "HOME-F17 (home-widgets/bot-conversation) only: the rc3-full iPad logged in as carol (lent for the real-model flow; the dev bot answers only carol, bob and dave); logged out again after the run"
     }
   },
   "matrix": {
@@ -697,6 +723,42 @@
     "otter-dave": [
       {
         "device": "otter-dave",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc3-full": [
+      {
+        "device": "rc3-full",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc3-full-ipad": [
+      {
+        "device": "rc3-full-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc3-full-bui": [
+      {
+        "device": "rc3-full",
+        "appearance": "light",
+        "lang": "ru"
+      },
+      {
+        "device": "rc3-full",
+        "appearance": "dark",
+        "lang": "en"
+      }
+    ],
+    "rc3-full-carol": [
+      {
+        "device": "rc3-full-carol",
         "appearance": "light",
         "lang": "ru",
         "telegram_lang": "ru"

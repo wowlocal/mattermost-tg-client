@@ -528,6 +528,30 @@
    "scenario": "android/otter-always-there",
    "bad": "9e72ada0e2",
    "stage_should_have_caught": "2 (the default corner changed without checking Telegram-Android's floating button)"
+  },
+  "BROW-069": {
+   "title": "The otter covers the browser's agent bar («Стоп», «Взять управление»), ⧉/⋯ and the overview's «Готово»",
+   "found_by": "qa rc3-full",
+   "platform": "ios",
+   "scenario": "browser/otter-clear-of-browser-bars",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (the otter's own QA never opened a watched agent page in the browser)"
+  },
+  "BROW-070": {
+   "title": "A sideways swipe on the collapsed address capsule closes the tab (Telegram's swipe back)",
+   "found_by": "qa rc3-full",
+   "platform": "ios",
+   "scenario": "browser/collapsed-bar-swipe-keeps-tab",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "1 (the spec's edge case named the collapsed bar but no flow or scenario swiped it)"
+  },
+  "OTTE-011": {
+   "title": "The otter covers the newest outgoing message's «1 ответ», time and checks in a chat",
+   "found_by": "qa rc3-full",
+   "platform": "ios",
+   "scenario": "chat/delete-only-reply",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (the otter's QA checked the composer and the tab bar, not the last bubbles above them)"
   }
  },
  "quarantine": {

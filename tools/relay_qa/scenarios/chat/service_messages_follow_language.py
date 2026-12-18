@@ -13,7 +13,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "locale"))
-from _locale_common import open_language, pick, to_settings  # noqa: E402
+from _locale_common import open_language, pick, tab_bar, to_settings  # noqa: E402
 
 META = {
     "id": "chat/service-messages-follow-language",
@@ -33,7 +33,7 @@ def set_language(q, name, title, chats):
     open_language(q)
     pick(q, name, title)
     q.back()
-    q.tap_text(chats, exact=True)
+    tab_bar(q, "Chats", "Чаты")
     q.see(chats, exact=True, ocr="only", timeout=8)
 
 

@@ -133,8 +133,16 @@ def restore_from_bar(q):
 
 
 def composer(q):
-    """The chat composer (Telegram's TextArea has no label; the lowest one on screen)."""
+    """The chat composer (Telegram's TextArea has no label; the lowest one on screen). A person who never talked to
+    the bot sees Telegram's «Старт» in its place (a fresh lane's user): they tap it first, as anyone would."""
     areas = q.find(type="TextArea", below=H(q) * 0.45)
+    if not areas:
+        start = [e for e in q.find(("Start", "Старт"), exact=True, ocr=True) if e.cy > H(q) * 0.6]
+        if start:
+            q.log("(the bot's chat was never started: «Старт» first)")
+            q.tap_xy(start[-1].cx, start[-1].cy, "«Старт» (a bot chat the person never started)")
+            time.sleep(2.0)
+            areas = q.find(type="TextArea", below=H(q) * 0.45)
     if not areas:
         q.fail("no composer on screen")
     return sorted(areas, key=lambda e: e.cy)[-1]
@@ -189,7 +197,9 @@ def settings_page(q, row_en, row_ru):
             q.tap(label, exact=True, below=120, above=q.screen_h - 160)
             time.sleep(1.5)
             return
-        q.swipe("up", distance=0.3)
+        # iPad: Settings is the left column; a swipe at the screen's centre lands on the empty detail column and
+        # scrolls nothing (the 11-inch iPad has Оформление below the fold, the 13-inch one did not).
+        q.swipe("up", at=(0.18, 0.6) if q.screen_w >= 700 else None, distance=0.3)
         time.sleep(0.8)
     q.fail("no Settings row %r" % label)
 

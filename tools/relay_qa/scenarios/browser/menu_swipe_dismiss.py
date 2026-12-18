@@ -26,7 +26,8 @@ def run(q):
     q.flow_begin("N7", "⋯ menu, then swipe down")
     open_browser(q)
     bar(q, "relay-browser-menu", "Menu", "Меню")
-    q.see(("Find on Page", "Найти на странице"), ocr="only", timeout=4)
+    # The phone's ⋯ (Relay's) has «Найти на странице»; the iPad keeps Telegram's own ⋯ («Поиск»); both have «Обновить».
+    q.see(("Find on Page", "Найти на странице", "Reload", "Обновить"), ocr="only", timeout=4)
     q.step("Swipe down from the top of the screen")
     q.swipe("down", at=(0.5, 0.08), distance=0.65)
     time.sleep(1.5)
