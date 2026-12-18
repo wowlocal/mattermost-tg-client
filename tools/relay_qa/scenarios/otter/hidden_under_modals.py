@@ -31,6 +31,8 @@ def run(q):
     q.tap_xy(q.screen_w * 0.5, 80, "outside the menu, top")
     time.sleep(1.2)
     otter(q)
+    # At AX-XL the menu's chat preview reaches the top: that tap can open the chat (or its profile) instead.
+    to_root(q, "chats")
     open_chat(q, "Town Square")
     otter(q)
     q.shot("back-after-menu")

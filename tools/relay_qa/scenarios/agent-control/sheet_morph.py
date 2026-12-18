@@ -25,6 +25,17 @@ META = {
 ROWS = []
 
 
+LOOKALIKES = str.maketrans("CcOoAaEePpXxMHKTBy", "СсОоАаЕеРрХхМНКТВу")
+
+
+def is_placeholder(label, placeholder):
+    for text in (label.strip(), label.strip().translate(LOOKALIKES)):
+        cut = text.rstrip("…. ")
+        if text == placeholder or (len(cut) >= 3 and text != cut and placeholder.startswith(cut)):
+            return True
+    return False
+
+
 def titles(q, texts):
     """The agent's name drawn centred (the sheet's header, the bar's header): not the chat list's row, which starts
     after the avatar (on iPad in the left column). At AX-XL the row's name is long enough to sit near the centre: the
@@ -80,9 +91,9 @@ def run(q):
     headless, card_frames = [], 0
     for t, path in frames:
         texts = q.frame_texts(path)
-        # The placeholder may be cut short beside a wide Apps pill («Сооб…»).
-        field = [e for e in texts if e.label.strip() == placeholder or
-                 (e.label.strip().rstrip("…. ") and placeholder.startswith(e.label.strip().rstrip("…. ")) and len(e.label.strip()) >= 4)]
+        # The placeholder may be cut short beside a wide Apps pill («Сооб…», at AX-XL «Соо…», which OCR may read
+        # in Latin look-alikes).
+        field = [e for e in texts if is_placeholder(e.label, placeholder)]
         if not field and not card_frames:
             continue
         card_frames += 1
