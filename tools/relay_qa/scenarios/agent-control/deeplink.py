@@ -16,7 +16,8 @@ def run(q):
     chat_list(q)
     open_chat(q, "Town Square")
     # The newest link (the bottom-most: the shared channel keeps earlier runs' links, one under the bar).
-    q.tap_text("Открыть оформление", index=-1, below=q.screen_h * 0.5)
+    # By its first word: OCR now and then drops a letter of «оформление» («офрмление», rc-3 otter2 runs).
+    q.tap_text("Ссылка: Открыть", index=-1, below=q.screen_h * 0.5)
     # The push can take a moment on a busy simulator: ask the screen for up to 6 s.
     for _ in range(6):
         time.sleep(1.0)
