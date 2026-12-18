@@ -22,10 +22,16 @@ META = {
 }
 
 
+ROWS = []
+
+
 def titles(q, texts):
     """The agent's name drawn centred (the sheet's header, the bar's header): not the chat list's row, which starts
-    after the avatar (on iPad in the left column)."""
-    return [t for t in texts if BOT.lower() in t.label.lower() and abs(t.cx - q.screen_w / 2) < 30]
+    after the avatar (on iPad in the left column). At AX-XL the row's name is long enough to sit near the centre: the
+    places where the chat list itself shows the name (read before the sheet opens) are the row, not a title."""
+    def is_row(t):
+        return any(abs(t.cy - r.cy) < 5 and abs(t.cx - r.cx) < 15 for r in ROWS)
+    return [t for t in texts if BOT.lower() in t.label.lower() and abs(t.cx - q.screen_w / 2) < 30 and not is_row(t)]
 
 
 def run(q):
@@ -34,6 +40,9 @@ def run(q):
     hold(q, False)
     to_root(q, "chats")
     close_bar_if_any(q)
+    del ROWS[:]
+    ROWS.extend(t for t in q.d.texts() if BOT.lower() in t.label.lower())
+    q.log("the chat list shows the agent's name at %s" % ", ".join("%.0f,%.0f" % (t.cx, t.cy) for t in ROWS))
     sheet = open_sheet(q)
     time.sleep(4.5)   # the context toast goes first
 

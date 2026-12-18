@@ -6,11 +6,12 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _otter_common import (BOT, H, OTTER, close_sheet, composer, expect, otter, reset, settings_page, to_root)  # noqa: E402
+from _otter_common import (BOT, H, OTTER, close_sheet, composer, expect, otter, otter_or_none, otter_state, reset,
+                           settings_page, to_root)  # noqa: E402
 
 META = {"id": "otter/sheet-collapse", "title": "The otter opens the agent's sheet; the sheet collapses back into it",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F5"], "tags": ["otter", "agent-control", "smoke"],
-        "surfaces": [OTTER, "relay-agent-sheet"]}
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F5"], "tags": ["otter", "agent-control", "smoke", "regression"],
+        "bugs": ["OTTE-004"], "surfaces": [OTTER, "relay-agent-sheet"]}
 
 DRAFT = "привет выдра"
 
@@ -46,6 +47,18 @@ def run(q):
     q.see(id="relay-agent-sheet", timeout=6)
     kept = any(DRAFT[:8] in (e.value or "") for e in q.find(type="TextArea"))
     expect(q, kept, "the sheet came back without the text typed in it")
+    # OTTE-004 (d7aac2b422): ~1.4 s after the second open the otter faded back in over the reopened sheet (its
+    # composer's mic/send; on the iPad beside the form sheet over the dim). It stays away while the sheet is up,
+    # however the sheet was opened: watched for 3 s, past the tap's 1.2 s grace.
+    deadline = time.time() + 3.0
+    over = None
+    while time.time() < deadline and over is None:
+        over = otter_or_none(q)
+        time.sleep(0.3)
+    if over is not None:
+        q.shot("otter-over-sheet-again")
+        q.log("otter state: %r" % (otter_state(q),))
+    expect(q, over is None, "the otter came back over the reopened sheet at %.0f,%.0f (OTTE-004)" % (over.x, over.y) if over else "")
     q.shot("sheet-again")
     # Leave no draft in the agent's topic for later scenarios.
     c = composer(q)
