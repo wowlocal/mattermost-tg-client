@@ -195,6 +195,41 @@ struct RelayOtterMoodTests {
         #expect(s.nextChange(now: t0) == t0.addingTimeInterval(RelayOtterMoodState.progressWindow))
     }
 
+    /// rc-3 OTTE-013: a real Hermes turn answers and keeps working a while (progress edits, the strip) — «done» comes
+    /// once when the turn ends, not under «thinking» right after the answer.
+    @Test func aTurnThatWorksOnAfterItsAnswerEndsDone() {
+        var s = RelayOtterMoodState()
+        s.noteTyping(true, now: t0)
+        s.noteStrip(.working, now: t0)
+        s.noteProgress(now: t0.addingTimeInterval(2))
+        #expect(s.mood(now: t0.addingTimeInterval(3)) == .thinking)
+        s.noteAnswer(now: t0.addingTimeInterval(37))
+        #expect(s.mood(now: t0.addingTimeInterval(38)) == .speaking)
+        s.noteProgress(now: t0.addingTimeInterval(41))
+        // The 2.4 s after the answer are still work: thinking.
+        #expect(s.mood(now: t0.addingTimeInterval(42)) == .thinking)
+        s.noteTyping(false, now: t0.addingTimeInterval(44))
+        s.noteStrip(nil, now: t0.addingTimeInterval(55))
+        // The progress window ended at 47, the strip at 55: the turn ends at 55, with its ✓.
+        #expect(s.mood(now: t0.addingTimeInterval(55.5)) == .done)
+        #expect(s.nextChange(now: t0.addingTimeInterval(55.5)) == t0.addingTimeInterval(55 + RelayOtterMoodState.doneDuration))
+        #expect(s.mood(now: t0.addingTimeInterval(55 + RelayOtterMoodState.doneDuration + 0.1)) == .idle)
+        // The next turn without an answer ends without a ✓.
+        s.noteTyping(true, now: t0.addingTimeInterval(70))
+        #expect(s.mood(now: t0.addingTimeInterval(71)) == .thinking)
+        s.noteTyping(false, now: t0.addingTimeInterval(72))
+        #expect(s.mood(now: t0.addingTimeInterval(72.5)) == .idle)
+    }
+
+    @Test func doneComesWhenTheProgressWindowEnds() {
+        var s = RelayOtterMoodState()
+        s.noteAnswer(now: t0)
+        s.noteProgress(now: t0.addingTimeInterval(1))
+        #expect(s.mood(now: t0.addingTimeInterval(4)) == .thinking)
+        #expect(s.nextChange(now: t0.addingTimeInterval(4)) == t0.addingTimeInterval(1 + RelayOtterMoodState.progressWindow))
+        #expect(s.mood(now: t0.addingTimeInterval(1 + RelayOtterMoodState.progressWindow + 0.5)) == .done)
+    }
+
     @Test func forcedMood() {
         var s = RelayOtterMoodState()
         s.forced = .speaking

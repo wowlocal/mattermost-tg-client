@@ -319,6 +319,34 @@ chat-list or message context menu does not count as «modal» for the never-yank
 - Android `relay-otter` 0e6746c1e (`~/relay-builds/qa/apk/relay-otter-0e6746c1e.apk`): JVM 857 tests (otter 32); 11
   Android otter scenarios pass on emulator-5680; F10 written, not run (page commands ignore `origin_device`).
 
+## rc-3 round 2 (otter2, 2026-12-18)
+
+Fixed from the UX review of d7aac2b422 and QA (each with a regression scenario, `tools/relay_qa/regressions.json`):
+
+- **OTTE-004:** reopened from the otter, the sheet got the otter back over it after the tap's 1.2 s grace: `open`
+  let the sheet out of the otter before reading the screen under it, and that read samples the composer
+  (`RelayInterruption.sample` → `RelayAgentSheetHost.noteState`), which forgot a sheet neither parked nor on the stack.
+  The sheet now leaves the otter after the push; the otter also stays hidden while any agent sheet is on the root stack.
+  `otter do=state` carries the host's recent events (`sheetEvents`) and the stack.
+- **OTTE-002 / BROW-069 / OTTE-012:** avoid-zones (decision 3) now include the browser's whole bottom controls (its
+  bar, Telegram's toolbar and the agent's bar: the height its toasts rise by, AGEN-018, over the browser's own bottom
+  inset; the root's safe area was 0 on the iPhone), the tab overview's bottom bar, and Telegram's bars that take the
+  tab bar's place (`Display.RelayBottomChrome`; the chat list search's filter strip registers itself).
+- **OTTE-003:** Telegram's component alerts (`AlertScreen`, as the browser permission question) and UIKit
+  presentations count as «in front of everything» in `RelayScreenDescriptor.attentionHolder`.
+- **OTTE-006:** the card's flight into the otter (and into the iPad's agent button) is committed before the stack
+  changes and starts with the swipe's speed (Telegram's minimize spring); the modal's own dismissal fades the dim.
+- **OTTE-009:** the hide toast is «Выдра спряталась · Вернуть».
+- **OTTE-013:** «done» comes once when an answering turn's work is over (the progress window, the strip, typing), not
+  only in the 2.4 s after the answer.
+- **AGEN-016 polish:** into Telegram's bar the sheet's header fades out (0.1 s) and the bar's in (0.15 s), one after
+  the other.
+- `otter do=reset` goes through `setEnabled`.
+
+Not changed: **OTTE-011** (the otter over the newest bubble's right edge in a chat). A floating window over content is
+the PiP's nature; growing every chat's bottom inset by the otter's height leaves a permanent blank band under the
+newest message, and following the last bubble makes the otter jump with each message. The person drags or tucks it.
+
 ## For the owner to decide
 
 1. **Sheet ↔ otter:** the swipe-down now goes into the otter (not Telegram's minimized bar) while the otter is on. Keep,

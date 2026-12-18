@@ -450,6 +450,15 @@
         "telegram_lang": "ru"
       }
     ],
+    "rc2-ax": [
+      {
+        "device": "rc2",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      }
+    ],
     "rc-fresh": [
       {
         "device": "rc-fresh",

@@ -17,7 +17,8 @@ def run(q):
     H(q)
     q.flow_begin("OTTER-F6", "the menu, dismissed, then Settings")
     menu_open(q)
-    for en, ru in (("Ask About This", "Спросить про этот"), ("Hide Otter", "Скрыть выдру"), ("Settings", "Настройки")):
+    # The rows' first words: at AX-XL Telegram's menu wraps «Спросить про / этот экран» onto two lines.
+    for en, ru in (("Ask About", "Спросить про"), ("Hide", "Скрыть"), ("Settings", "Настройки")):
         q.see(q.L(en, ru), ocr="only", timeout=3)
     q.shot("menu")
     q.tap_xy(q.screen_w * 0.25, q.screen_h * 0.5, "outside the menu (its dimmed background)")

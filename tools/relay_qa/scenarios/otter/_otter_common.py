@@ -42,8 +42,19 @@ def screen(q):
 def to_root(q, which="chats"):
     """Back to a tab's root by real input (as agent control's helper, reading this device's own screen)."""
     H(q)
-    if q.screen_w > 700 and which == "chats" and (screen_state(q).get("tab") == "chats"):
-        # iPad split view: the chat list is the left column whatever the right one shows.
+    want = "chats" if which == "chats" else "settings"
+    if q.screen_w > 700:
+        # iPad split view: the tab's root is the left column whatever the right one shows (a chat, a Settings page),
+        # so the tab is what counts (rc-3 UX review: always-there and sheet-collapse waited for the right column).
+        for _ in range(4):
+            st = screen_state(q)
+            if (st.get("screen") or {}).get("kind") == "agent_sheet":
+                close_sheet(q)
+                continue
+            if st.get("tab") == want:
+                return
+            tab(q, "Chats", "Чаты") if want == "chats" else tab(q, "Settings", "Настройки")
+        expect(q, screen_state(q).get("tab") == want, "could not get to the %s tab (iPad)" % which)
         return
     for _ in range(6):
         s = screen(q)
@@ -55,7 +66,6 @@ def to_root(q, which="chats"):
             break
         q.back()
         time.sleep(0.9)
-    want = "chats" if which == "chats" else "settings"
     s = screen(q)
     if not (s.get("kind") == want and (want == "chats" or s.get("page") == "settings")):
         tab(q, "Chats", "Чаты") if want == "chats" else tab(q, "Settings", "Настройки")

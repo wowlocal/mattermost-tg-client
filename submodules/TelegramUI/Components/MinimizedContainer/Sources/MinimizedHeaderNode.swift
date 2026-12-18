@@ -192,6 +192,14 @@ final class MinimizedHeaderNode: ASDisplayNode {
     
     private var validLayout: (CGSize, UIEdgeInsets, Bool)?
     
+    /// Relay (rc-3, after AGEN-016): the header's opaque background takes the controller's header at once (the agent
+    /// sheet's sits lower: two titles never show), and the title, icon and ✕ fade in over Telegram's 0.25 s.
+    func relayFadeInContent(duration: Double) {
+        for view in [self.titleLabel.view, self.iconView, self.closeButton.view] {
+            view?.layer.animateAlpha(from: 0.0, to: 1.0, duration: duration, timingFunction: CAMediaTimingFunctionName.easeInEaseOut.rawValue)
+        }
+    }
+
     init(theme: NavigationControllerTheme, strings: PresentationStrings) {
         self.theme = theme
         self.strings = strings

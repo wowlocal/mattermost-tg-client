@@ -145,7 +145,12 @@ def composer(q):
             areas = q.find(type="TextArea", below=H(q) * 0.45)
     if not areas:
         q.fail("no composer on screen")
-    return sorted(areas, key=lambda e: e.cy)[-1]
+    # The sheet over a Settings page: the page's text fields (Профиль: Псевдоним, Должность) stay in the tree under
+    # the card, a few points lower than the sheet's composer. The front-most of the lowest band is the composer: the
+    # tree lists what is in front later (rc-3 otter2: the tap went to the page's field and opened the attach menu).
+    lowest = max(e.cy for e in areas)
+    band = [e for e in areas if e.cy > lowest - 30]
+    return band[-1]
 
 
 def send_text(q, text):

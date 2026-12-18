@@ -529,6 +529,30 @@
    "bad": "9e72ada0e2",
    "stage_should_have_caught": "2 (the default corner changed without checking Telegram-Android's floating button)"
   },
+  "OTTE-004": {
+   "title": "Reopened from the otter, the agent's sheet gets the otter back over it ~1.4 s later",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "otter/sheet-collapse",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (sheet-collapse checked the otter's absence on the first open only)"
+  },
+  "OTTE-006": {
+   "title": "Sheet → otter collapse: the card stops ~0.2 s at the release, the dim drops in one frame",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "otter/collapse-motion",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "4 (motion not recorded frame by frame)"
+  },
+  "OTTE-013": {
+   "title": "A real agent turn that works on after its answer ends without the otter's «done» (real-bot check: otter/moods-hermes on the dave lane)",
+   "found_by": "qa (Opus 5.5, real dev bot)",
+   "platform": "ios",
+   "scenario": "otter/moods-turn-done",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (moods-reply seeded a turn that ends with its answer)"
+  },
   "BROW-069": {
    "title": "The otter covers the browser's agent bar («Стоп», «Взять управление»), ⧉/⋯ and the overview's «Готово»",
    "found_by": "qa rc3-full",
@@ -616,14 +640,6 @@
    "scenario": "otter/search-tabs",
    "bad": "d7aac2b422",
    "stage_should_have_caught": "2 (obstruction list: tab bar, composer, minimized bar, keyboard; not the search strip) and 3"
-  },
-  "OTTE-013": {
-   "title": "iOS: a real agent turn ends without the otter's «done»",
-   "found_by": "qa (otter, rc-3)",
-   "platform": "ios",
-   "scenario": "otter/moods-hermes",
-   "bad": "d7aac2b422",
-   "stage_should_have_caught": "3 (F10/F11 scenarios used the demo strip and seeded posts, never a real turn)"
   }
  },
  "quarantine": {

@@ -201,7 +201,9 @@ enum RelayScreenDescriptor {
             let name = String(describing: type(of: controller))
             if name.contains("ContextController") || name.contains("PeekController") {
                 reason = "menu"
-            } else if controller is AlertController || controller is ActionSheetController {
+            } else if controller is AlertController || controller is ActionSheetController || name.hasSuffix("AlertScreen") {
+                // Telegram's component alerts (`AlertScreen`: `textAlertController(context:)`, the agent's browser
+                // permission question) are alerts too (rc-3 OTTE-003: the otter stayed over the consent alert).
                 reason = "alert"
             } else if name.contains("GalleryController") || name.contains("StoryContainer") || name.contains("SecretMediaPreview") {
                 reason = "media"
@@ -230,6 +232,11 @@ enum RelayScreenDescriptor {
                     break
                 }
             }
+        }
+        // UIKit's own alerts and sheets presented over the app's window (a system share sheet, a UIAlertController).
+        if reason == nil, app.rootController.isViewLoaded, let window = app.rootController.view.window,
+           let presented = window.rootViewController?.presentedViewController, !presented.isBeingDismissed {
+            reason = presented is UIAlertController ? "alert" : "presented"
         }
         return reason
     }

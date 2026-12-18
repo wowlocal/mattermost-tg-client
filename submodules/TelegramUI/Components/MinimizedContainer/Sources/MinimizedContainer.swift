@@ -171,9 +171,11 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
         
         func animateIn() {
             if MinimizedContainerImpl.relaySwapsHeaderAtOnce?(self.item.controller) == true {
-                // Relay: the bar's header takes the controller's place at once (see `relaySwapsHeaderAtOnce`).
+                // Relay (rc-3, after AGEN-016): Telegram's 0.25 s cross-fade without the two titles: the bar's opaque
+                // header covers the sheet's own (which sits lower) at once and its title, icon and ✕ fade in.
                 self.headerNode.layer.removeAnimation(forKey: "opacity")
                 self.headerNode.alpha = 1.0
+                self.headerNode.relayFadeInContent(duration: 0.25)
                 return
             }
             self.headerNode.alpha = 0.0
