@@ -346,7 +346,7 @@ def widget_sees(q, text, index=0, timeout=10.0, w=None, exact=False, probe=False
 
     def digits(l):
         # Vision in a Russian widget reads a zero by a digit or «%» as the Cyrillic «О» (rc-2: «0%» → «О%»).
-        l = re.sub(r"(?<=\d)[Оо]|[Оо](?=[\d%])", "0", l)
+        l = re.sub(r"(?<=\d)[ОоOo]|[ОоOo](?=[\d%])", "0", l)   # Latin «O%» too (rc-3 full run)
         return re.sub(r"(?<=[\d\-−])З|З(?=[\d°%])", "3", l)     # «-3°c» read as «-З°c»
 
     def yo(t):
