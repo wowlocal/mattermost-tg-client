@@ -414,13 +414,16 @@ final class RelayAgentSheetHost {
             if self.parkedSheet === sheet {
                 // Out of the otter: the same chat again, about the screen it is over now.
                 self.noteDebug("open: out of the otter")
-                self.parkedSheet = nil
-                // Hidden while its picture flew away (`park`).
-                sheet.displayNode.alpha = 1.0
+                // The screen under it is read while the sheet is still parked: `describe` samples the composer
+                // (`RelayInterruption.sample` → `noteState`), which forgot a sheet that was neither parked nor on the
+                // stack yet, and the otter came back over it once the tap's grace ended (rc-3 OTTE-004).
                 self.underScreen = RelayScreenDescriptor.describe(context: context, app: app)["screen"] as? [String: Any]
                 self.quoted = quoted
                 self.publishScreen()
+                // Hidden while its picture flew away (`park`).
+                sheet.displayNode.alpha = 1.0
                 root.pushViewController(sheet)
+                self.parkedSheet = nil
                 self.showContextHint(context: context)
                 self.prefill(sheet, text: prefill)
                 return

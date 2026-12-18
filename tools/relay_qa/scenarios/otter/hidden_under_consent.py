@@ -39,8 +39,9 @@ def run(q):
         sheet = q.find(id="relay-agent-sheet")
         if sheet:
             q.shot("sheet-under-alert")
-        q.see(TITLE, ocr="only", timeout=3)
-        q.tap_text(q.L("Cancel", "Отмена"), exact=True)
+        # Telegram's alert closes on a tap outside it (as «Отмена»); if it is still up, «Отмена».
+        if q.wait_for(TITLE, ocr="only", timeout=2):
+            q.tap_text(q.L("Cancel", "Отмена"), exact=True)
         time.sleep(1.5)
         if sheet:
             close_sheet(q)

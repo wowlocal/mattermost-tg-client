@@ -97,5 +97,10 @@ def run(q):
     q.shot("start-page")
     clear_of(q, problems, "relay-browser-menu", "⋯ (Menu) on the start page")
     clear_of(q, problems, "relay-browser-tabs", "⧉ (Tabs) on the start page")
+    # Out of the browser (its Back only walks the page history): ⋯ › «Закрыть».
+    q.tap(id="relay-browser-menu")
+    time.sleep(1.0)
+    q.tap_text(q.L("Close", "Закрыть"), exact=True)
+    time.sleep(1.5)
     expect(q, not problems, "; ".join(problems))
     to_root(q, "chats")
