@@ -11,6 +11,12 @@ ENGLISH_CHROME = ["Chats", "Settings", "Edit", "Search", "Message", "Reply", "Co
                   "Apps", "Browser", "Search or address"]
 
 
+import os  # noqa: E402
+import sys  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _locale_common import ipad, tab_bar  # noqa: E402
+
+
 def no_english(q, words):
     for word in words:
         q.not_see(word, exact=True, ocr="only", timeout=0.5)
@@ -19,7 +25,8 @@ def no_english(q, words):
 def run(q):
     q.flow_begin("RU-F1", "a Russian iPhone shows Russian")
     q.see("Чаты", exact=True, ocr="only", timeout=15)
-    q.see("Настройки", exact=True, ocr="only")
+    if not ipad(q):                           # the iPad's tab bar has icons only (no titles to read)
+        q.see("Настройки", exact=True, ocr="only")
     no_english(q, ["Chats", "Settings", "Edit", "Search"])
     q.shot("chat-list")
 
@@ -44,7 +51,7 @@ def run(q):
     q.shot("message-menu")
     q.tap_xy(200, 90, "outside the menu: dismiss")
     q.back()
-    q.tap_text("Настройки", exact=True)
+    tab_bar(q, "Settings", "Настройки")
     q.see("Изм.", exact=True, ocr="only")
     q.shot("settings")
     q.tap(id="relay-tabbar-accessory")
