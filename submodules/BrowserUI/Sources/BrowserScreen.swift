@@ -1405,7 +1405,9 @@ public class BrowserScreen: ViewController, MinimizableController {
             }
         }
         
-        func minimize(topEdgeOffset: CGFloat? = nil, damping: CGFloat? = nil, initialVelocity: CGFloat? = nil) {
+        /// Relay: `animated: false` puts the browser into the strip at once, unseen (BROW-071: the bar swipe's switch has
+        /// already covered it with the next tab).
+        func minimize(topEdgeOffset: CGFloat? = nil, damping: CGFloat? = nil, initialVelocity: CGFloat? = nil, animated: Bool = true) {
             guard let controller = self.controller, let navigationController = controller.navigationController as? NavigationController else {
                 return
             }
@@ -1421,7 +1423,7 @@ public class BrowserScreen: ViewController, MinimizableController {
                     minimizedContainer = nil
                 }
                 return minimizedContainer
-            }, animated: true)
+            }, animated: animated, filterAnimated: animated)
         }
         
         func openBookmarks() {
@@ -2707,6 +2709,65 @@ public class BrowserScreen: ViewController, MinimizableController {
             return
         }
         self.node.minimize()
+    }
+
+    /// Relay browser UI v4 (BROW-071): the bar swipe's tab switch. `other` (a tab in Telegram's minimized strip, or a
+    /// new browser past the last tab) takes this browser's place in one sideways slide, as Safari's and Chrome's bar
+    /// swipes do; this browser goes into the strip at once, unseen, so the strip and the tab order end as after
+    /// Telegram's minimize. Before, the switch was that minimize and a maximize, resting on the chat list (~1.4 s).
+    /// False when it cannot (not on top, the strip busy, iPad): the caller switches the old way.
+    public func relaySlide(to other: BrowserScreen, forward: Bool) -> Bool {
+        guard other !== self, !self.isMinimized, self.isNodeLoaded, let layout = self.validLayout, case .compact = layout.metrics.widthClass else {
+            return false
+        }
+        guard let navigationController = self.navigationController as? NavigationController, navigationController.viewControllers.last === self else {
+            return false
+        }
+        if let container = navigationController.minimizedContainer, !container.relayIsIdle {
+            return false
+        }
+        if other.isMinimized {
+            guard navigationController.minimizedContainer?.controllers.contains(where: { $0 === other }) == true else {
+                return false
+            }
+        } else if other.navigationController != nil {
+            return false
+        }
+        // The page as it is now (the bar with the neighbour's capsule where the finger left it) leaves to the side.
+        let snapshot = self.view.snapshotView(afterScreenUpdates: false)
+        self.view.endEditing(true)
+
+        // The tab comes forward on top of this one, in the same card (a card of its own would rise from the bottom),
+        // then this one goes into the strip under it.
+        if other.isMinimized {
+            navigationController.maximizeViewController(other, animated: false)
+        } else {
+            navigationController.pushViewController(other, animated: false, completion: {})
+        }
+        guard navigationController.viewControllers.last === other else {
+            return true
+        }
+        self.openPreviousOnClose = false
+        // Its bar at rest for when it comes back (the committed swipe's strip would wait 1.5 s).
+        self.node.relaySwipeResetToken += 1
+        self.node.requestLayout(transition: .immediate)
+        self.node.minimize(animated: false)
+
+        // The slide: both pages move together, the next one from the side the finger went to.
+        let width = layout.size.width
+        let direction: CGFloat = forward ? -1.0 : 1.0
+        let duration = 0.4
+        let otherView = other.view
+        if let snapshot, let superview = otherView.superview {
+            snapshot.frame = otherView.frame
+            snapshot.isUserInteractionEnabled = false
+            superview.insertSubview(snapshot, belowSubview: otherView)
+            snapshot.layer.animatePosition(from: .zero, to: CGPoint(x: direction * width, y: 0.0), duration: duration, timingFunction: kCAMediaTimingFunctionSpring, removeOnCompletion: false, additive: true, completion: { [weak snapshot] _ in
+                snapshot?.removeFromSuperview()
+            })
+        }
+        otherView.layer.animatePosition(from: CGPoint(x: -direction * width, y: 0.0), to: .zero, duration: duration, timingFunction: kCAMediaTimingFunctionSpring, additive: true)
+        return true
     }
 
     override public func viewDidAppear(_ animated: Bool) {
