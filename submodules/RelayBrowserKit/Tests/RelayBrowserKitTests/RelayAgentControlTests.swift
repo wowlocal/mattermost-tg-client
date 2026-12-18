@@ -95,6 +95,10 @@ struct RelaySettingsCatalogTests {
         let d = try #require(RelaySettingsCatalog.descriptor("appearance.night_mode"))
         #expect(RelaySettingsCatalog.path(d, lang: "ru") == "Настройки › Оформление › Ночной режим")
         #expect(RelaySettingsCatalog.path(d, lang: "en") == "Settings › Appearance › Night Mode")
+        // The Agent page is under «Ход работы агентов» (the otter's own row).
+        let otter = try #require(RelaySettingsCatalog.descriptor("relay.otter"))
+        #expect(RelaySettingsCatalog.path(otter, lang: "ru") == "Настройки › Ход работы агентов › Агент › Плавающая выдра")
+        #expect(RelaySettingsCatalog.path(otter, lang: "en") == "Settings › Agent Progress › Agent › Floating Otter")
         #expect(d.valueTitle(true, lang: "ru") == "Вкл")
         let theme = try #require(RelaySettingsCatalog.descriptor("appearance.theme"))
         #expect(theme.valueTitle("night", lang: "en") == "Night")

@@ -382,6 +382,9 @@ public enum RelaySettingsCatalog {
         return all.first(where: { $0.id == id })
     }
 
+    /// Pages reached through another Relay page (not from Settings' own list).
+    static let parentPage: [String: String] = ["agent": "agent_progress"]
+
     public static func page(_ id: String) -> (id: String, ru: String, en: String, path: String)? {
         return pages.first(where: { $0.id == id })
     }
@@ -391,6 +394,11 @@ public enum RelaySettingsCatalog {
         let root = lang == "ru" ? "Настройки" : "Settings"
         if d.perChat { return d.title(lang) }
         let page = self.page(d.page).map { lang == "ru" ? $0.ru : $0.en } ?? sectionTitle(d.section, lang)
+        // Relay's Agent page lives under «Ход работы агентов» (rc-3: the toasts named «Настройки › Агент», a path that
+        // does not exist; OTTE-009's agent-toast twin).
+        if let parent = self.parentPage[d.page], let p = self.page(parent) {
+            return [root, lang == "ru" ? p.ru : p.en, page, d.title(lang)].joined(separator: " › ")
+        }
         return [root, page, d.title(lang)].joined(separator: " › ")
     }
 
