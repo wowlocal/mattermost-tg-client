@@ -552,6 +552,14 @@
    "scenario": "chat/delete-only-reply",
    "bad": "d7aac2b422",
    "stage_should_have_caught": "3 (the otter's QA checked the composer and the tab bar, not the last bubbles above them)"
+  },
+  "BROW-072": {
+   "title": "iPad: the otter covers the tab overview's «Готово»; the tap hits the otter",
+   "found_by": "qa rc3-full",
+   "platform": "ios",
+   "scenario": "strip/tap-opens-task",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (the otter's iPad QA did not open the tab overview)"
   }
  },
  "quarantine": {
