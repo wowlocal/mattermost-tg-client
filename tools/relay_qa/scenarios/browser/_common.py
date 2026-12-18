@@ -1,4 +1,5 @@
 """Shared steps for browser scenarios (files starting with _ are not scenarios)."""
+import time
 
 FIXTURES = "127.0.0.1:8895"   # tools/relay-browser-v2-fixtures, served on the mini, shared to Mojo
 
@@ -132,3 +133,27 @@ def seed_chat_links(q, tag, n=6):
     posted = q.seed("person_post", message="QA %s %s" % (tag, " ".join(links)))
     q.seed("wait", seconds=4.0)
     return posted
+
+
+def menu_row(q, ru, en, timeout=6.0):
+    """A row of Telegram's context menu (no identifiers: by its text on the screen) as `(label, exact)` for
+    `q.tap_text(label, exact=exact)`. At the largest text sizes a long row wraps («Закрыть» / «вкладку») and OCR reads
+    its lines apart: then the row's first line, matched whole («Закрыть» is not «закрытую»)."""
+    whole = (ru, en)
+    first = (ru.split()[0], en.split()[0])
+    deadline = time.time() + timeout
+    while True:
+        found = q.find(whole, ocr="only")
+        if found:
+            label, exact = whole, False
+            break
+        found = q.find(first, ocr="only", exact=True)
+        if found:
+            label, exact = first, True
+            break
+        if time.time() > deadline:
+            q.fail('expected to see the menu row "%s" / "%s"' % (ru, en))
+        time.sleep(0.4)
+    q.assertions += 1
+    q.log("SEE menu row %r" % found[0])
+    return label, exact

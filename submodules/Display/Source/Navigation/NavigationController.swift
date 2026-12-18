@@ -1759,7 +1759,9 @@ open class NavigationController: UINavigationController, ContainableController, 
         self._viewControllersPromise.set(self.viewControllers)
     }
         
-    public func minimizeViewController(_ viewController: MinimizableController, topEdgeOffset: CGFloat? = nil, damping: CGFloat? = nil, velocity: CGFloat? = nil, beforeMaximize: @escaping (NavigationController, @escaping () -> Void) -> Void, setupContainer: (MinimizedContainer?) -> MinimizedContainer?, animated: Bool) {
+    /// Relay: `filterAnimated: false` takes the controller out of the stack without a transition (browser UI v4,
+    /// BROW-071: a tab switched by the bar's swipe is already covered by the next one, which slides in on its own).
+    public func minimizeViewController(_ viewController: MinimizableController, topEdgeOffset: CGFloat? = nil, damping: CGFloat? = nil, velocity: CGFloat? = nil, beforeMaximize: @escaping (NavigationController, @escaping () -> Void) -> Void, setupContainer: (MinimizedContainer?) -> MinimizedContainer?, animated: Bool, filterAnimated: Bool = true) {
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.4, curve: .customSpring(damping: damping ?? 124.0, initialVelocity: velocity ?? 0.0)) : .immediate
         
         let minimizedContainer = setupContainer(self.minimizedContainer)
@@ -1770,7 +1772,7 @@ open class NavigationController: UINavigationController, ContainableController, 
             self.updateContainersNonReentrant(transition: transition)
         }
         viewController.isMinimized = true
-        self.filterController(viewController, animated: true)
+        self.filterController(viewController, animated: filterAnimated)
         minimizedContainer?.addController(viewController, topEdgeOffset: topEdgeOffset, beforeMaximize: beforeMaximize, transition: transition)
     }
     

@@ -667,13 +667,21 @@ extension RelayAgentBrowserCoordinator {
 
     /// «+»: a new browser on the start page (as the Apps tab's Browser tile opens it).
     func openStartPage() {
-        guard let context = self.context, let root = self.rootController else {
+        guard let root = self.rootController, let browser = self.makeStartPage() else {
             return
+        }
+        root.pushViewController(browser)
+    }
+
+    /// A new browser on the start page, not shown yet («+», the bar swipe past the last tab).
+    func makeStartPage() -> BrowserScreen? {
+        guard let context = self.context else {
+            return nil
         }
         let browser = BrowserScreen(context: context, subject: .webPage(url: "about:blank"))
         browser.relayFocusAddressOnAppear = BrowserScreen.relayStartPageFactory == nil
         browser.relayWantsStartPage = true
-        root.pushViewController(browser)
+        return browser
     }
 
     /// A background tab's items (the island's menu, a card's menu): Show Page, Play/Pause, Stop.

@@ -149,7 +149,7 @@ final class RelayBrowserBottomBarComponent: Component {
         /// The neighbor tab's address capsule, slid in from the side while the person swipes (Safari's bar).
         private let peek = ComponentView<BrowserNavigationBarEnvironment>()
         private let peekActions = ActionSlot<BrowserScreen.Action>()
-        private var peekShown: (neighbor: RelayTabNeighbor, side: CGFloat)?
+        private var peekShown: (neighbor: RelayTabNeighbor, side: CGFloat, collapsed: Bool)?
 
         private var component: RelayBrowserBottomBarComponent?
 
@@ -168,6 +168,8 @@ final class RelayBrowserBottomBarComponent: Component {
         /// The address capsule's frame in the row with the bar expanded, the base for the peek and the commit.
         private var restAddressFrame = CGRect.zero
         private var lastFraction: CGFloat = 0.0
+        /// The bar's collapse when the swipe began (BROW-070: the collapsed capsule swipes too); a change ends the swipe.
+        private var swipeFraction: CGFloat = 0.0
         private var buttonsAlpha: CGFloat = 1.0
         private var hapticFeedback: HapticFeedback?
 
@@ -185,12 +187,13 @@ final class RelayBrowserBottomBarComponent: Component {
             self.addGestureRecognizer(pan)
             self.panRecognizer = pan
             // The bar's sideways swipe is the tabs' (UI4-1): Telegram's swipe back keeps only the screen's edge here, as
-            // over any control with horizontal gestures (it closed the browser from the bar before).
+            // over any control with horizontal gestures (it closed the browser from the bar before). Collapsed too
+            // (BROW-070: from the small capsule the swipe back still closed the tab).
             self.interactiveTransitionGestureRecognizerTest = { [weak self] _ in
                 guard let self, let component = self.component else {
                     return false
                 }
-                return component.tabNeighbor != nil && !component.isEditing && self.lastFraction <= 0.01
+                return component.tabNeighbor != nil && !component.isEditing
             }
         }
 
@@ -215,19 +218,22 @@ final class RelayBrowserBottomBarComponent: Component {
         // MARK: Gestures (docs/relay-browser-ui-v4.md, UI4-1 to UI4-4)
 
         /// The bar's pan: sideways walks the person's tabs (UI4-1), upward opens the tab overview (UI4-2); downward is
-        /// left to the page. Not while the address is edited, the bar is collapsed or a switch is under way.
+        /// left to the page. Not while the address is edited, the bar is collapsing or a switch is under way. The
+        /// collapsed capsule walks the tabs too (Safari's small bar; BROW-070), without the swipe up.
         override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = self.panRecognizer, gestureRecognizer === pan else {
                 return super.gestureRecognizerShouldBegin(gestureRecognizer)
             }
-            guard let component = self.component, !component.isEditing, self.lastFraction <= 0.01, !self.swipeCommitted else {
+            let expanded = self.lastFraction <= 0.01
+            let collapsed = self.lastFraction >= 0.99
+            guard let component = self.component, !component.isEditing, expanded || collapsed, !self.swipeCommitted else {
                 return false
             }
             let velocity = pan.velocity(in: self)
             if abs(velocity.x) > abs(velocity.y) {
                 return component.tabNeighbor != nil
             }
-            return velocity.y < 0.0 && component.showsTabs
+            return expanded && velocity.y < 0.0 && component.showsTabs
         }
 
         @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
@@ -254,6 +260,7 @@ final class RelayBrowserBottomBarComponent: Component {
                         layer.removeAnimation(forKey: "opacity")
                     }
                 }
+                self.swipeFraction = self.lastFraction
                 if abs(velocity.x) > abs(velocity.y) {
                     self.swipe = .tabs(previous: component.tabNeighbor?(false), next: component.tabNeighbor?(true))
                 } else {
@@ -325,9 +332,15 @@ final class RelayBrowserBottomBarComponent: Component {
             }
         }
 
-        /// The distance between two capsules' frames: the capsule is drawn 14 pt inside its frame, 16 pt apart.
+        /// The distance between two capsules' frames: the capsule is drawn 14 pt inside its frame, 16 pt apart; on the
+        /// collapsed bar the capsules are as small as the address (BROW-070).
         private var peekDistance: CGFloat {
-            return self.restAddressFrame.width - 28.0 + 16.0
+            return (self.restAddressFrame.width - 28.0 + 16.0) * self.swipeScale
+        }
+
+        /// The address capsule's scale for a swipe: 1 on the full bar, `collapsedScale` on the collapsed one.
+        private var swipeScale: CGFloat {
+            return self.swipeFraction >= 0.99 ? RelayBrowserBottomBarComponent.collapsedScale : 1.0
         }
 
         private func showPeek(_ neighbor: RelayTabNeighbor?, side: CGFloat) {
@@ -336,12 +349,14 @@ final class RelayBrowserBottomBarComponent: Component {
                 self.peekShown = nil
                 return
             }
-            if let shown = self.peekShown, shown.neighbor == neighbor, shown.side == side {
+            let collapsed = self.swipeFraction >= 0.99
+            if let shown = self.peekShown, shown.neighbor == neighbor, shown.side == side, shown.collapsed == collapsed {
                 self.peek.view?.isHidden = false
                 return
             }
-            self.peekShown = (neighbor, side)
-            let environment = BrowserNavigationBarEnvironment(fraction: 0.0)
+            self.peekShown = (neighbor, side, collapsed)
+            // Drawn as the capsule is now: the full bar's, or the collapsed host capsule (BROW-070).
+            let environment = BrowserNavigationBarEnvironment(fraction: collapsed ? 1.0 : 0.0)
             let _ = self.peek.update(
                 transition: .immediate,
                 component: AnyComponent(AddressBarContentComponent(
@@ -368,7 +383,12 @@ final class RelayBrowserBottomBarComponent: Component {
                 peekView.isHidden = false
                 peekView.layer.transform = CATransform3DIdentity
                 peekView.bounds = CGRect(origin: .zero, size: self.restAddressFrame.size)
-                peekView.center = CGPoint(x: self.restAddressFrame.midX + side * self.peekDistance, y: self.restAddressFrame.midY)
+                // Beside the address as it is now (collapsed: centred on the band, lower, smaller).
+                let base = collapsed ? (self.address.view?.center ?? self.restAddressFrame.center) : self.restAddressFrame.center
+                peekView.center = CGPoint(x: base.x + side * self.peekDistance, y: base.y)
+                if collapsed {
+                    peekView.layer.transform = CATransform3DMakeScale(self.swipeScale, self.swipeScale, 1.0)
+                }
                 // Only a picture of the other tab: not an element (the address component names itself on update).
                 peekView.isAccessibilityElement = false
                 peekView.accessibilityElementsHidden = true
@@ -466,14 +486,19 @@ final class RelayBrowserBottomBarComponent: Component {
                 container.bounds = CGRect(origin: .zero, size: size)
                 container.center = CGPoint(x: size.width / 2.0, y: size.height / 2.0)
             }
-            if component.isEditing || fraction > 0.01 {
-                // Editing or collapsing ends a swipe in progress.
+            // Editing, or the bar collapsing or expanding, ends a swipe in progress (a swipe on the collapsed capsule
+            // goes on while it stays collapsed: BROW-070).
+            let swiping = self.swipe != nil || self.swipeCommitted
+            let midway = fraction > 0.01 && fraction < 0.99
+            if component.isEditing || midway || (swiping && abs(fraction - self.swipeFraction) > 0.01) {
                 self.panRecognizer?.isEnabled = false
                 self.panRecognizer?.isEnabled = true
-                if self.swipe != nil || self.swipeCommitted {
+                if swiping {
                     self.swipe = nil
                     self.resetSwipe(animated: false)
                 }
+            }
+            if component.isEditing || fraction > 0.01 {
                 self.row.layer.transform = CATransform3DIdentity
             }
             let buttonSize = RelayBrowserBottomBarComponent.buttonSize
