@@ -529,22 +529,6 @@
    "bad": "9e72ada0e2",
    "stage_should_have_caught": "2 (the default corner changed without checking Telegram-Android's floating button)"
   },
-  "OTTE-002": {
-   "title": "In the browser the otter (bottom-right default) covers the top of ⧉ Tabs and ⋯ Menu; a tap there opens the agent's sheet",
-   "found_by": "qa (Opus 5.5, black box)",
-   "platform": "ios",
-   "scenario": "otter/browser-bar",
-   "bad": "d7aac2b422",
-   "stage_should_have_caught": "3 (otter/always-there never opened the browser at the bottom-right default)"
-  },
-  "BROW-069": {
-   "title": "The otter covers the browser's agent bar («Взять управление», «Стоп»), ⧉/⋯ and the overview's «Готово»",
-   "found_by": "qa rc3-full (Opus 5.5)",
-   "platform": "ios",
-   "scenario": "browser/otter-clear-of-browser-bars",
-   "bad": "d7aac2b422",
-   "stage_should_have_caught": "3 (no scenario put the otter at its default next to the browser's controls)"
-  },
   "OTTE-003": {
    "title": "The otter stays up over the agent's permission alert and takes taps",
    "found_by": "qa (Opus 5.5, black box)",
@@ -569,29 +553,13 @@
    "bad": "d7aac2b422",
    "stage_should_have_caught": "4 (motion not recorded frame by frame)"
   },
-  "OTTE-012": {
-   "title": "On the chat list's search the otter sits on Telegram's search filter strip",
-   "found_by": "qa (Opus 5.5, black box)",
-   "platform": "ios",
-   "scenario": "otter/search-tabs",
-   "bad": "d7aac2b422",
-   "stage_should_have_caught": "2 (decision 3 listed the tab bar, not the bars that take its place)"
-  },
   "OTTE-013": {
-   "title": "A real agent turn that works on after its answer ends without the otter's «done»",
+   "title": "A real agent turn that works on after its answer ends without the otter's «done» (real-bot check: otter/moods-hermes on the dave lane)",
    "found_by": "qa (Opus 5.5, real dev bot)",
    "platform": "ios",
    "scenario": "otter/moods-turn-done",
    "bad": "d7aac2b422",
    "stage_should_have_caught": "3 (moods-reply seeded a turn that ends with its answer)"
-  },
-  "OTTE-009": {
-   "title": "The «Выдра спряталась» toast names a path that does not exist and runs to 5 lines on the iPad",
-   "found_by": "qa (Opus 5.5, black box)",
-   "platform": "ios",
-   "scenario": "otter/hide-toast-undo",
-   "bad": "d7aac2b422",
-   "stage_should_have_caught": "1 (the spec's «Выдра спряталась · Вернуть» was not followed)"
   },
   "BROW-069": {
    "title": "The otter covers the browser's agent bar («Стоп», «Взять управление»), ⧉/⋯ and the overview's «Готово»",
@@ -672,14 +640,6 @@
    "scenario": "otter/search-tabs",
    "bad": "d7aac2b422",
    "stage_should_have_caught": "2 (obstruction list: tab bar, composer, minimized bar, keyboard; not the search strip) and 3"
-  },
-  "OTTE-013": {
-   "title": "iOS: a real agent turn ends without the otter's «done»",
-   "found_by": "qa (otter, rc-3)",
-   "platform": "ios",
-   "scenario": "otter/moods-hermes",
-   "bad": "d7aac2b422",
-   "stage_should_have_caught": "3 (F10/F11 scenarios used the demo strip and seeded posts, never a real turn)"
   }
  },
  "quarantine": {
