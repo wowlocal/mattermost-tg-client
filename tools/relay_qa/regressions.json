@@ -544,6 +544,14 @@
    "scenario": "browser/collapsed-bar-swipe-keeps-tab",
    "bad": "d7aac2b422",
    "stage_should_have_caught": "1 (the spec's edge case named the collapsed bar but no flow or scenario swiped it)"
+  },
+  "OTTE-011": {
+   "title": "The otter covers the newest outgoing message's «1 ответ», time and checks in a chat",
+   "found_by": "qa rc3-full",
+   "platform": "ios",
+   "scenario": "chat/delete-only-reply",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (the otter's QA checked the composer and the tab bar, not the last bubbles above them)"
   }
  },
  "quarantine": {
