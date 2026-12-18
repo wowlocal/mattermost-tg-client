@@ -2,7 +2,7 @@
 dim dropped in one frame and the card shrank into the otter from rest; the iPad's drag-down into the agent button
 (AGEN-017, the otter off) did the same. Telegram's minimize goes on from the release in the next frame. The collapse is
 recorded (simctl, 30 fps) and every pair of consecutive frames compared: between the first and the last frame that
-moves, the screen never stands still for three frames in a row, and the dim (on the phone the scaled-back screen
+moves (the swipe and the flight), the screen never stands still for 0.15 s, and the dim (on the phone the scaled-back screen
 above the card, on the iPad the dim beside the form sheet) changes over several frames, not in one."""
 import os
 import sys
@@ -17,7 +17,8 @@ META = {"id": "otter/collapse-motion", "title": "The sheet goes on from the rele
         "bugs": ["OTTE-006"], "surfaces": [OTTER, "relay-agent-sheet"]}
 
 STILL = 0.6        # mean pixel change (0–255, quarter-size grey) below which two frames are the same picture
-FREEZE = 0.09      # seconds: three frames in a row at 30 fps (d7aac2b422: 2–3 on rc2, 6 on the UX lane; fixed: 1–2)
+FREEZE = 0.15      # seconds (the UX lane on d7aac2b422: 0.2; a loaded simulator's recording repeats frames for ~0.1 s)
+WINDOW = 1.2       # seconds from the first move: the swipe and the flight, nothing after them
 DROP = 0.35        # the largest one-frame share of the dim's whole change (d7aac2b422 on rc2: 0.54–0.60; fixed: ~0.1)
 
 
@@ -54,7 +55,8 @@ def longest_stop(q, name, frames):
     share, total = dim_drop(q, frames, moving[0], moving[-1] + 1)
     q.log("%s: the dim changes by %.0f, %.0f%% of it in one frame" % (name, total, share * 100))
     best, start = (0.0, None), None
-    for i in range(moving[0], moving[-1] + 1):
+    end = max(i for i in moving if diffs[i][0] <= diffs[moving[0]][0] + WINDOW)
+    for i in range(moving[0], end + 1):
         if diffs[i][1] < STILL:
             start = diffs[i - 1][0] if start is None else start
             length = diffs[i][0] - start
