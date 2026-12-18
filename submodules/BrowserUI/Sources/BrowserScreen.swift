@@ -2757,7 +2757,7 @@ public class BrowserScreen: ViewController, MinimizableController {
         let width = layout.size.width
         let direction: CGFloat = forward ? -1.0 : 1.0
         let duration = 0.4
-        let otherView = other.view
+        let otherView: UIView = other.displayNode.view
         if let snapshot, let superview = otherView.superview {
             snapshot.frame = otherView.frame
             snapshot.isUserInteractionEnabled = false
