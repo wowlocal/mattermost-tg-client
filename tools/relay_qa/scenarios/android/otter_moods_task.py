@@ -66,7 +66,7 @@ def flow(q, cmd):
     # The bot's turn ends as a real one does: its answer in the DM (the bridge's RelayAgentTurns ends the turn; without
     # it the page stays «Thinking about the next step» for the 3 min keep-awake gap). OTTE-007: on the bad build the
     # otter kept thinking under an idle page.
-    q.seed("bot_post", message="✓ 1 шаг · DNS открыт")
+    q.seed("bot_post", message="The DNS page is open.")  # a plain answer: a progress-looking line confused agent-progress-language
     end = wait_mood(q, ("done", "idle"), timeout=40)
     expect(q, end is not None, "the otter did not come back from thinking")
     if end == "done":
