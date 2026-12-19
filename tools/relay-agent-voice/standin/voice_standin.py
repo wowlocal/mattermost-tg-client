@@ -55,6 +55,16 @@ def touch():
     LAST["t"] = time.time()
 
 
+def trim_cache():
+    """MLX keeps freed buffers in a cache that grows without a limit (28 GB after a few calls); keep it small and
+    return it after each reply, so the stand-ins stay within their share of Mojo (QA lanes run there too)."""
+    try:
+        import mlx.core as mx
+        mx.clear_cache()
+    except Exception:
+        pass
+
+
 def load_models():
     global TTS, STT
     from mlx_audio.tts.utils import load_model as load_tts
@@ -204,6 +214,12 @@ def vox_close(sid):
         return delta, entry["text"]
 
 
+def _memory():
+    import mlx.core as mx
+    return {"active": round(mx.get_active_memory() / 1e9, 2), "cache": round(mx.get_cache_memory() / 1e9, 2),
+            "peak": round(mx.get_peak_memory() / 1e9, 2)}
+
+
 def pcm16(a):
     return (np.clip(a, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
 
@@ -236,7 +252,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         touch()
         if self.path == "/health":
-            return self._json(200, {"ok": True, "tts": ARGS.tts_model, "stt": ARGS.stt_model, "llm": ARGS.llm_model,
+            mem = on_vox(_memory)
+            return self._json(200, {"ok": True, "memory_gb": mem, "tts": ARGS.tts_model, "stt": ARGS.stt_model, "llm": ARGS.llm_model,
                                     "stream_stt": ARGS.stream_stt_model if VOX is not None else None,
                                     "idle_s": round(time.time() - LAST["t"])})
         if self.path.startswith("/v1/models"):
@@ -287,6 +304,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
         self.wfile.write(b"0\r\n\r\n")
         self.wfile.flush()
+        on_vox(trim_cache)
         log("tts", f"first={first:.3f}s", f"total={time.time()-t0:.2f}s", f"audio={total/48000:.2f}s", repr(text[:50]))
 
     def _transcribe(self):
@@ -341,6 +359,7 @@ class Handler(BaseHTTPRequestHandler):
             delta, text = on_vox(vox_feed, sid, samples)
         elif action == "close":
             delta, text = on_vox(vox_close, sid)
+            on_vox(trim_cache)
             log("stt-stream final", f"{time.time()-t0:.3f}s", repr(text[:60]))
         else:
             return self._json(404, {"error": "unknown action"})
@@ -378,7 +397,7 @@ def start_llm():
     global LLM_PROC
     cmd = [sys.executable, "-m", "mlx_lm.server", "--model", ARGS.llm_model, "--host", "127.0.0.1",
            "--port", str(ARGS.llm_port), "--chat-template-args", json.dumps({"enable_thinking": False}),
-           "--max-tokens", "400"]
+           "--max-tokens", "400", "--prompt-cache-bytes", str(1 << 30)]
     LLM_PROC = subprocess.Popen(cmd, stdout=sys.stdout, stderr=sys.stderr)
     for _ in range(600):
         try:
@@ -431,9 +450,12 @@ def main():
     ap.add_argument("--chunk-s", type=float, default=0.16)
     ap.add_argument("--idle-minutes", type=float, default=45)
     ap.add_argument("--no-llm", action="store_true")
+    ap.add_argument("--cache-gb", type=float, default=1.0, help="MLX buffer cache limit")
     ap.add_argument("--stream-stt-model", default=os.path.expanduser("~/relay-builds/agent-voice/models/voxtral-mini-4b-realtime-2602-4bit"),
                     help="Voxtral Realtime (streaming transcription); empty to skip")
     ARGS = ap.parse_args()
+    import mlx.core as mx
+    mx.set_cache_limit(int(ARGS.cache_gb * (1 << 30)))
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     if not ARGS.no_llm:

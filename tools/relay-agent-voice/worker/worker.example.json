@@ -1,0 +1,18 @@
+{
+  "_comment": "Copy to ~/.config/relay-agent-voice/worker.json. Production (Stack M2): managed open models; keys in ~/.relay-secrets/voice/<provider>.key (mode 600). Development: provider \"local\" / \"local-stream\" (Mojo stand-ins) and bridge.dev_fallback.",
+  "mattermost_url": "https://chat.my-max.ru",
+  "bot_token_env_file": "~/.hermes/.env",
+  "agent_name": "Виталик",
+  "language": "ru",
+  "stt": {"provider": "mistral", "model": "voxtral-mini-transcribe-realtime-2602"},
+  "llm": {"provider": "cerebras", "model": "qwen-3.8-27b"},
+  "tts": {"provider": "deepinfra", "model": "Qwen/Qwen3-TTS", "voice": "<the cloned voice id>"},
+  "bridge": {"url": "http://127.0.0.1:8962", "mode": "inject", "dev_fallback": false},
+  "turn": {"vad_silence_s": 0.25, "min_endpointing_s": 0.2, "max_endpointing_s": 2.0, "threshold": 0.5},
+  "interruption": {"min_duration_s": 0.2, "false_interruption_timeout_s": 1.0},
+  "preemptive_generation": true,
+  "preemptive_tts": true,
+  "backchannels": true,
+  "answer_delay_s": 0.8,
+  "max_call_minutes": 30
+}

@@ -137,8 +137,21 @@ See "Results" at the end (filled from `~/relay-builds/agent-voice/results/`).
   The owner is allow-listed there, so the chat path works for him without the dev fallback.
 - Prod plugin: `VoiceBots = vitalik's bot`. Clients: the iOS/Android builds of these branches.
 
+## What needs the owner
+
+- Accounts and keys (none were created): **Mistral La Plateforme** (Voxtral Realtime), **Cerebras Cloud** (talker),
+  **DeepInfra** (Qwen3-TTS with a cloned voice; also the fallback talker). Save each key as
+  `~/.relay-secrets/voice/{mistral,cerebras,deepinfra}.key` (mode 600) and set the providers in `worker.json`.
+- A reference voice with rights for the agent (the dev clone uses a macOS "Milena" sample, fine only for tests).
+- To test the chat path on dev: allow-list `voice-ios`, `voice-android`, `voice-peer` on the dev bot (`relaybrowser`
+  .env) — a gateway restart, not done (VOIC-001). Or test on Vitalik with the owner's account.
+- Production: enable `relay_voice` on Vitalik's profile (live, no restart), set the prod plugin's `VoiceBots`, run the
+  worker on the mini with Vitalik's bot token (read from `~/.hermes/.env`). None of this was done.
+
 ## Known gaps
 
-Tracked in the QA registry as VOIC-… (`qa.py bug list --area voice`).
+Tracked in the QA registry as VOIC-… (`qa.py bug list --area voice`):
+VOIC-001 dev chat path blocked by the allow-list; VOIC-002 cancel does not stop the Hermes turn; VOIC-003 dev end of
+turn ~0.7 s; VOIC-004 the dev talker over-delegates.
 
 ## Results

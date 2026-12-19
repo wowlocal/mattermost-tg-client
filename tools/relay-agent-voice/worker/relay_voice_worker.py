@@ -126,6 +126,8 @@ def install_backchannel_rule() -> None:
                     and self._paused_speech is not None and is_backchannel(info.new_transcript)):
                 logger.info("user backchannel while the agent speaks, keeping the floor: %r", info.new_transcript)
                 self._cancel_preemptive_generation()
+                # resume now rather than after the false-interruption timeout: «угу» is not a pause for thought
+                self._start_false_interruption_timer(0.05)
                 return False
         except Exception:  # noqa: BLE001 - never break the session over the rule
             logger.exception("backchannel rule failed")

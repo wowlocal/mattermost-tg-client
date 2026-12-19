@@ -301,7 +301,7 @@ async def scenario_bargein(c: Caller, clips, rounds):
             await asyncio.sleep(0.002)
         barge_at = c.spoke_start + 0.04  # first speech frame leaves the 40 ms queue
         await start_task
-        quiet = c.silent_after(barge_at, hold=0.5)
+        quiet = c.silent_after(barge_at, hold=1.0)  # a stop, not a pause between phrases
         stop = round(quiet - barge_at, 3) if quiet else None
         emit("bargein", round=i, stop_s=stop)
         stops.append(stop)
