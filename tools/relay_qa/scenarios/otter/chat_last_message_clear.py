@@ -38,7 +38,9 @@ def run(q):
     time.sleep(1.5)
     q.tap_text(("Message", "Сообщение"), exact=True)
     # A few lines long, as a message with its «1 ответ» footer is: its right end reaches up past the otter's top.
-    q.type(token + " the otter must not cover the newest message, its time, its checks or its replies button at all, wherever it sits, on a phone or on an iPad, light or dark, Russian or English")
+    # Pasted (AXe's long typing left the simulator's automation session timing out on the next read, rc2).
+    q.paste(token + " the otter must not cover the newest message, its time, its checks or its replies button at all, wherever it sits, on a phone or on an iPad, light or dark, Russian or English")
+    time.sleep(1.5)
     st = otter_state(q)
     q.log("typed: the window's room in chats %s, %s relayouts so far" % (st.get("chatInsets"), st.get("insetUpdates")))
     q.tap(("Send", "Отправить"), exact=True)
