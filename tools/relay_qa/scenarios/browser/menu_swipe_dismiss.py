@@ -32,7 +32,16 @@ def run(q):
     q.swipe("down", at=(0.5, 0.08), distance=0.65)
     time.sleep(1.5)
     q.shot("after-swipe")
-    q.not_see(("Dismiss Context Menu", "Закрыть контекстное меню"), timeout=2, ocr=False)
+    # The menu either went (a long menu dragged below the screen closes: BROW-055) or is still fully there (a short menu
+    # does not scroll, as the iPad's Telegram ⋯: a tap outside closes it as any Telegram menu). Never its dismiss layer
+    # over a menu that is gone from sight.
+    if q.find(("Dismiss Context Menu", "Закрыть контекстное меню"), ocr=False):
+        rows = q.find(("Find on Page", "Найти на странице", "Reload", "Обновить"), ocr="only")
+        q.check(bool(rows) and all(r.y + r.h < q.screen_h - 4 for r in rows),
+                "the menu's dismiss layer stays while the menu is off screen (BROW-055)")
+        q.tap_xy(q.screen_w * 0.3, q.screen_h * 0.6, "outside the menu (closes it)")
+        time.sleep(1.0)
+        q.not_see(("Dismiss Context Menu", "Закрыть контекстное меню"), timeout=2, ocr=False)
     q.step("The bar answers the next tap: ⧉ opens the overview")
     bar(q, "relay-browser-tabs", "Tabs", "Вкладки")
     q.see(id="relay-tab-overview", timeout=6)
