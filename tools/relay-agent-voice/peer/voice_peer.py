@@ -49,6 +49,8 @@ UTTERANCES = {
     "thanks": "Спасибо, понятно.",
     "bye": "Всё, спасибо, пока!",
     "task": "Открой, пожалуйста, в браузере сайт википедии про Казань и скажи, сколько там жителей.",
+    "en_hello": "Hi! Can you hear me? What is two plus two?",
+    "en_advice": "What should I wear when it is ten degrees below zero?",
 }
 
 T0 = time.monotonic()
@@ -75,7 +77,7 @@ def synth(key: str, text: str, cache: Path) -> np.ndarray:
     path = cache / f"{key}.wav"
     if not path.exists():
         req = urllib.request.Request(TTS_URL, data=json.dumps({"model": "qwen3-tts", "input": text, "response_format": "pcm",
-                                                               "stream": True, "language": "ru"}).encode(),
+                                                               "stream": True, "language": "en" if key.startswith("en_") else "ru"}).encode(),
                                      headers={"Content-Type": "application/json"})
         pcm = urllib.request.urlopen(req, timeout=60).read()
         with wave.open(str(path), "wb") as w:
@@ -375,7 +377,7 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--user", default="voice-peer")
     ap.add_argument("--bot", default="agent-browser")
-    ap.add_argument("--scenario", default="all", choices=["latency", "bargein", "backchannel", "task", "greeting", "all"])
+    ap.add_argument("--scenario", default="all", choices=["latency", "bargein", "backchannel", "task", "greeting", "english", "all"])
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--cache", default=os.path.expanduser("~/relay-builds/agent-voice/peer-clips"))
     ap.add_argument("--out")
@@ -404,6 +406,12 @@ async def main():
         if args.scenario in ("backchannel", "all"):
             kept = await scenario_backchannel(c, clips, max(1, args.rounds - 1))
             summary["backchannel_resumed"] = f"{sum(kept)}/{len(kept)}"
+        if args.scenario == "english":
+            for k in ("en_hello", "en_advice"):
+                await c.wait_quiet()
+                _, end = await c.say(clips[k])
+                first = await c.wait_audible(end)
+                emit("reply_latency", utterance=k, latency_s=round(first - end, 3) if first else None)
         if args.scenario == "task":
             await c.wait_quiet()
             _, end = await c.say(clips["task"])

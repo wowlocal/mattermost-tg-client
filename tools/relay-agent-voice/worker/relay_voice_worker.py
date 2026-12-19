@@ -337,9 +337,21 @@ class VoiceAgent(Agent):
     async def llm_node(self, chat_ctx, tools, model_settings):
         """Some open-model chat templates (Qwen3.5) refuse a system message after the first turn, which LiveKit adds
         for tool updates and deferred replies: those become a user-side note in place."""
-        ctx = chat_ctx
+        ctx = chat_ctx.copy()
+        # The call's language (VOIC-006), decided here from the caller's newest words, before this reply is generated
+        # (deciding on the transcript event raced the preemptive reply), and stated in the instructions themselves.
+        last_user = next((getattr(i, "text_content", "") or "" for i in reversed(ctx.items)
+                          if getattr(i, "role", None) == "user"), "")
+        self.call.observe_language(last_user)
+        en = self.call.lang.startswith("en")
+        instructions = (INSTRUCTIONS_EN if en else INSTRUCTIONS_RU).format(name=self.call.agent_name)
+        rule = ("The person speaks English now: every answer in English." if en
+                else "Собеседник говорит по-русски: отвечай по-русски.")
+        for i, item in enumerate(ctx.items):
+            if getattr(item, "role", None) in ("system", "developer"):
+                ctx.items[i] = item.model_copy(update={"content": [instructions + "\n\n" + rule]})
+                break
         if self.call.cfg["llm"].get("provider", "local") == "local":
-            ctx = chat_ctx.copy()
             note = "(служебная заметка, не слова человека) " if self.call.lang.startswith("ru") else "(note, not the person's words) "
             seen_other = False
             for i, item in enumerate(ctx.items):
@@ -417,6 +429,7 @@ class VoiceCall:
         self.request_ids: set = set()
         self.hangup_requested = False
         self.language_settled = False
+        self.agent_name = ""
         self.agent: "VoiceAgent | None" = None
         self.tts = None
         self.backchannel_clips: list[list[rtc.AudioFrame]] = []
@@ -523,11 +536,6 @@ class VoiceCall:
             item = ev.item
             role = getattr(item, "role", None)
             text = getattr(item, "text_content", None) or ""
-            if role == "user" and text.strip() and not self.language_settled:
-                self.language_settled = True
-                lang = detect_language(text)
-                if lang and lang != self.lang[:2]:
-                    asyncio.ensure_future(self.switch_language(lang))
             if role in ("user", "assistant") and text.strip():
                 line = {"role": "user" if role == "user" else "agent", "text": text.strip(),
                         "at_ms": int((time.time() - (self.answered_at or time.time())) * 1000)}
@@ -571,6 +579,16 @@ class VoiceCall:
         @s.on("error")
         def _err(ev):
             self.log("session_error", error=str(getattr(ev, "error", ev))[:300])
+
+    def observe_language(self, text: str) -> None:
+        """Follow the caller's language: the first turn with enough letters to tell (a lone «Хай» says nothing), and
+        later any full sentence in the other language."""
+        if len(re.findall(r"[^\W\d_]", text or "")) < 8:
+            return
+        lang = detect_language(text)
+        if lang and lang != self.lang[:2]:
+            self.lang = lang
+            asyncio.ensure_future(self.switch_language(lang))
 
     async def switch_language(self, lang: str) -> None:
         """The call follows the caller's language (VOIC-006): the talker's instructions, the clips, the brain's
