@@ -511,14 +511,16 @@ final class OffscreenStateTests: XCTestCase {
         self.session.stageParkDelay = 0.2
         await self.until { !page.webView.isLoading }
         self.plugin.send("snapshot", id: "k1")
-        let first = try XCTUnwrap(await self.result("k1"))
+        let firstAnswer = await self.result("k1")
+        let first = try XCTUnwrap(firstAnswer)
         XCTAssertEqual(first["ok"] as? Bool, true)
         XCTAssertTrue(self.session.stageWakes.isEmpty, "the stage was live: no wait")
         await self.until(3.0) { self.session.stage.isParked }
         XCTAssertTrue(self.session.stage.isParked, "parked after the delay")
 
         self.plugin.send("snapshot", id: "k2")
-        let second = try XCTUnwrap(await self.result("k2"))
+        let secondAnswer = await self.result("k2")
+        let second = try XCTUnwrap(secondAnswer)
         XCTAssertEqual(second["ok"] as? Bool, true, "the first command after parking succeeds: \(second)")
         XCTAssertTrue(second.description.contains("Email"), "it saw the page's field: \(second)")
         let wake = try XCTUnwrap(self.session.stageWakes.last)
