@@ -26,9 +26,13 @@ def run(q):
         q.see(DONE, ocr="only", exact=True, timeout=45)
         q.see(("sign in to Gitea", "Войдите в Gitea"), ocr="only", timeout=10)
         q.shot("request-card")
-        q.tap_text(q.L("Done", "Готово"), exact=True)
-        q.see(("continues in the cloud", "продолжает в облаке"), ocr="only", timeout=15)
-        q.shot("continues-toast")
+        q.tap_text(q.L("Done", "Готово"), exact=True, settle=0.2)
+        # The strip's toast «… продолжает в облаке» shows for about 1.5 s (no DM note any more for a cloud-first
+        # return): looked for, not required; the next command running in the cloud is the check.
+        toast = q.wait_for(("continues in the cloud", "продолжает в облаке"), timeout=3.0, ocr="only")
+        q.log("toast seen: %s" % bool(toast))
+        if toast:
+            q.shot("continues-toast")
         time.sleep(3.0)
         q.step("The bot's next command runs in the cloud and says what the person did")
         result, _ = command(q, "snapshot", task, wait=90)
