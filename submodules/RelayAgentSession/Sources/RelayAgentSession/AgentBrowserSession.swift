@@ -1666,6 +1666,32 @@ public final class AgentBrowserSession: AgentBrowserHost {
         return nil
     }
 
+    /// rc-3 BROW-073: the longest a command waits for the person's gesture on its page; then it acts anyway (a finger
+    /// left resting on the screen must not stall the agent).
+    static var personGestureMaxWait: TimeInterval = 15.0
+
+    /// The person's gesture wins (BROW-073): while a finger is on the task's page (a drag of the browser sheet, a
+    /// scroll of their own) or the sheet still settles after it, a command that moves the page waits. The agent is not
+    /// paused and nothing is reported to the bot but the time taken.
+    func agentWaitForPersonGesture(task: AgentTask) async {
+        let started = Date()
+        var waited = false
+        while true {
+            guard let page = task.browser ?? (self.offscreenActive ? nil : self.screens?.topPage()), page.agentPagePersonTouching else {
+                break
+            }
+            if self.agentInterruption(task: task) != nil || Date().timeIntervalSince(started) >= AgentBrowserSession.personGestureMaxWait {
+                break
+            }
+            waited = true
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        if waited {
+            let action = task.runningCommand?.action ?? "?"
+            self.debugEvents.append("browser: \(action) waited \(Int(Date().timeIntervalSince(started) * 1000)) ms for the person's gesture")
+        }
+    }
+
     // MARK: AgentBrowserHost, the session's own (DEBUG tools and tests): the focus task, else the default task
 
     private func hostTask() -> AgentTask {
@@ -1708,6 +1734,12 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     public func agentPendingHTTPAuth() -> String? {
         return self.focusTask().flatMap { self.agentPendingHTTPAuth(task: $0) }
+    }
+
+    public func agentWaitForPersonGesture() async {
+        if let task = self.focusTask() {
+            await self.agentWaitForPersonGesture(task: task)
+        }
     }
 
     // MARK: The host's browser events (minimize, the browsing context)

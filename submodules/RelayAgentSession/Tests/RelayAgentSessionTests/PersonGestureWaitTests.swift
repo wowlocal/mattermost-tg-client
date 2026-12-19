@@ -1,0 +1,109 @@
+import XCTest
+import UIKit
+import WebKit
+@testable import RelayAgentBrowser
+
+/// rc-3 BROW-073: while the person's finger is on the browser (a drag of the sheet, a scroll of their own), the agent's
+/// page-moving commands wait for it to lift; reads do not wait. The real executor on a real WKWebView.
+@MainActor
+final class PersonGestureWaitTests: XCTestCase {
+    final class Host: AgentBrowserHost {
+        let webView: WKWebView
+        /// The person's finger: down until `lift()`.
+        var touching = false
+        var waits: [String] = []
+        var scrollYWhileTouching: [Double] = []
+        init(webView: WKWebView) { self.webView = webView }
+        func agentWebView(open: Bool, url: URL?) async -> WKWebView? { self.webView }
+        func agentHandOver(command: AgentBrowserCommand, reason: String) -> Bool { true }
+        func agentCloseBrowser() {}
+        func agentInterruption() -> String? { nil }
+        func agentActivity(_ text: String) {}
+        func agentApproveEval(_ request: AgentEvalRequest) async -> AgentEvalApproval { .denied }
+        func agentWaitForPersonGesture() async {
+            self.waits.append("wait")
+            while self.touching {
+                if let y = try? await self.webView.evaluateJavaScript("window.scrollY") as? Double {
+                    self.scrollYWhileTouching.append(y)
+                }
+                try? await Task.sleep(nanoseconds: 20_000_000)
+            }
+        }
+    }
+
+    private var window: UIWindow!
+    private var webView: WKWebView!
+    private var host: Host!
+    private var executor: AgentBrowserExecutor!
+    private var counter = 0
+
+    override func setUp() async throws {
+        self.window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        self.webView = WKWebView(frame: self.window.bounds)
+        self.window.addSubview(self.webView)
+        self.window.isHidden = false
+        self.host = Host(webView: self.webView)
+        self.executor = AgentBrowserExecutor(host: self.host)
+        let rows = (1 ... 80).map { "<p style='height:60px'>Row \($0)</p>" }.joined()
+        self.webView.loadHTMLString("<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'></head><body>\(rows)</body></html>", baseURL: URL(string: "https://example.com/"))
+        let end = Date().addingTimeInterval(10)
+        while Date() < end {
+            if !self.webView.isLoading, (try? await self.webView.evaluateJavaScript("document.readyState")) as? String == "complete" {
+                break
+            }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        try await Task.sleep(nanoseconds: 200_000_000)
+    }
+
+    override func tearDown() async throws {
+        self.window.isHidden = true
+        self.executor = nil
+        self.host = nil
+        self.webView = nil
+        self.window = nil
+    }
+
+    private func command(_ action: String, _ args: [String: Any] = [:]) -> AgentBrowserCommand {
+        self.counter += 1
+        return AgentBrowserCommand(id: "g\(self.counter)", action: action, args: args.mapValues { AgentBrowserValue($0) }, botUserId: "bot1",
+                                   botUsername: "bot", botDisplayName: "Bot", channelId: "ch", deadline: Date().addingTimeInterval(30),
+                                   contractVersion: 2, evalAllowedSites: [])
+    }
+
+    /// The agent's scroll comes while the finger is down: the page does not move until it lifts, then it scrolls.
+    func testScrollWaitsForTheFinger() async throws {
+        self.host.touching = true
+        let command = self.command("scroll", ["direction": "down"])
+        let executor = self.executor!
+        let run = Task { @MainActor in await executor.execute(command) }
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertEqual(self.host.waits.count, 1, "the scroll asked for the person's gesture first")
+        XCTAssertFalse(self.host.scrollYWhileTouching.isEmpty)
+        XCTAssertTrue(self.host.scrollYWhileTouching.allSatisfy { $0 == 0.0 }, "the page did not move under the finger: \(self.host.scrollYWhileTouching)")
+        self.host.touching = false
+        let result = await run.value
+        XCTAssertTrue(result.ok, result.outcome)
+        let y = try await self.webView.evaluateJavaScript("window.scrollY") as? Double ?? 0.0
+        XCTAssertGreaterThan(y, 0.0, "the page scrolled once the finger lifted")
+    }
+
+    /// Reads never wait for the finger.
+    func testReadsDoNotWait() async throws {
+        self.host.touching = true
+        for action in ["snapshot", "status", "extract"] {
+            _ = await self.executor.execute(self.command(action))
+        }
+        XCTAssertEqual(self.host.waits, [], "reads do not wait for the person's gesture")
+        self.host.touching = false
+    }
+
+    func testPageMovingActionsWait() {
+        for action in ["scroll", "scroll_to", "click", "tap_at", "type", "open", "navigate", "back", "reload", "press"] {
+            XCTAssertTrue(AgentBrowserExecutor.actionsAfterPersonGesture.contains(action), action)
+        }
+        for action in ["snapshot", "status", "screenshot", "extract", "wait", "hand_over", "close", "console"] {
+            XCTAssertFalse(AgentBrowserExecutor.actionsAfterPersonGesture.contains(action), action)
+        }
+    }
+}

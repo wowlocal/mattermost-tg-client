@@ -258,6 +258,10 @@ final class AgentTaskHost: AgentBrowserHost {
     func agentPendingHTTPAuth() -> String? {
         return self.session?.agentPendingHTTPAuth(task: self.task)
     }
+
+    func agentWaitForPersonGesture() async {
+        await self.session?.agentWaitForPersonGesture(task: self.task)
+    }
 }
 
 /// One command per page (docs/relay-agent-tasks.md, "One command per page"): a command holds the lock of the page it

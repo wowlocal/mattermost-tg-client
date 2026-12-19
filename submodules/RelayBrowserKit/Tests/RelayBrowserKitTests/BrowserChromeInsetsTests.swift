@@ -71,6 +71,19 @@ struct BrowserChromeInsetsTests {
         #expect(BrowserChromeInsets.relayContentTop(statusBar: 54.0) == 54.0)
     }
 
+    /// rc-3 BROW-073: on a sheet (no status bar inside it) the page starts under the strip the sheet is dragged by;
+    /// full screen (a status bar) and Telegram's own chrome keep the old top.
+    @Test func sheetGrabber() {
+        #expect(BrowserChromeInsets.relayShowsSheetGrabber(bottomChrome: true, statusBar: 0.0))
+        #expect(!BrowserChromeInsets.relayShowsSheetGrabber(bottomChrome: true, statusBar: 54.0))
+        #expect(!BrowserChromeInsets.relayShowsSheetGrabber(bottomChrome: false, statusBar: 0.0))
+        #expect(BrowserChromeInsets.relayContentTop(statusBar: 0.0, sheetGrabber: true) == BrowserChromeInsets.relaySheetGrabberHeight)
+        #expect(BrowserChromeInsets.relayContentTop(statusBar: 0.0, sheetGrabber: false) == 0.0)
+        #expect(BrowserChromeInsets.relayContentTop(statusBar: 54.0) == 54.0)
+        // The strip is a drag handle a thumb finds: at least Telegram's grabber zone.
+        #expect(BrowserChromeInsets.relaySheetGrabberHeight >= 20.0)
+    }
+
     /// The collapsed capsule (where the bar draws it) and the dock above it never overlap, with or without a home
     /// indicator.
     @Test func dockClearsTheCapsule() {

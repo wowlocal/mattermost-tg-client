@@ -11,8 +11,9 @@ import EdgeEffect
 import UIKitRuntimeUtils
 import RelayBrowserKit
 
-/// Relay's bottom chrome (docs/relay-browser-v2.md, 2.1): one bar `‹ · [🔒 host] · ⧉ · ⋯` at the bottom of a web page
-/// instead of Telegram's header and toolbar. The address is Telegram's `AddressBarContentComponent` (the same editing,
+/// Relay's bottom chrome (docs/relay-browser-v2.md, 2.1): one bar `⌄ · ‹ · [🔒 host] · ⧉ · ⋯` at the bottom of a web
+/// page instead of Telegram's header and toolbar. ⌄ (rc-3 BROW-073) minimizes the sheet as its swipe down does, and stays
+/// on the collapsed bar beside the host capsule. The address is Telegram's `AddressBarContentComponent` (the same editing,
 /// `relayBrowserAddress`, reading and loading progress). As the page scrolls down (`collapseFraction` → 1, the header's
 /// `scrollingPanelOffsetFraction`) the buttons fade and the address shrinks to the host capsule, with the agent's dot
 /// while its panel is docked; a tap on the capsule brings the bar back. While the address is edited the bar rides on
@@ -33,6 +34,8 @@ final class RelayBrowserBottomBarComponent: Component {
     let isEditing: Bool
     let canGoBack: Bool
     let showsTabs: Bool
+    /// rc-3 BROW-073: ⌄ at the bar's leading end (`.minimize`, the sheet's swipe down), on the collapsed bar too.
+    let showsMinimize: Bool
     /// UI4-6: the person's open tabs, drawn in ⧉ (0: the plain icon).
     let tabCount: Int
     let agentDot: Bool
@@ -67,6 +70,7 @@ final class RelayBrowserBottomBarComponent: Component {
         isEditing: Bool,
         canGoBack: Bool,
         showsTabs: Bool,
+        showsMinimize: Bool = false,
         tabCount: Int = 0,
         agentDot: Bool,
         collapseFraction: CGFloat,
@@ -91,6 +95,7 @@ final class RelayBrowserBottomBarComponent: Component {
         self.isEditing = isEditing
         self.canGoBack = canGoBack
         self.showsTabs = showsTabs
+        self.showsMinimize = showsMinimize
         self.tabCount = tabCount
         self.agentDot = agentDot
         self.collapseFraction = collapseFraction
@@ -114,7 +119,7 @@ final class RelayBrowserBottomBarComponent: Component {
         if lhs.url != rhs.url || lhs.isSecure != rhs.isSecure || lhs.readingProgress != rhs.readingProgress || lhs.loadingProgress != rhs.loadingProgress {
             return false
         }
-        if lhs.isEditing != rhs.isEditing || lhs.canGoBack != rhs.canGoBack || lhs.showsTabs != rhs.showsTabs || lhs.tabCount != rhs.tabCount || lhs.agentDot != rhs.agentDot {
+        if lhs.isEditing != rhs.isEditing || lhs.canGoBack != rhs.canGoBack || lhs.showsTabs != rhs.showsTabs || lhs.showsMinimize != rhs.showsMinimize || lhs.tabCount != rhs.tabCount || lhs.agentDot != rhs.agentDot {
             return false
         }
         if lhs.collapseFraction != rhs.collapseFraction || lhs.bottomInset != rhs.bottomInset || lhs.leftInset != rhs.leftInset || lhs.rightInset != rhs.rightInset {
@@ -136,6 +141,7 @@ final class RelayBrowserBottomBarComponent: Component {
 
     final class View: UIView {
         private let edgeEffect = ComponentView<Empty>()
+        private let minimize = ComponentView<Empty>()
         private let back = ComponentView<Empty>()
         private let tabs = ComponentView<Empty>()
         private let more = ComponentView<Empty>()
@@ -208,6 +214,18 @@ final class RelayBrowserBottomBarComponent: Component {
         /// Only the bar's own controls take touches: around them (the collapsed bar floats over the page) they go on to
         /// the page.
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+            // ⌄ keeps a 44 pt target when the collapsed bar draws it at the capsule's size (BROW-073).
+            if let minimizeView = self.minimize.view, minimizeView.isUserInteractionEnabled, !minimizeView.isHidden, minimizeView.alpha > 0.5, self.isUserInteractionEnabled, !self.isHidden {
+                let center = minimizeView.convert(CGPoint(x: minimizeView.bounds.midX, y: minimizeView.bounds.midY), to: self)
+                let half = RelayBrowserBottomBarComponent.buttonSize / 2.0
+                if CGRect(x: center.x - half, y: center.y - half, width: half * 2.0, height: half * 2.0).contains(point) {
+                    let local = minimizeView.convert(point, from: self)
+                    let clamped = CGPoint(x: max(1.0, min(minimizeView.bounds.width - 1.0, local.x)), y: max(1.0, min(minimizeView.bounds.height - 1.0, local.y)))
+                    if let result = minimizeView.hitTest(clamped, with: event) {
+                        return result
+                    }
+                }
+            }
             let result = super.hitTest(point, with: event)
             if result === self || result === self.row || result === self.strip {
                 return nil
@@ -254,7 +272,7 @@ final class RelayBrowserBottomBarComponent: Component {
                     }
                     layer.removeAllAnimations()
                 }
-                for view in [self.back.view, self.tabs.view, self.more.view] {
+                for view in [self.minimize.view, self.back.view, self.tabs.view, self.more.view] {
                     if let layer = view?.layer, layer.animation(forKey: "opacity") != nil {
                         layer.opacity = layer.presentation()?.opacity ?? layer.opacity
                         layer.removeAnimation(forKey: "opacity")
@@ -398,7 +416,7 @@ final class RelayBrowserBottomBarComponent: Component {
 
         private func setButtonsAlpha(_ alpha: CGFloat) {
             self.buttonsAlpha = alpha
-            for view in [self.back.view, self.tabs.view, self.more.view] {
+            for view in [self.minimize.view, self.back.view, self.tabs.view, self.more.view] {
                 if let view, view.isUserInteractionEnabled {
                     view.alpha = alpha
                 }
@@ -440,7 +458,7 @@ final class RelayBrowserBottomBarComponent: Component {
                 self.peekShown = nil
             })
             self.buttonsAlpha = 1.0
-            for view in [self.back.view, self.tabs.view, self.more.view] {
+            for view in [self.minimize.view, self.back.view, self.tabs.view, self.more.view] {
                 if let view, view.isUserInteractionEnabled {
                     transition.setAlpha(view: view, alpha: 1.0)
                 }
@@ -543,6 +561,44 @@ final class RelayBrowserBottomBarComponent: Component {
             let buttonsAlpha: CGFloat = component.isEditing ? 0.0 : 1.0 - fraction
             let buttonsScale: CGFloat = component.isEditing ? 0.01 : 1.0 - 0.35 * fraction
 
+            // ⌄ (BROW-073): the sheet's swipe down as a button, Telegram's minimize arrow (its full-screen mini apps' row).
+            // On the collapsed bar it stays, at the capsule's size and height, at the leading end: always one tap away,
+            // also while the agent has scrolled the page (the bar collapses as the page goes down).
+            var leadingMaxX = bandMinX + sideInset - spacing
+            if component.showsMinimize {
+                let minimizeSize = self.minimize.update(
+                    transition: transition,
+                    component: AnyComponent(GlassBarButtonComponent(
+                        size: CGSize(width: buttonSize, height: buttonSize),
+                        backgroundColor: nil,
+                        isDark: component.theme.overallDarkAppearance,
+                        state: .glass,
+                        component: AnyComponentWithIdentity(id: "minimize", component: AnyComponent(
+                            BundleIconComponent(name: "Instant View/MinimizeArrow", tintColor: textColor)
+                        )),
+                        action: { _ in
+                            performAction.invoke(.minimize)
+                        }
+                    )),
+                    environment: {},
+                    containerSize: CGSize(width: buttonSize, height: buttonSize)
+                )
+                // Expanded: in the row; collapsed: its centre on the capsule's line, its leading edge where the row's was.
+                let collapsedScale = RelayBrowserBottomBarComponent.collapsedScale
+                let expandedCenter = CGPoint(x: bandMinX + sideInset + minimizeSize.width / 2.0, y: rowCenterY)
+                let collapsedCenter = CGPoint(x: bandMinX + sideInset + minimizeSize.width * collapsedScale / 2.0, y: rowCenterY)
+                let center = CGPoint(x: expandedCenter.x * (1.0 - fraction) + collapsedCenter.x * fraction, y: rowCenterY)
+                let minimizeFrame = CGRect(x: center.x - minimizeSize.width / 2.0, y: center.y - minimizeSize.height / 2.0, width: minimizeSize.width, height: minimizeSize.height)
+                let minimizeAlpha: CGFloat = component.isEditing ? 0.0 : 1.0
+                let minimizeScale: CGFloat = component.isEditing ? 0.01 : 1.0 - (1.0 - collapsedScale) * fraction
+                self.place(self.minimize.view, frame: minimizeFrame, alpha: minimizeAlpha, scale: minimizeScale, label: component.relayStrings.minimize, identifier: "relay-browser-minimize", transition: transition)
+                leadingMaxX = bandMinX + sideInset + minimizeSize.width
+            } else if let minimizeView = self.minimize.view {
+                transition.setAlpha(view: minimizeView, alpha: 0.0)
+                minimizeView.isUserInteractionEnabled = false
+                minimizeView.isAccessibilityElement = false
+            }
+
             // ‹
             let canGoBack = component.canGoBack
             let backSize = self.back.update(
@@ -564,7 +620,7 @@ final class RelayBrowserBottomBarComponent: Component {
                 environment: {},
                 containerSize: CGSize(width: buttonSize, height: buttonSize)
             )
-            let backFrame = CGRect(origin: CGPoint(x: bandMinX + sideInset, y: rowCenterY - backSize.height / 2.0), size: backSize)
+            let backFrame = CGRect(origin: CGPoint(x: leadingMaxX + spacing, y: rowCenterY - backSize.height / 2.0), size: backSize)
             self.place(self.back.view, frame: backFrame, alpha: buttonsAlpha, scale: buttonsScale, label: component.strings.Common_Back, identifier: "relay-browser-back", enabled: canGoBack, transition: transition)
             // UI4-3: touch and hold ‹ lists the pages back, as Telegram's own browser toolbar does.
             if component.performHoldAction != nil {
