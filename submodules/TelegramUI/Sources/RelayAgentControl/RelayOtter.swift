@@ -667,6 +667,40 @@ final class RelayOtter {
     /// composer, and the history still scrolls under it. A menu, an alert or the agent's sheet hiding the window for a
     /// moment keeps the room (the messages do not jump under a menu); tucked, a top corner, off or no room takes it away.
     /// Per chat, so on an iPad only the column under the window gets it. Telegram's layout transition moves the history.
+    /// The room a chat's history keeps under its newest message for the otter (OTTE-011), read by the chat during its
+    /// own layout, so its first layout already has it (rc-3 review: pushed from the 4 Hz tick, the history sprang up
+    /// ~110 pt just after every chat opened, and again after coming back to it). `historyBottom`: where the history
+    /// ends in the chat's own coordinates. nil: unknown here (an iPad chat not in the window yet), keep the last value.
+    static func historyRoom(chatView: UIView, size: CGSize, historyBottom: CGFloat) -> CGFloat? {
+        let otter = RelayOtter.shared
+        guard RelayOtter.enabled, otter.bot != nil, let node = otter.controller?.otterNode, !node.place.tucked, !node.place.corner.isTop,
+              !["off", "no-agent", "no-room"].contains(otter.hiddenReason) else {
+            return 0.0
+        }
+        let window = node.windowNode.frame
+        var minX: CGFloat = 0.0
+        var maxX: CGFloat = size.width
+        var originY: CGFloat = 0.0
+        if chatView.window != nil {
+            // While the person types the otter follows the keyboard a moment after this layout: keep the room as it is
+            // (the tick sets it when typing stops), or the history would drop and rise on the way.
+            if RelayOtter.isEditing(chatView) {
+                return nil
+            }
+            let frame = RelayOtter.frameInWindow(chatView)
+            minX = frame.minX
+            maxX = frame.minX + size.width
+            originY = frame.minY
+        } else if node.isRegular {
+            return nil
+        }
+        guard minX < window.maxX - 1.0, window.minX < maxX - 1.0 else {
+            return 0.0
+        }
+        let inset = originY + historyBottom - window.minY + 8.0
+        return inset > 0.0 && inset < size.height * 0.5 ? inset.rounded() : 0.0
+    }
+
     private func updateChatInsets(app: AuthorizedApplicationContext?) {
         if let node = self.controller?.otterNode, node.isDragging {
             // Where it lands decides (no history moving under the finger).
@@ -693,6 +727,13 @@ final class RelayOtter {
         }
         let transition = ContainedViewLayoutTransition.animated(duration: 0.4, curve: .spring)
         for item in self.insetChats {
+            // A chat under a pushed screen keeps its room (no jump when it comes back); its own layout re-reads it.
+            if let chat = item.chat, chat.isNodeLoaded, chat.view.window == nil, app?.rootController.viewControllers.contains(where: { $0 === chat }) == true {
+                if !wanted.contains(where: { $0.0 === chat }) {
+                    wanted.append((chat, chat.chatDisplayNode.relayOtterHistoryInset))
+                }
+                continue
+            }
             if let chat = item.chat, !wanted.contains(where: { $0.0 === chat }), chat.isNodeLoaded, chat.chatDisplayNode.relayOtterHistoryInset != 0.0 {
                 chat.chatDisplayNode.relayOtterHistoryInset = 0.0
                 chat.requestLayout(transition: transition)

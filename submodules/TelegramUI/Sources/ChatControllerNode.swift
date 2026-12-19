@@ -2566,6 +2566,12 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             }
         }
         
+        // Relay (OTTE-011): the otter's room under the newest message, read now so the first layout has it.
+        let relayHistoryBottom = layout.size.height - listInsets.top
+        let relayView = self.view
+        if let room = MainActor.assumeIsolated({ RelayOtter.historyRoom(chatView: relayView, size: layout.size, historyBottom: relayHistoryBottom) }) {
+            self.relayOtterHistoryInset = room
+        }
         listInsets.top += self.relayOtterHistoryInset
         
         if !self.historyNode.rotated {

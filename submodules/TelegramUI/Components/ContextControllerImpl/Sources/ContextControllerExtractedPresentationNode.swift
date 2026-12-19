@@ -651,7 +651,16 @@ final class ContextControllerExtractedPresentationNode: ASDisplayNode, ContextCo
         guard self.actionsContainerNode.isNodeLoaded else {
             return
         }
-        let frame = self.actionsContainerNode.view.convert(self.actionsContainerNode.bounds, to: self.view)
+        // The whole menu as it scrolls: the actions and the extracted message or preview with them. Measuring the actions
+        // alone closed a long message's menu scrolled to read its start (rc-3 review); only a menu whose every part has
+        // mostly left the screen is gone.
+        var frame = self.actionsContainerNode.view.convert(self.actionsContainerNode.bounds, to: self.view)
+        if let content = self.itemContentNode, content.isNodeLoaded, content.supernode != nil {
+            frame = frame.union(content.view.convert(content.bounds, to: self.view))
+        }
+        if let content = self.controllerContentNode, content.isNodeLoaded, content.supernode != nil {
+            frame = frame.union(content.view.convert(content.bounds, to: self.view))
+        }
         guard frame.height > 1.0 else {
             return
         }
