@@ -107,5 +107,24 @@ import Testing
         #expect(RelayHomeStamp.make(item: aged, now: now, lang: "ru")?.stale == true)
         #expect(card.aged(byMilliseconds: 0) == card)
         #expect(card.aged(byMilliseconds: nowMs * 2).updatedAt == 0)
+        // The widget shows the newer of the catalog's and its own fetched copy: both must be aged (rc-3 r8).
+        let account = RelayHomeAccount(recordId: "7", name: "alice", server: "https://chat.example.com", userId: "u1")
+        let key = RelayHomeKey.card(account: account.id, bot: "b1", slug: "weather")
+        var mine = card
+        mine.key = key
+        mine.account = account.id
+        let catalog = RelayHomeCatalog(writtenAt: nowMs - 10_000, accounts: [account], items: [mine.aged(byMilliseconds: 2 * 3600 * 1000)])
+        let fetched = RelayHomeFetched(account: account.id, rev: 3, fetchedAt: nowMs - 5_000, items: [mine])
+        guard case let .item(fresh) = RelayHomeResolve.resolve(key: key, catalog: catalog, fetched: fetched, overlay: RelayHomeOverlay(), now: nowMs) else {
+            Issue.record("no item")
+            return
+        }
+        #expect(RelayHomeStamp.make(item: fresh, now: now, lang: "ru")?.stale == false)
+        guard case let .item(old) = RelayHomeResolve.resolve(key: key, catalog: catalog, fetched: fetched.aged(byMilliseconds: 2 * 3600 * 1000), overlay: RelayHomeOverlay(), now: nowMs) else {
+            Issue.record("no item")
+            return
+        }
+        #expect(RelayHomeStamp.make(item: old, now: now, lang: "ru")?.stale == true)
+        #expect(fetched.aged(byMilliseconds: 0) == fetched)
     }
 }
