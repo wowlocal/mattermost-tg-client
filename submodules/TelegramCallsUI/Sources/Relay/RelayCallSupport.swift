@@ -757,14 +757,25 @@ enum RelayCallAudio {
         do {
             try RelayCallKitAudio.prepare()
             #if DEBUG
-            if ProcessInfo.processInfo.environment["RELAY_DEBUG_CALLS_NO_AUDIO_DEVICE"] == "1" {
+            // Each switch is read from the environment or, for runners that can pass only launch arguments
+            // (`simctl launch … -RELAY_DEBUG_CALLS_NO_AUDIO_DEVICE 1`, the QA runner's `launch_args`), the argument domain.
+            func debugSwitch(_ name: String) -> String? {
+                if let value = ProcessInfo.processInfo.environment[name], !value.isEmpty {
+                    return value
+                }
+                if let value = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String, !value.isEmpty {
+                    return value
+                }
+                return nil
+            }
+            if debugSwitch("RELAY_DEBUG_CALLS_NO_AUDIO_DEVICE") == "1" {
                 try RelayCallKitAudio.disableAudioDevice()
                 self.isAudioDeviceDisabled = true
                 relayLog("audio: no audio device (RELAY_DEBUG_CALLS_NO_AUDIO_DEVICE)")
             }
             // `RELAY_DEBUG_CALLS_MIC_FILE=<path>`: an audio file played into each call's microphone once it publishes
             // (drives an agent call from a simulator with recorded speech).
-            if let path = ProcessInfo.processInfo.environment["RELAY_DEBUG_CALLS_MIC_FILE"], !path.isEmpty {
+            if let path = debugSwitch("RELAY_DEBUG_CALLS_MIC_FILE") {
                 RelayRoomEngine.debugMicrophoneFile = URL(fileURLWithPath: path)
                 relayLog("audio: microphone file \(path) (RELAY_DEBUG_CALLS_MIC_FILE)")
             }
