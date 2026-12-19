@@ -594,6 +594,8 @@ final class CallControllerNodeV2: ViewControllerTracingNode, CallControllerNodeP
             }
 
             callScreenState.isConferencePossible = callState.supportsConferenceCalls
+            // MATTERMOST: a Relay voice bot's call never carries video (`RelayPresentationCall` reports `.notAvailable`).
+            callScreenState.isVideoAvailable = callState.videoState != .notAvailable
             
             if self.callScreenState != callScreenState {
                 self.callScreenState = callScreenState

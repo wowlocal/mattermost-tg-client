@@ -26,7 +26,8 @@ final class RelayPresentationCall: PresentationCall, PresentationCallVideoProvid
     let peerId: EnginePeer.Id
     let isOutgoing: Bool
     let isVideo: Bool
-    let isVideoPossible: Bool = true
+    /// False for a Relay voice bot (an agent answers by voice only): the call screen has no video button.
+    let isVideoPossible: Bool
     let peer: EnginePeer?
     /// The plugin's call id, once known (an outgoing call learns it from the ring answer).
     @MainActor
@@ -115,11 +116,13 @@ final class RelayPresentationCall: PresentationCall, PresentationCallVideoProvid
         self.peer = peer
         self.isOutgoing = isOutgoing
         self.isVideo = isVideo
+        let isVideoPossible = !MattermostSync.isRelayVoiceBot(accountId: context.account.id, peerId: peerId)
+        self.isVideoPossible = isVideoPossible
         self.audioSession = audioSession
         self.callKitIntegration = callKitIntegration
         self.router = RelayVideoRouter(engine: engine)
         let initialState: PresentationCallState.State = isOutgoing ? .waiting : .ringing
-        self.statePromise = ValuePromise(PresentationCallState(state: initialState, videoState: .inactive, remoteVideoState: .inactive, remoteAudioState: .active, remoteBatteryLevel: .normal, supportsConferenceCalls: false))
+        self.statePromise = ValuePromise(PresentationCallState(state: initialState, videoState: isVideoPossible ? .inactive : .notAvailable, remoteVideoState: .inactive, remoteAudioState: .active, remoteBatteryLevel: .normal, supportsConferenceCalls: false))
 
         if let camera = engine.externalCamera {
             self.cameraBridge = RelayCameraBridge(camera: camera)
@@ -259,7 +262,7 @@ final class RelayPresentationCall: PresentationCall, PresentationCallVideoProvid
         } else if self.videoCapturer != nil && snapshot.isCameraEnabled {
             videoState = .active(isScreencast: false, endpointId: "relay:local:camera")
         } else {
-            videoState = .inactive
+            videoState = self.isVideoPossible ? .inactive : .notAvailable
         }
         let remoteVideoState: PresentationCallState.RemoteVideoState
         if let sid = Self.remoteVideoSid(snapshot) {

@@ -445,7 +445,8 @@ button, a call bubble's call back), voice only.
 - **The call.** Nothing else knows bots: the plugin invites the bot, the voice worker posts `received` (the caller hears
   ringback, "Ringing…") and `accept {device_id: "agent"}`, and joins as `<bot id>:agent`; `RelayDirectCall` matches the
   remote by the identity's user part, so the call goes active as with a person. CallKit, the call screen (name, avatar),
-  mute, speaker and end are Telegram's.
+  mute, speaker and end are Telegram's. The call screen has no video button: `RelayPresentationCall` reports
+  `videoState: .notAvailable` for a voice bot and `PrivateCallScreen.State.isVideoAvailable` drops the button.
 - **The transcript.** After the call record the worker posts, as the bot, `props.relay_voice_transcript = {v: 1,
   call_id, record_post_id, duration_ms, agent_name, lines: [{role: user|agent, text}]}` with a markdown fallback in
   `message`. `RelayVoiceTranscript`/`RelayVoiceTranscriptBlock` (MattermostSyncCore `Agents/`, tests
