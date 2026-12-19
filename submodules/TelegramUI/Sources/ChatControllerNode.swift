@@ -180,12 +180,10 @@ private final class PendingSwitchToChatLocation {
 }
 
 class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
-    /// Relay (rc-3 OTTE-011): room under the newest message for the floating otter while it sits in a bottom corner
-    /// over this chat's column (set by `RelayOtter`), so the last message's replies button, time and checks rest above
-    /// it, as above the composer.
-    var relayOtterHistoryInset: CGFloat = 0.0
-    /// The first on-screen layout has read the room (`RelayOtter.historyRoom`); the tick owns it since.
-    var relayOtterHistoryInsetPulled = false
+    /// Relay (rc-3 OTTE-014): where the history's visible top is in the chat's own coordinates (under the navigation bar
+    /// and the pinned or header panels), recorded at each layout; the floating otter sits just below it in a chat.
+    /// Read only: the chat's layout is Telegram's.
+    var relayHistoryTop: CGFloat = 0.0
 
     let context: AccountContext
     private(set) var chatLocation: ChatLocation
@@ -2568,20 +2566,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             }
         }
         
-        // Relay (OTTE-011): the otter's room under the newest message, read now so the first layout has it.
-        let relayHistoryBottom = layout.size.height - listInsets.top
-        let relayView = self.view
-        let relayChat = self.controller
-        let relayEditing = self.textInputPanelNode?.isFocused ?? false
-        // Read once, for the chat's first layouts (so it opens with the room instead of springing up after); from then
-        // on `RelayOtter`'s tick owns the value (moves, tucks, typing), and a chat under a pushed screen keeps it.
-        if !self.relayOtterHistoryInsetPulled, let room = MainActor.assumeIsolated({ RelayOtter.historyRoom(chat: relayChat, chatView: relayView, size: layout.size, historyBottom: relayHistoryBottom, editing: relayEditing) }) {
-            self.relayOtterHistoryInset = room
-            if relayChat?.view.window != nil {
-                self.relayOtterHistoryInsetPulled = true
-            }
-        }
-        listInsets.top += self.relayOtterHistoryInset
         
         if !self.historyNode.rotated {
             let current = listInsets
@@ -2594,6 +2578,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         listInsets.bottom += floatingTopicsPanelInsets.top
         
         childContentInsets.top = listInsets.bottom
+        self.relayHistoryTop = listInsets.bottom
         
         var emptyNodeInsets = insets
         emptyNodeInsets.bottom += inputPanelsHeight

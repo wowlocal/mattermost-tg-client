@@ -343,14 +343,18 @@ Fixed from the UX review of d7aac2b422 and QA (each with a regression scenario, 
   the other.
 - `otter do=reset` goes through `setEnabled`.
 
-**OTTE-011 (round 3):** while the window sits untucked in a bottom corner over a chat's column (on, with room), that
-chat's history ends above it: `ChatControllerNode.relayOtterHistoryInset` adds the room between the input panel's top
-and the window's top (+ 8 pt) to the history's bottom inset, with Telegram's layout transition; the history still
-scrolls under the window. A menu, an alert or the agent's sheet hiding the window for a moment keeps the room (nothing
-jumps under a menu); tucked, a top corner, off or no room takes it away. Per chat, so on an iPad only the column under
-the window. **BROW-055 (round 3):** a long context menu (it scrolls) dragged until less than a third of it is on
-screen closes instead of hanging below the edge with its dismiss layer over everything; a short menu (the iPad's ⋯)
-does not scroll and closes on a tap outside, as before. **BROW-072:** the tab overview's bottom-bar zone (round 2)
+**OTTE-014 (round 4, replaces OTTE-011's room):** the chat's history keeps Telegram's layout (OTTE-011's extra room
+under the newest message read as a chat not scrolled to the bottom: a ~230 pt band). Instead, in a chat (the chat on top
+of the root stack, not the agent's sheet) an untucked window in a bottom corner moves, with one spring as Telegram's PiP
+between corners, to the same side's top corner just under the navigation bar and the pinned or header panels
+(`ChatControllerNode.relayHistoryTop`, recorded at each layout). There it covers only older messages, which scroll
+under it; the newest message, the composer and the scroll-to-bottom button stay clear. It goes back to its bottom
+corner when the person leaves the chat. The saved corner does not change (a visit place: `otter do=state` has
+`shownCorner`, `visit`, `chatTop`); a drag during the visit wins and is saved as any drag. A top-corner window stays
+there, under the chat's header. Android does the same (OTTE-015). **BROW-055 (round 3, narrowed in round 4 for
+CHAT-029):** only the browser's ⋯ menu (`ContextController.relayDismissWhenScrolledAway`) closes when dragged until
+less than a third of it is on screen; every other menu, a message's above all, is Telegram's (a long message's menu
+scrolled to read its start stays open). **BROW-072:** the tab overview's bottom-bar zone (round 2)
 holds on the iPad too.
 
 ## For the owner to decide
