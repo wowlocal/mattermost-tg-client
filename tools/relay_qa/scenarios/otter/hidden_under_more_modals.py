@@ -65,6 +65,9 @@ def run(q):
     time.sleep(1.5)
     otter(q)
     to_root(q, "chats")
+    time.sleep(1.0)
+    # Where it rests on the chat list (in a chat a bottom-corner otter sits at the top: OTTE-014).
+    o = otter(q)
     row = q.see("Off-Topic", ocr="only", timeout=6)
     q.long_press("Off-Topic", hold=1.0, ocr="only")
     time.sleep(1.0)

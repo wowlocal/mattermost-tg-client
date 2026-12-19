@@ -1,5 +1,6 @@
 """OTTER-F2: the person drags the otter to the lower left and lets go → it springs into the bottom-left corner above the
-tab bar → in a chat it sits above the composer → after a relaunch it is still bottom left."""
+tab bar → in a chat it goes to the top left under the header (OTTE-014, Telegram's PiP; the saved corner stays) → after a
+relaunch it is still bottom left."""
 import os
 import sys
 import time
@@ -23,12 +24,14 @@ def run(q):
     expect_above(q, o, agent_button(q), "tab bar")
     q.shot("bottom-left-chat-list")
     open_chat(q, "Town Square")
+    time.sleep(1.0)
     o = otter(q)
-    expect(q, o.x < 20 and o.y > q.screen_h / 3, "in the chat the otter left the bottom-left corner (%.0f, %.0f)" % (o.x, o.y))
+    expect(q, o.x < 20 and o.y < q.screen_h / 3, "in the chat the otter is not in the top-left corner (%.0f, %.0f)" % (o.x, o.y))
     expect_above(q, o, composer(q), "composer")
-    q.shot("bottom-left-chat")
+    q.shot("top-left-chat")
     q.launch()
     time.sleep(4.0)
+    to_root(q, "chats")
     o = otter(q, timeout=10)
     expect(q, o.x < 20 and o.y > q.screen_h / 3, "after a relaunch the otter is not bottom left (%.0f, %.0f)" % (o.x, o.y))
     q.shot("bottom-left-relaunch")

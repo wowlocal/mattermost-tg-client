@@ -76,7 +76,12 @@ def run(q):
     time.sleep(1.2)
     back = otter(q)
     st = otter_state(q)
-    expect(q, st.get("shownCorner") == "br" and back.y > q.screen_h * 0.5, "after the chat the otter is not back bottom right (%s, y %.0f)" % (st.get("shownCorner"), back.y))
+    if q.screen_w > 700 and float(st.get("chatTop") or -1.0) >= 0.0:
+        # iPad: the chat list's column comes back but the chat stays open beside it, under the otter: still a visit.
+        q.log("iPad: the chat stays in the detail column (chat top %s), the otter stays at its top (%s)" % (st.get("chatTop"), st.get("shownCorner")))
+        expect(q, st.get("shownCorner") == "tr", "iPad: with the chat still beside the list the otter left its top corner (%s)" % st.get("shownCorner"))
+    else:
+        expect(q, st.get("shownCorner") == "br" and back.y > q.screen_h * 0.5, "after the chat the otter is not back bottom right (%s, y %.0f)" % (st.get("shownCorner"), back.y))
     q.flow_begin("OTTER-F1", "a drag in the chat wins for the visit")
     open_chat(q, q.L("Saved Messages", "Избранное"))
     time.sleep(1.5)
