@@ -277,6 +277,7 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
         case .began:
             self.isDragging = true
             self.dragStart = self.windowNode.frame.origin
+            self.windowNode.wake()
         case .changed:
             let translation = recognizer.translation(in: self.view)
             var frame = self.windowNode.frame
@@ -311,6 +312,7 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
         case .began:
             self.pinchStartScale = self.scale
             self.windowNode.isResizing = true
+            self.windowNode.wake()
         case .changed:
             let updated = RelayOtterGeometry.clampScale(self.pinchStartScale * recognizer.scale)
             if updated != self.scale {
@@ -329,6 +331,7 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
         guard case .ended = recognizer.state else {
             return
         }
+        self.windowNode.wake()
         if self.place.tucked {
             // The PiP: a tap on the tucked window brings it back.
             self.untuck()
@@ -349,6 +352,7 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
 
     @objc private func longPressGesture(_ recognizer: UILongPressGestureRecognizer) {
         if case .began = recognizer.state, !self.isDragging {
+            self.windowNode.wake()
             self.longPressed?()
         }
     }
@@ -518,7 +522,10 @@ final class RelayOtter {
                     return space.peerId == bot.peerId && list.contains(where: { $0.0 == bot.peerId })
                 })
                 RelayOtter.shared.moodState.noteTyping(typing, now: Date())
-                RelayOtter.shared.updateMood()
+                // Every chat's typing comes here: only the bot starting to type wakes the window (PERF-003).
+                let started = typing && !RelayOtter.shared.botTyping
+                RelayOtter.shared.botTyping = typing
+                RelayOtter.shared.updateMood(wake: started)
             }
         })
         self.postsDisposable?.dispose()
@@ -538,15 +545,18 @@ final class RelayOtter {
                 } else {
                     RelayOtter.shared.moodState.noteProgress(now: now)
                 }
-                RelayOtter.shared.updateMood()
+                RelayOtter.shared.updateMood(wake: true)
             }
         })
     }
 
     func noteStrip(_ kind: RelayAgentStrip.Kind?) {
         self.moodState.noteStrip(kind, now: Date())
-        self.updateMood()
+        self.updateMood(wake: true)
     }
+
+    /// The bot was typing at the last activity update (a start wakes the window).
+    private var botTyping = false
 
     /// Looping motion only with Telegram's full translucency (energy saving off) and without Reduce Motion.
     private var animationsEnabled: Bool {
@@ -554,12 +564,17 @@ final class RelayOtter {
         return energy && !UIAccessibility.isReduceMotionEnabled
     }
 
-    private func updateMood() {
+    /// `wake`: an event of the agent's (its strip, a progress or answer post, it started typing) plays the looping
+    /// motion again for a while even when the mood stays (PERF-003); a mood change always does.
+    private func updateMood(wake: Bool = false) {
         let now = Date()
         let mood = self.moodState.mood(now: now)
         let animationsEnabled = self.animationsEnabled
         self.mood = mood
         self.controller?.otterNode.windowNode.setMood(mood, animationsEnabled: animationsEnabled)
+        if wake {
+            self.controller?.otterNode.windowNode.wake()
+        }
         self.moodGeneration += 1
         let generation = self.moodGeneration
         if let next = self.moodState.nextChange(now: now) {
