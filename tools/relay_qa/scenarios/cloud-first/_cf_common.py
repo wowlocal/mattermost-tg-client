@@ -9,10 +9,12 @@ import uuid
 
 SITE_URL = "http://gitea.127.0.0.1.sslip.io:8991/explore/repos"
 IN_CLOUD = ("In the cloud", "В облаке")
+WATCH_ONLY = ("view only", "только просмотр")
+CLOSE = ("Close", "Закрыть")
 MOVING = ("Moving to the cloud", "Переносится в облако")
 DONE = ("Done", "Готово")
 TAKE_OVER = ("Take Over", "Взять управление")
-GIVE_BACK = ("Give back", "Вернуть")
+GIVE_BACK = ("Continue", "Продолжить")
 
 
 def task_name(prefix):
@@ -54,3 +56,9 @@ def cleanup(q, task):
     except Exception:  # noqa: BLE001
         pass
     time.sleep(1.0)
+
+
+def open_watch(q):
+    """The person taps the agent strip at the top (the island's strip): the cloud task's Watch sheet opens."""
+    q.tap_xy(201, 62, "the agent strip under the status bar", settle=2.5)
+    q.see(WATCH_ONLY, ocr="only", timeout=15)
