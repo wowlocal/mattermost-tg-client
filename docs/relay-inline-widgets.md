@@ -342,3 +342,44 @@ posted a confirm and a list card.
 The GenUI commit applies to the 0.29 line too: only version lines (plugin.yaml, SKILL.md's header, version asserts
 in tests) and `skill_baseline.json` (regenerate) conflict; the code applies cleanly.
 
+
+### 8.6 Round 2 of the review: latency, clarify, accuracy, oracle drift (2026-12-19)
+
+**Latency.** Breakdown from state.db (`tools/relay-genui-eval` runs; "case" = the harness's wall time per case, which
+also includes its fixed 12 s quiet wait):
+
+| | Before (0.30.0) | After r2 | After r4 (final) |
+| --- | --- | --- | --- |
+| Median case | 29.0 s | 44.0 s | 33.0 s |
+| Model calls per turn | 3.68 | 3.80 | 3.98 |
+| Median model call | 3.1 s | 3.4 s | 2.7 s |
+| `relay_widget_template` | 14 calls, 5.8 s each | 33 calls, 9.2 s each | 33 calls, 2.3 s each |
+| Skill loads | 57 | 51 | 43 |
+
+The extra 15 s was the card post itself: each post waited for the phone's widget report (up to 8 s with the phone
+away) and then rendered a picture on the Mac (~3 s, and an image in the next model call). A template card is
+checked by its gate and drawn by a renderer QA'd on devices, so it now skips both unless `snapshot: true` or the card
+carries its own image (`widget_templates._has_image`). The skill's description now says chat cards need no skill.
+Round 3 (`after-0.31.0-r3`) is invalid: the first version of that change crashed after posting
+(`template_failed`, 43 posts) and the bot fell back to text; fixed with a test (`LatencyTests`) in ac72610a0e.
+
+**Final eval (round 4, plugin 0.31.0, same 36 cases):** flow pass 32/36 (31/32 without the offer-only turns),
+card hit 18/22, missing 0/22, text kept 13/14 (the 1 is an intended offer), offers 6/6, false offers 0/30, «не
+надо» remembered, custom HTML 0, gate retries 6, catalog reads 31, judge cost $0.88. Clarify: both turns now ask with
+`quick_replies` (a time for the reminder; a currency for the widget). lookup-apps and compare-vps pass (the list shows
+and returns its count from the rows; compare cells only as the results give them, '–' otherwise). The 4th fail was a
+stolen-phone wall of steps (CARE-1), after CARE-1 had been dropped from the guide to save room: it is back, and a
+7-case spot run (`after-0.31.0-r5-spot`) passes it.
+
+**Oracle drift.** genui-principles' checkout has uncommitted work in `oracle/` and `dist/` (0.11.2); its last commit,
+81ceac0, is oracle 0.10.0 (dist regenerated from the committed principles in a temporary copy matches it). The first
+guide was built from the uncommitted 0.11.2 files; the guide is now built from 81ceac0 (`sync_genui.py --commit
+81ceac0`, which reads `git archive`, and refuses a dirty checkout without `--commit`): oracle 0.10.0, 1 515
+characters / 1 868 bytes.
+
+**The 0.29 line.** `relay/agent-genui-029` (worktree `ios-genui-029`, sparse: tools, docs) is relay/rc-3 857661ce7c,
+whose plugin equals Vitalik's installed one byte for byte, with the GenUI commits as relay_browser 0.29.1 / skill
+0.12.1. Its suite has the base's own failures and no others. Real-model smoke on relaybrowser upgraded from its
+original 0.29.0 with the deploy script: 12 cases, flow pass 11/12, every card the expected one
+(`~/relay-builds/genui/eval/smoke-0.29.1`). Deploy notes, hand-resolved skills for default and kido2 and the dry runs
+of all eight live profiles: `~/relay-builds/genui/deploy/`.
