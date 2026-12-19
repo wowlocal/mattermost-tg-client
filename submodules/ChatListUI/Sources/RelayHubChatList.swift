@@ -43,13 +43,14 @@ final class RelayHubChatListGlue {
     private var hintStale = false
     private var followUpPending = false
     private var lastPlacement: HintPlacement?
+    /// The theme the last placement drew with (compared by identity: an address alone can be reused by a new theme).
+    private weak var lastPlacementTheme: PresentationTheme?
 
     private struct HintPlacement: Equatable {
         var container: ObjectIdentifier
         var state: RelayHubHintState
         var titleFrame: CGRect
         var containerWidth: CGFloat
-        var theme: ObjectIdentifier?
     }
 
     init(node: ChatListControllerNode, isEligible: @escaping () -> Bool) {
@@ -292,7 +293,9 @@ final class RelayHubChatListGlue {
         }
     }
 
-    /// The list is on screen again: a hint that went stale while it was covered is placed now.
+    /// The list is on screen again: a hint that went stale while it was covered is placed now. Called from
+    /// `didEnterHierarchy`, which runs before the view has its window: the immediate placement finds none and it is the
+    /// follow-up placement (next run-loop turn) that places the hint, so keep this going through `updateHint`.
     func listAppeared() {
         if self.hintStale {
             self.updateHint()
@@ -339,8 +342,8 @@ final class RelayHubChatListGlue {
             self.hintLabel?.isHidden = true
             return
         }
-        let placement = HintPlacement(container: ObjectIdentifier(titleView), state: state, titleFrame: anchor.text, containerWidth: titleView.bounds.width, theme: self.theme.map { ObjectIdentifier($0) })
-        if placement == self.lastPlacement, let hint = self.hint, hint.superview === titleView, !hint.isHidden {
+        let placement = HintPlacement(container: ObjectIdentifier(titleView), state: state, titleFrame: anchor.text, containerWidth: titleView.bounds.width)
+        if placement == self.lastPlacement, self.lastPlacementTheme === self.theme, let hint = self.hint, hint.superview === titleView, !hint.isHidden {
             // Nothing moved: only kept above a content view the header may have made since.
             titleView.bringSubviewToFront(hint)
             if let label = self.hintLabel, label.superview === titleView, !label.isHidden {
@@ -349,6 +352,7 @@ final class RelayHubChatListGlue {
             return
         }
         self.lastPlacement = placement
+        self.lastPlacementTheme = self.theme
         let hint: RelayHubTitleHintView
         if let current = self.hint {
             hint = current
