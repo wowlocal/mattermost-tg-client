@@ -57,7 +57,8 @@ def run(q):
     q.d.op("tap", x=r[-1].cx, y=r[-1].cy, hold=1.0)
     q.real_inputs += 1
     q.tap_text(("Delete", "Удалить"), exact=True)
-    q.tap_text(("Delete from Saved", "Удалить из Избранного", "Delete for me", "Удалить у меня"))
+    # The iPad's narrow menu wraps «Удалить из / Избранного» onto two lines: its first line is enough.
+    q.tap_text(("Delete from Saved", "Удалить из Избранного", "Delete for me", "Удалить у меня", "Удалить из", "Delete from"))
     q.not_see("answer " + token, timeout=4)
     q.step("The original has no reply left: no «1 Reply»")
     time.sleep(2)
