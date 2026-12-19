@@ -22,6 +22,21 @@ public final class AgentOffscreenStage {
     /// Pages on the stage, bottom first (an opener, then the popup it opened).
     public private(set) var pages: [UIView] = []
 
+    /// Between the agent's commands the stage is parked (PERF-002): at alpha 0 the render server leaves the pages out of
+    /// every frame, and WebKit may throttle them as it does a page nobody shows. At alpha 0.01 a staged page was
+    /// composited into every frame anything on screen animated (the island's spinner, the otter): on the simulator the
+    /// render server ran at ~25 % with a page held and ~0 % once the screen held still, and a real site's own
+    /// animations kept it busy too, for the 5 minutes a page stays after its task's last command. A command unparks it
+    /// before it acts. `takeSnapshot` paints in the web process and is right at alpha 0 (the placement measurements
+    /// above), so pictures of a parked page still come out.
+    public var isParked: Bool = false {
+        didSet {
+            if self.isParked != oldValue {
+                self.view.alpha = self.isParked ? 0.0 : 0.01
+            }
+        }
+    }
+
     public init() {
         self.view.alpha = 0.01
         self.view.isUserInteractionEnabled = false

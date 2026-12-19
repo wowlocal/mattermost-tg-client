@@ -474,6 +474,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
             bob.autoreverses = true
             bob.repeatCount = .infinity
             bob.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            RelayOtterWindowNode.limitFrameRate(bob)
             self.mascotContainer.add(bob, forKey: "bob")
             let bobY = CABasicAnimation(keyPath: "transform.translation.y")
             bobY.fromValue = 0.0
@@ -482,6 +483,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
             bobY.autoreverses = true
             bobY.repeatCount = .infinity
             bobY.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            RelayOtterWindowNode.limitFrameRate(bobY)
             self.mascotContainer.add(bobY, forKey: "bobY")
             for (index, bar) in self.barLayers.enumerated() {
                 bar.opacity = 1.0
@@ -491,6 +493,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
                 level.duration = 0.55 + Double(index) * 0.12
                 level.repeatCount = .infinity
                 level.beginTime = CACurrentMediaTime() + Double(index) * 0.07
+                RelayOtterWindowNode.limitFrameRate(level)
                 bar.add(level, forKey: "level")
             }
             self.addPulse(self.rimLayer, from: 0.45, to: 1.0, duration: 0.45, keyPath: "shadowOpacity")
@@ -501,8 +504,19 @@ final class RelayOtterWindowNode: ASDisplayNode {
             bounce.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn), CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn), CAMediaTimingFunction(name: .linear)]
             bounce.duration = 2.0
             bounce.repeatCount = .infinity
+            RelayOtterWindowNode.limitFrameRate(bounce)
             self.mascotContainer.add(bounce, forKey: "bounce")
             self.addPulse(self.rimLayer, from: 0.4, to: 1.0, duration: 0.8, keyPath: "shadowOpacity")
+        }
+    }
+
+    /// The looping motions run as long as the window shows (idle breathing included): at the display's rate (120 Hz on
+    /// ProMotion) the render server composited the screen, a staged agent page included, without a pause (PERF-002:
+    /// ~16–25 % of the simulator's render server with the app idle, ~0 % without the otter). Breathing, bobbing and
+    /// pulsing read the same at 30 frames a second.
+    static func limitFrameRate(_ animation: CAAnimation) {
+        if #available(iOS 15.0, *) {
+            animation.preferredFrameRateRange = CAFrameRateRange(minimum: 15.0, maximum: 30.0, preferred: 30.0)
         }
     }
 
@@ -514,6 +528,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
         breath.autoreverses = true
         breath.repeatCount = .infinity
         breath.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        RelayOtterWindowNode.limitFrameRate(breath)
         self.mascotContainer.add(breath, forKey: "breath")
     }
 
@@ -525,6 +540,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
         pulse.autoreverses = true
         pulse.repeatCount = .infinity
         pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        RelayOtterWindowNode.limitFrameRate(pulse)
         layer.add(pulse, forKey: "pulse")
     }
 

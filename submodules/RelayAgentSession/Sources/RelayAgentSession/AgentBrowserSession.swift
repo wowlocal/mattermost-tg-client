@@ -133,6 +133,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
     public var attentionTimeout: TimeInterval = 600.0
     /// A pause between commands longer than this ends the task: the phone may sleep again (DEBUG `keep-awake-gap`).
     public var keepAwakeGap: TimeInterval = 180.0
+    /// How long after the last command the stage is parked (PERF-002).
+    public var stageParkDelay: TimeInterval = 2.0
+    var stageParkWork: DispatchWorkItem?
     /// An agent page nobody drove for this long is closed (the chip goes).
     public var idlePageClose: TimeInterval = 300.0
     /// Another account is on screen (`suspendOffscreen`): commands are not claimed, so the bot hears
@@ -677,6 +680,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         let command = task.queue.removeFirst()
         task.runningCommand = command
         task.cancelStoppedRun = false
+        self.updateStageParking()
         task.lastActivity = Date()
         self.logCommand(task, command, "start")
         Task { @MainActor in
@@ -724,7 +728,36 @@ public final class AgentBrowserSession: AgentBrowserHost {
             self.runNext(task)
             self.dropTaskIfDone(task)
             self.endBackgroundTaskIfIdle()
+            self.updateStageParking()
         }
+    }
+
+    /// The stage is live (alpha 0.01, as a shown page) while any task runs or queues a command, and parked
+    /// `stageParkDelay` after the last one ends (PERF-002).
+    func updateStageParking() {
+        let busy = self.tasks.values.contains { $0.runningCommand != nil || !$0.queue.isEmpty }
+        self.stageParkWork?.cancel()
+        self.stageParkWork = nil
+        if busy {
+            self.stage.isParked = false
+            return
+        }
+        guard !self.stage.isParked else {
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else {
+                    return
+                }
+                self.stageParkWork = nil
+                if !self.tasks.values.contains(where: { $0.runningCommand != nil || !$0.queue.isEmpty }) {
+                    self.stage.isParked = true
+                }
+            }
+        }
+        self.stageParkWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + self.stageParkDelay, execute: work)
     }
 
     private func run(_ task: AgentTask, _ command: AgentBrowserCommand) async -> AgentBrowserResult {
