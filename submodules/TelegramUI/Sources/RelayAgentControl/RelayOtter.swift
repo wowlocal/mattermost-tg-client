@@ -687,11 +687,6 @@ final class RelayOtter {
         var maxX: CGFloat = size.width
         var originY: CGFloat = 0.0
         if chatView.window != nil {
-            // While the person types the otter follows the keyboard a moment after this layout: keep the room as it is
-            // (the tick sets it when typing stops), or the history would drop and rise on the way.
-            if editing {
-                return nil
-            }
             let frame = RelayOtter.frameInWindow(chatView)
             minX = frame.minX
             maxX = frame.minX + size.width
@@ -747,7 +742,9 @@ final class RelayOtter {
         for (chat, inset) in wanted where abs(chat.chatDisplayNode.relayOtterHistoryInset - inset) > 1.0 {
             // Not while the person types in it: a relayout of the chat under the text field can bring the keyboard back
             // up on every keystroke (the composer grows, the window follows it); the room is set when typing stops.
-            if chat.chatDisplayNode.relayOtterHistoryInset != 0.0, chat.isViewLoaded, RelayOtter.isEditing(chat.view) {
+            // While the person types the room only grows (the otter rose for the scroll-to-bottom button after the chat
+            // opened: rc-3 run r5, the room stayed short under the newest message); it shrinks when typing stops.
+            if inset < chat.chatDisplayNode.relayOtterHistoryInset, chat.chatDisplayNode.textInputPanelNode?.isFocused == true {
                 continue
             }
             chat.chatDisplayNode.relayOtterHistoryInset = inset

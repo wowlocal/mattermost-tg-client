@@ -2572,7 +2572,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         let relayChat = self.controller
         let relayEditing = self.textInputPanelNode?.isFocused ?? false
         if let room = MainActor.assumeIsolated({ RelayOtter.historyRoom(chat: relayChat, chatView: relayView, size: layout.size, historyBottom: relayHistoryBottom, editing: relayEditing) }) {
-            self.relayOtterHistoryInset = room
+            // While the person types it only grows: the otter follows the keyboard a moment after this layout, and a
+            // shrink here would drop the history and raise it again on the way.
+            if !relayEditing || room > self.relayOtterHistoryInset {
+                self.relayOtterHistoryInset = room
+            }
         }
         listInsets.top += self.relayOtterHistoryInset
         
