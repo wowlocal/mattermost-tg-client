@@ -8,9 +8,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "chat"))
-from _otter_common import H, OTTER, expect, otter, place, reset, to_root  # noqa: E402
-from _chat_common import tap_search  # noqa: E402
+from _otter_common import H, OTTER, expect, open_chat, otter, otter_state, place, reset, to_root  # noqa: E402
 
 META = {"id": "otter/chat-last-message-clear", "title": "The newest message in a chat rests above the otter",
         "spec": "docs/relay-otter.md", "flows": ["OTTER-F1"], "tags": ["otter", "chat", "regression"],
@@ -36,13 +34,13 @@ def run(q):
     q.seed("saved_clear")
     time.sleep(2.0)
     q.flow_begin("OTTER-F1", "a chat with the otter bottom-right: the newest message above it")
-    tap_search(q)
-    q.type("Saved")
-    q.tap_text(("Saved Messages", "Избранное"))
+    open_chat(q, q.L("Saved Messages", "Избранное"))   # its row on the chat list (emptied above, it sorts low)
     time.sleep(1.5)
     q.tap_text(("Message", "Сообщение"), exact=True)
     # A few lines long, as a message with its «1 ответ» footer is: its right end reaches up past the otter's top.
     q.type(token + " the otter must not cover the newest message, its time, its checks or its replies button at all, wherever it sits, on a phone or on an iPad, light or dark, Russian or English")
+    st = otter_state(q)
+    q.log("typed: the window's room in chats %s, %s relayouts so far" % (st.get("chatInsets"), st.get("insetUpdates")))
     q.tap(("Send", "Отправить"), exact=True)
     q.see(token, timeout=10)
     time.sleep(2.0)

@@ -645,6 +645,18 @@ final class RelayOtter {
 
     /// The chats that have room made under their newest message for the window (rc-3 OTTE-011).
     private var insetChats: [WeakChat] = []
+    /// How many times a chat was laid out again for the window's room (the debug state).
+    private var insetUpdates = 0
+
+    private static func isEditing(_ view: UIView) -> Bool {
+        if view.isFirstResponder {
+            return true
+        }
+        for subview in view.subviews where RelayOtter.isEditing(subview) {
+            return true
+        }
+        return false
+    }
 
     private struct WeakChat {
         weak var chat: ChatControllerImpl?
@@ -687,8 +699,14 @@ final class RelayOtter {
             }
         }
         for (chat, inset) in wanted where abs(chat.chatDisplayNode.relayOtterHistoryInset - inset) > 1.0 {
+            // Not while the person types in it: a relayout of the chat under the text field can bring the keyboard back
+            // up on every keystroke (the composer grows, the window follows it); the room is set when typing stops.
+            if chat.chatDisplayNode.relayOtterHistoryInset != 0.0, chat.isViewLoaded, RelayOtter.isEditing(chat.view) {
+                continue
+            }
             chat.chatDisplayNode.relayOtterHistoryInset = inset
             chat.requestLayout(transition: transition)
+            self.insetUpdates += 1
         }
         self.insetChats = wanted.map { WeakChat(chat: $0.0) }
     }
@@ -1142,6 +1160,8 @@ final class RelayOtter {
             }
         }
         state["parked"] = RelayAgentSheetHost.shared.isParked
+        state["chatInsets"] = self.insetChats.compactMap { $0.chat.map { Double($0.chatDisplayNode.relayOtterHistoryInset) } }
+        state["insetUpdates"] = self.insetUpdates
         state["sheetOnStack"] = RelayAgentSheetHost.shared.isOnStack
         state["sheetEvents"] = RelayAgentSheetHost.shared.debugEvents
         if let app = self.app {
