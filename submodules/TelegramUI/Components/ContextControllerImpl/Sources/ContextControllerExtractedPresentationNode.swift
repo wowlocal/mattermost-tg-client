@@ -644,23 +644,15 @@ final class ContextControllerExtractedPresentationNode: ASDisplayNode, ContextCo
         self.relayDismissIfScrolledAway()
     }
     
-    /// Relay (BROW-055): a long menu (taller than the screen, so it scrolls) dragged down until it is mostly below the
-    /// screen's edge closes, as a swiped-away sheet does, instead of staying there with its full-screen dismiss layer
-    /// eating the next tap.
+    /// Relay (BROW-055): the browser's ⋯ menu (`relayDismissWhenScrolledAway`, a reference menu: actions only)
+    /// dragged down until it is mostly below the screen's edge closes, as a swiped-away sheet does, instead of staying
+    /// there with its full-screen dismiss layer eating the next tap. Every other menu, a message's above all, keeps
+    /// Telegram's behaviour: a long message's menu scrolled to read its start stays open (CHAT-029).
     private func relayDismissIfScrolledAway() {
-        guard self.actionsContainerNode.isNodeLoaded else {
+        guard (self.getController() as? ContextController)?.relayDismissWhenScrolledAway == true, self.actionsContainerNode.isNodeLoaded else {
             return
         }
-        // The whole menu as it scrolls: the actions and the extracted message or preview with them. Measuring the actions
-        // alone closed a long message's menu scrolled to read its start (rc-3 review); only a menu whose every part has
-        // mostly left the screen is gone.
-        var frame = self.actionsContainerNode.view.convert(self.actionsContainerNode.bounds, to: self.view)
-        if let content = self.itemContentNode, content.isNodeLoaded, content.supernode != nil {
-            frame = frame.union(content.view.convert(content.bounds, to: self.view))
-        }
-        if let content = self.controllerContentNode, content.isNodeLoaded, content.supernode != nil {
-            frame = frame.union(content.view.convert(content.bounds, to: self.view))
-        }
+        let frame = self.actionsContainerNode.view.convert(self.actionsContainerNode.bounds, to: self.view)
         guard frame.height > 1.0 else {
             return
         }

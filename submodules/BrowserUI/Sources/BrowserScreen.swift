@@ -1644,6 +1644,8 @@ public class BrowserScreen: ViewController, MinimizableController {
             }
             
             let contextController = makeContextController(presentationData: self.presentationData, source: source, items: items)
+            // BROW-055: dragged mostly below the screen, the ⋯ menu closes (only this menu: CHAT-029).
+            contextController.relayDismissWhenScrolledAway = true
             contextController.dismissed = { [weak content] in
                 if let webContent = content as? BrowserWebContent {
                     webContent.releaseInstantView()
