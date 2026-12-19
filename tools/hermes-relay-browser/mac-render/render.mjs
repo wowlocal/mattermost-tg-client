@@ -502,6 +502,10 @@ async function main() {
       }
     }
     if (!shots.length) return { ok: false, error: 'bad_job', detail: 'nothing to render' };
+    // raw_dir: each item's own PNG (the widget alone, no sheet), for visual QA (tools/relay-genui-eval/shots.py).
+    if (job.raw_dir) {
+      shots.forEach((s, i) => { s.item.raw = path.join(job.raw_dir, `${i}-${s.item.theme}.png`); writeFileSync(s.item.raw, s.png); });
+    }
     const sheet = await compose(browser, job, shots, scale);
     if (job.out) writeFileSync(job.out, sheet.png);
     return { ok: true, image: job.out || null, width: sheet.width, height: sheet.height, items: shots.map((s) => s.item), total_ms: Date.now() - started };

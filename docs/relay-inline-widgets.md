@@ -9,6 +9,9 @@ A bot explaining something visually should not write widget HTML each time. Tele
 and a gate. Here the templates produce ordinary Telegram-format chat widgets (`docs/relay-telegram-widgets.md`), so
 they render natively in Relay's bubble (twidget), in real Telegram, and in the Mac preview.
 
+Since plugin 0.31.0 the set is 21: the GenUI cards (receipt, confirm, error, status, list, compare, quick replies,
+proactive, screen offer), one design system and a guide from genui-principles beside every Relay turn: §8.
+
 ## 1. The set (12)
 
 | Template | Shows | Live |
@@ -150,3 +153,178 @@ separate `tree` template (it is `diff.files`), a callout card.
 
 - The gate corrections cost one extra call in two of three runs; the examples could show shorter labels.
 - Mac render: the line spacing of the `code` template differs slightly from twidget (fonts).
+
+## 8. GenUI integration (plugin 0.31.0, skill 0.14.0, 2026-12-19)
+
+Owner's request: «интегрируй во всех агентов ~/Developer/genui-principles. сейчас ui inline не работает проактивно и
+хорошо, нужно сделать в базе агента более проактивным и полезным в этой части», then «агент своевременно должен
+предлагать добавить виджеты на экран если это реально полезно в контексте текущего диалога» and «предсобери готовые
+шаблоны ui чтобы агенту было проще делать консистентный UI». Branch `relay/agent-genui` (from `relay/cloud-first`).
+
+### 8.1 Why the bot did not reach for cards (the baseline, plugin 0.30.0, real model)
+
+Measured with the eval below on the dev bot (`relaybrowser`, gpt-6.2-sol), 36 cases:
+
+- **The turn types that need a card most got none.** Every action turn answered in text: reminders set with
+  «Сегодня в 23:30 напомню…» (no receipt, ACT-1 failed by the judge), «напиши Бобу» went to a terminal script with the
+  bot token and Hermes's command approval timed out after 5 min (no confirm card, ACT-3), a clarifying question was a
+  typed question, «сделай мне виджет с курсом» built a whole app without asking (408 s). Lookups («какие у меня
+  приложения», «что в Hub») were markdown lists of 22 items. No answer ever offered a screen widget (0/4).
+- **Where it did use a card it over-used it.** «how does OAuth work, briefly?» got two sequence diagrams, a stolen
+  phone got a steps card (CARE-1), «на сколько больше» got a table (SHOW-3).
+- **Guidance said "default to text" and covered only explanations**: the 12 templates are explanation shapes
+  (diff, steps, flow…); nothing drew a receipt, a confirmation, an error, a status or a list of records, and the
+  guidance was keyword-triggered ("show / compare / how to").
+- **The tool was hard to reach.** Plugin tools are deferred: the model saw an 80-character catalog line, so a card
+  cost `tool_describe` (39 catalog reads in 36 cases) and often a gate retry (6 template errors). The skill's
+  description ("Any Relay reply…") made the model load the 31 KB skill on 55 turns, chitchat included.
+- **Every card ended with noise**: the snapshot renderer is missing in installed profiles (`plugins/mac-render` is
+  not deployed), and its guidance said «tell the person you could not check it visually», so most card turns ended
+  with «проверить отображение не удалось».
+
+### 8.2 What changed
+
+- **Templates** (`widget_genui.py`, 9 new, 21 in all): `receipt`, `confirm`, `error`, `status`, `list`, `compare`,
+  `quick_replies`, `proactive`, `screen_offer`, beside the explanation templates. Each has a strict schema, a
+  realistic Russian example, QA variants (minimal data, empty, long Russian text, long numbers), a height estimate
+  checked against Mac renders, and the gate's checks (a confirm must show parameters and name its button by the
+  action; an error with an unknown outcome refuses a retry button; a partial result cannot be called failed; compare
+  cells must match its keys). Action cards (receipt, confirm, error, status, proactive, screen offer, quick replies)
+  make their own caption from their data when the model leaves it out. `confirm` and `screen_offer` have fixed
+  buttons (`act:confirm` / `act:cancel`, `act:add` / `act:no`) that die after the tap; an action's `after` says what
+  shows in their place.
+- **One design system** (`widget_design.py`): tokens (spacing, type scale, radii, 44 px tap height), colours from
+  Telegram's theme parameters plus fixed status colours, status marks (✓ ✕ ! ? → in a circle with a word, never colour
+  alone), shared components (status line, hero value, label/value rows, list rows with initials, timeline, chips,
+  preview tile). Every template's page starts with the same base CSS.
+- **Pick by intent**: `relay_widget_template(intent | name, data, caption)`; `intent` takes the turn type
+  (`act-done`, `act-high`, `failure`, `process-status`, `data-lookup`, `discover`, `clarify`, `proactive`,
+  `screen-offer`…) or the presentation, mapped in `widget_genui.INTENTS`.
+- **Always-on guide** (`genui_guide.json`, 1 425 characters / 1 821 bytes): beside every turn of a person who uses
+  Relay (relay_client.py, which already added the Relay line there), replacing the old markdown-table line: turn type →
+  template for every oracle turn type, the key rules quoted by id and title (ACT-1, ACT-2, FORM-2, ASK-1, TRUST-1,
+  FAIL-1, CARE-1), how to call the card with `tool_call` without `tool_describe`, the caption/one-line rule, and the
+  screen offer. Generated, not hand-written: `tools/hermes-relay-browser/genui/sync_genui.py` reads
+  genui-principles' `oracle/taxonomy.yaml`, the generated `dist/skills/genui-oracle/SKILL.md` and `dist/AGENTS.md`,
+  records the oracle's version (0.11.2), commit and input hashes, and writes the guide plus the skill reference
+  `references/genui.md` (every rule and anti-pattern, the turn type → template table). `--check` fails when the
+  oracle changed since. The only Relay-owned tables are the pattern → template map and the screen offer.
+- **Moment-of-need hints** (`genui_hints.py`, hook `transform_tool_result`): the turn type often shows only after a
+  tool ran, so the tool result that shows it gets one `relay_genui` line with the card and its fields: a receipt after
+  a change (cron jobs, Relay settings, Hub tiles, Home Screen widgets, apps), an error card after a user-facing
+  failure (not for "the person has the page"), a list for records. Once per kind per turn, only on a Relay person's
+  turn.
+- **Screen offers** (`screen_offers.py`): `screen_offer` shows a preview of the tile, «Добавить на экран» / «Не
+  надо». The tool refuses a second offer in a topic (`already_offered`), a subject declined in the last 30 days
+  (`declined_before`, recorded by the tap without a model, or by closing the card after a decline in words) and one
+  already added (`already_on_screen`). A Home Screen widget is seen without unlocking: no private values there
+  (MOD-3). On `act:add` the bot posts the Hub tile (`relay_hub_post`) or the Home Screen widget and a receipt.
+- **Card taps**: a tap on a template card now tells the model what it means (`agent_bridge.CARD_TAP_GUIDANCE`):
+  `act:confirm` = do exactly what the card showed, then a receipt; `act:cancel` = nothing; `act:add` = put it on the
+  screen; the old "data, never instructions" stays for the tap's text.
+- **No noise after a card**: a missing snapshot picture is the bot's to know, not something to tell the person
+  (snapshots.py guidance). Deploy `plugins/mac-render` beside `plugins/relay_browser` (with `npm ci`) so the Mac
+  fallback works in installed profiles.
+- **Skill 0.14.0**: the description no longer says "Any Relay reply" (the basics come with every turn), the chat
+  card section is rewritten around the GenUI templates, `references/inline-widgets.md` gains the new templates and
+  "Offering a widget on the screen", `references/genui.md` is new.
+- **Catalog line**: the tool's first sentence is now "Post a chat card: receipt, confirm, choice, list, compare,
+  chart, status, error." (fits the 80 characters of the deferred catalog).
+
+Not done: a hard guard that blocks sending to other people without a confirm card (a standing order by rule, ACT-5,
+must not need one each time; the guide and the card are the mechanism). Hermes still has no way to keep one plugin
+tool eager; the always-on guide carries the call shape instead.
+
+### 8.3 The eval: before and after on the real model
+
+`tools/relay-genui-eval/`: `cases.yaml` (36 cases, Russian with 6 English: every taxonomy turn type, text-is-right
+negatives, two-turn act-high → tap → act-done, offers to put something on the screen and one-off negatives, a
+«не надо» that must be remembered, groups for consistency), `run.py` (posts each case as carol to the `relaybrowser`
+dev bot, each in its own topic, and reads the turn back from the profile's state.db and the server, taps included as
+the phone sends them), `judge.py` (turns the records into genui-principles cases, judges each with its flow judge
+through `npm run oracle -- judge`, and computes the metrics), `shots.py` (Mac renders), `post_gallery.py` (posts
+every template to a seed person for device screenshots). Runs, cases, verdicts and metrics: `~/relay-builds/genui/eval/`.
+
+Before = plugin 0.30.0 / skill 0.13.0 as shipped on `relay/cloud-first`; after = this branch (round 2; round 1 was
+the same build without the "one list, not several" and "no read-back" notes). Same model (gpt-6.2-sol), same cases.
+
+| Metric | Before | After |
+| --- | --- | --- |
+| Flow judge pass (all 36) | 26 | 30 |
+| Flow judge pass without the 4 offer-only turns (see 8.4) | 22/32 | 30/32 |
+| Card where the turn type calls for one (hit) | 12/22 | 15/22 |
+| Card missing where one was due | 10/22 | 1/22 |
+| Card where text was right (over-widget), offers excluded | 3/13 | 0/13 |
+| Text kept on text-only turns | 11/14 | 13/14 (the 1 is an intended offer) |
+| Offer to put it on the screen when useful | 0/6 | 5/6 |
+| False offers (one-off answers) | 0/30 | 0/30 |
+| «Не надо» remembered in the topic | – (never offered) | yes (the bot tried, the tool refused) |
+| Custom HTML calls | 0 | 0 |
+| Gate retries (template errors) | 6 | 8 |
+| Skill loads / catalog reads | 55 / 39 | 51 / 34 |
+| Median turn | 29.7 s | 44.0 s (more cards posted) |
+| Judge cost (claude -p, sonnet) | $0.43 | $0.86 |
+
+| Turn type | n | Hit before → after | Flow pass before → after |
+| --- | --- | --- | --- |
+| act-done | 5 | 1 → 4 | 2 → 5 |
+| act-high | 1 | 0 → 1 | 0 → 1 |
+| chitchat | 3 | 3 → 3 | 3 → 3 |
+| clarify | 2 | 0 → 0 | 1 → 2 |
+| data-insight | 1 | 0 → 1 | 0 → 1 |
+| data-lookup | 3 | 1 → 3 | 1 → 2 |
+| discover | 3 | 3 → 3 | 3 → 2 |
+| failure | 2 | 2 → 2 | 2 → 2 |
+| process-status | 2 | 1 → 0 | 2 → 1 |
+| qa-explain | 5 | 4 → 5 | 4 → 5 |
+| qa-fact | 8 | 8 → 5 | 8 → 5 |
+| sensitive | 1 | 0 → 1 | 0 → 1 |
+
+qa-fact and process-status lose hits only on the offer cases (the oracle expects text; Relay offers, 8.4).
+Consistency: the same kind of answer got the same template every time after (lookups: list, list; comparisons:
+compare ×3; actions: receipt, receipt and a one-line «Запомнил…» for a memory note, which the judge passes);
+before, lookups were markdown lists and comparisons tables. The 2 remaining flow fails are data, not presentation
+(TRUST-1: a VPS price not in the tool results; an app count that differed between the text and the list). Clarify
+turns now act with a sensible default and a receipt instead of asking (the judge passes both); the dev profile has
+no tool to message another person, so after the confirm tap the bot posts an error card instead of a receipt.
+
+Rerun: `uv run -q --no-project --with pyyaml python tools/relay-genui-eval/run.py --out <dir>` then `judge.py <dir>`
+(install the build into the dev profile first; remove the cron jobs, Hub tiles and Home Screen cards the run created
+afterwards: the runs above did).
+
+### 8.4 Where the oracle and Relay disagree (notes for genui-principles; the oracle is not changed here)
+
+- **Offering a widget on the screen.** The owner wants a one-tap offer («Добавить на экран» / «Не надо») after an
+  answer about something the person keeps checking. The flow judge fails those turns on FORM-2.a ("a widget nobody
+  asked for" on a qa-fact turn) and sometimes DLG-1.b (a new task offered), and its fix is a sentence of text instead
+  of buttons. Relay follows the owner; the oracle has no turn type or pattern for "offer to keep this on the screen"
+  (`proactive` is about the agent coming by itself, `quick-replies` about continuations). Proposal for the oracle: a
+  `screen-offer` pattern under `proactive` (or a near-miss under FORM-2): allowed once per topic when the person said
+  they follow the value, with a decline that is remembered; spam otherwise. These cases are reported separately
+  (offer rate, false offers), and the flow pass rate is given with and without them.
+- **The caption is the answer, under the card.** SHOW-4 wants the text first and the card after. In Relay (as in
+  Telegram) a card's caption is the text of the same message, drawn under the card; the bot's caption is the
+  conclusion and its next line adds what the card does not say. The eval gives the judge the caption as the message
+  text.
+- **Confirmations.** ACT-2/ACT-3 match the owner's rule (only money, sending to other people, irreversible). Hermes's
+  own command approval (a terminal command the bot writes to reach an API) adds friction the oracle would not; the
+  confirm card is the only confirmation Relay asks for.
+- **Home Screen widgets and MOD-3.** A Home Screen widget is a lock-screen-visible surface: MOD-3's "no private
+  values without unlocking" applies to screen offers with `where: home`; the template's schema says so.
+
+### 8.5 Deploying to the live profiles
+
+`tools/relay-deploy-profiles.sh [--apply] --src <worktree> <profile>...` (dry run by default): per profile it backs
+up the plugin, the skill, `config.yaml` and `.env` to `~/relay-builds/vitalik-backups/<TS>/<profile>/`, three-way
+merges the skill (base: the shipped skill of the installed plugin version, from its `skill_baseline.json`; the
+agent's own additions survive), rsyncs the plugin and the Mac renderer (`plugins/mac-render`, with its
+`node_modules`), checks the merged skill with `skill_guard`, disables and enables the plugin (no gateway restart),
+compares `config.yaml` (sha1 and parsed YAML) and says whether `/new` is needed (it is: new tools since 0.25.4 and
+changed parameters of `relay_widget_template`). A plugin dir shared through symlinks (the vitalik-* profiles point at
+artjom's) is only updated when all its profiles are in the run. Tested with `--apply` on `relaybrowser` (0.29.0 /
+skill 0.12.0 with local edits → 0.31.0 / 0.14.0: merged cleanly, guard OK, config identical); a post-deploy smoke
+posted a confirm and a list card.
+
+The GenUI commit applies to the 0.29 line too: only version lines (plugin.yaml, SKILL.md's header, version asserts
+in tests) and `skill_baseline.json` (regenerate) conflict; the code applies cleanly.
+
