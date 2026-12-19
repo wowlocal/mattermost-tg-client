@@ -220,6 +220,18 @@ where Telegram's header puts its dismiss control, and ‹ stays next to it. The 
 the drawn capsule is ~122 pt: a host such as `dns-shop.ru` still fits). Not chosen: ⌄ in the agent's bar only (missing on the
 person's own pages); a second ⌄ in the agent's bar (the bar's ⌄ sits right under it).
 
+**Android** (`relay-browser-sheet-drag` from `relay-rc-3` @ `645c9e7d5`). Same bug, different cause: Telegram-Android's
+`ArticleViewer` sheet moves only on an over-pull of a page already at its top, and its header (`WebActionBar`) ignores
+vertical drags (Relay's title swipe takes only sideways moves). Fixed: a downward drag on the header moves the sheet at
+any scroll position with Telegram's over-pull thresholds (`SheetDrag`), release minimizes through the page pull's own
+path or springs back; the sideways title swipe stays; a re-watched agent page comes back full height
+(`Sheet.relayResetPull`); `PersonGestureWait` mirrors iOS (and refuses with `stopped` / `person_in_control` /
+`cancelled` when the wait ended on those). ⌄ «Свернуть» sits at the leading end of the agent's docked bar (48 dp), the
+header's own ⌄ reads «Свернуть». **Open:** the person's own browser on Android has Telegram's top header and no bottom
+bar, so it has no bottom ⌄ (options for the owner: keep Telegram's header ⌄ + the header drag; a floating ⌄ over the
+page; a Relay bottom bar like iOS). Scenarios `browser/android-sheet-drag-agent-scrolled`,
+`browser/android-sheet-minimize-agent-scrolled`.
+
 **Acceptance flows.**
 
 **UI4-F11.** The person watches the agent's page; the agent scrolls it to the bottom → the person drags the sheet's
