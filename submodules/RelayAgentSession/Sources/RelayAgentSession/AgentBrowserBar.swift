@@ -548,12 +548,14 @@ public final class RelayAgentBrowserBar: UIView {
 
     private func applyStyle() {
         let attention = self.mode == .handedOver && self.confirm == nil
+        // Opaque, as Telegram's panels are (BROW-074: at 0.98 the page's text under the docked panel showed through the
+        // finished-task card, WebKit drawing the page past its frame into the dock's place).
         self.backgroundColor = UIColor { traits in
             let dark = traits.userInterfaceStyle == .dark
             if attention {
-                return dark ? UIColor(red: 0.20, green: 0.14, blue: 0.05, alpha: 0.98) : UIColor(red: 1.0, green: 0.96, blue: 0.89, alpha: 0.98)
+                return dark ? UIColor(red: 0.20, green: 0.14, blue: 0.05, alpha: 1.0) : UIColor(red: 1.0, green: 0.96, blue: 0.89, alpha: 1.0)
             }
-            return dark ? UIColor(white: 0.11, alpha: 0.98) : UIColor(white: 1.0, alpha: 0.98)
+            return dark ? UIColor(white: 0.11, alpha: 1.0) : UIColor(white: 1.0, alpha: 1.0)
         }
         self.layer.cornerCurve = .continuous
         self.layer.cornerRadius = self.isDocked ? 20.0 : 18.0

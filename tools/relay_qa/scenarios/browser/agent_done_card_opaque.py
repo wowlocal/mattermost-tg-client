@@ -15,6 +15,7 @@ META = {
     "title": "The agent's finished-task card over its page is opaque from the moment it shows",
     "spec": "docs/relay-browser-v2.md",
     "flows": ["BROW-074"],
+    "bugs": ["BROW-074"],
     "tags": ["browser", "agent"],
     "run_on": {"size": ["large", "small"]},
 }
@@ -47,7 +48,9 @@ def check_opaque(q, when):
     q.log("card band %s (%.0f..%.0f x %.0f..%.0f): luma %.3f … %.3f over %d samples; bar %s; web view %s" % (
         when, x0, x1, y0, y1, darkest, brightest, len(lumas), state.get("barLayer"), state.get("webViewFrame")))
     # One flat colour (the card's): page text behind a see-through card makes darker strokes in a light card.
-    q.check(brightest - darkest < 0.04, "the card is opaque %s: no page text through it (luma %.3f … %.3f)" % (when, darkest, brightest))
+    # The card's band is one flat colour; r14 measured 0.980 … 0.996 with the page's paragraph faintly through a 0.98
+    # background (BROW-074), so even a 2 % ghost fails.
+    q.check(brightest - darkest < 0.008, "the card is opaque %s: no page text through it (luma %.3f … %.3f)" % (when, darkest, brightest))
 
 
 def run(q):

@@ -33,9 +33,10 @@ def run(q):
     open_bot_dm(q)
     q.step("The bot posts a 4096-character message (SEED)")
     q.seed("bot_post", message=long_text(tag))
-    q.see("Конец %s" % tag, timeout=20, ocr="only")
+    # The tag alone: OCR reads «Конец» and «QA-n.» on separate lines when the bubble wraps there (r14).
+    q.see(tag, timeout=20, ocr="only")
     q.flow_begin("N7", "long press the long message, drag the menu to its start, lift")
-    q.long_press("Конец %s" % tag, ocr="only")
+    q.long_press(tag, ocr="only", index=-1)
     q.see(MENU, ocr="only", timeout=6)
     for _ in range(3):
         q.drag(q.screen_w * 0.5, q.screen_h * 0.25, q.screen_w * 0.5, q.screen_h * 0.85, "drag the menu down to read the start",

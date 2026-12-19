@@ -641,6 +641,46 @@
    "bad": "d7aac2b422",
    "stage_should_have_caught": "2 (obstruction list: tab bar, composer, minimized bar, keyboard; not the search strip) and 3"
   },
+  "CHAT-029": {
+   "title": "A long message's context menu (taller than ~2.5 screens) closes itself on the finger's lift after dragging it to read the start (BROW-055's fix in Telegram's shared menu code)",
+   "found_by": "ux-reviewer (rc-3 r2)",
+   "platform": "ios",
+   "scenario": "chat/long-message-menu-stays-open",
+   "bad": "65186349fa",
+   "stage_should_have_caught": "2 (a change in Telegram's shared menu code reviewed only for the browser's menu) and 3"
+  },
+  "OTTE-014": {
+   "title": "OTTE-011's room under a chat's newest message leaves a ~230 pt band that reads as a chat not scrolled to the bottom",
+   "found_by": "ux-reviewer (rc-3 r2)",
+   "platform": "ios",
+   "scenario": "otter/chat-last-message-clear",
+   "bad": "65186349fa",
+   "stage_should_have_caught": "4 (UX review of the chat with the otter in a bottom corner)"
+  },
+  "LOCA-001": {
+   "title": "After a live switch Русский → English, Settings' «Edit» still reads «Изм.» until a relaunch",
+   "found_by": "ux-reviewer (rc-3 r2)",
+   "platform": "ios",
+   "scenario": "locale/live-switch-settings-edit",
+   "bad": "65186349fa",
+   "stage_should_have_caught": "3 (the scenario covered only English → Русский)"
+  },
+  "OTTE-015": {
+   "title": "Android: an otter in a bottom corner of a chat covers the first words of the newest messages",
+   "found_by": "ux-reviewer (rc-3 r2)",
+   "platform": "android",
+   "scenario": "android/otter-always-there",
+   "bad": "645c9e7d5",
+   "stage_should_have_caught": "4 (UX compared only the iOS chat)"
+  },
+  "BROW-074": {
+   "title": "The agent's finished-task card over its watched page lets the page's text show through",
+   "found_by": "coordinator",
+   "platform": "ios",
+   "scenario": "browser/agent-done-card-opaque",
+   "bad": "2edb519847",
+   "stage_should_have_caught": "4 (no pixel check of the docked panel over a page)"
+  },
   "BROW-072": {
    "title": "iPad: the otter covers the tab overview's «Готово»; the tap hits the otter",
    "found_by": "qa rc3-full",
