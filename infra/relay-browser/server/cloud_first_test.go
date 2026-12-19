@@ -493,3 +493,19 @@ func TestCloudFirstHandOverViewSaysWhere(t *testing.T) {
 		t.Fatalf("view %s", v.raw)
 	}
 }
+
+func TestCloudFirstStartCarriesTheReportedGrant(t *testing.T) {
+	_, p, svc := cloudFirstSetup(t)
+	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "features": []string{"cloud_first"},
+		"grants": map[string]any{botID: map[string]any{"trusted": true, "origins": []string{}}}})
+	if v := decode(do(p, personID, "PUT", "/v2/cloud/allowed-bots", string(b))); v.code != 200 {
+		t.Fatalf("report %d %s", v.code, v.raw)
+	}
+	cloudCmd(p, cid(1), "open", "t1", nav("example.com"), 5000)
+	p.cloud.wg.Wait()
+	c := svc.last("/v1/committed")
+	ev, _ := c["eval"].(map[string]any)
+	if g, _ := ev[botID+"/t1"].(map[string]any); g == nil || g["trusted"] != true {
+		t.Fatalf("the start carries no grant: %v", c["eval"])
+	}
+}

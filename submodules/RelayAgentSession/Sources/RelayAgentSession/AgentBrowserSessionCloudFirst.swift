@@ -43,7 +43,16 @@ extension AgentSessionCloud {
         if AgentBrowserSession.applicationState() == .active, let url = session.offscreenScreens?.personBrowserURL, let site = CloudSite.site(of: url) {
             visible.append(site)
         }
-        return CloudPageReport(pages: pages, visibleSites: visible)
+        // The code grants of the bots that may start tasks (as a commit carries them per task).
+        var grants: [String: CloudEvalGrant] = [:]
+        for bot in self.consentNow().bots {
+            let trusted = session.isTrusted(bot)
+            let origins = Array(session.siteGrants[bot] ?? []).sorted()
+            if trusted || !origins.isEmpty {
+                grants[bot] = CloudEvalGrant(trusted: trusted, origins: origins)
+            }
+        }
+        return CloudPageReport(pages: pages, visibleSites: visible, grants: grants)
     }
 
     // MARK: The seed

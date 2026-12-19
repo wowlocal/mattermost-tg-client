@@ -53,5 +53,12 @@
     "submodules/TelegramUI/Images.xcassets/Relay/Otter*",
     "submodules/TelegramUI/Sources/RelayAgentControl/RelayAgentSheet.swift",
     "submodules/TabBarUI/*"
+  ],
+  "cloud-first": [
+    "submodules/RelayCloudHandoff/*",
+    "submodules/RelayAgentSession/Sources/RelayAgentSession/AgentBrowserSessionCloud*.swift",
+    "infra/relay-browser/server/cloud*.go",
+    "infra/relay-cloud-browser/*",
+    "tools/hermes-relay-browser/*"
   ]
 }

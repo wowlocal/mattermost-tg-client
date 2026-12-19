@@ -652,9 +652,11 @@ public struct CloudAllowedBotsRequest: Codable, Equatable {
     public var pages: [CloudReportedPage]?
     public var visibleSites: [String]?
     public var features: [String]?
+    /// The eval grant of each allowed bot (cloud-first: a task that starts in the cloud runs code as here).
+    public var grants: [String: CloudEvalGrant]?
 
     enum CodingKeys: String, CodingKey {
-        case bots, tasks, pages, features
+        case bots, tasks, pages, features, grants
         case deviceId = "device_id"
         case visibleSites = "visible_sites"
     }
@@ -666,6 +668,7 @@ public struct CloudAllowedBotsRequest: Codable, Equatable {
         self.pages = report?.pages
         self.visibleSites = report?.visibleSites
         self.features = report?.features
+        self.grants = report.flatMap { $0.grants.isEmpty ? nil : $0.grants }
     }
 }
 
@@ -690,11 +693,14 @@ public struct CloudPageReport: Equatable {
     public var pages: [CloudReportedPage]
     public var visibleSites: [String]
     public var features: [String]
+    /// The allowed bots' eval grants (Always Allow for code, site grants), for tasks that start in the cloud.
+    public var grants: [String: CloudEvalGrant]
 
-    public init(pages: [CloudReportedPage], visibleSites: [String], features: [String] = CloudPageReport.features) {
+    public init(pages: [CloudReportedPage], visibleSites: [String], features: [String] = CloudPageReport.features, grants: [String: CloudEvalGrant] = [:]) {
         self.pages = Array(Set(pages)).sorted { ($0.bot, $0.task, $0.site) < ($1.bot, $1.task, $1.site) }
         self.visibleSites = Array(Set(visibleSites.filter { !$0.isEmpty })).sorted()
         self.features = features
+        self.grants = grants
     }
 }
 
