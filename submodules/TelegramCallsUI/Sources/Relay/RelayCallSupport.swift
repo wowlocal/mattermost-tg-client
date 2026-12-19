@@ -754,6 +754,14 @@ enum RelayCallAudio {
         }
         self.isPrepared = true
         self.installLogging()
+        #if DEBUG
+        // `RELAY_DEBUG_CALLS_LIVEKIT_LOG=1` (environment or launch argument): LiveKit's own debug log (signalling,
+        // transports) in the system log. Before anything in LiveKit logs: its logger is fixed at the first line.
+        if ProcessInfo.processInfo.environment["RELAY_DEBUG_CALLS_LIVEKIT_LOG"] == "1" || UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["RELAY_DEBUG_CALLS_LIVEKIT_LOG"] as? String == "1" {
+            RelayCallKitAudio.enableLiveKitDebugLog()
+            relayLog("LiveKit debug log on (RELAY_DEBUG_CALLS_LIVEKIT_LOG)")
+        }
+        #endif
         do {
             try RelayCallKitAudio.prepare()
             #if DEBUG

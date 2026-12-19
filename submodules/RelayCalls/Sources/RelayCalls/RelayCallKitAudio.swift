@@ -91,6 +91,10 @@ public enum RelayCallKitAudio {
     /// sends silence. Only for tests on a host whose audio device does not start, where the simulator aborts in
     /// `AURemoteIO::Initialize` ("RPC timeout. Apparently deadlocked") as soon as an engine starts. Before any room
     /// connects.
+    public static func enableLiveKitDebugLog() {
+        LiveKitSDK.setLogLevel(.debug)
+    }
+
     public static func disableAudioDevice() throws {
         try AudioManager.shared.setManualRenderingMode(true)
     }
