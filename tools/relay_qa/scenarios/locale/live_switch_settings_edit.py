@@ -11,12 +11,12 @@ from _locale_common import open_language, pick, to_settings  # noqa: E402
 
 META = {
     "id": "locale/live-switch-settings-edit",
-    "title": "Live English → Русский: Settings' Edit button switches too",
+    "title": "Live English ↔ Русский: Settings' Edit button switches too, both ways",
     "spec": "docs/relay-ru-locale.md",
     "flows": ["RU-F3"],
     "tags": ["locale", "settings"],
     "run_on": {"size": ["default", "small", "large"]},   # reads the tab bar's titles; the iPad's bar has icons only
-    "bugs": [],
+    "bugs": ["LOCA-001"],
 }
 
 
@@ -39,3 +39,16 @@ def run(q):
     q.shot("settings-after-live-switch")
     q.see("Изм.", exact=True, ocr="only", timeout=4)
     q.not_see("Edit", exact=True, ocr="only", timeout=2)
+    q.step("Русский → English (LOCA-001: «Изм.» stayed until a relaunch)")
+    open_language(q)
+    pick(q, "English", "Language")
+    q.back()
+    q.see("Settings", exact=True, ocr="only", timeout=6)
+    q.shot("settings-after-switch-to-english")
+    q.see("Edit", exact=True, ocr="only", timeout=4)
+    q.not_see("Изм.", exact=True, ocr="only", timeout=1)
+    q.step("Back to Русский (the lane's language)")
+    open_language(q)
+    pick(q, "Русский", "Язык")
+    q.back()
+    q.see("Настройки", exact=True, ocr="only", timeout=6)
