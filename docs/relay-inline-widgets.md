@@ -9,7 +9,7 @@ A bot explaining something visually should not write widget HTML each time. Tele
 and a gate. Here the templates produce ordinary Telegram-format chat widgets (`docs/relay-telegram-widgets.md`), so
 they render natively in Relay's bubble (twidget), in real Telegram, and in the Mac preview.
 
-Since plugin 0.31.0 the set is 21: the GenUI cards (receipt, confirm, error, status, list, compare, quick replies,
+Since plugin 0.29.1 on this line (0.31.0 on relay/agent-genui, with cloud-first) the set is 21: the GenUI cards (receipt, confirm, error, status, list, compare, quick replies,
 proactive, screen offer), one design system and a guide from genui-principles beside every Relay turn: §8.
 
 ## 1. The set (12)
@@ -154,7 +154,7 @@ separate `tree` template (it is `diff.files`), a callout card.
 - The gate corrections cost one extra call in two of three runs; the examples could show shorter labels.
 - Mac render: the line spacing of the `code` template differs slightly from twidget (fonts).
 
-## 8. GenUI integration (plugin 0.31.0, skill 0.14.0, 2026-12-19)
+## 8. GenUI integration (plugin 0.29.1 / skill 0.12.1 on this line; 0.31.0 / 0.14.0 on relay/agent-genui; 2026-12-19)
 
 Owner's request: «интегрируй во всех агентов ~/Developer/genui-principles. сейчас ui inline не работает проактивно и
 хорошо, нужно сделать в базе агента более проактивным и полезным в этой части», then «агент своевременно должен
@@ -225,7 +225,7 @@ Measured with the eval below on the dev bot (`relaybrowser`, gpt-6.2-sol), 36 ca
 - **No noise after a card**: a missing snapshot picture is the bot's to know, not something to tell the person
   (snapshots.py guidance). Deploy `plugins/mac-render` beside `plugins/relay_browser` (with `npm ci`) so the Mac
   fallback works in installed profiles.
-- **Skill 0.14.0**: the description no longer says "Any Relay reply" (the basics come with every turn), the chat
+- **Skill 0.12.1 (0.14.0 on relay/agent-genui)**: the description no longer says "Any Relay reply" (the basics come with every turn), the chat
   card section is rewritten around the GenUI templates, `references/inline-widgets.md` gains the new templates and
   "Offering a widget on the screen", `references/genui.md` is new.
 - **Catalog line**: the tool's first sentence is now "Post a chat card: receipt, confirm, choice, list, compare,
