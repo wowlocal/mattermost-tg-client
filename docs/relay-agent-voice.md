@@ -57,10 +57,14 @@ Relay (iOS/Android)  ──ring──►  org.relaychat.calls 0.5.0  ──incom
 - **Barge-in.** Interruption mode `vad`, `min_duration` 0.2 s: when the person talks over the agent, LiveKit pauses
   the agent's audio output, and a real turn cancels the rest of the reply (its chat context keeps only what was played).
 - **Coughs, doors, «угу».** A paused reply resumes when nothing intelligible follows (`false_interruption_timeout`
-  1 s). A turn that is only a listener's backchannel («угу», «ага», «да», «ок», «mhm»…) while the agent's speech is
-  paused never takes the floor (`install_backchannel_rule`): the reply resumes.
-- **Agent backchannels.** «Угу.», «Ага.», «Так.», «Да-да.» are synthesised once per call in the agent's voice; at a
-  pause in a long turn (> 4 s) that Smart Turn calls unfinished, the agent plays one (at most every 7 s).
+  0.8 s). A listener's backchannel («угу», «ага», «да», «ок», «mhm»…) over the agent's speech never takes the floor
+  (`install_backchannel_rule`): its transcript does not interrupt, the turn is dropped and paused speech resumes at
+  once; real words while paused («подожди») keep the agent quiet until the turn commits. Right after the agent has
+  finished, only pure listener tokens (угу, ага, мм) are dropped; «да» then answers its question.
+- **Agent backchannels and fillers.** «Угу.», «Ага.», «Так.», «Да-да.» and the fillers «Ещё смотрю, секунду.»,
+  «Так, почти готово.» are synthesised once per call (after the greeting) in the agent's voice. At a pause in a long
+  turn (> 4 s) that Smart Turn calls unfinished, the agent plays a backchannel (at most every 7 s); in a long
+  `ask_agent` task it plays a filler every ~12 s of quiet. No model is in that loop.
 - **Preemptive generation** (LiveKit): the talker starts on the final transcript before the turn is confirmed and is
   cancelled if the person keeps talking.
 - **Talker vs brain.** The talker answers small talk, advice and knowledge itself. Actions and fresh or personal data
@@ -73,8 +77,10 @@ Relay (iOS/Android)  ──ring──►  org.relaychat.calls 0.5.0  ──incom
 
 `POST http://127.0.0.1:8962/v1/ask` (bearer `~/.relay-secrets/voice/bridge.key`, mode 600) with
 `{call_id, user_id, channel_id, text, voice_context, language}` →
-`ctx.inject_message(text + " (voice-call <id>)", origin = the person's DM)`: a normal turn in **the person's DM session
-with the bot**, so memory, the conversation and every tool are the chat's. The browser in the person's phone, Relay
+`ctx.inject_message(text + " (voice-call <id>)", session_key = the person's newest session in that DM)` (with topic
+sessions on, as on Vitalik, every top-level DM post is its own session, so the newest is the conversation they are in;
+without one, `origin = the DM`): a normal turn in **the person's conversation with the bot**, so memory and every
+tool are the chat's. The bridge first checks that the channel is the DM between that person and the bot. The browser in the person's phone, Relay
 settings (`relay_settings_*`) and navigation (`relay_navigate`) go through `org.relaychat.browser` over the Mattermost
 WebSocket, which does not depend on the call. The plugin follows the turn through its hooks and streams NDJSON back:
 `accepted`, `started`, `progress` (from `pre_tool_call`: «открываю booking.com», «меняю настройку»), `delta`
@@ -86,14 +92,23 @@ The turn's reply is also posted in the DM as usual, so what was done stays in th
   `plugins.entries.relay_voice.allow_gateway_injection: true`. Verified on the dev profile `relaybrowser`: "Gateway
   reloaded plugins — active in the running gateway now", bridge up, no restart.
 - **Authorization is Hermes'.** An injected turn passes the same allow-list as a typed message, and Hermes injects
-  only into a chat where the person has already written. A caller the bot may not talk to gets `unauthorized`, and the
-  talker says so. On mmdev the dev bot's allow-list is carol/bob/dave (lent to other agents); extending it needs a
+  only into a chat where the person has already written. A synchronous refusal answers `unauthorized`; a turn admitted
+  but never started within 45 s (another turn holds the chat, or the allow-list refused it at dispatch) answers
+  `not_started` and is then blocked if it starts later. The talker says so in either case.
+- **Who may call:** `allowed_callers` in `worker.json` (production: the owner); others are declined before the
+  worker spends anything. Call logs (text only) are pruned after `log_retention_days` (14). On mmdev the dev bot's allow-list is carol/bob/dave (lent to other agents); extending it needs a
   gateway restart, so the new voice users can't reach the dev brain through the chat path.
 - **Dev fallback** (`bridge.dev_fallback: true`, development only): on `unauthorized` the worker runs the request as a
   local Hermes session of the dev profile (`hermes -p relaybrowser chat -Q -t web`) and follows it through the same
   hooks (`/v1/expect`). This exercises the real brain, model, streaming and hooks, but not the person's chat or Relay
   tools (`-t web` only, so it never touches another account's phone).
-- **Cancel** stops the call waiting; the Hermes turn itself runs to its end (plugins have no stop for a messaging turn).
+- **Cancel / give up** («стоп», a timeout, the caller hanging up): the request is marked abandoned. Its turn is
+  blocked in `pre_llm_call` if it has not started, and its tools are blocked in `pre_tool_call` if it has, so nothing
+  runs behind the person's back; words already generated may still post in the chat.
+- **Starts with the gateway:** on a cold gateway start plugins load before the gateway publishes its injector, so the
+  bridge waits for it (up to 10 min) and then listens; a CLI process never listens.
+- **One port per profile:** `plugins.entries.relay_voice.port` (default 8962); two profiles in one gateway need two.
+- The key file must be mode 600; otherwise the bridge refuses every request.
 
 ## Providers and keys
 
@@ -108,6 +123,7 @@ The turn's reply is also posted in the DM as usual, so what was done stays in th
 
 - Keys: `~/.relay-secrets/voice/mistral.key`, `cerebras.key`, `deepinfra.key` (mode 600; the worker refuses looser
   files and never logs them). Switching is config only: `"provider": "local"` uses the Mojo stand-ins.
+- Mistral: the LiveKit plugin ignores `language`/`context_bias` for Voxtral 2602 (only Voxtral 3 takes them), VOIC-008.
 - Fallbacks already wired: talker `deepinfra` (Qwen4-35B-A3B). TTS `deepinfra` uses the OpenAI-compatible speech
   endpoint; the cloned-voice id and DeepInfra's exact streaming transport are unverified until the account exists.
 
@@ -142,6 +158,11 @@ LiveKit on the mini, worker on the mini, every model a stand-in on Mojo (Voxtral
 | Ring → agent in the room | ~2.8 s from the ring (0.8 s of it is the deliberate ring) |
 | ask_agent → Hermes (dev fallback, real model, web tools) | progress words in ~6 s, results in ~10–30 s; «стоп» cancels |
 
+Load matters on the shared Mojo: run 13 (after the review fixes) ran while Mojo's QA lanes pushed its load to ~28,
+and the Voxtral drain grew from ~0.3 s to 1.0–2.1 s, so the caller-side reply latency rose to 2.5–3.3 s (barge-in was
+unaffected: the VAD runs in the worker). With the batch Qwen3-ASR stand-in instead (run 2, idle Mojo) it was
+1.28–1.61 s. Pick with `stt.provider`: `local-stream` (Voxtral, the production model, partials) or `local` (batch).
+
 Production (managed Stack M2) replaces three Mojo models with Mistral/Cerebras/DeepInfra; the research estimate is
 1.2–1.8 s (tech-research §0.10.3). The dev numbers include Mojo's shared GPU (all three models on one M4 Max).
 
@@ -168,7 +189,8 @@ Production (managed Stack M2) replaces three Mojo models with Mistral/Cerebras/D
 ## Known gaps
 
 Tracked in the QA registry as VOIC-… (`qa.py bug list --area voice`):
-VOIC-001 dev chat path blocked by the allow-list; VOIC-002 cancel does not stop the Hermes turn; VOIC-003 dev end of
-turn ~0.7 s; VOIC-004 the dev talker over-delegates.
+VOIC-001 dev chat path blocked by the allow-list; VOIC-002 cancel (fixed); VOIC-003 dev end of turn ~0.7 s;
+VOIC-004 the dev talker over-delegates; VOIC-005 any bot's transcript props render; VOIC-006 the call language is the
+worker's setting; VOIC-007 no visible ring; VOIC-008 Voxtral 2602 has no context bias.
 
 ## Results
