@@ -62,11 +62,14 @@ def sheet_top(q):
 
 
 def agent_still_on(q):
-    """Still true: the agent's task goes on after the minimize (a command of the bot's answers), and the start page
-    offers its page again."""
+    """Still true: the person's own browser is back; the agent's task goes on after the minimize: its strip at the top
+    says it works (the page went back offscreen, not closed), and a command of the bot's still runs on it."""
+    # The person's own browser, where they opened «Смотреть», is back (the swipe took only the agent's page away; it
+    # closed the person's browser with it before the BROW-073 fix, unlike ⌄).
+    q.see(id="relay-browser-start-page", timeout=8)
+    strip = q.see(id="relay-agent-status-bar", timeout=8)
+    q.log("agent strip %r = %r" % (strip.label, strip.value))
+    q.check((strip.value or "") != "", "the agent's strip shows its task's state")
     q.step("The agent's next command still runs (the bot's turn)")
     out = q.seed("agent_command", action="status", task=TASK, title="QA", timeout_ms=60000)
     expect_outcome(q, out["id"], "ok", wait=30)
-    q.wait_for(id="relay-start-task-open-", timeout=10)
-    watch = [e for e in q.screen() if (e.id or "").startswith("relay-start-task-open-")]
-    q.check(bool(watch), "the agent's page is still listed («Смотреть»): its session goes on")

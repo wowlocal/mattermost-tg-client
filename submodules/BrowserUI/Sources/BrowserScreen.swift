@@ -2767,6 +2767,10 @@ public class BrowserScreen: ViewController, MinimizableController {
         return false
     }
 
+    /// rc-3 BROW-073: the last swipe down took this screen off its sheet itself (`relayMinimizeOverride`, the agent's
+    /// watched page back offscreen): the modal container keeps the screens under it (the person's own browser).
+    public private(set) var minimizeLeftModalStack = false
+
     /// How long after the last finger lifts the sheet is taken to still be settling (its spring, the minimize).
     public static var relayGestureSettle: TimeInterval = 0.5
 
@@ -2881,8 +2885,10 @@ public class BrowserScreen: ViewController, MinimizableController {
         // Relay: the agent's page the person watches goes back offscreen instead (the agent goes on); only the
         // person's gesture and menu come here, not the browser's own minimizes (popups, links).
         if BrowserScreen.relayMinimizeOverride?(self) == true {
+            self.minimizeLeftModalStack = true
             return
         }
+        self.minimizeLeftModalStack = false
         self.openPreviousOnClose = false
         self.node.minimize(topEdgeOffset: topEdgeOffset, damping: 180.0, initialVelocity: initialVelocity)
     }
