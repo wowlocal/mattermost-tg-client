@@ -243,27 +243,89 @@ def edge_take_back(c):
         c.close(task)
 
 
+# MARK: Android's real UI (adb input on what uiautomator shows)
+
+def android_nodes(phone):
+    """The screen's nodes as uiautomator dumps them: [(text, content-desc, (cx, cy))]."""
+    import re
+    phone.adb("shell", "uiautomator", "dump", "/sdcard/relay-ui.xml", timeout=30)
+    xml = phone.adb("exec-out", "cat", "/sdcard/relay-ui.xml", timeout=30).stdout
+    out = []
+    for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
+        x1, y1, x2, y2 = (int(v) for v in m.group(3, 4, 5, 6))
+        out.append((m.group(1), m.group(2), ((x1 + x2) // 2, (y1 + y2) // 2)))
+    return out
+
+
+def android_tap_text(phone, texts, timeout=20):
+    """Taps the first node whose text (or description) is one of `texts`, waiting for it; its text, or None."""
+    end = time.time() + timeout
+    while time.time() < end:
+        for text, desc, (x, y) in android_nodes(phone):
+            if text in texts or desc in texts:
+                phone.adb("shell", "input", "tap", str(x), str(y))
+                return text or desc
+        time.sleep(1.0)
+    return None
+
+
+def android_take_over(c, task):
+    """«Взять управление» as the person does it on Android: the pill of the cloud task (☁ · в облаке), its Watch sheet,
+    «Взять управление» (the page comes back in Take over). True when the sheet's button was tapped."""
+    c.phone.foreground()
+    time.sleep(2.0)
+    rect = None
+    end = time.time() + 30
+    while time.time() < end and not rect:
+        v = ((c.phone.remote(do="presence").get("extra") or {}).get("presenceViews") or {})
+        if v.get("pillVisible") and "☁" in (v.get("pill") or ""):
+            rect = v.get("pillRect")
+        else:
+            time.sleep(1.0)
+    if not rect:
+        return False
+    c.phone.adb("shell", "input", "tap", str(rect["cx"]), str(rect["cy"]))
+    return android_tap_text(c.phone, ("Взять управление", "Take Over")) is not None
+
+
+def android_give_back(c):
+    """«Вернуть» on the Take over bar (the page goes back to the cloud). The tapped button's text, or None."""
+    return android_tap_text(c.phone, ("Вернуть", "Give back", "Продолжить", "Resume"))
+
+
 def edge_take_over_running(c):
     """«Взять управление» on a cloud task while a step runs: the step finishes in the cloud, the page comes to the
-    phone in Take over (the bot refused person_in_control), «Вернуть» sends it back."""
+    phone in Take over (the bot refused person_in_control), «Вернуть» sends it back. On Android the person's real UI
+    is driven (the pill, Watch, «Взять управление», the bar's «Вернуть»); on iOS the debug remote."""
     task = c.task("takeover")
+    android = isinstance(c.phone, RC.AndroidPhone)
     try:
         c.open(task)
+        c.wait_state(("cloud",), 60)
         box = {}
         th = threading.Thread(target=lambda: box.update(r=c.bot.command("eval", task, {"code": "await new Promise(r => setTimeout(r, 4000)); return 1;", "purpose": "a slow step", "world": "page"}, 60)))
         th.start()
         time.sleep(1.0)
-        c.phone.remote(do="cloud-bringback", site=SITE)
+        ui = {}
+        if android:
+            ui["take_over"] = android_take_over(c, task)
+        else:
+            c.phone.remote(do="cloud-bringback", site=SITE)
         th.join(60)
         on = c.page_on_phone(task)
-        c.phone.remote(do="takeover", task=c.key(task))
+        if not android:
+            c.phone.remote(do="takeover", task=c.key(task))
         refused = c.bot.command("snapshot", task, {}, 30)
-        c.phone.remote(do="giveback", task=c.key(task))
+        if android:
+            ui["give_back"] = android_give_back(c)
+        else:
+            c.phone.remote(do="giveback", task=c.key(task))
         incloud = c.wait_state(("cloud",), 40)
         after = c.bot.command("snapshot", task, {}, 90)
         slow = box.get("r") or {}
         return bool(on) and refused.get("error") == "person_in_control" and after.get("runs_on") == "cloud", {
-            "running_step": {k: slow.get(k) for k in ("ok", "runs_on", "error")}, "refused": refused.get("error"), "after": after.get("runs_on")}
+            "running_step": {k: slow.get(k) for k in ("ok", "runs_on", "error")}, "refused": refused.get("error"), "after": after.get("runs_on"),
+            "ui": ui, "in_cloud_again": bool(incloud)}
     finally:
         c.close(task)
 
