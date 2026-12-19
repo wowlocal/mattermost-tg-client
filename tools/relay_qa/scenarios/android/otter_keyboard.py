@@ -25,8 +25,14 @@ def run(q):
     w, h = screen_size(q)
     drag_to(q, o, w - 90, h - 230)
     open_town_square(q)
+    time.sleep(1.0)
+    # In a chat a bottom-corner otter goes to the top (OTTE-015); the person drags it back down, which wins for the visit.
     o = otter(q)
-    expect(q, o is not None and corner_of(q, o) == "br", "not bottom right in the chat: %r" % o)
+    expect(q, o is not None and corner_of(q, o) == "tr", "in the chat the otter is not in the top right: %r" % o)
+    drag_to(q, o, w - 90, h - 230)
+    time.sleep(1.0)
+    o = otter(q)
+    expect(q, o is not None and corner_of(q, o) == "br", "the person's drag to the bottom right did not win in the chat: %r" % o)
     rest = o.y
     q.flow_begin("OTTER-F3", "the keyboard rises")
     q.tap(type="TextField")

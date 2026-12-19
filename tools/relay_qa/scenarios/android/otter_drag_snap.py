@@ -1,5 +1,5 @@
 """Android, OTTER-F2 (drag and snap): the person drags the otter to the lower left and lets go: it springs into the
-bottom-left corner above the tabs; in a chat it sits above the composer; after a kill and relaunch it is still there."""
+bottom-left corner above the tabs; in a chat it goes to the top left under the header (OTTE-015) and comes back after; after a kill and relaunch it is still there."""
 import os
 import sys
 import time
@@ -31,14 +31,21 @@ def run(q):
     if t is not None:
         expect(q, o.y + o.h <= t.y + 1, "the otter is over the tabs: %r vs %r" % (o, t))
     q.shot("bottom-left")
-    q.step("A chat: above its composer")
+    q.step("A chat: the bottom-left otter goes to the top left, under the header (OTTE-015, as Telegram's PiP)")
     open_town_square(q)
+    time.sleep(1.0)
     o = otter(q)
     c = composer(q)
     expect(q, o is not None and c is not None, "no otter or no composer in the chat")
+    expect(q, corner_of(q, o) == "tl", "in the chat the otter is not in the top left: %r" % o)
     expect(q, o.y + o.h <= c.y + 1, "the otter is over the composer: %r vs %r" % (o, c))
-    expect(q, corner_of(q, o) == "bl", "the otter left its corner in the chat: %r" % o)
-    q.shot("chat-bottom-left")
+    q.shot("chat-top-left")
+    q.step("Back on the chat list: bottom left again (the saved corner)")
+    q.key("back")
+    time.sleep(1.5)
+    chat_list(q)
+    o = otter(q)
+    expect(q, o is not None and corner_of(q, o) == "bl", "after the chat not back bottom left: %r" % o)
     q.step("Kill and relaunch: the corner is kept")
     q.launch(settle=8.0)
     chat_list(q)
