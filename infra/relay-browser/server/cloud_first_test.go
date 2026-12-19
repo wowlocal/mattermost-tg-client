@@ -584,3 +584,23 @@ func TestValidDoneURL(t *testing.T) {
 		}
 	}
 }
+
+// The hand-over's give-back no device adopted (Relay in the background): the page is on no phone, so take_back ends
+// the request and restarts the task in the cloud at once (found in the integrated run: client_unavailable).
+func TestCloudFirstTakeBackOfAnUnadoptedGiveBack(t *testing.T) {
+	_, p, _ := cloudFirstSetup(t)
+	site := "example.com"
+	epoch, _ := cloudHandOver(t, p, site)
+	if v := svcRoute(p, site, epoch, routePhone, "", tierStandard, ""); v.code != 200 {
+		t.Fatalf("give-back %s", v.raw)
+	}
+	p.cloud.wg.Wait()
+	if r := routeOf(t, p, site); !r.PendingTakeback || len(r.Arriving) != 0 {
+		t.Fatalf("an unadopted give-back is not arriving: %+v", r)
+	}
+	cloudCmd(p, cid(9), "take_back", "t1", nil, 5000)
+	res, _ := get(p, botID, cid(9), "0").body["result"].(map[string]any)
+	if res["ok"] != true || res["runs_on"] != routeCloud || res["handover_ended"] != true {
+		t.Fatalf("take_back: %v", res)
+	}
+}

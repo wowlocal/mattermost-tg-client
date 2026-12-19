@@ -338,8 +338,11 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 			return
 		}
 	}
-	if rec.Action == "take_back" && cp.cloudFirst() && p.activeTaskHandOver(rec.User, rec.Bot, rec.Task) != nil && !p.pageOnPhone(rec.User, rec.Bot, rec.Task) {
-		// The person never opened the request: it ends, and the task starts in the cloud again from its last state.
+	phoneThere := func() bool { online, _ := p.cloudPresence(rec.User); return online }
+	if rec.Action == "take_back" && cp.cloudFirst() && p.activeTaskHandOver(rec.User, rec.Bot, rec.Task) != nil &&
+		(!p.pageOnPhone(rec.User, rec.Bot, rec.Task) || !phoneThere()) {
+		// The person never opened the request (or the phone with the page is not there to return it): it ends, and the
+		// task starts in the cloud again from its last state; a phone that has a copy closes it when it wakes.
 		p.endTaskHandOver(rec.User, rec.Bot, rec.Task, "done", "agent")
 		moved := p.restartInCloud(rec.User, rec.Bot, rec.Task)
 		rec.cloudOK = map[string]any{"ok": true, "runs_on": routeCloud, "moved": moved, "handover_ended": true,

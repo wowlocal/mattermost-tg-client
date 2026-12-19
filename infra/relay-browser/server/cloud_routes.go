@@ -1074,7 +1074,8 @@ func (p *Plugin) handleSvcRoute(w http.ResponseWriter, r *http.Request) {
 			// unavailable) left the phone's pages alive: nothing to take back.
 			gaveBack := from == routeCloud || (from == routeMoving && rt.Failed == "")
 			rt.PendingTakeback = gaveBack && !(askedBy != "" && askedBy == device)
-			if rt.CloudFirst && gaveBack && !stateOnlyReason(in.Reason) {
+			if rt.CloudFirst && gaveBack && !stateOnlyReason(in.Reason) && !rt.PendingTakeback {
+				// the asking device restores it now (its Bring back); a pending give-back arrives at its adoption
 				rt.noteArriving(now)
 			}
 			if !rt.PendingTakeback {
