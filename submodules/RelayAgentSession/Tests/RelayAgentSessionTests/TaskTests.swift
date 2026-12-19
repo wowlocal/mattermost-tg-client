@@ -119,11 +119,11 @@ final class TaskTests: XCTestCase {
         _ = await self.result("c1")
         let ack = try XCTUnwrap(self.plugin.bodies("commands/c1/ack").first)
         // The snapshot verbs (widget_snapshot, app_snapshot, …) follow: this test is about tasks and tap_at.
-        XCTAssertEqual(ack["features"] as? [String], ["tasks", "tap_at"] + self.session.snapshotFeatures)
+        XCTAssertEqual(ack["features"] as? [String], ["tasks", "tap_at"] + self.session.snapshotFeatures + ["cloud_take_back"])
         self.session.offscreenEnabled = false
         self.plugin.send("status", id: "c2", task: "a")
         _ = await self.result("c2")
-        XCTAssertEqual(self.plugin.bodies("commands/c2/ack").first?["features"] as? [String], ["tap_at"] + self.session.snapshotFeatures, "offscreen off: one page, no tasks")
+        XCTAssertEqual(self.plugin.bodies("commands/c2/ack").first?["features"] as? [String], ["tap_at"] + self.session.snapshotFeatures + ["cloud_take_back"], "offscreen off: one page, no tasks")
     }
 
     func testOffscreenOffEveryCommandSharesTheAccountTask() async throws {
