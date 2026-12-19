@@ -47,7 +47,8 @@ def run(q):
     debug_home(q, "age", h="2")
     debug_home(q, "reload")
     to_page(q, 2)
-    time.sleep(3)
+    # The «2 h old» debug age needs a timeline reload to reach the widget: 3 s was too short (rc-3 full QA).
+    time.sleep(10)
     widget_sees(q, "3°", probe=False)
     q.not_see(("Загрузка", "Loading"), ocr="only", timeout=1)
     c1 = text_colour(q, stamp_el(q))
