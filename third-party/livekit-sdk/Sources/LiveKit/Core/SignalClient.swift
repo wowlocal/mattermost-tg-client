@@ -530,8 +530,12 @@ private extension SignalClient {
 
 extension SignalClient {
     func resumeQueues() async {
-        await _responseQueue.resume()
+        // Requests first: processing a queued response can answer it at once (the subscriber offer the server
+        // sends right after the JOIN), and an answer, a trickle or an offer is not queueable, so one sent before the
+        // request queue resumed was dropped without a trace and the primary transport never connected (connects
+        // timed out after 10 s whenever the answer won that race; Relay VOIC-009).
         await _requestQueue.resume()
+        await _responseQueue.resume()
     }
 
     /// Whether `response` passes the gate armed by `cleanUp()`; a Join/ReconnectResponse opens it.
