@@ -241,13 +241,21 @@ final class RelayHubPassthroughView: UIView {
 public enum RelayHubDebugLog {
     public private(set) static var notes: [String] = []
     private static var last: String?
+    /// One formatter: `ISO8601DateFormatter.string(from:timeZone:formatOptions:)` builds an ICU formatter per call, and
+    /// the hint's notes come at every layout of the chat list (PERF-001).
+    private static let formatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withTime, .withColonSeparatorInTime, .withFractionalSeconds]
+        formatter.timeZone = .current
+        return formatter
+    }()
 
     public static func note(_ text: String) {
         guard text != self.last else {
             return
         }
         self.last = text
-        let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withTime, .withColonSeparatorInTime, .withFractionalSeconds])
+        let stamp = self.formatter.string(from: Date())
         self.notes.append("\(stamp) \(text)")
         if self.notes.count > 40 {
             self.notes.removeFirst(self.notes.count - 40)

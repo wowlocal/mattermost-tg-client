@@ -1652,6 +1652,8 @@ extension AgentBrowserSession {
                 for task in self.orderedTasks {
                     self.runNext(task)
                 }
+                // Commands queued in the background and dropped meanwhile left the stage live (PERF-002).
+                self.updateStageParking()
                 self.endBackgroundTaskIfIdle()
             }
         })

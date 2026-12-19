@@ -36,6 +36,22 @@ final class RelayHubChatListGlue {
     /// list's title reads (`accessChallengeData().data.isLockable`).
     private var passcodeSet = false
     private var passcodeDisposable: Disposable?
+    /// PERF-001: every chat-list update lays the list out, and each layout placed the hint twice, composing the Hub
+    /// (relevance verdicts for every card) several times per placement, also while a chat covered the list. Off screen
+    /// the hint is only marked stale and placed when the list is back; the follow-up placement is one per run-loop
+    /// turn; an unchanged placement is not redone.
+    private var hintStale = false
+    private var followUpPending = false
+    private var lastPlacement: HintPlacement?
+    /// The theme the last placement drew with (compared by identity: an address alone can be reused by a new theme).
+    private weak var lastPlacementTheme: PresentationTheme?
+
+    private struct HintPlacement: Equatable {
+        var container: ObjectIdentifier
+        var state: RelayHubHintState
+        var titleFrame: CGRect
+        var containerWidth: CGFloat
+    }
 
     init(node: ChatListControllerNode, isEligible: @escaping () -> Bool) {
         self.node = node
@@ -267,8 +283,22 @@ final class RelayHubChatListGlue {
     /// Places the hint left of the title (and again shortly after, once the title has laid out).
     func updateHint() {
         self.placeHint()
+        guard !self.followUpPending else {
+            return
+        }
+        self.followUpPending = true
         DispatchQueue.main.async { [weak self] in
+            self?.followUpPending = false
             self?.placeHint()
+        }
+    }
+
+    /// The list is on screen again: a hint that went stale while it was covered is placed now. Called from
+    /// `didEnterHierarchy`, which runs before the view has its window: the immediate placement finds none and it is the
+    /// follow-up placement (next run-loop turn) that places the hint, so keep this going through `updateHint`.
+    func listAppeared() {
+        if self.hintStale {
+            self.updateHint()
         }
     }
 
@@ -283,7 +313,14 @@ final class RelayHubChatListGlue {
         guard let node = self.node else {
             return
         }
-        if self.isEligible() {
+        // Covered (a chat pushed over the list, another tab): nobody sees the hint; it is placed when the list is back.
+        guard node.isNodeLoaded, node.view.window != nil else {
+            self.hintStale = true
+            return
+        }
+        self.hintStale = false
+        let eligible = self.isEligible()
+        if eligible {
             // An open from elsewhere (the launcher, the debug remote) while the list is on screen hangs from it.
             RelayHubPresenter.chatListGeometry = { [weak self] in
                 return self?.geometry()
@@ -296,13 +333,26 @@ final class RelayHubChatListGlue {
             return
         }
         let titleView = anchor.container
-        let bots = self.isAvailable ? RelayHubBridge.hintBotIds() : []
+        let state = eligible ? RelayHubBridge.hintState() : .none
+        let bots = state.isAvailable ? state.botIds : []
         guard !bots.isEmpty else {
-            RelayHubDebugLog.note("hint: hidden (eligible \(self.isEligible()), available \(RelayHubBridge.isAvailable()))")
+            self.lastPlacement = nil
+            RelayHubDebugLog.note("hint: hidden (eligible \(eligible), available \(state.isAvailable))")
             self.hint?.isHidden = true
             self.hintLabel?.isHidden = true
             return
         }
+        let placement = HintPlacement(container: ObjectIdentifier(titleView), state: state, titleFrame: anchor.text, containerWidth: titleView.bounds.width)
+        if placement == self.lastPlacement, self.lastPlacementTheme === self.theme, let hint = self.hint, hint.superview === titleView, !hint.isHidden {
+            // Nothing moved: only kept above a content view the header may have made since.
+            titleView.bringSubviewToFront(hint)
+            if let label = self.hintLabel, label.superview === titleView, !label.isHidden {
+                titleView.bringSubviewToFront(label)
+            }
+            return
+        }
+        self.lastPlacement = placement
+        self.lastPlacementTheme = self.theme
         let hint: RelayHubTitleHintView
         if let current = self.hint {
             hint = current
@@ -353,19 +403,19 @@ final class RelayHubChatListGlue {
             return false
         }
         let theme = self.theme
-        hint.update(bots: bots, unseen: RelayHubBridge.hasUnseenChanges(), ringColor: theme?.rootController.navigationBar.opaqueBackgroundColor ?? .white, dotColor: theme?.list.itemAccentColor ?? .systemBlue)
+        hint.update(bots: bots, unseen: state.hasUnseenChanges, ringColor: theme?.rootController.navigationBar.opaqueBackgroundColor ?? .white, dotColor: theme?.list.itemAccentColor ?? .systemBlue)
         let titleFrame = anchor.text
         // Over the title's text (rc-2: no avatars left of it), with room for the unseen dot after it.
         let height = RelayHubTitleHintView.height
         let midY = titleFrame.height > 1.0 ? titleFrame.midY : titleView.bounds.midY
         hint.frame = CGRect(x: titleFrame.minX, y: floor(midY - height / 2.0), width: titleFrame.width + RelayHubTitleHintView.dotRoom, height: height)
-        self.placeLabel(in: titleView, under: titleFrame)
+        self.placeLabel(in: titleView, under: titleFrame, text: state.label)
         RelayHubDebugLog.note("hint: \(bots.count) bots at \(Int(hint.frame.minX)),\(Int(hint.frame.minY)) in a title \(Int(titleView.bounds.width)) wide (text at \(Int(titleFrame.minX)), window \(titleView.window != nil))")
     }
 
     @MainActor
-    private func placeLabel(in container: UIView, under titleFrame: CGRect) {
-        guard let text = RelayHubPresenter.hintLabel?(), !text.isEmpty else {
+    private func placeLabel(in container: UIView, under titleFrame: CGRect, text: String?) {
+        guard let text, !text.isEmpty else {
             self.hintLabel?.isHidden = true
             return
         }

@@ -13,6 +13,8 @@ public enum RelayHubBridge {
     public static var hasUnseenChanges: () -> Bool = { false }
     /// Up to three bot avatars for the chat list's title hint, newest change first (bot user ids).
     public static var hintBotIds: () -> [String] = { [] }
+    /// The three above (and the needs-you label) from one composition of the Hub: what the chat list's title hint reads.
+    public static var hintState: () -> RelayHubHintState = { .none }
     /// Opens the Hub panel over the current root screen. `source` is the view the request came from, if any.
     public static var open: (_ source: UIView?) -> Void = { _ in }
 
@@ -22,4 +24,23 @@ public enum RelayHubBridge {
     public static func notifyChanged() {
         NotificationCenter.default.post(name: RelayHubBridge.didChange, object: nil)
     }
+}
+
+/// What the chat list's title hint shows (`RelayHubBridge.hintState`).
+public struct RelayHubHintState: Equatable {
+    public var isAvailable: Bool
+    /// Up to three bots (`hintBotIds`).
+    public var botIds: [String]
+    public var hasUnseenChanges: Bool
+    /// A needs-you widget's reason under the title (`RelayHubPresenter.hintLabel`).
+    public var label: String?
+
+    public init(isAvailable: Bool, botIds: [String], hasUnseenChanges: Bool, label: String?) {
+        self.isAvailable = isAvailable
+        self.botIds = botIds
+        self.hasUnseenChanges = hasUnseenChanges
+        self.label = label
+    }
+
+    public static let none = RelayHubHintState(isAvailable: false, botIds: [], hasUnseenChanges: false, label: nil)
 }
