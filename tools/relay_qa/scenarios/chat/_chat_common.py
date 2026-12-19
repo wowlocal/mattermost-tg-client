@@ -42,8 +42,9 @@ def tap_search(q):
     """The chat list's search field. The iPad's list (the left column) keeps it scrolled away until the list is pulled
     down, as a person does there; the phone's list shows it."""
     for attempt in range(3):
-        if q.find(("Search", "Поиск"), ocr="only"):
+        if q.find(q.L("Search", "Поиск"), ocr="only", above=q.screen_h * 0.3):
             break
         q.swipe("down", at=(0.12, 0.3), distance=0.25)
         time.sleep(0.8)
-    q.tap_text(("Search", "Поиск"))
+    # In the language on screen, near the top: a chat row's «🔍 Searching the web» (an agent's progress) is no field.
+    q.tap_text(q.L("Search", "Поиск"), above=q.screen_h * 0.3)

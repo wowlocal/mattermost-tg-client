@@ -25,7 +25,7 @@ def run(q):
     time.sleep(1.0)
     q.seed("bot_post", message="На странице 38 товаров.")
     time.sleep(0.8)
-    q.seed("bot_post", message="🔍 Searching the web")
+    q.seed("bot_post", message="💻 terminal\n```\nls\n```")
     seen, deadline = [], time.time() + 16
     while time.time() < deadline:
         o = q.find(id=OTTER)

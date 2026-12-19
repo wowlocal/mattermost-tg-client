@@ -581,9 +581,9 @@
    "title": "The otter covers the newest outgoing message's «1 ответ», time and checks in a chat",
    "found_by": "qa rc3-full",
    "platform": "ios",
-   "scenario": "chat/delete-only-reply",
+   "scenario": "otter/chat-last-message-clear",
    "bad": "d7aac2b422",
-   "stage_should_have_caught": "3 (the otter's QA checked the composer and the tab bar, not the last bubbles above them)"
+   "stage_should_have_caught": "3 (the otter's QA checked the composer and the tab bar, not the last bubbles above them; chat/delete-only-reply shows it only on some phone widths)"
   },
   "OTTE-007": {
    "title": "Android: the otter never leaves «thinking» after the agent's turn (no done, no idle)",
@@ -651,10 +651,6 @@
   }
  },
  "quarantine": {
-  "browser/menu-swipe-dismiss": {
-   "reason": "reproduces BROW-055 (minor, open in rc-1: a swipe down on Telegram's ⋯ context menu leaves its dismiss layer); back in the suite when it is fixed",
-   "until": "2026-12-22"
-  },
   "chat/slash-confirm-buttons": {
    "reason": "lane limit (rc-2 as on relay/consent-alert): needs a test user on the dev bot's allow-list (carol, bob, dave only; changing it needs a gateway restart, which is not allowed); chat code untouched by rc-2's merges; passed on rc-1 (a96234d8b1)",
    "until": "2026-12-22"

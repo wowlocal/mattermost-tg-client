@@ -343,9 +343,15 @@ Fixed from the UX review of d7aac2b422 and QA (each with a regression scenario, 
   the other.
 - `otter do=reset` goes through `setEnabled`.
 
-Not changed: **OTTE-011** (the otter over the newest bubble's right edge in a chat). A floating window over content is
-the PiP's nature; growing every chat's bottom inset by the otter's height leaves a permanent blank band under the
-newest message, and following the last bubble makes the otter jump with each message. The person drags or tucks it.
+**OTTE-011 (round 3):** while the window sits untucked in a bottom corner over a chat's column (on, with room), that
+chat's history ends above it: `ChatControllerNode.relayOtterHistoryInset` adds the room between the input panel's top
+and the window's top (+ 8 pt) to the history's bottom inset, with Telegram's layout transition; the history still
+scrolls under the window. A menu, an alert or the agent's sheet hiding the window for a moment keeps the room (nothing
+jumps under a menu); tucked, a top corner, off or no room takes it away. Per chat, so on an iPad only the column under
+the window. **BROW-055 (round 3):** a long context menu (it scrolls) dragged until less than a third of it is on
+screen closes instead of hanging below the edge with its dismiss layer over everything; a short menu (the iPad's ⋯)
+does not scroll and closes on a tap outside, as before. **BROW-072:** the tab overview's bottom-bar zone (round 2)
+holds on the iPad too.
 
 ## For the owner to decide
 

@@ -180,6 +180,11 @@ private final class PendingSwitchToChatLocation {
 }
 
 class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
+    /// Relay (rc-3 OTTE-011): room under the newest message for the floating otter while it sits in a bottom corner
+    /// over this chat's column (set by `RelayOtter`), so the last message's replies button, time and checks rest above
+    /// it, as above the composer.
+    var relayOtterHistoryInset: CGFloat = 0.0
+
     let context: AccountContext
     private(set) var chatLocation: ChatLocation
     private var chatLocationContextHolder: Atomic<ChatLocationContextHolder?>
@@ -2560,6 +2565,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 listInsets.top += 6.0
             }
         }
+        
+        listInsets.top += self.relayOtterHistoryInset
         
         if !self.historyNode.rotated {
             let current = listInsets
