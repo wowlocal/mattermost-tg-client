@@ -671,8 +671,13 @@ final class RelayOtter {
     /// own layout, so its first layout already has it (rc-3 review: pushed from the 4 Hz tick, the history sprang up
     /// ~110 pt just after every chat opened, and again after coming back to it). `historyBottom`: where the history
     /// ends in the chat's own coordinates. nil: unknown here (an iPad chat not in the window yet), keep the last value.
-    static func historyRoom(chatView: UIView, size: CGSize, historyBottom: CGFloat) -> CGFloat? {
+    static func historyRoom(chat: ChatControllerImpl?, chatView: UIView, size: CGSize, historyBottom: CGFloat, editing: Bool) -> CGFloat? {
         let otter = RelayOtter.shared
+        // Only a chat of the root stack (not the agent's sheet, not a long-press preview or a peek): the tick's set
+        // (rc-3 review: the sheet and previews got a blank band under their newest message).
+        guard let chat, !chat.relayAgentSheet, let root = otter.app?.rootController, root.viewControllers.contains(where: { $0 === chat }) else {
+            return 0.0
+        }
         guard RelayOtter.enabled, otter.bot != nil, let node = otter.controller?.otterNode, !node.place.tucked, !node.place.corner.isTop,
               !["off", "no-agent", "no-room"].contains(otter.hiddenReason) else {
             return 0.0
@@ -684,7 +689,7 @@ final class RelayOtter {
         if chatView.window != nil {
             // While the person types the otter follows the keyboard a moment after this layout: keep the room as it is
             // (the tick sets it when typing stops), or the history would drop and rise on the way.
-            if RelayOtter.isEditing(chatView) {
+            if editing {
                 return nil
             }
             let frame = RelayOtter.frameInWindow(chatView)
