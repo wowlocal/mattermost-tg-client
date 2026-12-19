@@ -168,6 +168,8 @@ def clean_phone(phone, bot_id):
     """Pages an interrupted run left on the phone (a hand-over the person never ended keeps its site the phone's: the
     one-holder rule): stopped as the person would."""
     st = phone.remote(do="state")
+    if "taskKeys" not in (st.get("extra") or {}):
+        phone.remote(do="stop-all")          # Android: its state has no task keys; Stop all, as the person would
     for key in (st.get("extra") or {}).get("taskKeys") or []:
         if isinstance(key, str) and key.startswith(bot_id + "/"):
             phone.remote(do="stop", task=key)
@@ -261,18 +263,19 @@ def run_case(bot, phone, case, bot_id, rounds):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--udid", required=True)
+    ap.add_argument("--udid")
     ap.add_argument("--person-id", required=True)
     ap.add_argument("--channel", required=True)
     ap.add_argument("--set", default="real", choices=["lab", "real", "extra"])
     ap.add_argument("--only")
+    ap.add_argument("--serial", help="an Android emulator's adb serial (its DEBUG_AGENT remote) instead of --udid")
     ap.add_argument("--rounds", type=int, default=1)
     ap.add_argument("--out", default=str(Path.home() / "relay-builds/cloudfirst-cloud/results/cloudfirst.json"))
     a = ap.parse_args()
     token = Path(os.environ["RELAY_BROWSER_MM_TOKEN_FILE"]).read_text().strip()
     bot = RC.Bot(os.environ.get("RELAY_BROWSER_MM_URL", "http://127.0.0.1:8065"), token, a.person_id, a.channel)
     bot.person_token = Path(os.environ["RELAY_CLOUD_PERSON_TOKEN_FILE"]).read_text().strip()
-    phone = MojoPhone(a.udid)
+    phone = RC.AndroidPhone(a.serial) if a.serial else MojoPhone(a.udid)
     if a.set != "lab":
         RC.LAB_PHASES = False
     cases = load_cases(a.set)

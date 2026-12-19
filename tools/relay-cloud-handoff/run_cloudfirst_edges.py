@@ -317,7 +317,8 @@ EDGES = {"fallback": edge_fallback, "ignored": edge_ignored, "killed": edge_kill
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--udid", required=True)
+    ap.add_argument("--udid")
+    ap.add_argument("--serial", help="an Android emulator's adb serial instead of --udid")
     ap.add_argument("--person-id", required=True)
     ap.add_argument("--channel", required=True)
     ap.add_argument("--only")
@@ -325,7 +326,11 @@ def main():
     a = ap.parse_args()
     bot = RC.Bot(os.environ.get("RELAY_BROWSER_MM_URL", "http://127.0.0.1:8065"), Path(os.environ["RELAY_BROWSER_MM_TOKEN_FILE"]).read_text().strip(), a.person_id, a.channel)
     bot.person_token = Path(os.environ["RELAY_CLOUD_PERSON_TOKEN_FILE"]).read_text().strip()
-    phone = CF.MojoPhone(a.udid)
+    if a.serial:
+        phone = RC.AndroidPhone(a.serial)
+        phone.launch = phone.foreground       # a cold start after force-stop
+    else:
+        phone = CF.MojoPhone(a.udid)
     RC.LAB_PHASES = False
     case = [x for x in CF.load_cases("real") if x["id"] == "gitea"][0]
     st, me = bot.http("GET", "/api/v4/users/me")
