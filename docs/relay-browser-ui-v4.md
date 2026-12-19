@@ -208,6 +208,13 @@ drags over it).
 | ⌄ | `⌄ ‹ [host] ⧉ ⋯`: ⌄ (`relay-browser-minimize`, «Свернуть» / Minimize, `Instant View/MinimizeArrow`, the glass 44 pt button) at the bar's leading end performs `.minimize`, exactly the swipe down (a watched agent page goes back offscreen, `relayMinimizeOverride`). On the collapsed bar it stays, at the capsule's size and line, with a 44 pt target (`hitTest`). Registered in the otter's `browserBottomControls`. | Telegram's full-screen mini apps' minimize arrow (`FullscreenControlsComponent`) |
 | Finger first | `RelayPersonTouchTracker` (a recognizer that never recognizes, prevents or cancels) + the modal container's scroll state → `BrowserScreen.relayPersonIsTouching` (also 0.5 s after the last finger lifts, while the sheet settles). `AgentBrowserHost.agentWaitForPersonGesture`: the executor's page-moving actions (`actionsAfterPersonGesture`) wait while it is true, at most 15 s; reads never wait. The agent is not paused; the debug log notes the wait. | — |
 
+Found on the simulator after the first fix: on the agent's watched page (opened with «Смотреть» from the person's own
+browser, so both are in one sheet) the swipe ended on the chat list while ⌄ ended on the person's start page. The
+watched page minimizes by leaving the sheet (`relayMinimizeOverride` → unwatch → `filterController`), and
+`NavigationModalContainer` then dismissed the whole sheet, the person's browser with it. A `MinimizableController` now
+says `minimizeLeftModalStack`; when it did and screens stay under it, the sheet springs back to them (Display,
+`NavigationModalContainer.scrollViewDidEndDragging`). The scenarios assert the person's browser is still there.
+
 Why the leading end for ⌄: the otter's default corner is bottom right (docs/relay-otter.md), the leading end mirrors
 where Telegram's header puts its dismiss control, and ‹ stays next to it. The capsule loses 52 pt (on a 390 pt phone
 the drawn capsule is ~122 pt: a host such as `dns-shop.ru` still fits). Not chosen: ⌄ in the agent's bar only (missing on the

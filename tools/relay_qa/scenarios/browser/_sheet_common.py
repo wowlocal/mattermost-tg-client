@@ -19,7 +19,8 @@ def follow_system_theme(q):
     """The app's theme follows the simulator's appearance (the matrix's light/dark variants), set through agent control
     (SEED: Settings ▸ Appearance ▸ Auto-Night «Как в системе»), once per lane."""
     view = q.seed("ui", action="ui_settings_get", args={"ids": ["appearance.auto_night"]}, timeout=25)
-    if "system" in str(view.get("result")):
+    settings = (view.get("result") or {}).get("settings") or [{}]
+    if settings[0].get("value") == "system":
         return
     q.seed("ui", action="ui_settings_set", args={"id": "appearance.auto_night", "value": "system"}, timeout=25)
     time.sleep(4.0)                       # the agent-control toast goes
