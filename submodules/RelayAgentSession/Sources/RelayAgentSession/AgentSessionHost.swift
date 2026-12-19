@@ -156,6 +156,9 @@ public protocol AgentOffscreenScreens: AnyObject {
     /// The address the person's own browser shows (open or minimized), if any: `open` without a URL starts there, and
     /// `no_browser` names it.
     var personBrowserURL: URL? { get }
+    /// The address of the person's own browser page while it is on screen (not minimized, not under another screen):
+    /// a cloud-first start leaves that site to the phone (docs/relay-cloud-first.md, review #7).
+    var personBrowserOnScreenURL: URL? { get }
     /// What the page raised while offscreen since the last call (JS dialogs answered, links not followed, prompts
     /// refused): the agent's next result carries them once (`dialogs`). A line may start with a code in brackets
     /// (`[file_input_blocked] …`, `[page_crashed] …`): the result then fails with that code.
@@ -165,6 +168,10 @@ public protocol AgentOffscreenScreens: AnyObject {
 extension AgentOffscreenScreens {
     public func takeDialogs(_ page: AgentPageHost) -> [String] {
         return []
+    }
+
+    public var personBrowserOnScreenURL: URL? {
+        return nil
     }
 
     public func isInTransit(_ page: AgentPageHost) -> Bool {

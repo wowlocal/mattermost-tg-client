@@ -20,6 +20,8 @@ const (
 	// deviceFeaturesFresh: what a build said it knows (cloud_first) stands this long: a phone left in the background
 	// for hours still gets cloud-first starts.
 	deviceFeaturesFresh = 7 * 24 * time.Hour
+	// visibleSiteFresh: how long a reported own page on screen keeps its site the phone's.
+	visibleSiteFresh = 10 * time.Minute
 	featureCloudFirstDevice = "cloud_first"
 	maxReportedPages        = 64
 	// seedWait: how long the service waits for a present device's cookies before a start takeover.
@@ -155,7 +157,10 @@ func (p *Plugin) siteOnPhone(user, site, bot, task string) bool {
 			}
 		}
 		for _, s := range r.VisibleSites {
-			if s == site {
+			// The person's own page on screen counts only while the report is recent: a later report replaces it,
+			// and one left behind (the person closed the browser, nothing changed since) must not keep the site the
+			// phone's for hours.
+			if s == site && p.clock().UnixMilli()-r.At < visibleSiteFresh.Milliseconds() {
 				return true
 			}
 		}

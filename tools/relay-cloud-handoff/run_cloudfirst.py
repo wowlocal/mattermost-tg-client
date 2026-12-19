@@ -38,6 +38,7 @@ GITEA_PORT = int(os.environ.get("RELAY_CLOUD_GITEA_PORT", "8991"))
 def load_cases(kind):
     if kind == "lab":
         return RC.cases_lab.CASES
+    sys.path.insert(0, str(RC.PROTO / "beds"))
     import beds_config
     beds_config.APPS["gitea"]["port"] = GITEA_PORT
     mod = __import__("cases_real" if kind == "real" else "cases_extra")
@@ -117,7 +118,13 @@ def hand_over_round(bot, phone, case, task, key, site, n, res):
     # The service gives the site back for the hand-over; Relay (in front) takes it back with the card.
     back = wait_for(lambda: route_of(bot, site).get("state") == "phone" or None, 40)
     rnd["give_back_s"] = round(time.time() - t0, 1) if back else None
-    on_phone = wait_for(lambda: person_js(phone, key, "return location.href;") or None, 60, every=2)
+    def page_ready():
+        # the restore writes storage from a blank document of each origin, then loads the page: the person acts once
+        # the page itself is there and loaded
+        href = person_js(phone, key, "return document.readyState === 'complete' ? location.href : '';")
+        return href if isinstance(href, str) and href.startswith("http") and "__relay_restore__" not in href else None
+    on_phone = wait_for(page_ready, 60, every=1.5)
+    time.sleep(1.0)
     rnd["on_phone_s"] = round(time.time() - t0, 1) if on_phone else None
     rnd["phone_url"] = str(on_phone)[:120] if on_phone else None
     if not on_phone:
@@ -150,6 +157,15 @@ def hand_over_round(bot, phone, case, task, key, site, n, res):
     return bool(incloud)
 
 
+def clean_phone(phone, bot_id):
+    """Pages an interrupted run left on the phone (a hand-over the person never ended keeps its site the phone's: the
+    one-holder rule): stopped as the person would."""
+    st = phone.remote(do="state")
+    for key in (st.get("extra") or {}).get("taskKeys") or []:
+        if isinstance(key, str) and key.startswith(bot_id + "/"):
+            phone.remote(do="stop", task=key)
+
+
 def run_case(bot, phone, case, bot_id, rounds):
     task = f"cf-{case['id']}-{int(time.time())}"[:60]
     key = f"{bot_id}/{task}"
@@ -157,11 +173,25 @@ def run_case(bot, phone, case, bot_id, rounds):
     res = {"case": case["id"], "dir": "cfc" if rounds == 1 else "cfcfc", "expected": case.get("expected", "pass"), "task": task, "rounds": []}
     phone.foreground()
     time.sleep(2)
+    clean_phone(phone, bot_id)
     RC.wait_online(bot, 30)
     t0 = RC.lab_phase("cloud-start")
     t_open = time.time()
-    r = bot.command("open", task, {"url": case["app_url"]}, 120)
+    # A bot the person stopped asks again (the consent alert): the person allows it (Always Allow) when it shows.
+    import threading
+    box = {}
+    th = threading.Thread(target=lambda: box.update(r=bot.command("open", task, {"url": case["app_url"]}, 120)))
+    th.start()
+    while th.is_alive():
+        th.join(2.0)
+        if th.is_alive() and not phone.remote(do="allow-always").get("error"):
+            res["consent_asked"] = True
+    r = box.get("r") or {}
     res["open"] = {"ok": r.get("ok"), "runs_on": r.get("runs_on"), "error": r.get("error"), "s": round(time.time() - t_open, 1)}
+    if r.get("runs_on") == "phone" and res.get("consent_asked"):
+        # consent first: that command ran on the phone; the page goes to the cloud right after it
+        res["consent_return_s"] = (lambda t: round(time.time() - t, 1) if wait_for(lambda: route_of(bot, site).get("state") == "cloud" or None, 30) else None)(time.time())
+        r = bot.command("snapshot", task, {}, 90)
     if r.get("runs_on") != "cloud":
         res["outcome"], res["detail"] = ("guarded" if case.get("expected") == "guarded" else "fail"), f"the task did not start in the cloud: {res['open']}"
         bot.command("close", task)

@@ -248,6 +248,16 @@ extension RelayAgentBrowserCoordinator: AgentOffscreenScreens {
         return (page as? BrowserScreen)?.relayTakeDialogs() ?? []
     }
 
+    public var personBrowserOnScreenURL: URL? {
+        // The top screen of the stack, when it is the person's own browser (a minimized one, or one under a chat,
+        // does not count).
+        guard let screen = self.rootController?.viewControllers.last as? BrowserScreen, !self.session.isAgentPage(screen), screen !== self.watchedScreen,
+              let page = screen.relayPage, page.kind == "web", page.url != "about:blank" else {
+            return nil
+        }
+        return URL(string: page.url)
+    }
+
     public var personBrowserURL: URL? {
         guard let page = self.personBrowser()?.relayPage, page.kind == "web", page.url != "about:blank" else {
             return nil

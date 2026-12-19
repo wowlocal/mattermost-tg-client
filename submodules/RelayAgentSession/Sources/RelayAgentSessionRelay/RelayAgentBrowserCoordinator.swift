@@ -196,7 +196,11 @@ public final class RelayAgentBrowserCoordinator {
     private func installBrowsingContext() {
         BrowserScreen.relayEventHandler = { screen, event in
             MainActor.assumeIsolated {
-                RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.browserEvent(screen, event)
+                let coordinator = RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]
+                coordinator?.browserEvent(screen, event)
+                // cloud-first: the page report names the site of the person's own page on screen (it may have
+                // changed: a navigation, a minimize, a close)
+                coordinator?.session.cloudPagesChanged()
             }
         }
         BrowserScreen.relayClearHistory = { screen in

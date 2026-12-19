@@ -40,7 +40,7 @@ extension AgentSessionCloud {
             pages.append(CloudReportedPage(bot: task.bot.botUserId, task: task.key.task, site: site))
         }
         var visible: [String] = []
-        if AgentBrowserSession.applicationState() == .active, let url = session.offscreenScreens?.personBrowserURL, let site = CloudSite.site(of: url) {
+        if AgentBrowserSession.applicationState() == .active, let url = session.offscreenScreens?.personBrowserOnScreenURL, let site = CloudSite.site(of: url) {
             visible.append(site)
         }
         // The code grants of the bots that may start tasks (as a commit carries them per task).
@@ -334,5 +334,13 @@ extension AgentSessionCloud {
             return result
         }
         return .failure("not_moved", "the cloud browser could not take the page just now; it stays with the person")
+    }
+}
+
+extension AgentBrowserSession {
+    /// The host's pages changed (the person's own browser: a navigation, a minimize, a close): the page report may say
+    /// something else now (cloud-first).
+    public func cloudPagesChanged() {
+        self.cloud?.allowedBotsChanged()
     }
 }
