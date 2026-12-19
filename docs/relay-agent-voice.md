@@ -152,7 +152,7 @@ LiveKit on the mini, worker on the mini, every model a stand-in on Mojo (Voxtral
 | …of which, in the worker: VAD end of speech → agent speaking | ~1.0–1.6 s for a direct answer |
 | End of turn (VAD 0.25 s + endpointing 0.2 s + Voxtral drain ~0.3 s) | ~0.7 s |
 | Talker first token / TTS first audio | median 0.38 s / 0.14 s |
-| **Barge-in**: caller starts speaking over the agent → agent's audio paused (worker) | median **0.17 s** (0.15–0.20, n=6) |
+| **Barge-in**: caller starts speaking over the agent → agent's audio paused (worker) | median **0.17 s** (0.15–0.20, n=6); run 13: median 0.16 s (0.14–0.20, n=8) |
 | Barge-in as the caller hears it (the agent's audio has ended) | within ≤0.02 s of the caller's speech reaching LiveKit in all 4 rounds (the pause lands in a phrase gap; this measure is an upper bound only to ±0.3 s) |
 | «Угу.» over the agent's speech | 3/3 resumed, the turn not taken |
 | Ring → agent in the room | ~2.8 s from the ring (0.8 s of it is the deliberate ring) |
