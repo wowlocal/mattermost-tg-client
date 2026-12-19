@@ -44,6 +44,10 @@ public enum RelayDebugNav {
 
 extension TelegramRootController {
     func relayDebugInstallNavCommands() {
+        // `home op=age` survives a relaunch: the files stay shifted, so the catalog keeps composing with that age.
+        if let ageFile = RelayHomeStore.shared()?.directory.appendingPathComponent("debug-age"), let text = try? String(contentsOf: ageFile, encoding: .utf8), let age = Int64(text) {
+            RelayHomeCatalogWriter.shared.debugAgeMilliseconds = age
+        }
         let previous = MattermostDebugChatCommands.handler
         MattermostDebugChatCommands.handler = { [weak self] action, command, completion in
             guard action == "nav", let self else {
@@ -466,8 +470,19 @@ extension TelegramRootController {
                 // two, and a card store not loaded yet (offline, just relaunched) leaves the catalog's items as they
                 // were, so a compose alone did not age them (rc-3 r8/r9). Loaded stores' cards get the full age in
                 // `compose`; h=0 shifts both back.
-                let extra = age - RelayHomeCatalogWriter.shared.debugAgeMilliseconds
+                // The age already applied is kept beside the files it shifted (`debug-age`), so a relaunch between
+                // h=2 and h=0 still shifts them back.
+                let ageFile = RelayHomeStore.shared()?.directory.appendingPathComponent("debug-age")
+                let applied = ageFile.flatMap { try? String(contentsOf: $0, encoding: .utf8) }.flatMap { Int64($0) } ?? 0
+                let extra = age - applied
                 RelayHomeCatalogWriter.shared.debugAgeMilliseconds = age
+                if let ageFile {
+                    if age > 0 {
+                        try? String(age).write(to: ageFile, atomically: true, encoding: .utf8)
+                    } else {
+                        try? FileManager.default.removeItem(at: ageFile)
+                    }
+                }
                 if extra != 0, let store = RelayHomeStore.shared() {
                     if let catalog = store.readCatalog() {
                         _ = store.writeCatalog(catalog.aged(byMilliseconds: extra))
