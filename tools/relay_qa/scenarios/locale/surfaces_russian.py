@@ -43,7 +43,9 @@ def run(q):
         q.shot("chat")
         mine = q.find("Ваше сообщение")
         q.check(bool(mine), "a message of the person's is on screen")
-        q.d.op("tap", x=mine[-1].cx, y=mine[-1].cy, hold=1.0)
+        # Near the bubble's left edge, not its centre: the newest message may hold a link there (saved-messages-info
+        # sends «savedNNN https://…»), and a hold on a link opens the link's menu instead of the message's.
+        q.d.op("tap", x=mine[-1].x + 24, y=mine[-1].cy, hold=1.0)
         q.real_inputs += 1
     q.see("Ответить", ocr="only")
     q.see("Копировать", ocr="only")
