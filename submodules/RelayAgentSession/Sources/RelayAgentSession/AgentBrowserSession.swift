@@ -334,6 +334,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     /// Forgets a task with nothing left: no page, no command, the person does not have its page.
     func dropTaskIfDone(_ task: AgentTask) {
+        // Paths that empty a queue without a command ending (cancel, Stop, a resolved command, close all) come here.
+        self.updateStageParking()
         guard self.tasks[task.key] === task, task.browser == nil, task.pages.isEmpty, task.queue.isEmpty, task.runningCommand == nil, !task.personHas, !self.hasPrompt(of: task) else {
             return
         }

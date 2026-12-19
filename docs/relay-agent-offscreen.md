@@ -146,6 +146,17 @@ Under the opaque root it is never seen. At 0.01 it also stays invisible where a 
 background: Telegram's card sheets scale the root down and show what is behind it. 0.01 rather than 0: the WEB proxy
 carrier found zero alpha "not equivalent" on devices, and the simulator showed no difference.
 
+**Parked between commands (PERF-002, 2026-12-19):** at 0.01 the stage's pages are composited into every frame in which
+anything on screen animates (the island's spinner turns for a whole agent turn and 20 s after it; rc-3's otter breathes
+whenever it shows), for as long as a page is held (5 minutes after its task's last command). Measured on the simulator
+(render server, `backboardd`): 25 % with the spinner and a held page against 11 % for the spinner alone and 0 % once
+nothing moved, plus an `IOSurface` log flood in `diagnosticd`. So the stage is at 0.01 only while a command runs or
+queues, and at alpha 0 (`AgentOffscreenStage.isParked`) from 2 s after the last one: a parked page adds nothing to a
+frame. Snapshots of a parked page (thumbnails, the tab overview) are right, as the table measured at alpha 0. Still to
+measure on a device (LabOffscreenProbe's `behind_root_alpha0`): whether WebKit throttles a page at alpha 0 there; if it
+does, a parked page's timers slow and its `visibilityState` is hidden between commands, which is acceptable while the
+model thinks, as Android's detached WebView.
+
 The stage is full size rather than a 1 pt holder. The two measured the same for timers, layout and snapshots, so this
 choice is not proven by the measurements:
 
