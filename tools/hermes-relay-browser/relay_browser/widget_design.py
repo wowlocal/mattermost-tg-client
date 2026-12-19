@@ -134,8 +134,8 @@ SECONDARY_CSS = (
     ".st.wait i,.st.hint i{background:var(--fg)}"
     ".note.warn,.cs.bad,.cs.ok,.co .cb.r{opacity:1}"
 )
-# Every template gets it (the older ones' labels and subtitles had the same contrast problem).
-BASE_CSS += SECONDARY_CSS
+# Every template gets it, last in its page (widget_template_html.page), so it wins over the templates' own
+# color:var(--hint) rules: an earlier place left their colour and only added the opacity (measured lighter on device).
 
 # MARK: status marks
 

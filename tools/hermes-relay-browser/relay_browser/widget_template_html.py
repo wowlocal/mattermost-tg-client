@@ -1365,5 +1365,6 @@ def text_choice(data, words):
 
 def page(body: str, css: str, script: str | None) -> str:
     """The widget file: the shared look, the template's CSS, its body and its script (or the ready call)."""
-    return ("<!doctype html><html><head><meta charset=utf-8><style>" + BASE_CSS + css + "</style></head><body>"
+    return ("<!doctype html><html><head><meta charset=utf-8><style>" + BASE_CSS + css + D.SECONDARY_CSS
+            + "</style></head><body>"
             + body + "<script>" + (script or READY_SCRIPT) + "</script></body></html>")
