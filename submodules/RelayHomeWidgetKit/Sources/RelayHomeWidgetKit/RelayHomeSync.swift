@@ -205,7 +205,7 @@ public struct RelayHomePlaced: Codable, Equatable {
 /// this copy's `updatedAt` and the later `checkedAt`, so the catalog aged alone still shows the fresh time (rc-3 r8).
 extension RelayHomeFetched {
     public func aged(byMilliseconds milliseconds: Int64) -> RelayHomeFetched {
-        guard milliseconds > 0 else {
+        guard milliseconds != 0 else {
             return self
         }
         var fetched = self

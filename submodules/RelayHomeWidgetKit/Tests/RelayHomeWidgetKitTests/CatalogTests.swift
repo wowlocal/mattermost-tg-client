@@ -126,5 +126,10 @@ import Testing
         }
         #expect(RelayHomeStamp.make(item: old, now: now, lang: "ru")?.stale == true)
         #expect(fetched.aged(byMilliseconds: 0) == fetched)
+        // The debug op shifts by the change (h=2 then h=0 goes back), the catalog's items as the fetched copy's.
+        #expect(card.aged(byMilliseconds: 7_200_000).aged(byMilliseconds: -7_200_000) == card)
+        let agedCatalog = catalog.aged(byMilliseconds: -7_200_000)
+        #expect(agedCatalog.items == [mine])
+        #expect(agedCatalog.writtenAt == catalog.writtenAt)
     }
 }
