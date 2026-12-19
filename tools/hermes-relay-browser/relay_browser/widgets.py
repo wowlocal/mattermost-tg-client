@@ -461,8 +461,9 @@ def relay_widget_post(args: dict, **_kw):
         phone, why = (None, "no post id") if not post_id else _phone_report(base, token, user, channel, post_id,
                                                                            REPORT_WAIT_MS)
     result["phone"] = phone
-    if phone is None and args.get("_report") is not False:
-        result["phone_note"] = f"no report from the phone ({why})"
+    if phone is None:
+        if args.get("_report") is not False:
+            result["phone_note"] = f"no report from the phone ({why})"
     else:
         guidance = _report_guidance(phone)
         if guidance:
