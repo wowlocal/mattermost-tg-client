@@ -677,6 +677,13 @@
         "lang": "ru",
         "telegram_lang": "ru"
       }
+    ],
+    "rc3-full-dark-en": [
+      {
+        "device": "rc3-full",
+        "appearance": "dark",
+        "lang": "en"
+      }
     ]
   },
   "env": {
