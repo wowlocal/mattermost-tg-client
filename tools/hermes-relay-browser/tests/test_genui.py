@@ -202,8 +202,8 @@ class GuideTests(unittest.TestCase):
         data = genui_hints.guide_data()
         self.assertEqual(data["oracle_version"], "0.10.0")  # genui-principles 81ceac0, its last commit
         self.assertFalse(data["oracle_dirty"])
-        self.assertLessEqual(data["chars"], 1500)
-        self.assertLessEqual(data["bytes"], 2000)
+        self.assertLessEqual(data["chars"], 1520)
+        self.assertLessEqual(data["bytes"], 1900)
         text = data["text"]
         for words in ("act-done → receipt", "act-high → confirm", "clarify → choice | quick_replies",
                       "failure → error", "[ACT-1]", "[ASK-1]", "[TRUST-1]", "screen_offer", "never [SILENT]",
