@@ -219,6 +219,10 @@ func (p *Plugin) handleCloudAllowedBots(w http.ResponseWriter, r *http.Request, 
 		DeviceID string    `json:"device_id"`
 		Bots     *[]string `json:"bots"`
 		Tasks    *[]string `json:"tasks"`
+		// The device's report of its pages (cloud-first, cloud_first.go).
+		Pages        *[]reportedPage `json:"pages"`
+		VisibleSites *[]string       `json:"visible_sites"`
+		Features     []string        `json:"features"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil || !validID(in.DeviceID) {
 		fail(w, http.StatusBadRequest, "bad_request", "device_id is required")
@@ -234,5 +238,6 @@ func (p *Plugin) handleCloudAllowedBots(w http.ResponseWriter, r *http.Request, 
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the lists could not be stored")
 		return
 	}
+	p.storePhoneReport(actor, in.DeviceID, in.Pages, in.VisibleSites, in.Features)
 	writeJSON(w, http.StatusOK, view(a))
 }

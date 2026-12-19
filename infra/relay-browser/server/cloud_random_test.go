@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"math/rand"
 	"os"
 	"strconv"
@@ -15,13 +16,23 @@ import (
 // given back and every open command finished; then every command must have ended exactly once (one resolved
 // event), no command may have been claimed by two holders (except one a phone released before running it), and no
 // command may have two accepted results. RELAY_CLOUD_SEED=<n> replays a run.
-func TestCloudRandomized(t *testing.T) {
+func TestCloudRandomized(t *testing.T) { cloudRandomized(t, false) }
+
+// The same with cloud-first (docs/relay-cloud-first.md): start commits, immediate returns, page reports, hand-overs in
+// the cloud and their ends, take_back, idle_end and restart give-backs that restart tasks in the cloud. At the end the
+// admin switches to phone-first so the sites stay back.
+func TestCloudFirstRandomized(t *testing.T) { cloudRandomized(t, true) }
+
+func cloudRandomized(t *testing.T, first bool) {
 	seed := time.Now().UnixNano()
 	if s := os.Getenv("RELAY_CLOUD_SEED"); s != "" {
 		seed, _ = strconv.ParseInt(s, 10, 64)
 	}
 	t.Logf("seed %d", seed)
 	api, p, svc := cloudSetup(t)
+	if first {
+		api, p, svc = cloudFirstSetup(t)
+	}
 	p.ackWait = 1500 * time.Millisecond
 	p.cloud.retryBase = 5 * time.Millisecond
 	taskSite := map[string]string{"t1": "alpha.example", "t2": "beta.example", "t3": "alpha.example"}
@@ -205,6 +216,70 @@ func TestCloudRandomized(t *testing.T) {
 			svc.setFail(r.Intn(3) == 0)
 		}},
 	}
+	if first {
+		ops = append(ops,
+			op{3, func(r *rand.Rand) { // the phone returns a site at once (the person tapped Done)
+				site := sites[r.Intn(len(sites))]
+				var ts []map[string]any
+				for _, task := range siteTasks[site] {
+					ts = append(ts, map[string]any{"bot": botID, "task": task, "title": task, "url": "https://www." + site + "/", "note": "The person tapped Done."})
+				}
+				b, _ := json.Marshal(map[string]any{"device_id": deviceA, "hide_at": time.Now().UnixMilli(), "immediate": true,
+					"sites": []map[string]any{{"site": site, "tasks": ts}}, "allowed_bots": []string{botID}})
+				decode(do(p, personID, "POST", "/v2/cloud/commit", string(b)))
+			}},
+			op{2, func(r *rand.Rand) { // the phone reports its pages
+				var pages []reportedPage
+				for _, task := range tasks {
+					if r.Intn(3) == 0 {
+						pages = append(pages, reportedPage{Bot: botID, Task: task, Site: taskSite[task]})
+					}
+				}
+				if pages == nil {
+					pages = []reportedPage{}
+				}
+				p.storePhoneReport(personID, deviceA, &pages, nil, []string{"cloud_first"})
+			}},
+			op{2, func(r *rand.Rand) { // the service answers a forwarded command with a hand-over
+				c, ok := svc.take(r.Intn)
+				if !ok {
+					return
+				}
+				if a := svcAck(p, c.id, "cloud:standard", c.epoch); a.code == 200 {
+					note(claims, c.id, "cloud")
+					if svcResult(p, c.id, `{"ok":true,"handover_id":"`+c.id+`","handover_kind":"hand_over"}`).code == 204 {
+						note(answers, c.id, "cloud")
+					}
+				}
+			}},
+			op{2, func(r *rand.Rand) { // the person ends a hand-over
+				if id := pick(r); id != "" {
+					decode(do(p, personID, "POST", "/v2/handovers/"+id+"/end", `{"state":"done"}`))
+				}
+			}},
+			op{1, func(r *rand.Rand) { // idle_end
+				site := sites[r.Intn(len(sites))]
+				rt, _, _ := p.readRoute(personID, site)
+				if rt.State != routeCloud {
+					return
+				}
+				b, _ := json.Marshal(map[string]any{"user_id": personID, "site": site, "from_epoch": rt.Epoch, "to": "phone",
+					"tier": tierStandard, "reason": "idle_end"})
+				svcReq(p, "POST", "/v2/cloud/svc/route", string(b), cloudSecret)
+			}},
+			op{1, func(r *rand.Rand) { // the agent takes a page back
+				mu.Lock()
+				n := next
+				next++
+				mu.Unlock()
+				if v := cloudCmd(p, cid(n), "take_back", tasks[r.Intn(len(tasks))], nil, 60000); v.code == 200 || v.code == 202 {
+					mu.Lock()
+					ids = append(ids, cid(n))
+					mu.Unlock()
+				}
+			}},
+		)
+	}
 	total := 0
 	for _, o := range ops {
 		total += o.weight
@@ -231,6 +306,9 @@ func TestCloudRandomized(t *testing.T) {
 
 	// The end: the service works, every site comes back, every open command finishes.
 	svc.setFail(false)
+	if first {
+		api.config.CloudPhoneFirst = true // nothing restarts in the cloud while the sites come back
+	}
 	p.cloud.wg.Wait()
 	for _, site := range sites {
 		for range 20 {

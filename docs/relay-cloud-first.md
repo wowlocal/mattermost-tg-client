@@ -1,0 +1,282 @@
+# Relay cloud-first agent browser (design delta over relay-cloud-handoff.md)
+
+Owner (2026-12-19), verbatim: «думаю имеет смысл начинать все браузер сессии в облаке дефолтно. сейчас ощутил сильный
+нагрев телефона во время browser use через relay. нужно чтобы виталик переносил на relay вебвью состояние сессии с
+куками только когда от человека что-то нужно, и забирал ее обратно когда человек завершил необходимое действие. когда
+сделаешь хорошенько протестируй механику».
+
+Status: design, **revised after an independent Opus review** (section "Review" at the end: 2 blockers, 11 majors, 4
+minors; all decided). Branches: iOS `relay/cloud-first` (from `relay/rc-3` 31281c97be), Android
+`relay-cloud-first` (from `relay-rc-3` 645c9e7d5). Versions: server plugin 0.21.0 → **0.22.0**, Hermes `relay_browser`
+0.29.0 → **0.30.0**, skill `relay` 0.12.0 → **0.13.0**, the cloud service (no version of its own; its wire gains the
+calls below).
+
+`docs/relay-cloud-handoff.md` (phone-first: pages run on the phone and move to the cloud on hide) stays the base. This
+file says only what changes. Everything not named here (routes with epochs and CAS, held commands, re-targeting,
+the per-site lease, the shadow, the three-way merge, the mailbox, checkpoints and restart give-back, the import filter,
+public-address rule, passkey hand-back, Stop) is kept as it is.
+
+Scope line (owner): no fingerprint or TLS impersonation, no anti-detection, no bot-wall evasion. A site that refuses
+the cloud runs on the phone.
+
+## In one paragraph
+
+With the cloud browser available to the person (on by default now), every new agent task page opens in the cloud. The
+phone holds no page for it: the chip, the row and the strip show the task with the cloud glyph, and Watch shows the
+cloud's frames while it is on screen. When the agent needs the person (a sign-in, 2FA, a captcha, consent, payment, a
+file), it hands over as today: the plugin posts the request in the DM (push), the cloud writes the site's state to the
+mailbox and gives the site back, and the phone opens the page with the request card. When the person taps «Готово»
+(or the page reaches the agent's `done_url`, or the agent calls take-back), the phone commits the site straight back to
+the cloud (no 10 s wait, no hide), the three-way merge carries what changed on the phone, the phone's page closes, and
+the agent's next result says the page runs in the cloud and must be read again. «Взять управление» on a cloud task is
+the same round trip started by the person.
+
+## What the person sees
+
+- **Settings › Облачный браузер** is on by default. Copy (RU / EN):
+  > **Облачный браузер.** Агенты открывают страницы в облачном браузере, а не на телефоне: телефон не греется и не
+  > тратит заряд. Страница переходит на телефон, только когда нужны вы (вход, код, подтверждение), и возвращается в
+  > облако, когда вы нажмёте «Готово». Ваши входы на этих сайтах копируются в облачный браузер, пока он держит
+  > страницу.
+  >
+  > **Cloud browser.** Agents open pages in a cloud browser instead of on your phone, so the phone stays cool and keeps
+  > its charge. A page comes to your phone only when you are needed (a sign-in, a code, a confirmation) and goes back
+  > to the cloud when you tap Done. Your sign-ins for those sites are copied to the cloud browser while it holds the
+  > page.
+
+  The switch, Engine, "Sites kept on the phone" and the status line are as before. "Turned on by your administrator"
+  is shown only for the explicit auto-on list; on-by-default reads "On by default".
+- **A task in the cloud:** the chip/strip «Виталик · dns-shop.ru · в облаке» with the cloud glyph. Menu: «Смотреть»,
+  «Взять управление», «Оставлять на телефоне», «Стоп».
+- **Watch:** read-only frames (1 per second, the cloud's CSS-pixel JPEG at quality 60, no overlapping fetches, nothing
+  fetched while Relay is not active or the sheet is gone). Buttons: «Взять управление», «Стоп», «Закрыть».
+- **The agent needs you:** a DM from the bot «Виталик просит вас на dns-shop.ru: войдите в аккаунт. Откройте Relay.»
+  (English in an English chat). Opening Relay puts the page on the phone with the request card (Telegram-style
+  bottom card: the reason, «Готово», «Не могу»).
+- **«Готово»:** the card goes; a Telegram toast (UndoOverlay, as the agent-control toasts) «Виталик продолжает в
+  облаке»; the page closes on the phone within seconds and the chip shows the cloud glyph again.
+- **Fallbacks, in the row's second line:** «облако недоступно · на телефоне» (unreachable or full at start or at
+  return), «сайт не работает в облаке · на телефоне» (refused, remembered 24 h for that site), «оставлено на телефоне»
+  (the person's Keep on phone).
+
+## The default (finding: who gets it)
+
+- Plugin config, zero value = the new behaviour, so production needs no config edit:
+  - `CloudOffByDefault` (bool, default false): when false, a person the allowlist admits has the cloud browser **on**
+    until they turn it off (`enabled = adminOn || !CloudOffByDefault` unless `set_by_person`). The auto-on list
+    `CloudAutoOnUsers` still works and still shows "Turned on by your administrator".
+  - `CloudPhoneFirst` (bool, default false): when false the plugin runs **cloud-first** (below); true restores
+    relay-cloud-handoff.md's phone-first model exactly.
+- `/v2/config.cloud` gains `cloud_first` and `default_on`; `/v2/cloud/settings` gains `default_on`, `cloud_first`.
+- A person who turned the setting off keeps it off.
+
+## Which pages start in the cloud
+
+A command starts its task in the cloud (a **start commit**) when all hold:
+
+1. the person's cloud browser is active and the plugin is cloud-first;
+2. the command opens a page (`open`/`navigate` with an http(s) URL) or names a task whose site the plugin knows
+   (a later command of a task whose cloud page was closed: reopened at its last URL);
+3. the task's page is not on a phone (`cloudtask.OnPhone` false) and the site's route is `phone` (no holder);
+4. the site is not kept on the phone, did not refuse the cloud in the last 24 hours (`route.refused_at`), and no
+   other task of the person has its page on a phone on that site (`route.phone_tasks`, entries younger than 10 min:
+   the lease stays one holder per site);
+5. the bot may run there: `allowed_bots` or `continue_tasks` (the phone's consent, mirrored);
+6. the person's tier answers `/health`.
+
+Not 5 (a bot the person has not allowed yet): the command goes to the phone as today, with `cloud_first: true` in its
+event. The phone asks the Telegram consent alert; after the person allows and that command's result is delivered, the
+phone **returns** the page to the cloud (below). Not 6: the command goes to the phone with
+`cloud_fallback: "cloud_unavailable"` in its event (the row note). Not 4 (kept, refused, or another task's page on
+the phone): the phone, as today, with the matching `cloud_fallback` code.
+
+The person's own browser pages, widget pages, `relay.browse`/`relay.fetch`, `relayapp://` bot apps and `cloudPhoneOnly`
+actions never start in the cloud (unchanged).
+
+**The start commit** (plugin `startCommit`, beside `awayCommit`): the route goes `phone → committed` with
+`cloud_first: true`, `reason: "start"`, `device: ""`, `hide_at = now − 10 s` (the service's 10 s rule is for hides, not
+starts), the task as its only route task (with the bot's stored eval grant, as the away commit), and
+`/v1/committed {…, need: true, cloud_first: true, seed_wait_ms}`. The command is held and forwarded when the route
+reaches `cloud` (unchanged machinery). `seed_wait_ms` is 2500 when a device of the person is present
+(`cloudPresence`), else 0.
+
+**Sign-ins the person has on the phone (the seed).** A device that receives `cloud_route` for a committed
+`cloud_first` route with `seed: true` sends the site's cookies from the agent pages' data store to the service:
+`POST {service}/v1/seed/{site}` with its ticket, body `{epoch, cookies, applied_epoch}` (cookies only: localStorage
+needs a document; the shadow already carries storage for sites the phone synced). The service merges it into the
+shadow under the jar rule below and starts the takeover as soon as the seed lands or `seed_wait_ms` passes. No device
+present: the takeover uses the cloud jar (as today's "new task while away").
+
+**The jar rule (rotation safety).** The service's jar for a site records the epoch of the give-back that wrote it.
+The phone keeps, per site, the epoch of the last mailbox it applied (`applied_epoch`, on disk beside the mirrors).
+- `applied_epoch ≥ jar.epoch` (the phone has the cloud's latest, and anything newer is the person's): the phone's
+  cookies win, the jar fills only what the phone lacks.
+- `applied_epoch < jar.epoch` (the phone never applied the last give-back): the jar wins; the phone fills only
+  cookies the jar lacks. A Keycloak refresh token the cloud rotated is never replaced by the phone's spent one.
+
+## While the agent works in the cloud
+
+- The phone holds no WKWebView/WebView for the task, runs no page script and takes no snapshots. Frames are fetched
+  only by Watch while it is on screen and Relay is active. The remote task record (relay-cloud-handoff.md, finding 6)
+  is the task.
+- **No lazy return.** `CloudFence.returnAction` for a `cloud_first` route: `committed` and `moving` → `.stay` (never
+  un-fenced by the phone while active: before, an away commit of a present phone was un-fenced at once); `cloud` →
+  `.stay`, except a task's `handover` (`.bringBack(.handover)`, kept for safety: the service gives such a site back
+  itself). The 180 s idle bring-back is off for cloud-first routes.
+- **Idle in the cloud.** A cloud-first site with no command for 300 s (the phone's own idle close) is closed by the
+  service: each page's state is exported, the pages are marked `ended`, and the site is given back with reason
+  `idle_end`. The plugin keeps `pending_takeback` but empties the route's tasks, so the phone writes the cookies and
+  storage into its store **without opening a page** (`applyWithoutPage`, existing). The task's next command starts it
+  in the cloud again at its last URL (start commit, rule 2).
+- **Agent control.** Стоп: `/v2/cloud/stop` (unchanged). The busy check and the toasts count remote tasks as before.
+  «Взять управление» on a remote task: Bring back (`reason: person`), then the restored page opens in **Take over**
+  (the person has the page; the bot's commands are refused `person_in_control`); «Вернуть»/«Готово» returns it.
+
+## Hand-over to the person (agent-initiated)
+
+Unchanged in the plugin and the service up to the give-back: `hand_over {reason}` in the cloud answers `ok` with
+`handover_id`; the plugin stores the hand-over, sets it on the route's task and posts the DM (now localized by the
+conversation's language, from the command's `lang`); the service writes the mailbox and gives the site back with
+reason `handover`; the route goes `phone` with `pending_takeback` and the task's hand-over; the first device to see it
+while active takes the site back with the card (existing).
+
+New:
+- `hand_over` gains an optional `done_url` (a URL prefix, or a `*` glob, of the page the person should end on). The
+  device watches the page's main-frame URL during that hand-over; on a match it ends the hand-over `done` with
+  `auto: "done_url"` and returns the page. The bot's watcher text then says the page reached that address. (The agent
+  "detects completion itself" this way: it cannot read the page while the person has it.)
+- **Pending:** while the task's hand-over is active and its page is not on any device yet (the route is `phone` with
+  `pending_takeback` and the task's `handover`), the task's commands are answered at once
+  `needs_person` with `handover_id`, `handover_pending: true` and "the person has not opened your request yet; a
+  message comes in this chat when they are done". They are never published, never held, and never trigger
+  `cloudMissedAck`'s away commit (that would pull the page back to the cloud under the person). Hermes says: end your
+  turn, the watcher tells you. No hot loop: the watcher is the only poller (20 s long polls), and its own limit
+  (`HAND_OVER_WATCH_S`) ends with "they did not finish".
+
+## Return to the cloud (the take-back)
+
+The phone returns a task's page — **a return commit** — on:
+- «Готово» / «Не могу» on a hand-over card (the person's part is over either way; Не могу's note still tells the
+  agent);
+- «Вернуть» / «Готово» after «Взять управление» (Give back);
+- the `done_url` match;
+- the agent's `take_back` (below);
+- the result of the first command after the person allowed a `cloud_first` bot (the consent case above).
+
+It does not return on Stop, «Закрыть», `browser_closed`, `app_lost`, or when the site is kept on the phone or refused.
+
+**Order** (so the bot's next command can never run on the phone): (1) the card goes and the toast shows; (2) the
+page is fenced (the rule list) and its final delta (cookies and storage) is sent; (3) `POST /v2/cloud/commit` with
+`immediate: true` and, per task, the hand-over's note («The person had the page for 42s and tapped Done…»); (4) only
+then `POST /v2/handovers/{id}/end`. The bot learns of the end after the route is `committed`, so its next command is
+held and forwarded to the cloud.
+
+The plugin's commit handler with `immediate`: `hide_at = now − 10 s`, `cloud_first: true`, `reason: "return"`,
+`/v1/committed {need: true}`. The service takes over at once from the shadow (warm-synced while the page was on the
+phone; the merge base is the mirror as today). The first cloud result carries the move note, with the person's note
+before it: "The person had the page for 42s and tapped Done. The page moved to the cloud and was reopened at <url>;
+read it again before acting." Then `runs_on: "cloud"`.
+
+A return that fails (no answer, 4xx, `cloud_full`, `refused`, unreachable): the page stays on the phone, un-fenced,
+with the row note; the hand-over is ended anyway (after the failure is known) and the agent's next command runs on
+the phone. A failed **takeover** of a cloud-first route publishes its held commands to the phone (`cloud_fallback`
+in the event) instead of answering them `cloud_full`/`refused`/`unavailable` (the person is there; their phone runs
+it). `refused` sets `route.refused_at` (24 h).
+
+**`take_back` (the agent):** `POST /v2/cloud/takeback {user_id, channel_id, task}` (the bot). The plugin publishes
+`cloud_take_back {bot, task}` to the person's devices and waits up to 20 s for the task's route to leave `phone`. The
+device that has the task's page ends its hand-over or Take over (`done`, `auto: "agent"`, toast «Виталик забрал
+страницу в облако») and returns it. Answer: `{ok, runs_on, state}`; `runs_on: "phone"` with `error: "not_moved"`
+when no device moved it (Relay closed: the page stays until the person ends the hand-over, or the hide commit moves it).
+
+## Edge cases
+
+| Case | What happens |
+| --- | --- |
+| Cloud unreachable at start | Phone, `cloud_fallback: cloud_unavailable`, row note. The next new task tries the cloud again. |
+| Cloud full at start (`cloud_full`) | The takeover fails; held commands are published to the phone with the note. |
+| Person ignores the hand-over | Commands answer `needs_person` + `handover_pending` at once; the watcher ends after `HAND_OVER_WATCH_S` with "they did not finish"; the hand-over record lives a day. |
+| Phone backgrounded mid-hand-over | The page is the person's: not committable, stays (as today). Coming back, «Готово» returns it. |
+| Phone killed mid-hand-over | Relaunch ends the hand-over `app_lost` (existing). The plugin clears the task's `OnPhone` on `app_lost`/`browser_closed` for a cloud-first person, so the next command starts in the cloud from the jar (the seed adds the phone's cookies). |
+| Person navigates elsewhere during the hand-over | The return commits the site the page is on now (the page's URL decides, existing); a page on a non-http URL or a `relayapp://` page is not returned. |
+| Two tasks on one site | One holder per site: a task starts in the cloud only when no other task's page is on a phone on that site; returning commits every live task of the site together (existing `commitBySite`). |
+| Token rotation (Keycloak, no reuse) | The return's final delta comes before the commit (existing order); the take-back merge; the jar rule at the next start. Tested phone → cloud → phone → cloud. |
+| Passkey / WebAuthn | In the cloud: `needs_person` with a passkey hand-over (existing); the page goes to the phone; after «Готово» it returns. |
+| Downloads / uploads | The cloud cannot reach the person's files: the agent hands over for an upload ("choose the file"); a download the person needs is a hand-over too. Skill text says so. |
+| Mattermost WebSocket drops | `hello` refreshes the routes (existing); a missed `cloud_take_back` is not replayed: take_back answers `not_moved` and the agent may ask the person to tap «Готово». |
+| Cloud service restart | Existing give-back from checkpoints (`cloud_restarted`). For a cloud-first route the plugin empties the tasks (state only, no page reopens on the phone) unless a task carries a hand-over; the next command restarts the task in the cloud. Hermes says so. |
+| Agent step running at «Готово» | During a hand-over the bot's commands are refused, so none runs; after Take over a command that ran on is interrupted (existing `taken_over`). The return takes the queue (released in the commit, re-targeted to the cloud) and gives a running one the commit's grace (existing). |
+
+## Wire additions (all additive)
+
+- Route: `cloud_first` (bool), `refused_at` (ms), `phone_tasks` (`[{bot, task, at}]`), `seed` (bool, committed only).
+- `POST /v2/cloud/commit`: `immediate` (bool); task `note` (string, ≤ 500).
+- Command event: `cloud_first` (bool), `cloud_fallback` (string).
+- `POST /v2/cloud/takeback` (bot) → WS `cloud_take_back {bot, task}`.
+- `GET /v2/handovers/{id}`: `runs_on` once ended (`cloud` when the task's route is held).
+- `POST /v2/handovers/{id}/end`: `auto` (`done_url` | `agent`).
+- `hand_over` args: `done_url`.
+- Service: `/v1/committed` `cloud_first`, `seed_wait_ms`; `POST /v1/seed/{site}` (ticket); give-back reason
+  `idle_end`; the jar keeps `epoch`; the mailbox already has it.
+
+## Hermes and the skill
+
+- `relay_browser` 0.30.0: `where` for `runs_on: cloud` says "This page runs in the person's cloud browser (the
+  default; their phone stays cool)"; `needs_person` + `handover_pending` guidance; `cloud_restarted` and
+  `cloud_full` guidance for cloud-first ("your next command reopens the page in the cloud" / "it runs on their phone
+  now"); `client_browser_hand_over` gains `done_url` and says it is how to say "I need the person" (one-line reason);
+  new tool `client_browser_take_back {task?}`; the hand-over watcher's text says where the page runs after the end.
+- Skill `relay` 0.13.0: "Pages open in the person's cloud browser by default. Hand over only when you need the person
+  (sign-in, code, captcha, consent, payment, a file), with a one-line reason and, when you know it, `done_url`. After
+  they finish the page returns to the cloud by itself; read it again. Use take_back if you see they are done but the
+  page is still with them." `skill_guard check` passes.
+
+## Tests
+
+- Go (plugin, on Mojo): settings default and the two switches; start commit (each of rules 1–6, the fallbacks and
+  their event codes); seed flag; immediate commit; failed cloud-first takeover publishes; refused memory; phone_tasks
+  lease; hand-over pending refusal and no missed-ack away commit; `app_lost` clears OnPhone; take_back event and
+  wait; idle_end empties tasks; handover `runs_on`; the randomized never-twice/never-lost test with start and return
+  commits added.
+- Python (service): seed merge under the jar rule, seed wait, start takeover with no shadow, idle_end, jar epoch.
+- Hermes: the new guidance, `take_back`, `done_url` passthrough, the watcher text; `skill_guard check`.
+- Swift (`RelayCloudHandoff`, host): returnAction for cloud-first routes, the jar/applied-epoch bookkeeping, the
+  done_url matcher. Android JVM: the same.
+- Integrated (iOS first, then Android; simulators on Mojo; mmdev user dave; the dev bot): each round trip is cloud →
+  hand-over → «Готово» → cloud continues, then the agent acts as the signed-in user. Beds: Gitea, WordPress (cookie
+  login), Keycloak OIDC with rotation, Juice Shop (localStorage), the Firebase emulator (IndexedDB), a multi-step
+  form; a handful of public sites (functional only); the edge cases above.
+- **Heat proxy:** the same agent task phone-run vs cloud-run on the simulator, the app process's CPU time and
+  Instruments' energy (or `top` samples) over the run.
+- `qa.py` scenarios for the main flows; bugs under `CLOUD-`.
+
+## Open questions for the owner
+
+None blocking. Decided here (say if you want otherwise): cloud-first is the plugin default without a config edit;
+«Не могу» also returns the page to the cloud; an idle cloud page closes after 5 min and reopens in the cloud on the
+next command; the hand-over's site state moves to the phone when the agent asks (not when the person opens the
+request), so the cloud holds no page while waiting.
+
+## Review (fresh Opus subagent, 2026-12-19) and decisions
+
+Where a decision changes a section above, this table wins.
+
+| # | Finding (severity) | Decision |
+| --- | --- | --- |
+| 1 | A failed cloud-first takeover publishes to the phone; no ack → `cloudMissedAck` away-commits → fails again: an endless loop (blocker) | **Accepted.** A command published as a fallback carries `Fallback` (stored): `cloudMissedAck` never away-commits it, and its deadline is not restarted again. `refused_at` and a 60 s `full_at` back-off are checked by start commits and `cloudMissedAck`. |
+| 2 | `OnPhone` set by every route → phone change, never cleared: tasks never get back to the cloud (blocker) | **Accepted.** The phone **reports its pages** (below) and the report is the truth for cloud-first: a task is on a phone only while a device lists its page. `OnPhone` stays for phone-first. A phone `no_browser`/`task_closed` result clears it too. |
+| 3 | A pending take-back (`phone` + `pending_takeback`) is overwritten by another task's start, away or missed-ack commit (major) | **Accepted.** A pending take-back that carries a hand-over keeps the site the phone's: other tasks' starts fall back to the phone (`site_on_phone`), and away / missed-ack commits skip it. A state-only one (idle_end, restart) may be committed over: the jar is newer than the mailbox, and the next give-back writes a newer mailbox. |
+| 4 | The pending refusal is too narrow: the window before the give-back, the person in another app after adoption, expiry, Stop (major) | **Accepted.** Keyed on the task's **active hand-over record** (`hotask:<person>:<bot>:<task>`, written with `ho:`), whatever the route: every command of the task but `close`, `status` and `take_back` is answered at once (`person_in_control` once a device has the page, else `needs_person` + `handover_pending`), never published, never missed-acked. Stop and close end the hand-over (`stopped` / `browser_closed`). `take_back` on a hand-over no device took yet ends it (`done`, `auto: agent`) and starts the task in the cloud again from the jar. |
+| 5 | `useHere`, `waitForSite`, the plugin's `unfence` and old builds still un-fence start commits (major) | **Accepted.** `POST /v2/cloud/unfence` refuses `cloud_first` routes committed by `start`, `return` or `away`; the phone's lease treats a committed cloud-first route as the cloud's; old builds are gated by #10. |
+| 6 | The service's own 180 s idle give-back reopens pages on the phone; released commands reach a phone with no page (major) | **Accepted.** Cloud-first holds have no 180 s give-back; `idle_end` after **15 min** without a command (idle in the cloud costs the phone nothing). A held command whose cloud-first route comes back to the phone while its task has no phone page starts the task in the cloud again instead of being published. |
+| 7 | Two holders: 10-min phone_tasks age out under a long hand-over, the person's own open tab, `phoneTaskOf`, «Use here» never returns (major) | **Accepted, with one trade-off.** The phone reports `pages` (its task pages with their sites) and `visible_sites` (sites of the person's own browser page on screen) on every change (`PUT /v2/cloud/allowed-bots`, also in each commit); a report stands 2 h or until replaced. A start is refused (`site_on_phone`) while another reported page or a visible own page is on the site. Background own tabs do not block (heat first; the lease still gates their loads). «Use here» on a cloud-first site brings the agent's page back in Take over (the agent waits); «Вернуть» returns it. |
+| 8 | The return commit: no-answer may have committed; committability says "you have the page"; no 10 s cushion for the final delta; `runNext` (major) | **Accepted.** The return keeps the page fenced and the hand-over open on no answer until the routes resolve (`unresolvedCommits`); it bypasses the person-held verdict (it runs after the local end, before the plugin end); it waits up to 3 s for the final delta's `synced`; while returning `runNext` does nothing and queued commands go as `released`. The hand-over is ended once the commit is answered (committed or refused); a later takeover failure publishes the held commands to the phone (#1), where the page is un-fenced. |
+| 9 | Multi-device: start routes give back to `device ""` so every device restores; consent is last-writer; every device seeds (major) | **Accepted in part.** Devices **adopt before they restore** a give-back that names no device (`POST /v2/cloud/adopted`, CAS), and only the winner restores; the service takes the first seed per epoch. Consent stays the last device's (unchanged, phone-first had it): stated as a limit. |
+| 10 | Default-on reaches builds without cloud-first (major) | **Accepted.** Start commits happen only for a person one of whose devices reported `cloud_first` in the last 2 h (the report of #7 carries `features`). Older builds get the phone-first hand-off they know. |
+| 11 | Cookies of another registrable domain (IdP, PayPal, 3-D Secure) are dropped at hand-over (major) | **Accepted.** The give-back and the return carry the route's site **plus the main frame's current site** (`extra_sites`); the service's export and the phones' import filter accept both. |
+| 12 | The start takeover loads the URL, then the held `open` loads it again (one-time links) (major) | **Accepted.** For a task in the committed body's `fresh` list the service opens `about:blank`, sets the cookies and lets the command navigate. |
+| 13 | Seed and jar: shadow provenance, epoch not monotonic, storage-only sign-ins (major) | **Accepted.** The jar and the mailbox carry `gen` (the service's ms clock at the give-back), and the phone keeps the `gen` it applied; the seed merges under that rule into a shadow marked `seeded`. Storage-only sign-ins the person made in their own browser are **not** seeded (limit: such a site's first cloud task lands signed out and hands over). |
+| 14 | Consent: hold and push a consent event instead of running the first command on the phone (minor) | **Noted, not taken now**: it needs new consent UI on both platforms. The first command of a bot the person never allowed runs on the phone, then the page returns. Limit. |
+| 15 | Committed cloud-first tasks are invisible in the chip and the consent list (minor) | **Accepted.** Committed `cloud_first` routes count as remote tasks ("в облаке", moving glyph) and in `continue_tasks`. |
+| 16 | `take_back` during the person's own Take over; `done_url` matching (minor) | **Accepted.** `take_back` during a Take over the person started answers `person_in_control`. `done_url` matches only a finished main-frame navigation after the restore, and a bare `*` is refused. |
+| 17 | `seed_wait_ms` on Mattermost status; socket fence on a hand-over page; `cloudReachable` latency (minor) | **Accepted.** The seed wait is given when a device reported in the last 2 h and `/v2/presence` is fresh; a person-held page is never socket-fenced. `cloudReachable` stays (cached 15 s). |

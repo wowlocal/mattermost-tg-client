@@ -119,9 +119,11 @@ func (s *fakeService) take(pick func(n int) int) (svcCommand, bool) {
 	return c, true
 }
 
+// cloudCfg: the phone-first model of docs/relay-cloud-handoff.md, off by default (these tests pin that it still holds
+// with CloudPhoneFirst and CloudOffByDefault on); cloud_first_test.go runs the default, cloud-first.
 func cloudCfg(url string) cloudConfig {
 	return cloudConfig{CloudHandoffEnabled: true, CloudStandardURL: url, CloudReliableURL: url, CloudServiceSecret: cloudSecret,
-		CloudStandardRunsCommands: true}
+		CloudStandardRunsCommands: true, CloudPhoneFirst: true, CloudOffByDefault: true}
 }
 
 // cloudSetup: a plugin with the cloud browser offered and on for personID.

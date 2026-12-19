@@ -94,6 +94,11 @@ type handOverRecord struct {
 	// Confirm, Lang: the hand-over asks to allow one step, and the conversation's language (from the command).
 	Confirm bool   `json:"confirm,omitempty"`
 	Lang    string `json:"lang,omitempty"`
+	// Auto (cloud-first, plugin 0.22.0): the device ended it without the person's tap: "done_url" (the page reached
+	// the address the bot gave) or "agent" (the bot's take_back).
+	Auto string `json:"auto,omitempty"`
+	// RunsOn: where the task's page runs once the hand-over ended (cloud while its site's route holds it there).
+	RunsOn string `json:"runs_on,omitempty"`
 }
 
 func handOverKey(id string) string { return "ho:" + id }
@@ -143,6 +148,7 @@ func (p *Plugin) startHandOverFromResult(rec *commandRecord, result map[string]a
 	if _, err := p.kvSet(handOverKey(id), nil, value, handOverTTL); err != nil {
 		p.API.LogWarn("relay browser: hand-over not stored", "id", id, "error", err.Error())
 	}
+	p.noteTaskHandOver(&h) // cloud-first: the task's commands wait for its end (cloud_first.go)
 	p.appTaskHandOver(&h, result)
 }
 
@@ -165,6 +171,8 @@ func (p *Plugin) handleGetHandOver(w http.ResponseWriter, r *http.Request, actor
 			status := http.StatusOK
 			if h.State == handOverActive {
 				status = http.StatusAccepted
+			} else {
+				h.RunsOn = p.taskRunsOn(h.User, h.Bot, h.Task)
 			}
 			writeJSON(w, status, h)
 			return
@@ -189,6 +197,7 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 		Kind      string `json:"kind"`
 		BotUserID string `json:"bot_user_id"`
 		ChannelID string `json:"channel_id"`
+		Auto      string `json:"auto"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil || !validID(id) {
 		fail(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
@@ -227,6 +236,9 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 			return
 		}
 		h.State, h.Ended = in.State, now
+		if in.Auto == "done_url" || in.Auto == "agent" {
+			h.Auto = in.Auto
+		}
 		value, _ := json.Marshal(h)
 		ok, err := p.kvSet(handOverKey(id), raw, value, handOverTTL)
 		if err != nil {
@@ -241,13 +253,33 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 			p.API.LogWarn("relay browser: hand-over note not posted", "error", err.Error())
 		}
 		p.wake(handOverKey(id))
+		p.noteTaskHandOver(h)
 		p.liveHandOverEnded(h)
 		p.appTaskHandOver(h, nil)
 		p.clearRouteHandOver(actor, id)
+		if (h.State == "app_lost" || h.State == "browser_closed") && h.Task != "" && p.cloudPersonFor(actor).cloudFirst() {
+			// The page is gone from the phone: the task's next command starts it in the cloud again.
+			p.markTaskOnPhone(actor, h.Bot, h.Task, false)
+		}
 		writeJSON(w, http.StatusOK, h)
 		return
 	}
 	fail(w, http.StatusServiceUnavailable, "store_failed", "the hand-over kept changing")
+}
+
+// taskRunsOn: "cloud" when the task is on a route the cloud holds (or is taking), "phone" when the person's cloud
+// browser is on and it is not, "" without the cloud browser.
+func (p *Plugin) taskRunsOn(user, bot, task string) string {
+	cp := p.cloudPersonFor(user)
+	if !cp.active() {
+		return ""
+	}
+	if t := p.readCloudTask(user, bot, task); t != nil && t.Site != "" {
+		if rt, _, _ := p.readRoute(user, t.Site); rt != nil && rt.held() && rt.taskIndex(bot, task) >= 0 {
+			return routeCloud
+		}
+	}
+	return routePhone
 }
 
 func (p *Plugin) membersOf(channelID string, users ...string) bool {

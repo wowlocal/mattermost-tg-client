@@ -1,0 +1,273 @@
+package main
+
+// Cloud-first (docs/relay-cloud-first.md, plugin 0.22.0): new agent task pages open in the cloud; a page comes to the
+// phone only for a hand-over (or the person's Take over) and returns when the person's part is over.
+//
+// This file: what the phone reports of its pages (the truth of "a task's page is on a phone"), the index of active
+// hand-overs per task, and the helpers the hooks in cloud_commands.go and cloud_routes.go call.
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/mattermost/mattermost/server/public/model"
+)
+
+const (
+	// phoneReportFresh: a device's page report stands this long (or until the device replaces it).
+	phoneReportFresh = 2 * time.Hour
+	featureCloudFirstDevice = "cloud_first"
+	maxReportedPages        = 64
+	// seedWait: how long the service waits for a present device's cookies before a start takeover.
+	seedWaitMS = 2500
+)
+
+// MARK: the phone's report of its pages
+
+type reportedPage struct {
+	Bot  string `json:"bot"`
+	Task string `json:"task"`
+	Site string `json:"site"`
+}
+
+type phoneReport struct {
+	At    int64          `json:"at"`
+	Pages []reportedPage `json:"pages"`
+	// VisibleSites: the site of the person's own browser page on screen (at most a few).
+	VisibleSites []string `json:"visible_sites,omitempty"`
+	CloudFirst   bool     `json:"cloud_first,omitempty"`
+}
+
+func phoneReportsKey(user string) string { return "cloudpages:" + user }
+
+func (p *Plugin) readPhoneReports(user string) map[string]phoneReport {
+	out := map[string]phoneReport{}
+	if raw, _ := p.kvGet(phoneReportsKey(user)); raw != nil {
+		_ = json.Unmarshal(raw, &out)
+	}
+	return out
+}
+
+// freshReports: the reports younger than phoneReportFresh.
+func (p *Plugin) freshReports(user string) map[string]phoneReport {
+	now := p.clock().UnixMilli()
+	out := map[string]phoneReport{}
+	for device, r := range p.readPhoneReports(user) {
+		if now-r.At < phoneReportFresh.Milliseconds() {
+			out[device] = r
+		}
+	}
+	return out
+}
+
+// storePhoneReport replaces one device's report (pages nil: the device sent none, leave it; features alone still
+// say cloud_first).
+func (p *Plugin) storePhoneReport(user, device string, pages *[]reportedPage, visible *[]string, features []string) {
+	if pages == nil && visible == nil && features == nil {
+		return
+	}
+	now := p.clock().UnixMilli()
+	for range 10 {
+		raw, err := p.kvGet(phoneReportsKey(user))
+		if err != nil {
+			return
+		}
+		all := map[string]phoneReport{}
+		if raw != nil {
+			_ = json.Unmarshal(raw, &all)
+		}
+		r := all[device]
+		r.At = now
+		if pages != nil {
+			r.Pages = cleanReportedPages(*pages)
+		}
+		if visible != nil {
+			r.VisibleSites = nil
+			for i, s := range *visible {
+				if site := cleanSiteName(s); site != "" && i < 8 {
+					r.VisibleSites = append(r.VisibleSites, site)
+				}
+			}
+		}
+		if features != nil {
+			r.CloudFirst = hasFeature(features, featureCloudFirstDevice)
+		}
+		all[device] = r
+		for d, old := range all {
+			if now-old.At >= phoneReportFresh.Milliseconds() {
+				delete(all, d)
+			}
+		}
+		value, _ := json.Marshal(all)
+		if ok, err := p.kvSet(phoneReportsKey(user), raw, value, phoneReportFresh); err != nil || ok {
+			return
+		}
+	}
+}
+
+func cleanReportedPages(in []reportedPage) []reportedPage {
+	out := []reportedPage{}
+	for _, pg := range in {
+		site := cleanSiteName(pg.Site)
+		if !model.IsValidId(pg.Bot) || !validTaskID(pg.Task) || len(out) >= maxReportedPages {
+			continue
+		}
+		out = append(out, reportedPage{Bot: pg.Bot, Task: pg.Task, Site: site})
+	}
+	return out
+}
+
+// cloudFirstDevice: a device of the person runs a build that knows cloud-first (it reported so lately). Start commits
+// wait for one: an older build would un-fence them (docs/relay-cloud-first.md, review #10).
+func (p *Plugin) cloudFirstDevice(user string) bool {
+	for _, r := range p.freshReports(user) {
+		if r.CloudFirst {
+			return true
+		}
+	}
+	return false
+}
+
+// pageOnPhone: a device reports the task's page.
+func (p *Plugin) pageOnPhone(user, bot, task string) bool {
+	for _, r := range p.freshReports(user) {
+		for _, pg := range r.Pages {
+			if pg.Bot == bot && pg.Task == task {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// siteOnPhone: another task's page, or the person's own page on screen, is on a phone on this site (one holder).
+func (p *Plugin) siteOnPhone(user, site, bot, task string) bool {
+	for _, r := range p.freshReports(user) {
+		for _, pg := range r.Pages {
+			if pg.Site == site && (pg.Bot != bot || pg.Task != task) {
+				return true
+			}
+		}
+		for _, s := range r.VisibleSites {
+			if s == site {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// MARK: active hand-overs per task
+
+func handOverTaskKey(user, bot, task string) string {
+	return hashedKey("hotask:"+user+":"+bot+":", task)
+}
+
+// noteTaskHandOver keeps the task's active hand-over (kind hand_over: the bot asked for the person).
+func (p *Plugin) noteTaskHandOver(h *handOverRecord) {
+	if h == nil || h.Kind != kindHandOver {
+		return
+	}
+	key := handOverTaskKey(h.User, h.Bot, h.Task)
+	if h.State == handOverActive {
+		_, _ = p.API.KVSetWithOptions(key, []byte(h.ID), model.PluginKVSetOptions{ExpireInSeconds: int64(handOverTTL / time.Second)})
+		return
+	}
+	if raw, _ := p.kvGet(key); string(raw) == h.ID {
+		_ = p.API.KVDelete(key)
+	}
+}
+
+// activeTaskHandOver: the task's hand-over the person has not ended (nil when none).
+func (p *Plugin) activeTaskHandOver(user, bot, task string) *handOverRecord {
+	raw, _ := p.kvGet(handOverTaskKey(user, bot, task))
+	if len(raw) == 0 {
+		return nil
+	}
+	h, _, _ := p.readHandOver(string(raw))
+	if h == nil || h.State != handOverActive || h.User != user || h.Bot != bot {
+		return nil
+	}
+	return h
+}
+
+// endTaskHandOver ends the task's active hand-over in the plugin's name (Stop, close, the agent's take_back of a
+// hand-over no device took): the watcher is woken, no note is posted for the person (they did not end it).
+func (p *Plugin) endTaskHandOver(user, bot, task, state, auto string) *handOverRecord {
+	h := p.activeTaskHandOver(user, bot, task)
+	if h == nil {
+		return nil
+	}
+	for range 10 {
+		cur, raw, err := p.readHandOver(h.ID)
+		if err != nil || cur == nil || cur.State != handOverActive {
+			return cur
+		}
+		cur.State, cur.Ended, cur.Auto = state, p.clock().UnixMilli(), auto
+		value, _ := json.Marshal(cur)
+		ok, err := p.kvSet(handOverKey(cur.ID), raw, value, handOverTTL)
+		if err != nil {
+			return nil
+		}
+		if ok {
+			p.noteTaskHandOver(cur)
+			p.wake(handOverKey(cur.ID))
+			p.liveHandOverEnded(cur)
+			p.appTaskHandOver(cur, nil)
+			p.clearRouteHandOver(user, cur.ID)
+			return cur
+		}
+	}
+	return nil
+}
+
+// handOverAnswer: what the plugin answers for a command of a task whose hand-over is active ("" when the command may
+// go on: close, status and take_back always may). The page on a device: person_in_control, as the device would;
+// not yet on one: needs_person with handover_pending.
+func (p *Plugin) handOverAnswer(rec *commandRecord) (string, map[string]any) {
+	switch rec.Action {
+	case "close", "status", "take_back", "hand_over":
+		return "", nil
+	}
+	if cloudPhoneOnly[rec.Action] || strings.HasPrefix(rec.Action, "relay_app_") || isAgentControl(rec.Action) {
+		return "", nil
+	}
+	h := p.activeTaskHandOver(rec.User, rec.Bot, rec.Task)
+	if h == nil {
+		return "", nil
+	}
+	extra := map[string]any{"handover_id": h.ID, "handover_kind": kindHandOver}
+	// The page is on no device yet: the cloud gave it back for the hand-over and the person has not opened it.
+	pending := !p.pageOnPhone(rec.User, rec.Bot, rec.Task)
+	if pending {
+		extra["handover_pending"] = true
+		return "needs_person", extra
+	}
+	return "person_in_control", extra
+}
+
+// restartInCloud: a task whose page is on no phone starts in the cloud again at its last address (a held command of
+// a cloud-first route that came back to the phone without its pages, or the agent's take_back of a hand-over no device
+// took). True when the site was committed for it.
+func (p *Plugin) restartInCloud(user, bot, task string) bool {
+	t := p.readCloudTask(user, bot, task)
+	cp := p.cloudPersonFor(user)
+	if t == nil || t.Site == "" || !cp.cloudFirst() || cp.keptOnPhone(t.Site) || !p.cloudReachable(cp.tier) {
+		return false
+	}
+	rec := &commandRecord{User: user, Bot: bot, Task: task, TaskTitle: t.Title}
+	rec.Site, rec.cloudTier = t.Site, cp.tier
+	return p.startCommit(rec)
+}
+
+// MARK: the seed
+
+// seedWanted: a start commit asks a device for its cookies when one reported lately and is present now.
+func (p *Plugin) seedWanted(user string) bool {
+	if len(p.freshReports(user)) == 0 {
+		return false
+	}
+	online, _ := p.cloudPresence(user)
+	return online
+}

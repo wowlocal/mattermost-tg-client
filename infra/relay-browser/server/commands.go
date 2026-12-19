@@ -252,7 +252,9 @@ func commandEvent(cmd *newCommand, rec *commandRecord) map[string]any {
 // with browse: true (a device without it answers relay.browse with `snapshot` in the picture).
 // hub_visual: a Hub card's visual (plugin 0.16.4); hub_live: live Hub cards, a card's source widget and the devices'
 // PUT /v1/hub/widgets/{bot}/{slug}/live (plugin 0.16.6, docs/relay-hub-live.md).
-var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face", "app_tasks", "app_browse_debug", "app_log", "snapshot_browse", "hub_visual", "hub_live", "home_widgets"}
+var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face", "app_tasks", "app_browse_debug", "app_log", "snapshot_browse", "hub_visual", "hub_live", "home_widgets",
+	// cloud-first (plugin 0.22.0, docs/relay-cloud-first.md): pages open in the cloud; hand_over takes done_url; take_back
+	"cloud_first", "handover_done_url"}
 
 // featureFor names the device feature an action needs (docs/relay-widget-snapshot.md): a device whose ack does not
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's
@@ -266,6 +268,8 @@ var featureFor = map[string]string{
 	"relevance_snapshot":   "relevance_snapshot",
 	"app_browse_debug":     "app_browse_debug",
 	"app_log":              "app_log",
+	// the device returns the page the person has to the cloud (docs/relay-cloud-first.md)
+	"take_back": "cloud_take_back",
 }
 
 // lacksFeature: the action needs a feature the device's ack did not list (a v1 client lists none).
