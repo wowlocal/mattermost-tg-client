@@ -192,16 +192,14 @@ public final class AgentBrowserExecutor {
             return AgentBrowserResult(ok: true, outcome: "closed the browser")
         }
         // The person's gesture first (BROW-073): a drag of the sheet or the page ends before the agent moves the page.
-        // Then a page parked between commands wakes (PERF-002's guard), right before it is used. A Stop, a close or
-        // the person taking the page during either wait: nothing is done.
-        var waited = false
+        // Then a page parked between commands wakes (PERF-002's guard), right before it is used. A Stop, a close, a
+        // cancel or the person taking the page, during either wait or before it (the page's lock, a question): nothing
+        // is done (review: checked only after a wait, a Stop that came before let the action go ahead).
         if AgentBrowserExecutor.actionsAfterPersonGesture.contains(command.action) {
-            waited = await host.agentWaitForPersonGesture()
+            await host.agentWaitForPersonGesture()
         }
-        if await host.agentWakeParkedPage() {
-            waited = true
-        }
-        if waited, let why = host.agentInterruption() {
+        await host.agentWakeParkedPage()
+        if let why = host.agentInterruption() {
             return .failure(why.contains("took the page") ? "person_in_control" : "stopped", "\(why) before this \(command.action) acted; nothing was done on the page")
         }
         if command.action == "eval" {

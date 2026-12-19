@@ -694,7 +694,7 @@ final class RelayOtter {
 
     /// The chat on top of the root stack, on screen (not the agent's sheet), and where its history's visible top is in
     /// the window: under its navigation bar and pinned or header panels.
-    private static func chatOnTop(_ app: AuthorizedApplicationContext) -> (ChatControllerImpl, CGFloat)? {
+    private static func chatOnTop(_ app: AuthorizedApplicationContext) -> (ChatControllerImpl, CGFloat, CGRect)? {
         let root = app.rootController
         let shown = root.viewControllers.filter { controller in
             guard controller.isViewLoaded, controller.view.window != nil, !controller.view.isHidden else {
@@ -709,7 +709,7 @@ final class RelayOtter {
             return nil
         }
         let frame = RelayOtter.frameInWindow(chat.view)
-        return (chat, frame.minY + chat.chatDisplayNode.relayHistoryTop)
+        return (chat, frame.minY + chat.chatDisplayNode.relayHistoryTop, frame)
     }
 
     /// rc-3 OTTE-014 (the coordinator's decision, replacing OTTE-011's room under the newest message): in a chat an
@@ -721,16 +721,30 @@ final class RelayOtter {
         guard let node = self.controller?.otterNode else {
             return nil
         }
-        let visit = RelayOtter.chatOnTop(app)
+        var visit = RelayOtter.chatOnTop(app)
+        // iPad split view: only the side whose window lies over the chat's column (review: a bottom-left otter over the
+        // chat list sprang to the top over the list).
+        if let (_, _, chatFrame) = visit, !node.isDragging {
+            let window = node.windowNode.frame
+            if !(chatFrame.minX < window.maxX - 1.0 && window.minX < chatFrame.maxX - 1.0) {
+                visit = nil
+            }
+        }
         if visit?.0 !== self.visitChat {
             self.visitChat = visit?.0
             node.draggedThisVisit = false
         }
-        self.visitChatTop = visit?.1
-        guard let (_, chatTop) = visit else {
+        guard var (chat, chatTop, _) = visit else {
+            self.visitChatTop = nil
             node.setVisitPlace(nil)
             return nil
         }
+        // While the agent's sheet is up (its collapse into the otter takes the window's frame) the chat under it may be
+        // scaled down: its history top is kept from before (review: the card flew a little low, then the otter hopped).
+        if RelayOtter.agentSheetOnStack(app), chat === self.visitChat, let previous = self.visitChatTop {
+            chatTop = previous
+        }
+        self.visitChatTop = chatTop
         let place = node.place
         if place.tucked || place.corner.isTop || node.draggedThisVisit || node.isDragging {
             node.setVisitPlace(nil)
