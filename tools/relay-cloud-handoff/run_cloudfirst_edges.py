@@ -268,9 +268,51 @@ def edge_take_over_running(c):
         c.close(task)
 
 
+def edge_ws_drop(c):
+    """The Mattermost websocket drops during the hand-over: the page stays the person's, Готово still returns it."""
+    task = c.task("wsdrop")
+    try:
+        c.open(task)
+        c.bot.command("hand_over", task, {"reason": "look"}, 60)
+        on = c.page_on_phone(task)
+        drop = c.phone.remote(do="ws-reconnect")
+        time.sleep(4)
+        refused = c.bot.command("snapshot", task, {}, 40)
+        c.phone.remote(do="request-done", task=c.key(task))
+        incloud = c.wait_state(("cloud",), 40)
+        r = c.bot.command("snapshot", task, {}, 90)
+        return bool(on) and refused.get("error") == "person_in_control" and bool(incloud) and r.get("runs_on") == "cloud", {
+            "ws": drop.get("error") or "dropped", "refused": refused.get("error"), "after": r.get("runs_on")}
+    finally:
+        c.close(task)
+
+
+def edge_done_during_step(c):
+    """The agent sends a step at the moment the person taps Готово: it is never lost; it runs in the cloud (held
+    through the return) or is refused while the person still has the page, and the next one runs in the cloud."""
+    task = c.task("doneracestep")
+    try:
+        c.open(task)
+        c.bot.command("hand_over", task, {"reason": "look"}, 60)
+        c.page_on_phone(task)
+        box = {}
+        th = threading.Thread(target=lambda: box.update(r=c.bot.command("snapshot", task, {}, 90)))
+        c.phone.remote(do="request-done", task=c.key(task))
+        th.start()
+        th.join(95)
+        racing = box.get("r") or {}
+        c.wait_state(("cloud",), 40)
+        after = c.bot.command("snapshot", task, {}, 90)
+        ok_race = racing.get("runs_on") == "cloud" and racing.get("ok") or racing.get("error") in ("person_in_control", "needs_person")
+        return bool(ok_race) and after.get("runs_on") == "cloud", {
+            "racing": {k: racing.get(k) for k in ("ok", "runs_on", "error")}, "after": after.get("runs_on")}
+    finally:
+        c.close(task)
+
+
 EDGES = {"fallback": edge_fallback, "ignored": edge_ignored, "killed": edge_killed, "away": edge_navigate_away,
          "two": edge_two_tasks, "restart": edge_restart, "doneurl": edge_done_url, "takeback": edge_take_back,
-         "takeover": edge_take_over_running}
+         "takeover": edge_take_over_running, "wsdrop": edge_ws_drop, "doneracestep": edge_done_during_step}
 
 
 def main():
