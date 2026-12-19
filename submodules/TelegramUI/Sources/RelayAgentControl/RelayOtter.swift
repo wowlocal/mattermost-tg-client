@@ -734,11 +734,12 @@ final class RelayOtter {
             self.visitChat = visit?.0
             node.draggedThisVisit = false
         }
-        guard var (chat, chatTop, _) = visit else {
+        guard let (chat, measuredTop, _) = visit else {
             self.visitChatTop = nil
             node.setVisitPlace(nil)
             return nil
         }
+        var chatTop = measuredTop
         // While the agent's sheet is up (its collapse into the otter takes the window's frame) the chat under it may be
         // scaled down: its history top is kept from before (review: the card flew a little low, then the otter hopped).
         if RelayOtter.agentSheetOnStack(app), chat === self.visitChat, let previous = self.visitChatTop {
