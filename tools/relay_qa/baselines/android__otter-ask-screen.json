@@ -1,0 +1,222 @@
+{
+ "ask-screen.rc3-full-android.light.ru": {
+  "approved": {
+   "at": "2026-12-19T14:04:59",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "645c9e7d53c83727310a9872ae2c88f685bef569",
+   "run": "20261219-134534-uxr2-android-ru"
+  },
+  "png": "ea8bb77fa6ebec848e8a9e4614f61ce1e008767f8f1c96b2f24f43ba83dc5809",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     10,
+     837,
+     44,
+     44
+    ],
+    "key": "Button:Эмодзи",
+    "label": "Эмодзи",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     58,
+     839,
+     300,
+     41
+    ],
+    "key": "TextField:Что на этом экране?",
+    "label": "Что на этом экране?",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     304,
+     837,
+     100,
+     44
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     2,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     52,
+     0,
+     307,
+     108
+    ],
+    "key": "Button:Agent Browser\nв сети",
+    "label": "Agent Browser\nв сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     326,
+     52,
+     43,
+     56
+    ],
+    "key": "Button:Свернуть",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     43,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   }
+  ]
+ },
+ "sent.rc3-full-android.light.ru": {
+  "approved": {
+   "at": "2026-12-19T14:04:59",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "645c9e7d53c83727310a9872ae2c88f685bef569",
+   "run": "20261219-134534-uxr2-android-ru"
+  },
+  "png": "c149d3d31666aa8c588daaa26c2fd33d42797120a69bdc7c423e09e519773d11",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     10,
+     525,
+     44,
+     44
+    ],
+    "key": "Button:Эмодзи",
+    "label": "Эмодзи",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     58,
+     526,
+     252,
+     41
+    ],
+    "key": "TextField:Сообщение",
+    "label": "Сообщение",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     316,
+     525,
+     44,
+     44
+    ],
+    "key": "Button:Прикрепить медиа",
+    "label": "Прикрепить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     2,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     52,
+     0,
+     307,
+     108
+    ],
+    "key": "Button:Agent Browser\nв сети",
+    "label": "Agent Browser\nв сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     326,
+     52,
+     43,
+     56
+    ],
+    "key": "Button:Свернуть",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     43,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   }
+  ]
+ }
+}

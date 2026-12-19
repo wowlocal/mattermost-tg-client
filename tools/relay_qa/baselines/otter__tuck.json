@@ -252,6 +252,270 @@
    }
   ]
  },
+ "tucked.rc3-full-ipad.dark.en": {
+  "approved": {
+   "at": "2026-12-19T14:08:35",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-134405-uxr2-ipad-en"
+  },
+  "png": "3f99c1b54c5929659cb0946f32010d9bf0ef873f1f49b3c1aeeaa6f464e718da",
+  "tree": [
+   {
+    "frame": [
+     140,
+     42,
+     61,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     35,
+     197,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Ask Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     790,
+     1064,
+     44,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   }
+  ]
+ },
+ "tucked.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-19T13:42:45",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-130942-uxr2-ipad-ru"
+  },
+  "png": "0eb09eefeba0034898625f34b2e14987777723fe43f44a63350d96c4a4071083",
+  "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     790,
+     1064,
+     44,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   }
+  ]
+ },
+ "tucked.rc3-full.dark.en": {
+  "approved": {
+   "at": "2026-12-19T14:27:16",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-135740-uxr2-iphone-en"
+  },
+  "png": "c4a2c88716c7b83923d07c6ecc17ab181d96246e72ddc9d6dd72b7c35ea66dcc",
+  "tree": [
+   {
+    "frame": [
+     182,
+     64,
+     61,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     57,
+     279,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Ask Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     682,
+     44,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   }
+  ]
+ },
+ "tucked.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-19T13:58:20",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-130943-uxr2-iphone-ru"
+  },
+  "png": "46463e9f8681da5de26e48d6456d83750073da8876c811675ee9d08114557a0d",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     682,
+     44,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   }
+  ]
+ },
  "untucked.rc-ux-ipad.light.ru": {
   "approved": {
    "at": "2026-12-17T15:29:06",
@@ -540,6 +804,314 @@
     "frame": [
      358,
      658,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "untucked.rc3-full-ipad.dark.en": {
+  "approved": {
+   "at": "2026-12-19T14:08:35",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-134405-uxr2-ipad-en"
+  },
+  "png": "5d76ecdc4c3a34f42a7bba5383bef913691ec46c2882f3c34ff625c65e2334d6",
+  "tree": [
+   {
+    "frame": [
+     140,
+     42,
+     61,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     35,
+     197,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Ask Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "untucked.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-19T13:42:45",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-130942-uxr2-ipad-ru"
+  },
+  "png": "52b89406334ca65284c3d1512b40eb5285890f728aadcf2a3fa45fde91fd3b5b",
+  "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "untucked.rc3-full.dark.en": {
+  "approved": {
+   "at": "2026-12-19T14:27:16",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-135740-uxr2-iphone-en"
+  },
+  "png": "6112b22cd4e5e21b8af6045b650798c4df4eb4252f314aff87c11abb67edfe4f",
+  "tree": [
+   {
+    "frame": [
+     182,
+     64,
+     61,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     57,
+     279,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Ask Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "untucked.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-19T13:58:20",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-130943-uxr2-iphone-ru"
+  },
+  "png": "789b52ce8a2e7bb7de08747647aae21ad6d6dcab8ec33b2a7825c25829ebc254",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
      22,
      22
     ],

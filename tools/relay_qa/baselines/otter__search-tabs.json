@@ -1,0 +1,211 @@
+{
+ "search.rc3-full.dark.en": {
+  "approved": {
+   "at": "2026-12-19T14:27:16",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-135740-uxr2-iphone-en"
+  },
+  "png": "86565125c244be56b8ad499763a6a3a7a2c84450283d848c646d8c34172aece2",
+  "tree": [
+   {
+    "frame": [
+     44,
+     62,
+     263,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     36,
+     798,
+     65,
+     40
+    ],
+    "key": "Button:Chats",
+    "label": "Chats",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     101,
+     798,
+     67,
+     40
+    ],
+    "key": "Button:Media",
+    "label": "Media",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     168,
+     798,
+     61,
+     40
+    ],
+    "key": "Button:Links",
+    "label": "Links",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     229,
+     798,
+     57,
+     40
+    ],
+    "key": "Button:Files",
+    "label": "Files",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     286,
+     798,
+     66,
+     40
+    ],
+    "key": "Button:Music",
+    "label": "Music",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     352,
+     798,
+     63,
+     40
+    ],
+    "key": "Button:Voice",
+    "label": "Voice",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     694,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     700,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "search.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-19T13:58:20",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-130943-uxr2-iphone-ru"
+  },
+  "png": "cfc79ed5c8c7b8478f3b3ec2afcefe2e802d89da2431bc25870da3a97ef93361",
+  "tree": [
+   {
+    "frame": [
+     44,
+     62,
+     263,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     36,
+     798,
+     62,
+     40
+    ],
+    "key": "Button:Чаты",
+    "label": "Чаты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     98,
+     798,
+     73,
+     40
+    ],
+    "key": "Button:Медиа",
+    "label": "Медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     171,
+     798,
+     81,
+     40
+    ],
+    "key": "Button:Ссылки",
+    "label": "Ссылки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     252,
+     798,
+     75,
+     40
+    ],
+    "key": "Button:Файлы",
+    "label": "Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     327,
+     798,
+     81,
+     40
+    ],
+    "key": "Button:Музыка",
+    "label": "Музыка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     694,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     700,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

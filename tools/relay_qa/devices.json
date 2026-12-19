@@ -347,6 +347,15 @@
       "size": "large",
       "person": "carol",
       "note": "real-bot flows only (chat/slash-confirm-buttons, home-widgets/bot-conversation): the rc3-full iPhone with carol signed in as a second, active account (lent: the dev bot answers only carol, bob and dave); logged out again after the run"
+    },
+    "rc3-full-android": {
+      "udid": "emulator-5690",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "qa-rc3-full-android",
+      "note": "rc-3 full-suite QA lane (Android), port 5690, AVD relay-api36; qa-rc3-full-android on mmdev (the UX re-check r2 uses it)"
     }
   },
   "matrix": {
@@ -793,6 +802,52 @@
     "rc3-full-dark-en": [
       {
         "device": "rc3-full",
+        "appearance": "dark",
+        "lang": "en"
+      }
+    ],
+    "ux-r2-iphone-light-ru": [
+      {
+        "device": "rc3-full",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "ux-r2-iphone-dark-en": [
+      {
+        "device": "rc3-full",
+        "appearance": "dark",
+        "lang": "en",
+        "telegram_lang": "en"
+      }
+    ],
+    "ux-r2-ipad-light-ru": [
+      {
+        "device": "rc3-full-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "ux-r2-ipad-dark-en": [
+      {
+        "device": "rc3-full-ipad",
+        "appearance": "dark",
+        "lang": "en",
+        "telegram_lang": "en"
+      }
+    ],
+    "ux-r2-android-light-ru": [
+      {
+        "device": "rc3-full-android",
+        "appearance": "light",
+        "lang": "ru"
+      }
+    ],
+    "ux-r2-android-dark-en": [
+      {
+        "device": "rc3-full-android",
         "appearance": "dark",
         "lang": "en"
       }
