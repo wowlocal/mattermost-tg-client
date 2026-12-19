@@ -21,28 +21,31 @@ META = {
 
 
 def card_band(q):
-    """The card's empty band right of the answer line: only the card's own background may be there."""
+    """The card's upper right, between its grabber and the answer line, right of the title and subtitle: only the
+    card's own background may be there (r13: the page's paragraph showed through exactly there; the band beside the
+    answer line happened to be over the page's blank gap)."""
     bar = q.see(id=AGENT_BAR, timeout=4)
     message = q.find(id="relay-agent-browser-message")
-    top = message[0].y if message else bar.y + bar.h * 0.45
-    h = message[0].h if message else 20.0
-    return bar.x + bar.w * 0.45, bar.x + bar.w * 0.92, top, top + h
+    bottom = message[0].y - 2.0 if message else bar.y + bar.h * 0.45
+    return bar.x + bar.w * 0.70, bar.x + bar.w * 0.95, bar.y + 22.0, bottom
 
 
 def check_opaque(q, when):
     x0, x1, y0, y1 = card_band(q)
     px = pixels(q)
     lumas = []
-    y = y0 + 2.0
-    while y < y1 - 2.0:
+    y = y0
+    while y < y1:
         x = x0
         while x < x1:
             lumas.append(px.luma(x, y))
-            x += 3.0
-        y += 3.0
+            x += 2.0
+        y += 2.0
     darkest = min(lumas) if lumas else 1.0
     brightest = max(lumas) if lumas else 0.0
-    q.log("card band %s: luma %.3f … %.3f over %d samples" % (when, darkest, brightest, len(lumas)))
+    state = q.setup("agent-browser", do="state").get("extra") or {}
+    q.log("card band %s (%.0f..%.0f x %.0f..%.0f): luma %.3f … %.3f over %d samples; bar %s; web view %s" % (
+        when, x0, x1, y0, y1, darkest, brightest, len(lumas), state.get("barLayer"), state.get("webViewFrame")))
     # One flat colour (the card's): page text behind a see-through card makes darker strokes in a light card.
     q.check(brightest - darkest < 0.04, "the card is opaque %s: no page text through it (luma %.3f … %.3f)" % (when, darkest, brightest))
 

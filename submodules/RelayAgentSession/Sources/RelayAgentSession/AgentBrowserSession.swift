@@ -2667,6 +2667,25 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if let webView = focus?.browser?.agentPageWebView {
             state["url"] = webView.url?.absoluteString ?? ""
             state["title"] = webView.title ?? ""
+            if webView.window != nil {
+                state["webViewFrame"] = NSCoder.string(for: webView.convert(webView.bounds, to: nil))
+            }
+        }
+        // How the docked panel is composited (the done card showed the page through it): its alpha up the hierarchy,
+        // its frame, and what lies over it in its superview.
+        if let bar = focus?.bar, bar.window != nil {
+            var alpha: CGFloat = 1.0
+            var view: UIView? = bar
+            while let current = view {
+                alpha *= current.alpha
+                view = current.superview
+            }
+            var info: [String: Any] = ["effectiveAlpha": Double(alpha), "alpha": Double(bar.alpha), "presentationOpacity": Double(bar.layer.presentation()?.opacity ?? -1.0),
+                                       "frame": NSCoder.string(for: bar.convert(bar.bounds, to: nil)), "background": bar.backgroundColor.map { "\($0.resolvedColor(with: bar.traitCollection))" } ?? "nil"]
+            if let superview = bar.superview, let index = superview.subviews.firstIndex(of: bar) {
+                info["above"] = superview.subviews[(index + 1)...].filter { !$0.isHidden && $0.alpha > 0.01 && $0.frame.intersects(bar.frame) }.map { "\(type(of: $0)) alpha \($0.alpha) \(NSCoder.string(for: $0.frame))" }
+            }
+            state["barLayer"] = info
         }
         if let prompt = self.consentPrompts.values.min(by: { $0.since < $1.since }) {
             state["consentPrompt"] = prompt.alert?.debugText ?? ""
