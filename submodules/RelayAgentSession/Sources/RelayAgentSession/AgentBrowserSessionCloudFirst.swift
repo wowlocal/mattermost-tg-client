@@ -39,6 +39,14 @@ extension AgentSessionCloud {
             }
             pages.append(CloudReportedPage(bot: task.bot.botUserId, task: task.key.task, site: site))
         }
+        // Pages being restored here: on the phone from the moment the restore begins (the plugin must not start them in
+        // the cloud again under the person; review 2, #1).
+        for (key, site) in self.restoringSites where !excluding.contains(key) && !pages.contains(where: { "\($0.bot)/\($0.task)" == key }) {
+            let parts = key.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            if parts.count == 2 {
+                pages.append(CloudReportedPage(bot: parts[0], task: parts[1], site: site))
+            }
+        }
         var visible: [String] = []
         if AgentBrowserSession.applicationState() == .active, let url = session.offscreenScreens?.personBrowserOnScreenURL, let site = CloudSite.site(of: url) {
             visible.append(site)
@@ -55,6 +63,28 @@ extension AgentSessionCloud {
         return CloudPageReport(pages: pages, visibleSites: visible, grants: grants)
     }
 
+    /// A restore of these task pages begins here: the report names them at once.
+    func beginRestoring(_ keys: [String], site: String) {
+        guard self.isCloudFirst, !keys.isEmpty else {
+            return
+        }
+        for key in keys {
+            self.restoringSites[key] = site
+        }
+        self.allowedBotsChanged()
+    }
+
+    /// The restore ended (the page is there, or it never came): the report says what is.
+    func endRestoring(_ keys: [String]) {
+        var changed = false
+        for key in keys where self.restoringSites.removeValue(forKey: key) != nil {
+            changed = true
+        }
+        if changed {
+            self.allowedBotsChanged()
+        }
+    }
+
     // MARK: The seed
 
     /// A start the plugin committed while this device is here (`seed`): the site's cookies from the agent pages' store,
@@ -65,8 +95,8 @@ extension AgentSessionCloud {
             return
         }
         self.seeded.insert(mark)
-        if self.seeded.count > 64 {
-            self.seeded.removeFirst()
+        if self.seeded.count > 64, let any = self.seeded.first(where: { $0 != mark }) {
+            self.seeded.remove(any)
         }
         let site = route.site
         let epoch = route.epoch
@@ -80,7 +110,21 @@ extension AgentSessionCloud {
                 self.note("seed \(site): no ticket")
                 return
             }
-            let ok = await CloudServiceClient(ticket: ticket).seed(site: site, CloudSeedRequest(epoch: epoch, cookies: cookies, appliedGen: applied))
+            // The service may not know the commit yet (it buffers a seed of a later epoch, but a 409 can still come):
+            // tried again within the start's wait; marked sent only once taken (review 2, #9).
+            var ok = false
+            for attempt in 0 ..< 6 {
+                if attempt > 0 {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                }
+                ok = await CloudServiceClient(ticket: ticket).seed(site: site, CloudSeedRequest(epoch: epoch, cookies: cookies, appliedGen: applied))
+                if ok || Date().timeIntervalSince(started) > 2.4 {
+                    break
+                }
+            }
+            if !ok {
+                self.seeded.remove(mark)
+            }
             self.note("seed \(site) e\(epoch): \(cookies.count) cookie(s), applied gen \(applied), \(ok ? "taken" : "not taken") in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
         }
     }
@@ -142,7 +186,15 @@ extension AgentSessionCloud {
             return
         }
         Task { @MainActor in
-            await self.bringBack(site: remote.site, reason: .person)
+            if self.bringingBack.contains(remote.site) {
+                // another task of the site is being brought back: this one comes with it (review 2, #13)
+                let end = Date().addingTimeInterval(30.0)
+                while self.bringingBack.contains(remote.site), Date() < end {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                }
+            } else {
+                await self.bringBack(site: remote.site, reason: .person)
+            }
             guard let task = session.task(id: remote.key), task.browser != nil else {
                 self.note("take over \(remote.key): no page came back")
                 return
@@ -167,6 +219,11 @@ extension AgentSessionCloud {
         }
         if let refused = self.refusedAt[site], Date().timeIntervalSince(refused) < CloudFence.refusalMemory {
             return false
+        }
+        if let session = self.session, session.liveTasks().contains(where: { other in
+            other !== task && other.personHas && other.browser?.agentPageWebView?.url.flatMap { CloudSite.site(of: $0) } == site
+        }) {
+            return false // another page of the site is the person's: one holder per site (review 2, #5)
         }
         return self.committing.isEmpty
     }
@@ -195,19 +252,26 @@ extension AgentSessionCloud {
         self.committing = Set(tasks.map { $0.task.key.id })
         let hideAt = Int64(Date().timeIntervalSince1970 * 1000.0)
         self.note("return \(task.key.id) (\(site)) to the cloud")
+        self.lastCommitRefused[site] = nil
+        // The person may go Home right after «Готово»: the return finishes in the background (review 2, #3).
+        let background = CloudReturnBackgroundTask()
         Task { @MainActor in
             // The page stays followed (warm sync) until it closes: the shadow has what the person did.
             self.followPages()
             await self.commit(tasks, hideAt: hideAt, debugForce: false, returning: notes) { [self] landed in
+                background.end()
                 for item in tasks {
                     item.task.returningToCloud = false
                 }
                 if landed {
+                    for item in tasks {
+                        item.task.cloudFallback = nil
+                    }
                     let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
                     self.session?.presenceOverlay().showToast(strings.continuesInCloud(task.botName), seconds: 3.0)
                 } else {
-                    // Not committed (refused, the cloud unreachable, or no answer yet): the page stays here and goes on.
-                    task.cloudFallback = "cloud_unavailable"
+                    // Not committed (refused, the cloud unreachable): the page stays here and goes on.
+                    task.cloudFallback = self.lastCommitRefused[site] ?? "cloud_unavailable"
                     for item in tasks where self.unresolvedCommits[site] == nil {
                         self.unfence(item.task.key.id)
                     }
@@ -234,6 +298,8 @@ extension AgentSessionCloud {
         let endAll: @MainActor (String) -> Void = { [weak session] state in
             for wait in waits {
                 session?.endPersonWait(wait.wait, state: wait.state, auto: auto)
+                session?.store.removePersonWait(wait.wait.id)
+                session?.endingWaits.remove(wait.wait.id)
             }
             _ = state
         }
@@ -264,8 +330,9 @@ extension AgentSessionCloud {
         guard self.isCloudFirst, let session = self.session, let task = session.task(id: key), task.handOver != nil, let pattern = task.doneURL else {
             return
         }
-        guard CloudDoneURL.matches(pattern, url: webView.url) else {
-            return
+        guard CloudDoneURL.matches(pattern, url: webView.url), webView.url?.path != "/__relay_restore__",
+              webView.url?.absoluteString != task.doneURLStart else {
+            return // the hand-over's own page (or the restore's) never ends it (review 2, #16)
         }
         Task { @MainActor [weak webView] in
             let end = Date().addingTimeInterval(10.0)
@@ -342,5 +409,27 @@ extension AgentBrowserSession {
     /// something else now (cloud-first).
     public func cloudPagesChanged() {
         self.cloud?.allowedBotsChanged()
+    }
+}
+
+/// A background task for a cloud-first return (ended once, by the return or by iOS).
+@MainActor
+final class CloudReturnBackgroundTask {
+    private var id: UIBackgroundTaskIdentifier = .invalid
+
+    init() {
+        self.id = UIApplication.shared.beginBackgroundTask(withName: "Relay cloud return") { [weak self] in
+            MainActor.assumeIsolated {
+                self?.end()
+            }
+        }
+    }
+
+    func end() {
+        guard self.id != .invalid else {
+            return
+        }
+        UIApplication.shared.endBackgroundTask(self.id)
+        self.id = .invalid
     }
 }

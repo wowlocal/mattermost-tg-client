@@ -107,6 +107,30 @@ class CloudFirst(unittest.TestCase):
         out = json.loads(rb._format("take_back", {"ok": False, "error": "not_moved", "runs_on": "phone"}))
         self.assertIn("tap Done", out["guidance"])
 
+    def test_take_back_ended_request(self):
+        out = json.loads(rb._format("take_back", {"ok": False, "error": "not_moved", "runs_on": "phone", "handover_ended": True}))
+        self.assertIn("next command reopens the page", out["guidance"])
+        self.assertNotIn("tap Done", out["guidance"])
+
+    def test_cloud_full_in_the_cloud_retries(self):
+        out = json.loads(rb._format("click", {"ok": False, "error": "cloud_full", "runs_on": "cloud"}))
+        self.assertIn("about a minute", out["guidance"])
+        self.assertNotIn("end your turn", out["guidance"])
+
+    def test_agent_take_back_injects_nothing(self):
+        watch = {"id": "w-agent-1", "kind": "handover", "session_key": "s1", "end_view": {"auto": "agent", "runs_on": "cloud"}}
+        with rb._watch_lock:
+            rb._watches[watch["id"]] = watch
+        injected = []
+        saved, saved_save = rb._ctx, rb._save_watches
+        rb._ctx = type("C", (), {"inject_message": staticmethod(lambda text, session_key=None: injected.append(text) or True)})()
+        rb._save_watches = lambda: None
+        try:
+            rb._finish_watch(watch, "done")
+        finally:
+            rb._ctx, rb._save_watches = saved, saved_save
+        self.assertEqual(injected, [])
+
     def test_tools(self):
         self.assertIn("client_browser_take_back", rb.SCHEMAS)
         self.assertIn(("client_browser_take_back", "take_back", "☁️"), rb._TOOLS)

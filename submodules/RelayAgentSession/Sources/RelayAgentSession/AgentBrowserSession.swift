@@ -63,6 +63,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
     var taskNotes: [AgentTaskKey: [String]] = [:]
     /// The cloud browser hand-off (AgentBrowserSessionCloud.swift), once the host set it up.
     var cloud: AgentSessionCloud?
+    /// Hand-over waits whose end waits for a cloud-first return (still in the store until it is sent).
+    var endingWaits = Set<String>()
 
     // MARK: Per account
 
@@ -1525,6 +1527,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         task.handOverMessage = String(message.prefix(400))
         task.handOverIndex = command.int("index")
         task.doneURL = command.string("done_url")
+        task.doneURLStart = browser.agentPageWebView?.url?.absoluteString
         // "I can't" only where the plugin knows the end state for it (0.8.2): an older one would turn it into "gave
         // the page back", and the bot would carry on as if it were done. Kept with the hand-over (the store), since it
         // is tapped after the command ended.
@@ -1910,7 +1913,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         let seconds = Int(Date().timeIntervalSince(handOver.since).rounded())
         let confirm = task.handOverConfirm
-        let returning = confirm == nil && self.cloud?.shouldReturn(task) == true
+        let returning = self.cloud?.shouldReturn(task) == true
         task.deferPersonWaits = returning
         self.endPersonControl(task, state: "done")
         task.deferPersonWaits = false
@@ -1947,7 +1950,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         let seconds = Int(Date().timeIntervalSince(handOver.since).rounded())
         let confirm = task.handOverConfirm
-        let returning = confirm == nil && self.cloud?.shouldReturn(task) == true
+        let returning = self.cloud?.shouldReturn(task) == true
         task.deferPersonWaits = returning
         self.endPersonControl(task, state: "declined")
         task.deferPersonWaits = false
@@ -2027,11 +2030,19 @@ public final class AgentBrowserSession: AgentBrowserHost {
             let held = self.takeHeldCommands(task)
             held.forEach { self.deliver(.failure(state == "stopped" ? "stopped" : "no_browser", "the person \(state == "stopped" ? "stopped you" : "closed the page") while your command waited"), for: $0) }
         }
-        for wait in self.store.takePersonWaits(task: task.key.id) {
+        let waits = task.deferPersonWaits
+            ? self.store.personWaits(task: task.key.id, excluding: self.endingWaits)
+            : self.store.personWaits(task: task.key.id, excluding: self.endingWaits).map { wait -> RelayAgentBrowserStore.PersonWait in
+                self.store.removePersonWait(wait.id)
+                return wait
+            }
+        for wait in waits {
             // "I can't" is the hand-over's own answer, where its plugin knows it; any other wait ends done.
             let ended = state == "declined" && !(wait.kind == "hand_over" && wait.canDecline) ? "done" : state
             if task.deferPersonWaits {
-                // Cloud-first: told once the page's return is committed (AgentSessionCloud.finishPersonPart).
+                // Cloud-first: told once the page's return is committed (AgentSessionCloud.finishPersonPart). It stays in
+                // the store meanwhile, so a relaunch still ends it (app_lost); no other end takes it twice.
+                self.endingWaits.insert(wait.id)
                 task.deferredWaits.append((wait: wait, state: ended))
             } else {
                 self.endPersonWait(wait, state: ended)

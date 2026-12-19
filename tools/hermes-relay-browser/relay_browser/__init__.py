@@ -525,8 +525,12 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
     # A hand-over, a command refused while the person has the page, or one they took the page over during (the
     # device names the take-over in that result: the agent ends its turn on it and may send nothing that could be
     # refused, so this is the only chance to wait for Give back).
+    # Cloud-first: a command refused because the person has not opened the request yet (needs_person +
+    # handover_pending) is told "a message comes when they are done": that needs a watch too, also when the hand_over
+    # call itself timed out here.
     if handover_id and (action == "hand_over" and result.get("ok") or result.get("error") == "person_in_control"
-                        or result.get("taken_over")):
+                        or result.get("taken_over")
+                        or (result.get("error") == "needs_person" and result.get("handover_pending"))):
         result["waiting_for_person"] = _watch_hand_over(handover_id, base, token,
                                                         result.get("error") == "person_in_control" or bool(result.get("taken_over")))
     if result.get("error") == "client_unavailable" and action not in ("app_report", "page_text") + SNAPSHOT_ACTIONS:
@@ -595,6 +599,10 @@ def _format(action: str, result: dict):
         result["guidance"] = ("The person's cloud browser restarted during this step; whether it took effect is not known. "
                               "Your next command reopens the page at its last address (in the cloud, or on their phone): "
                               "read it again (client_browser_snapshot) and continue.")
+    elif result.get("error") == "cloud_full" and result.get("runs_on") == "cloud":
+        # the service's own capacity check: the page stays in the cloud
+        result["guidance"] = ("The person's cloud browser is full right now; the page stays there. Try this step again "
+                              "in about a minute.")
     elif result.get("error") in ("cloud_full", "refused") or (
             result.get("error") == "interrupted" and result.get("outcome")):
         # The plugin's cloud answers (they carry its outcome); a local stop ("interrupted" without one) is not about
@@ -613,6 +621,9 @@ def _format(action: str, result: dict):
         elif result.get("error") == "person_in_control":
             result["guidance"] = ("The person took the page over themselves: do not take it from them. End your turn; a "
                                   "message comes in this chat when they give it back.")
+        elif result.get("error") == "not_moved" and result.get("handover_ended"):
+            result["guidance"] = ("Your request to the person is ended (they had not opened it, or their phone did not "
+                                  "answer). Your next command reopens the page: continue the task.")
         elif result.get("error") == "not_moved":
             result["guidance"] = ("The page could not go back to the cloud just now; it stays with the person. Ask them "
                                   "to tap Done (Готово) when they are finished, and end your turn.")
@@ -769,6 +780,10 @@ def _finish_watch(watch: dict, state: str) -> None:
             logger.info("relay_browser: wake %s ended %s", watch["id"][:10], state)
             return
         text = _WAKE_PRESENT
+    elif (watch.get("end_view") or {}).get("auto") == "agent":
+        # the agent ended it itself (take_back): its own result said so; no second turn
+        logger.info("relay_browser: hand-over %s ended by the agent's take_back", watch["id"][:12])
+        return
     elif watch.get("confirm_title") and state in _CONFIRM_ENDED:
         text = _CONFIRM_ENDED[state].format(title=watch["confirm_title"])
     else:

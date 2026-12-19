@@ -509,3 +509,78 @@ func TestCloudFirstStartCarriesTheReportedGrant(t *testing.T) {
 		t.Fatalf("the start carries no grant: %v", c["eval"])
 	}
 }
+
+// Review 2, #1: after the hand-over's give-back, the page is being restored on the phone before any report names it:
+// a command then is the person's (person_in_control), never a start commit that pulls the page back under them.
+func TestCloudFirstPageArrivingIsOnThePhone(t *testing.T) {
+	_, p, svc := cloudFirstSetup(t)
+	site := "example.com"
+	epoch, ho := cloudHandOver(t, p, site)
+	if v := svcRoute(p, site, epoch, routePhone, "", tierStandard, ""); v.code != 200 {
+		t.Fatalf("give-back %s", v.raw)
+	}
+	p.cloud.wg.Wait()
+	adopt, _ := json.Marshal(map[string]any{"device_id": deviceA, "site": site, "epoch": routeOf(t, p, site).Epoch})
+	if v := decode(do(p, personID, "POST", "/v2/cloud/adopted", string(adopt))); v.code != 200 {
+		t.Fatalf("adopt %s", v.raw)
+	}
+	r := routeOf(t, p, site)
+	if len(r.Tasks) != 0 || !contains(r.Arriving, botID+"/t1") {
+		t.Fatalf("arriving %+v", r)
+	}
+	commits := svc.count("/v1/committed")
+	cloudCmd(p, cid(7), "snapshot", "t1", nil, 5000)
+	res, _ := get(p, botID, cid(7), "0").body["result"].(map[string]any)
+	if res["error"] != "person_in_control" || res["handover_id"] != ho {
+		t.Fatalf("while restoring: %v", res)
+	}
+	if svc.count("/v1/committed") != commits || routeOf(t, p, site).State != routePhone {
+		t.Fatal("a start commit pulled the page back")
+	}
+	// A report long after the restore began that does not name the page: it never came.
+	p.now = func() time.Time { return time.Now().Add(20 * time.Second) }
+	pageReport(t, p, deviceA, nil, nil)
+	if p.pageOnPhone(personID, botID, "t1") {
+		t.Fatal("still arriving after a report without it")
+	}
+}
+
+// Review 2, #11: take_back while the phone's return commit is landing: the page is on its way to the cloud.
+func TestCloudFirstTakeBackDuringReturn(t *testing.T) {
+	_, p, _ := cloudFirstSetup(t)
+	site := "example.com"
+	epoch, _ := cloudHandOver(t, p, site)
+	if v := svcRoute(p, site, epoch, routePhone, "", tierStandard, ""); v.code != 200 {
+		t.Fatalf("give-back %s", v.raw)
+	}
+	p.cloud.wg.Wait()
+	adopt, _ := json.Marshal(map[string]any{"device_id": deviceA, "site": site, "epoch": routeOf(t, p, site).Epoch})
+	decode(do(p, personID, "POST", "/v2/cloud/adopted", string(adopt)))
+	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "hide_at": time.Now().UnixMilli(), "immediate": true,
+		"sites": []map[string]any{{"site": site, "tasks": []map[string]any{{"bot": botID, "task": "t1", "title": "t1",
+			"url": "https://www.example.com/account", "note": "The person tapped Done."}}}},
+		"allowed_bots": []string{botID}, "pages": []any{}, "features": []string{"cloud_first"}})
+	if v := decode(do(p, personID, "POST", "/v2/cloud/commit", string(b))); v.code != 200 {
+		t.Fatalf("commit %d %s", v.code, v.raw)
+	}
+	p.cloud.wg.Wait()
+	cloudCmd(p, cid(8), "take_back", "t1", nil, 5000)
+	res, _ := get(p, botID, cid(8), "0").body["result"].(map[string]any)
+	if res["ok"] != true || res["runs_on"] != routeCloud {
+		t.Fatalf("take_back during the return: %v", res)
+	}
+	if p.activeTaskHandOver(personID, botID, "t1") == nil {
+		t.Fatal("the plugin ended the hand-over the phone ends after its commit")
+	}
+}
+
+func TestValidDoneURL(t *testing.T) {
+	for s, want := range map[string]bool{
+		"https://example.com/done*": true, "http://localhost:8080/x": true, "https://*.example.com/ok": true,
+		"https://*": false, "http*": false, "https://*/x": false, "javascript:alert(1)": false, "": false, "https://com": false,
+	} {
+		if validDoneURL(s) != want {
+			t.Errorf("validDoneURL(%q) != %v", s, want)
+		}
+	}
+}

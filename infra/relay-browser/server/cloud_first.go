@@ -24,6 +24,10 @@ const (
 	visibleSiteFresh = 10 * time.Minute
 	featureCloudFirstDevice = "cloud_first"
 	maxReportedPages        = 64
+	// arrivingWindow: a page a device is restoring for the person counts as on the phone this long, until a report
+	// names it (or a report well after the restore began does not).
+	arrivingWindow = 60 * time.Second
+	arrivingReportGrace = 15 * time.Second
 	// seedWait: how long the service waits for a present device's cookies before a start takeover.
 	seedWaitMS = 2500
 )
@@ -136,16 +140,39 @@ func (p *Plugin) cloudFirstDevice(user string) bool {
 	return false
 }
 
-// pageOnPhone: a device reports the task's page.
+// pageOnPhone: a device reports the task's page, or is restoring it for the person (its route gave it back for a
+// hand-over or Bring back, or a device adopted it, and no report since says otherwise: review 2, #1).
 func (p *Plugin) pageOnPhone(user, bot, task string) bool {
-	for _, r := range p.freshReports(user) {
+	reports := p.freshReports(user)
+	for _, r := range reports {
 		for _, pg := range r.Pages {
 			if pg.Bot == bot && pg.Task == task {
 				return true
 			}
 		}
 	}
-	return false
+	t := p.readCloudTask(user, bot, task)
+	if t == nil || t.Site == "" {
+		return false
+	}
+	rt, _, _ := p.readRoute(user, t.Site)
+	return p.pageArriving(rt, reports, bot, task)
+}
+
+// pageArriving: the task's page is being restored on a phone (see cloudRoute.Arriving).
+func (p *Plugin) pageArriving(rt *cloudRoute, reports map[string]phoneReport, bot, task string) bool {
+	now := p.clock().UnixMilli()
+	if rt == nil || rt.State != routePhone || rt.ArrivingAt == 0 || now-rt.ArrivingAt >= arrivingWindow.Milliseconds() ||
+		!contains(rt.Arriving, bot+"/"+task) {
+		return false
+	}
+	for _, r := range reports {
+		// a report sent well after the restore began that does not name the page: it did not come (closed, failed)
+		if r.At-rt.ArrivingAt > arrivingReportGrace.Milliseconds() {
+			return false
+		}
+	}
+	return true
 }
 
 // siteOnPhone: another task's page, or the person's own page on screen, is on a phone on this site (one holder).
@@ -184,9 +211,8 @@ func (p *Plugin) noteTaskHandOver(h *handOverRecord) {
 		_, _ = p.API.KVSetWithOptions(key, []byte(h.ID), model.PluginKVSetOptions{ExpireInSeconds: int64(handOverTTL / time.Second)})
 		return
 	}
-	if raw, _ := p.kvGet(key); string(raw) == h.ID {
-		_ = p.API.KVDelete(key)
-	}
+	// only this hand-over's entry: a newer hand-over of the task written meanwhile stays (review 2, #22)
+	_, _ = p.API.KVSetWithOptions(key, nil, model.PluginKVSetOptions{Atomic: true, OldValue: []byte(h.ID)})
 }
 
 // activeTaskHandOver: the task's hand-over the person has not ended (nil when none).
@@ -247,6 +273,14 @@ func (p *Plugin) handOverAnswer(rec *commandRecord) (string, map[string]any) {
 	if h == nil {
 		return "", nil
 	}
+	if t := p.readCloudTask(rec.User, rec.Bot, rec.Task); t != nil && t.Site != "" {
+		// The phone is returning the page (its immediate commit names the task) and ends the hand-over once the commit
+		// lands: the command is held on the route like any other (review 2, #11).
+		if rt, _, _ := p.readRoute(rec.User, t.Site); rt != nil && rt.held() && rt.Origin == reasonReturn && rt.Since >= h.Started &&
+			rt.taskIndex(rec.Bot, rec.Task) >= 0 {
+			return "", nil
+		}
+	}
 	extra := map[string]any{"handover_id": h.ID, "handover_kind": kindHandOver}
 	// The page is on no device yet: the cloud gave it back for the hand-over and the person has not opened it.
 	pending := !p.pageOnPhone(rec.User, rec.Bot, rec.Task)
@@ -268,7 +302,34 @@ func (p *Plugin) restartInCloud(user, bot, task string) bool {
 	}
 	rec := &commandRecord{User: user, Bot: bot, Task: task, TaskTitle: t.Title}
 	rec.Site, rec.cloudTier = t.Site, cp.tier
+	rt, _, _ := p.readRoute(user, t.Site)
+	if p.cloudStartRefusal(cp, rt, rec, p.clock()) != "" {
+		return false // refused, full, another page of the site on a phone, the bot not allowed (review 2, #14)
+	}
 	return p.startCommit(rec)
+}
+
+// validDoneURL: a hand-over's done_url names a page: http(s), a host that is not a bare wildcard (review 2, #16).
+func validDoneURL(s string) bool {
+	s = strings.TrimSpace(s)
+	rest := ""
+	switch {
+	case strings.HasPrefix(s, "https://"):
+		rest = s[len("https://"):]
+	case strings.HasPrefix(s, "http://"):
+		rest = s[len("http://"):]
+	default:
+		return false
+	}
+	host := rest
+	if i := strings.IndexAny(host, "/?#"); i >= 0 {
+		host = host[:i]
+	}
+	host = strings.TrimSuffix(strings.Split(host, ":")[0], ".")
+	if strings.Contains(host, "*") {
+		host = strings.TrimLeft(host, "*.")
+	}
+	return strings.Contains(host, ".") || host == "localhost"
 }
 
 // MARK: the seed

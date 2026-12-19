@@ -102,6 +102,10 @@ type cloudRoute struct {
 	Origin string `json:"origin,omitempty"`
 	// Fresh: "<bot>/<task>" of tasks a start commit opened for the first time (no move note on their first result).
 	Fresh []string `json:"fresh,omitempty"`
+	// Arriving, ArrivingAt: "<bot>/<task>" of pages a device is restoring for the person (a hand-over or Bring back
+	// gave the site back, or a device adopted it) before any page report names them (review 2, #1).
+	Arriving   []string `json:"arriving,omitempty"`
+	ArrivingAt int64    `json:"arriving_at,omitempty"`
 }
 
 const (
@@ -216,6 +220,18 @@ func (p *Plugin) updateRoute(user, site string, change func(r *cloudRoute) bool)
 func (r *cloudRoute) setState(state, device string, now int64) {
 	r.State, r.Device, r.Epoch, r.Since = state, device, r.Epoch+1, now
 	r.PendingTakeback, r.BringBackBy, r.Seed = false, "", false
+	r.Arriving, r.ArrivingAt = nil, 0
+}
+
+// noteArriving: the route's tasks are being restored on a phone now (kept past the emptying of Tasks).
+func (r *cloudRoute) noteArriving(now int64) {
+	if len(r.Tasks) == 0 {
+		return
+	}
+	r.Arriving, r.ArrivingAt = nil, now
+	for _, t := range r.Tasks {
+		r.Arriving = append(r.Arriving, t.Bot+"/"+t.Task)
+	}
 }
 
 // stateOnlyReason: a cloud-first give-back for this reason returns the site's state without reopening its pages on
@@ -726,6 +742,9 @@ func (p *Plugin) handleCloudAdopted(w http.ResponseWriter, r *http.Request, acto
 		}
 		rt.PendingTakeback = false
 		rt.Device, rt.PhoneDevice = in.DeviceID, in.DeviceID
+		if rt.CloudFirst {
+			rt.noteArriving(p.clock().UnixMilli())
+		}
 		rt.Tasks = []routeTask{} // the device has them now
 		return true
 	})
@@ -1055,6 +1074,9 @@ func (p *Plugin) handleSvcRoute(w http.ResponseWriter, r *http.Request) {
 			// unavailable) left the phone's pages alive: nothing to take back.
 			gaveBack := from == routeCloud || (from == routeMoving && rt.Failed == "")
 			rt.PendingTakeback = gaveBack && !(askedBy != "" && askedBy == device)
+			if rt.CloudFirst && gaveBack && !stateOnlyReason(in.Reason) {
+				rt.noteArriving(now)
+			}
 			if !rt.PendingTakeback {
 				rt.Tasks = []routeTask{} // no device needs them: a later commit names the tasks again
 			} else if rt.CloudFirst && stateOnlyReason(in.Reason) && !anyHandOver(rt.Tasks) {

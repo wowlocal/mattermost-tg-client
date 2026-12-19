@@ -329,6 +329,7 @@ class Cloud:
         self.store = Store(args.state_dir, secret)
         self.plugin = Plugin(args.plugin_url, secret)
         self.shadows = {}          # (user, site) -> Shadow
+        self.early_seeds = {}      # (user, site) -> (epoch, body, t): a seed that came before its commit
         self.holds = {}            # (user, site) -> Hold
         self.devices = {}          # (user, device) -> Device
         self.engine = None
@@ -570,6 +571,9 @@ class Cloud:
         async with h.busy:
             if h.state != "cloud":
                 return
+            if reason in ("idle", "idle_end") and (h.queued or not h.last_command or
+                                                   now() - h.last_command < (CLOUD_FIRST_IDLE_S if reason == "idle_end" else IDLE_GIVEBACK_S)):
+                return                                         # a command came meanwhile: not idle (review 2, #19)
             h.state = "returning"
             t0 = now()
             held = []
@@ -761,7 +765,12 @@ class Cloud:
         """A site held without a live page (a restart, the engine gone): its checkpoint into the mailbox, the route →
         the phone. The checkpoint is dropped only once the route is the phone's. True when it is."""
         final = self.final_of_checkpoint(site, ck, epoch)
+        # as give_back: a generation, and the jar from the checkpoint (it holds tokens rotated since the jar was
+        # written: the next cloud-first start must not replay spent ones, review 2, #8)
+        final["gen"] = int(now() * 1000)
         self.store.put_indexed("mail", user, site, final)
+        self.store.put("jar", user, site, {"cookies": final["cookies"], "origins": final["origins"], "t": now(),
+                                           "gen": final["gen"]})
         st, r = await self.route_until_answered(user, site, epoch if epoch is not None else (ck.get("epoch") or 0), "phone",
                                                 device or ck.get("device") or "", failed, failed=failed)
         back = self.back_on_phone(st, r)
@@ -843,6 +852,9 @@ class Cloud:
         h.seed_from = now()
         h.seed_until = now() + min(wait, 5000) / 1000.0 if wait > 0 else 0.0
         h.seeded = False
+        early = self.early_seeds.pop((h.user, h.site), None)
+        if early and early[0] == h.epoch and now() - early[2] < 30:
+            self.apply_seed(h.user, h.site, early[1])
 
     async def h_committed(self, req):
         b = await self.body(req)
@@ -1192,7 +1204,13 @@ class Cloud:
     def apply_seed(self, user, site, b):
         """The seed's merge (h_seed): (status, answer)."""
         h = self.holds.get((user, site))
-        if not h or h.state != "committed" or int(b.get("epoch") or 0) != h.epoch:
+        epoch = int(b.get("epoch") or 0)
+        if (not h or h.state in ("idle", "phone") or epoch > h.epoch) and epoch > 0:
+            # the device heard of the start before the plugin's /v1/committed reached this tier: kept for that epoch
+            # and merged when the commit arrives (review 2, #9)
+            self.early_seeds[(user, site)] = (epoch, b, now())
+            return 202, {"ok": True, "buffered": True}
+        if not h or h.state != "committed" or epoch != h.epoch:
             return 409, {"ok": False, "error": "not_waiting", "state": h.state if h else None}
         if h.seeded:
             return 200, {"ok": True, "kept": "first"}
@@ -1204,7 +1222,9 @@ class Cloud:
         sh = self.shadows.get((user, site))
         jar = self.store.get("jar", user, site) or {}
         cloud = dict(sh.cookies) if sh and sh.cookies else {H.cookie_wire_key(c): c for c in jar.get("cookies") or [] if H.in_site(c, site)}
-        phone_newer = int(b.get("applied_gen") or 0) >= int(jar.get("gen") or 0)
+        # a jar written before generations: its time stands for one (the phone's spent tokens never win over it)
+        jar_gen = int(jar.get("gen") or int(float(jar.get("t") or 0) * 1000))
+        phone_newer = int(b.get("applied_gen") or 0) >= jar_gen
         merged = dict(cloud)
         for k, c in phone.items():
             if phone_newer or k not in merged:

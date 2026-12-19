@@ -147,6 +147,19 @@ public final class RelayAgentBrowserStore {
         return taken
     }
 
+    /// The person-waits of one task, left in the store (cloud-first: they end once the page's return is answered, and a
+    /// relaunch meanwhile still ends them as app_lost). `excluding`: waits already on their way out.
+    func personWaits(task: String, excluding: Set<String>) -> [PersonWait] {
+        return self.personWaits.values.filter { ($0.task == nil || $0.task == task) && !excluding.contains($0.id) }
+    }
+
+    /// One wait leaves the store (its end was sent).
+    func removePersonWait(_ id: String) {
+        if self.personWaits.removeValue(forKey: id) != nil {
+            self.save()
+        }
+    }
+
     private func save() {
         let encoder = JSONEncoder()
         self.defaults.set(try? encoder.encode(self.pending), forKey: self.pendingKey)

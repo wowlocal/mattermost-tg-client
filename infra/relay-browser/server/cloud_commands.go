@@ -328,27 +328,29 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 	if opens {
 		rec.openURL, _ = args["url"].(string)
 	}
+	if rec.Action == "take_back" && taskSite != "" {
+		// The page is the cloud's already, or on its way there (a return the phone committed): nothing to move.
+		h := p.activeTaskHandOver(rec.User, rec.Bot, rec.Task)
+		if rt, _, _ := p.readRoute(rec.User, taskSite); rt != nil && rt.held() && rt.taskIndex(rec.Bot, rec.Task) >= 0 &&
+			(h == nil || (rt.Origin == reasonReturn && rt.Since >= h.Started)) {
+			rec.cloudOK = map[string]any{"ok": true, "runs_on": routeCloud, "moved": rt.State != routeCloud,
+				"outcome": "the page already runs in the person's cloud browser (or is on its way there): read it before acting"}
+			return
+		}
+	}
 	if rec.Action == "take_back" && cp.cloudFirst() && p.activeTaskHandOver(rec.User, rec.Bot, rec.Task) != nil && !p.pageOnPhone(rec.User, rec.Bot, rec.Task) {
 		// The person never opened the request: it ends, and the task starts in the cloud again from its last state.
 		p.endTaskHandOver(rec.User, rec.Bot, rec.Task, "done", "agent")
 		moved := p.restartInCloud(rec.User, rec.Bot, rec.Task)
-		rec.cloudOK = map[string]any{"ok": true, "runs_on": routeCloud, "moved": moved,
+		rec.cloudOK = map[string]any{"ok": true, "runs_on": routeCloud, "moved": moved, "handover_ended": true,
 			"outcome": "the person had not opened your request; it is ended and the page runs in the cloud again: read it before acting"}
 		if !moved {
-			rec.cloudOK = map[string]any{"ok": false, "error": "not_moved", "runs_on": routePhone,
-				"outcome": "the request is ended, but the cloud browser could not take the page just now"}
+			rec.cloudOK = map[string]any{"ok": false, "error": "not_moved", "runs_on": routePhone, "handover_ended": true,
+				"outcome": "the request is ended (no card is left for the person); your next command reopens the page"}
 		}
 		return
 	}
-	if rec.Action == "take_back" && taskSite != "" {
-		// The page is the cloud's already (the task is on its site's held route): nothing to move.
-		if rt, _, _ := p.readRoute(rec.User, taskSite); rt != nil && rt.held() && rt.taskIndex(rec.Bot, rec.Task) >= 0 {
-			rec.cloudOK = map[string]any{"ok": true, "runs_on": routeCloud, "moved": false,
-				"outcome": "the page already runs in the person's cloud browser"}
-			return
-		}
-	}
-	if cp.cloudFirst() {
+	if cp.cloudFirst() && p.cloudFirstDevice(rec.User) {
 		if code, extra := p.handOverAnswer(rec); code != "" {
 			// The task's hand-over is active (docs/relay-cloud-first.md, review #4): the bot waits for its end; nothing
 			// is published or held, and no missed ack moves the page back to the cloud under the person.
@@ -664,7 +666,23 @@ func (p *Plugin) cloudMissedAck(rec *commandRecord) bool {
 		return false
 	}
 	if p.activeTaskHandOver(rec.User, rec.Bot, rec.Task) != nil {
-		return false // the person has the page (or is about to): it never moves back under them
+		if rec.Action != "take_back" || !p.cloudPersonFor(rec.User).cloudFirst() {
+			return false // the person has the page (or is about to): it never moves back under them
+		}
+		// The agent takes the page back and the phone that has it does not answer (asleep, gone): the request ends and
+		// the task starts in the cloud again from its last state; the phone closes its copy when it wakes (the site is
+		// committed by a start).
+		p.endTaskHandOver(rec.User, rec.Bot, rec.Task, "done", "agent")
+		moved := p.restartInCloud(rec.User, rec.Bot, rec.Task)
+		return p.cloudAnswer(rec.ID, func(r *commandRecord) bool { return r.State == stateSent && r.Target == "" },
+			func(r *commandRecord) map[string]any {
+				if !moved {
+					return map[string]any{"ok": false, "error": "not_moved", "runs_on": routePhone, "handover_ended": true,
+						"outcome": "the person's phone did not answer; the request is ended and your next command reopens the page"}
+				}
+				return map[string]any{"ok": true, "runs_on": routeCloud, "moved": true, "handover_ended": true,
+					"outcome": "the person's phone did not answer; the request is ended and the page runs in the cloud again from its last state: read it before acting"}
+			})
 	}
 	cp := p.cloudPersonFor(rec.User)
 	if !cp.active() || cp.keptOnPhone(rec.Site) || !p.taskAdmitted(rec.User, rec.Bot, rec.Task) || !p.cloudReachable(cp.tier) {
@@ -1254,6 +1272,9 @@ func (p *Plugin) cloudAfterResult(rec *commandRecord, body []byte) {
 				reason = msg
 			}
 			doneURL, _ := hargs["done_url"].(string)
+			if !validDoneURL(doneURL) {
+				doneURL = ""
+			}
 			handover = &routeHandover{ID: id, Message: trimRunes(reason, 500), DoneURL: trimRunes(doneURL, 2048)}
 			if idx, ok := hargs["index"].(float64); ok {
 				i := int(idx)
@@ -1390,6 +1411,12 @@ func (p *Plugin) cloudView(body map[string]any, rec *commandRecord, result json.
 	put("runs_on", runsOn)
 	if tier != "" {
 		put("cloud_tier", tier)
+	}
+	if runsOn == routePhone {
+		// cloud-first: why this task runs on the phone (review 2, #21)
+		if why := stringArg(rec.Event, "cloud_fallback"); why != "" {
+			put("cloud_fallback", why)
+		}
 	}
 	if rec.MoveNote != "" {
 		note := rec.MoveNote

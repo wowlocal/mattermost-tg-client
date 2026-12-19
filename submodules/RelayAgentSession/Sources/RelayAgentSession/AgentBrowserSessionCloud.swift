@@ -125,6 +125,12 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// Sites whose commit got no answer (a timeout, a 5xx): their pages stay fenced and their queued commands aside
     /// until the routes say whether the plugin committed them.
     var unresolvedCommits: [String: UnresolvedCommit] = [:]
+    /// Cloud-first returns whose commit got no answer: told once the routes settle it.
+    var returnsAwaitingRoutes: [String: [(Bool) -> Void]] = [:]
+    /// The plugin's refusal code of the last commit per site (a return's row note says why).
+    var lastCommitRefused: [String: String] = [:]
+    /// Task pages being restored here, and their sites (in the page report before their web view has the site).
+    var restoringSites: [String: String] = [:]
     var allowedBotsCheck: Task<Void, Never>?
     /// Sites that refused the cloud, and when (24 hours).
     var refusedAt: [String: Date] = [:]
@@ -481,13 +487,16 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return
         }
         var landed = false
+        var awaitingRoutes = false
         defer {
             self.committing.removeAll()
             if returning == nil {
                 self.sync.inBackgroundTask = false
                 self.endBackgroundTask()
             }
-            done?(landed)
+            if !awaitingRoutes {
+                done?(landed)
+            }
         }
         // The budget from the hide (CloudCommitBudget): the request leaves within about 4 s whatever a phase waits for
         // (a backgrounded page's JavaScript may not answer at all). Each phase's time goes into the log and lastCommit.
@@ -610,6 +619,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 if let refused = route.refused {
                     // Not committable on the server's side: the route stays phone and the page here goes on.
                     self.note("commit: \(route.site) refused (\(refused))")
+                    self.lastCommitRefused[route.site] = refused
                     for (task, site) in tasks where site == route.site {
                         self.unfence(task.key.id)
                     }
@@ -655,6 +665,13 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             self.lastResolvedLanded = []
             if !self.unresolvedCommits.isEmpty {
                 self.note("commit: \(self.unresolvedCommits.keys.sorted().joined(separator: ",")) unresolved; fenced until the routes answer")
+                let open = Set(tasks.map { $0.site }).filter { self.unresolvedCommits[$0] != nil }
+                if returning != nil, let done, let site = open.first, open.count == 1 {
+                    // A return with no answer is neither landed nor failed: the hand-over stays open and the page fenced
+                    // until the routes settle it (review 2, #4).
+                    self.returnsAwaitingRoutes[site, default: []].append(done)
+                    awaitingRoutes = true
+                }
             }
         }
         self.lastCommit = ["hideAt": hideAt, "sites": sites.keys.sorted(), "committed": committedSites, "interrupted": interrupted.map { $0.id }, "released": released, "allowedBots": allowedBots.count, "ms": Int(Date().timeIntervalSince(started) * 1000), "phases": phases, "pages": outcomes]
@@ -705,9 +722,18 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return
         }
         let now = Int64(Date().timeIntervalSince1970 * 1000.0)
+        var settled: [(waiters: [(Bool) -> Void], landed: Bool)] = []
         for (site, commit) in self.unresolvedCommits {
             let route = self.routes.route(site: site)
-            switch CloudFence.commitOutcome(route: route, deviceId: self.deviceId) {
+            let outcome = CloudFence.commitOutcome(route: route, deviceId: self.deviceId)
+            if let waiters = self.returnsAwaitingRoutes.removeValue(forKey: site) {
+                if case .landed = outcome {
+                    settled.append((waiters: waiters, landed: true))
+                } else {
+                    settled.append((waiters: waiters, landed: false))
+                }
+            }
+            switch outcome {
             case .landed:
                 let ids = commit.taken.flatMap { $0.commands.map { $0.id } }
                 for id in ids {
@@ -731,6 +757,11 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             }
         }
         self.unresolvedCommits.removeAll()
+        for item in settled {
+            for waiter in item.waiters {
+                waiter(item.landed)
+            }
+        }
     }
 
     /// The pages' merge bases as the sync has them now, kept (and saved) for their take-back.
@@ -1098,8 +1129,10 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         let routeTasks = before?.tasks ?? self.pending.entry(site: site)?.tasks ?? []
         let keys = routeTasks.map { $0.key }
         self.restoreGate.begin(keys)
+        self.beginRestoring(keys, site: site)
         defer {
             self.restoreGate.end(keys)
+            self.endRestoring(keys)
             self.bringingBack.remove(site)
             if let again = self.bringBackAgain.removeValue(forKey: site), let route = self.routes.route(site: site), !route.heldBy(device: self.deviceId) {
                 Task { @MainActor in
@@ -1209,8 +1242,10 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         self.bringingBack.insert(site)
         let keys = entry.tasks.map { $0.key }
         self.restoreGate.begin(keys)
+        self.beginRestoring(keys, site: site)
         defer {
             self.restoreGate.end(keys)
+            self.endRestoring(keys)
             self.bringingBack.remove(site)
         }
         guard !entry.tasks.isEmpty else {
@@ -1327,13 +1362,16 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return
         }
         let container = self.session?.screens?.windowContainerView
-        self.noteApplied(site: site, mailbox: mailbox)
         let applied = await CloudTransfer.applyWithoutPage(mailbox, mirrors: self.mirrors, filter: CloudImportFilter(sites: mailbox.filterSites(site), hosts: [site]), dataStore: store, attach: { webView in
             guard let container else { return }
             webView.alpha = 0.01
             webView.isUserInteractionEnabled = false
             container.insertSubview(webView, at: 0)
         })
+        if applied.failed.isEmpty {
+            // only what was written is this device's generation (review 2, #7)
+            self.noteApplied(site: site, mailbox: mailbox)
+        }
         self.note("take back \(site): \(why); no page reopened (\(applied.summary))")
         if !applied.failed.isEmpty {
             self.note("take back \(site): storage not written for \(applied.failed.joined(separator: ", ")) (cookies only there)")
@@ -1453,7 +1491,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 return session.task(id: key) !== task
             }
             let applied = await CloudTransfer.apply(mailbox, page: page ?? CloudMailbox.Page(bot: routeTask.bot, task: routeTask.task, url: routeTask.url), mirror: mirror, filter: CloudImportFilter(sites: mailbox.filterSites(site), hosts: hosts), to: webView, cancelled: closed)
-            self.noteApplied(site: site, mailbox: mailbox)
+            if applied.failed.isEmpty, !closed() {
+                self.noteApplied(site: site, mailbox: mailbox)
+            }
             self.mirrors[key] = nil
             if closed() {
                 // The bot closed the task during the take-back: no page is kept for it.
@@ -1477,6 +1517,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             task.handOverMessage = String((handover.message ?? "\(task.botName) needs you to finish something on this page. Tap Done when you're finished.").prefix(400))
             task.handOverIndex = handover.index
             task.doneURL = handover.doneURL
+            task.doneURLStart = routeTask.url ?? browser.agentPageWebView?.url?.absoluteString
             session.store.addPersonWait(RelayAgentBrowserStore.PersonWait(id: handover.id, kind: "hand_over", bot: routeTask.bot, channel: routeTask.channel, task: key))
             session.showBar(task, on: browser)
             session.givePersonThePage(task, browser)

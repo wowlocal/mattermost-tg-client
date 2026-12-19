@@ -107,6 +107,8 @@ final class AgentTask {
     // Cloud-first (docs/relay-cloud-first.md).
     /// The hand-over's `done_url`: the page reaching it ends the hand-over for the person.
     var doneURL: String?
+    /// The page's address when the hand-over began: reaching it again does not end the hand-over (done_url).
+    var doneURLStart: String?
     /// The page is going back to the cloud: no command runs here meanwhile (they go as released in the commit).
     var returningToCloud = false
     /// The ends of the person's time with the page wait for the return's commit (so the bot's next command is held for

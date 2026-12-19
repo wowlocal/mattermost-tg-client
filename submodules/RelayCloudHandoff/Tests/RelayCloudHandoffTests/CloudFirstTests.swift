@@ -68,6 +68,8 @@ final class CloudFirstTests: XCTestCase {
         let old = try JSONDecoder().decode(CloudMailbox.self, from: Data(#"{"site":"a.com","epoch":1}"#.utf8))
         XCTAssertEqual(old.gen, 0)
         XCTAssertEqual(old.filterSites("a.com"), ["a.com"])
+        let suffix = try JSONDecoder().decode(CloudMailbox.self, from: Data(#"{"site":"a.com","epoch":1,"extra_sites":["github.io","co.uk"]}"#.utf8))
+        XCTAssertEqual(suffix.filterSites("a.com"), ["a.com"], "a public suffix is never a cookie site")
     }
 
     func testReportAndRequests() throws {
@@ -101,5 +103,13 @@ final class CloudFirstTests: XCTestCase {
         XCTAssertFalse(CloudDoneURL.matches(nil, url: u))
         XCTAssertFalse(CloudDoneURL.matches("https://github.com/", url: URL(string: "about:blank")))
         XCTAssertFalse(CloudDoneURL.matches("https://evil.example/*github.com", url: u))
+        // review 2, #16: no bare wildcard hosts, a prefix ends at a boundary
+        XCTAssertFalse(CloudDoneURL.matches("https://*", url: u))
+        XCTAssertFalse(CloudDoneURL.matches("http*", url: u))
+        XCTAssertFalse(CloudDoneURL.matches("https://*/*", url: u))
+        XCTAssertFalse(CloudDoneURL.matches("https://github.com", url: URL(string: "https://github.com.evil.example/settings/profile")))
+        XCTAssertTrue(CloudDoneURL.matches("https://github.com", url: URL(string: "https://github.com/settings")))
+        XCTAssertFalse(CloudDoneURL.matches("https://github.com/settings/prof", url: u))
+        XCTAssertTrue(CloudDoneURL.matches("http://localhost:8080/done", url: URL(string: "http://localhost:8080/done?x=1")))
     }
 }

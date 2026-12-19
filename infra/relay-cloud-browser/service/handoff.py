@@ -188,7 +188,10 @@ async def export_state(es, site, partitions=None):
     url = u.get("url") or ""
     here = site_of_url(url) if url.startswith("http") else ""
     extra = here if here and here != site and not host_in_site(here, site) else ""
-    cookies = [c for c in await es.cookies() if in_site(c, site) or (extra and in_site(c, extra))]
+    # the other site's cookies: only those the main frame's own host gets (the service's site rule is rough: a page on
+    # x.github.io must not bring every github.io cookie; review 2, #18)
+    host = (urlparse(url).hostname or "") if extra else ""
+    cookies = [c for c in await es.cookies() if in_site(c, site) or (extra and host_matches(c.get("domain"), host))]
     for c in cookies:
         if not c.get("partition") and partitions and cookie_key(c) in partitions:
             c["partition"] = partitions[cookie_key(c)]

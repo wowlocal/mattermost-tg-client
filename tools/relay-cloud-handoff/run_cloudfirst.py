@@ -45,6 +45,9 @@ def load_cases(kind):
     return [RC.real_case(c) for c in mod.CASES]
 
 
+BUNDLE_ID = "org.relaychat.Relay"
+
+
 class MojoPhone:
     """The iOS simulator on Mojo, through the shared QA agent (tools/relay_qa/mojo_agent.py on port 8871)."""
 
@@ -57,8 +60,11 @@ class MojoPhone:
         self.d.op("button", name="home")
 
     def foreground(self):
-        # simctl launch of a running app brings it to the front (the agent's own launch terminates it first)
-        self.d.op("openurl", url="relay://")
+        # `simctl launch` of a running app brings it to the front without restarting it (the agent's launch op
+        # terminates first; openurl relay:// leaves iOS's «Открыть в приложении?» prompt over the app)
+        import qa
+        qa.mojo_sh("export DEVELOPER_DIR=$HOME/Applications/Xcode.app/Contents/Developer; xcrun simctl launch %s %s >/dev/null"
+                   % (self.udid, BUNDLE_ID), timeout=60)
 
     def launch(self):
         self.d.op("launch")

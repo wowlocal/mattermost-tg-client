@@ -726,17 +726,47 @@ public struct CloudSeedRequest: Codable, Equatable {
 /// `done_url` of a hand-over (cloud-first): the page the person should end on, as a prefix or with `*` (any run of
 /// characters). A bare `*` (or empty) never matches: it would end every hand-over at once.
 public enum CloudDoneURL {
+    /// A pattern names a page: http(s), with a host that has a letter or digit and a dot (or is localhost), not a bare
+    /// wildcard (`https://*`, `http*` match nothing; review 2, #16).
+    public static func isValid(_ pattern: String) -> Bool {
+        let p = pattern.lowercased()
+        let rest: Substring
+        if p.hasPrefix("https://") {
+            rest = p.dropFirst(8)
+        } else if p.hasPrefix("http://") {
+            rest = p.dropFirst(7)
+        } else {
+            return false
+        }
+        var host = rest.prefix { !"/?#".contains($0) }
+        if let colon = host.firstIndex(of: ":") {
+            host = host[..<colon]
+        }
+        let named = host.replacingOccurrences(of: "*", with: "").trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard named.contains(where: { $0.isLetter || $0.isNumber }) else {
+            return false
+        }
+        return named.contains(".") || named == "localhost"
+    }
+
+    /// The text after a matched prefix starts a new part of the address (or the prefix ends in `/`).
+    static func atBoundary(_ prefix: Substring, _ rest: Substring) -> Bool {
+        guard let next = rest.first else {
+            return true
+        }
+        return prefix.hasSuffix("/") || "/?#:".contains(next)
+    }
+
     public static func matches(_ pattern: String?, url: URL?) -> Bool {
         guard let pattern = pattern?.trimmingCharacters(in: .whitespacesAndNewlines), !pattern.isEmpty, let url else {
             return false
         }
-        let bare = pattern.replacingOccurrences(of: "*", with: "")
-        guard bare.count >= 4, let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
+        guard CloudDoneURL.isValid(pattern), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
             return false
         }
         let text = url.absoluteString
         if !pattern.contains("*") {
-            return text.hasPrefix(pattern) || text == pattern
+            return text.hasPrefix(pattern) && CloudDoneURL.atBoundary(Substring(pattern), Substring(text).dropFirst(pattern.count))
         }
         // A glob: the parts in order, the first at the start; a pattern ending without * may also be followed by more
         // of the URL (a prefix).
@@ -750,6 +780,10 @@ public enum CloudDoneURL {
                 guard let r = rest.range(of: part) else { return false }
                 rest = rest[r.upperBound...]
             }
+        }
+        // a pattern that ends with text (not *): that text ends at a boundary
+        if let last = parts.last, !last.isEmpty {
+            return CloudDoneURL.atBoundary(Substring(last), rest)
         }
         return true
     }
@@ -1014,7 +1048,8 @@ public struct CloudMailbox: Codable, Equatable {
 
     /// The import filter's sites for this bundle: the route's and the extra ones.
     public func filterSites(_ site: String) -> Set<String> {
-        return Set([site] + self.extraSites.filter { !$0.isEmpty })
+        // a public suffix (github.io) is never a site to take cookies for (review 2, #18)
+        return Set([site] + self.extraSites.filter { !$0.isEmpty && !CloudSite.isPublicSuffix($0) })
     }
 
     /// The entry of one task's page, if the cloud had one.

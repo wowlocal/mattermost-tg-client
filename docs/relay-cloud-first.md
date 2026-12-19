@@ -280,3 +280,33 @@ Where a decision changes a section above, this table wins.
 | 15 | Committed cloud-first tasks are invisible in the chip and the consent list (minor) | **Accepted.** Committed `cloud_first` routes count as remote tasks ("в облаке", moving glyph) and in `continue_tasks`. |
 | 16 | `take_back` during the person's own Take over; `done_url` matching (minor) | **Accepted.** `take_back` during a Take over the person started answers `person_in_control`. `done_url` matches only a finished main-frame navigation after the restore, and a bare `*` is refused. |
 | 17 | `seed_wait_ms` on Mattermost status; socket fence on a hand-over page; `cloudReachable` latency (minor) | **Accepted.** The seed wait is given when a device reported in the last 2 h and `/v2/presence` is fresh; a person-held page is never socket-fenced. `cloudReachable` stays (cached 15 s). |
+
+## Review 2 (independent review of the full diff, 2026-12-19) and fixes
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | A page being restored for the person was on no report: a held command restarted the task in the cloud under them | Plugin: the route keeps `arriving` (tasks, time) when a hand-over/Bring back gives the site back or a device adopts it; `pageOnPhone` counts it for 60 s unless a report 15 s later leaves it out. Devices report restoring pages from the restore's start |
+| 2 | Deferred hand-over ends lived only in memory during the return | They stay in the store (marked ending) until their end is sent; a relaunch ends them `app_lost` |
+| 3 | iOS return without a background task | `CloudReturnBackgroundTask` around the return |
+| 4 | A return with no answer was treated as failed | Third outcome: the hand-over stays open and the page fenced until the routes settle the commit |
+| 5 | A return could commit a site while another task's page there is the person's | `shouldReturn` refuses it |
+| 6 | Android: a failed takeover after a landed return left the page fenced with the old card | Android fix (not remembered as away; un-fenced in place) |
+| 7 | The applied jar generation was noted before (or regardless of) the write | Noted only after a write without failures |
+| 8 | The restart give-back wrote no `gen` and left the jar stale | It stamps `gen` and writes the jar from the checkpoint |
+| 9 | A seed before the service heard of the commit was lost | The service keeps a seed of a later epoch until the commit; devices retry for ~2.4 s and mark a seed sent only when taken |
+| 10 | Hermes registered no watch for `needs_person` + `handover_pending` | It does |
+| 11 | take_back and commands during the return window got the wrong answers | A route the return committed after the hand-over began holds them (take_back answers `runs_on: cloud`); `handover_ended` with its own guidance |
+| 12 | `cloud_full` guidance assumed the phone | With `runs_on: cloud`: retry in about a minute |
+| 13 | «Взять управление» on a second task of a site | Waits for the site's running Bring back |
+| 14 | `restartInCloud` skipped the start checks | It runs `cloudStartRefusal` |
+| 15 | The pending refusal hit old builds | Only for a person with a cloud-first device |
+| 16 | `done_url` too loose | Plugin and devices refuse wildcard hosts; a prefix ends at a boundary; the hand-over's own page never ends it |
+| 17 | Old jars without `gen` let the phone win | The jar's time stands for its generation |
+| 18 | `extra_sites` could name a public suffix | The service exports only cookies of the main frame's host; devices drop suffix sites |
+| 19 | `idle_end` could race a command acked just before | Re-checked under the hold's lock |
+| 20 | The watcher reported the agent's own take_back as the person's end | No injection when `auto: agent` |
+| 21 | `cloud_fallback` never reached the bot; row notes stuck | Copied into the phone-run result; row notes clear when the page is back in the cloud and name the refusal |
+| 22 | The hand-over index delete was read-then-delete | Compare-and-delete |
+| 23 | Confirm hand-overs never returned the page | They return after the answer (iOS; Android has none) |
+
+Edge case not fixed by design: a take_back while the phone with the page is asleep now ends the request and restarts the task in the cloud from its last state (the phone closes its copy when it wakes).

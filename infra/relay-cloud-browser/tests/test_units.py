@@ -495,13 +495,24 @@ async def main():
             sh and sh.cookies)
     st, _ = c.apply_seed("u1", SITE, {"epoch": 2, "cookies": []})
     t.check("a seed of another epoch is refused", st == 409)
+    st, ans = c.apply_seed("u9", SITE, {"epoch": 4, "cookies": [{"name": "sid", "value": "early", "domain": "www.example.com", "path": "/"}]})
+    t.check("a seed before its commit is kept", st == 202 and ans.get("buffered"), (st, ans))
+    h9 = c.hold("u9", SITE)
+    c.adopt(h9, {"epoch": 4, "site": SITE, "user_id": "u9", "tasks": [], "cloud_first": True, "seed_wait_ms": 2500})
+    sh9 = c.shadows.get(("u9", SITE))
+    t.check("the kept seed is merged when the commit arrives", h9.seeded and sh9 and any(v["value"] == "early" for v in sh9.cookies.values()),
+            sh9 and sh9.cookies)
     # a reopen (not fresh) loads the task's address
     await c.takeover(h, "need")
     es = (h.pages.get("bot1/t1") or {}).get("es")
     t.check("a reopened page loads its last address", es is not None and getattr(es, "gotos", []) == ["https://www.example.com/app"],
             es and getattr(es, "gotos", None))
 
-    # 21. idle_end: the state comes back with every page ended, and a jar generation
+    # 21. idle_end: the state comes back with every page ended, and a jar generation (not while a command is recent)
+    h.last_command = RC.now()
+    await c.give_back(h, "idle_end")
+    t.check("idle_end does not end a hold with a recent command", h.state == "cloud", h.state)
+    h.last_command = RC.now() - RC.CLOUD_FIRST_IDLE_S - 1
     await c.give_back(h, "idle_end")
     mail = c.store.get("mail", "u1", SITE) or {}
     jar = c.store.get("jar", "u1", SITE) or {}
