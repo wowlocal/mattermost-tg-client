@@ -276,5 +276,25 @@ class BridgeTests(unittest.TestCase):
         self.assertIsNone(self.bridge.pre_tool_call(tool_name="client_browser_open", args={}, session_id="s9"))
 
 
+class TalkerPolicyTests(unittest.TestCase):
+    """VOIC-004 / VOIC-006: the spoken cap, the announced-action guard and the caller's language."""
+
+    def test_two_sentences_at_most(self):
+        self.assertEqual(worker.first_sentences("Привет! Как дела? Хорошо.", 2), "Привет! Как дела? ")
+        self.assertEqual(worker.sentence_count("Привет! Как дела? Хорошо."), 3)
+        self.assertEqual(worker.sentence_count("Два плюс два — четыре."), 1)
+
+    def test_announced_action_is_detected(self):
+        for said in ("Секунду, открываю чат с Аней.", "Сейчас посмотрю.", "Включаю тёмную тему.", "Checking now."):
+            self.assertTrue(worker.ANNOUNCE.search(said), said)
+        for said in ("Тёплая куртка и шапка.", "Пятьдесят один.", "Привет! Слушаю."):
+            self.assertFalse(worker.ANNOUNCE.search(said), said)
+
+    def test_language_of_a_sentence(self):
+        self.assertEqual(worker.detect_language("Can you hear me? What is 2 plus 2?"), "en")
+        self.assertEqual(worker.detect_language("Как одеться в минус десять?"), "ru")
+        self.assertIsNone(worker.detect_language("ок"))
+
+
 if __name__ == "__main__":
     unittest.main()

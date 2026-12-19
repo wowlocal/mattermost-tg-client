@@ -67,6 +67,15 @@ Relay (iOS/Android)  ──ring──►  org.relaychat.calls 0.5.0  ──incom
   `ask_agent` task it plays a filler every ~12 s of quiet. No model is in that loop.
 - **Preemptive generation** (LiveKit): the talker starts on the final transcript before the turn is confirmed and is
   cancelled if the person keeps talking.
+- **Talker policy (VOIC-004).** The talker answers small talk, advice, simple maths, translations and jokes itself;
+  at most two sentences are spoken (the rest of a longer reply is cut in `llm_node`); an announced action
+  («открываю», «включаю», «смотрю»…) without the `ask_agent` call is delegated anyway (`delegate_announced`), so it
+  never claims to do something it doesn't. Eval: `tools/relay-agent-voice/eval/talker_eval.py` (22 Russian utterances,
+  expected route + 220-character cap): with the Qwen3.5-4B stand-in, 2 runs: route accuracy **100 %** with the policy
+  (the raw model 88.6 %), spoken answers within the cap 100 % (raw model 91.7 %); before the tuning 68 %.
+- **Language (VOIC-006).** The call follows the caller: before each reply the worker reads the caller's newest full
+  sentence (≥ 8 letters; a lone «Хай» says nothing), and the talker, the clips (re-synthesised), the brain's guidance
+  and the transcript switch to Russian or English. The greeting is in the configured language.
 - **Talker vs brain.** The talker answers small talk, advice and knowledge itself. Actions and fresh or personal data
   (open a site, order, today's weather, Relay settings, a screen in Relay, what was agreed in chat) go to `ask_agent`:
   the talker says one line («Секунду, открываю букинг»), the tool releases it at once (`ctx.update(silent=True)`, a
@@ -135,6 +144,14 @@ The turn's reply is also posted in the DM as usual, so what was done stays in th
   (venv: `~/relay-builds/agent-voice/worker-venv`, Python 3.13, `livekit-agents[silero,openai,mistralai,cerebras]`
   1.9.6, onnxruntime, transformers for the Whisper feature extractor). LaunchAgent template:
   `tools/relay-agent-voice/launchd/dev.relaychat.agent-voice.plist`.
+- Dev LiveKit (`relay-calls-integration/dev-livekit`): `node_ip` is the mini's Thunderbolt address 10.77.254.1, with
+  7881/7882 published there too, so Mojo's simulators and emulators reach the media ports over Thunderbolt rather than
+  the tailnet; the iOS simulator build leaves VPN adapters (utun, Tailscale) out of ICE gathering.
+- VOIC-009 (simulator calls stuck on "connecting" after 10 s) was not the network: the vendored LiveKit Swift SDK
+  resumed its signal response queue before its request queue, so the answer to the subscriber offer queued during the
+  JOIN could go out while requests were still suspended and was dropped (answers are not queueable); the primary
+  transport then never connected. Fixed in `SignalClient.resumeQueues()` (requests first). It affects devices too.
+  `RELAY_DEBUG_CALLS_LIVEKIT_LOG=1` (environment or launch argument, debug builds) shows LiveKit's own debug log.
 - Plugin on mmdev: `infra/relay-calls` build in Docker (README of dev-livekit), then
   `config patch` `{"PluginSettings":{"Plugins":{"org.relaychat.calls":{"voicebots":"agent-browser"}}}}`.
 - Scripted caller: `worker-venv/bin/python tools/relay-agent-voice/peer/voice_peer.py --scenario all`.
@@ -166,6 +183,40 @@ unaffected: the VAD runs in the worker). With the batch Qwen3-ASR stand-in inste
 Production (managed Stack M2) replaces three Mojo models with Mistral/Cerebras/DeepInfra; the research estimate is
 1.2–1.8 s (tech-research §0.10.3). The dev numbers include Mojo's shared GPU (all three models on one M4 Max).
 
+## Production enable checklist (not executed; the owner approves first)
+
+Prerequisites: the provider keys exist (`~/.relay-secrets/voice/{mistral,cerebras,deepinfra}.key`, mode 600); the
+owner has approved prod; client builds of these branches are on the owner's phone (TestFlight / APK). Prod SSH:
+`ssh -J pi -i ~/.ssh/relay_chat_my_max ubuntu@89.232.177.236` (direct SSH from the mini is flaky).
+
+1. **Calls plugin 0.5.0 on prod, Vitalik as the only voice bot**
+   - [ ] Build: `cd infra/relay-calls && docker run --rm -v "$PWD":/src -v relay-gomod:/go/pkg/mod -v relay-gocache:/root/.cache/go-build -w /src golang:1.25 sh -c 'go test -race ./server && bash ./build.sh'` → `build/org.relaychat.calls-0.5.0.tar.gz` (0.5.0 also carries 0.4.0's widget push type).
+   - [ ] Back up on the server: `sudo -u mattermost mmctl --local config get PluginSettings.Plugins > ~/config-before-calls-0.5.0-$(date +%Y%m%d-%H%M%S).json`, `sudo cp -a /opt/relay-calls/plugin-config.json /opt/relay-calls/plugin-config.json.before-0.5.0`, and the current plugin dir (`/opt/mattermost/plugins/org.relaychat.calls` → `~/calls-plugin-backup-<date>/`).
+   - [ ] Find the bot's username: `mmctl --local bot list` (Vitalik's bot; the token in `~/.hermes/.env` belongs to it: `GET /api/v4/users/me`).
+   - [ ] Install: `mmctl --local config set PluginSettings.EnableUploads true`, `mmctl --local plugin add --force <tarball>`, `config set PluginSettings.EnableUploads false`, `plugin enable org.relaychat.calls`.
+   - [ ] `echo '{"PluginSettings":{"Plugins":{"org.relaychat.calls":{"voicebots":"<vitalik bot username>"}}}}' | mmctl --local config patch /dev/stdin` (must not be in `/opt/relay-calls/plugin-config.json`, which only fills an empty secret).
+   - [ ] Check: `GET /plugins/org.relaychat.calls/config` as the owner lists exactly one id in `voice_bots`.
+2. **The worker as a LaunchAgent on the mini**
+   - [ ] Pin a copy: `rsync -a tools/relay-agent-voice/worker/ ~/relay-builds/agent-voice/app/worker/` (from the released commit); venv `~/relay-builds/agent-voice/worker-venv` as in "Run it"; Smart Turn model in `~/relay-builds/agent-voice/models/smart-turn-v3/`.
+   - [ ] `~/.config/relay-agent-voice/worker.json` from `worker.example.json`: `mattermost_url` `https://chat.my-max.ru`; `bot_token_env_file` `~/.hermes/.env` (the token is read in place from Vitalik's env file, never copied or logged); `agent_name` «Виталик»; providers `mistral` / `cerebras` / `deepinfra` (+ the cloned `voice`); `bridge` `{"url": "http://127.0.0.1:8963", "mode": "inject", "dev_fallback": false}`; **`allowed_callers`: `["misha"]`** (the owner only); `log_retention_days` 14.
+   - [ ] `cp tools/relay-agent-voice/launchd/dev.relaychat.agent-voice.plist ~/Library/LaunchAgents/` and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.relaychat.agent-voice.plist` (from an Aqua session: Terminal, not an SSH/System launchd session).
+   - [ ] Check `~/relay-builds/agent-voice/worker.launchd.log`: "voice worker for @<vitalik bot>", providers mistral/cerebras/deepinfra, `bridge {'ok': True}`, "websocket connected". Run the worker on the mini only (its traffic to chat.my-max.ru goes direct, to the providers via Amsterdam); stop the dev worker first if it uses the same bot.
+3. **`relay_voice` on Vitalik (live, no gateway restart)**
+   - [ ] Back up: `cp -p ~/.hermes/config.yaml ~/relay-builds/vitalik-backups/config.yaml.before-relay-voice-$(date +%Y%m%d-%H%M%S)`.
+   - [ ] Install a pinned copy: `cp -R tools/relay-agent-voice/hermes/relay_voice ~/.hermes/plugins/relay_voice` (a copy, not a symlink into a worktree).
+   - [ ] `hermes config set plugins.entries.relay_voice.allow_gateway_injection true` and `hermes config set plugins.entries.relay_voice.port 8963` (8962 is the dev profile's bridge in the same gateway).
+   - [ ] `hermes plugins enable relay_voice` → "Gateway reloaded plugins — active in the running gateway now". The gateway is not restarted.
+   - [ ] `curl -H "Authorization: Bearer $(cat ~/.relay-secrets/voice/bridge.key)" http://127.0.0.1:8963/v1/health` → `"gateway": true`.
+4. **First call (the owner)**
+   - [ ] The owner calls Vitalik from the bot's profile: it rings, answers, greets; «Включи тёмную тему» → ask_agent → the setting changes on the phone; «пока» → the agent hangs up; the DM gets the call record and the transcript.
+   - [ ] Worker call log in `~/relay-builds/agent-voice/calls/`: `ask_agent` then `final` (no `unauthorized` / `not_started`); gateway log: "Plugin message injection admitted: plugin=relay_voice".
+
+**Rollback** (any step, in reverse; each is enough on its own to stop calls to the bot):
+- [ ] Calls to the bot off at once: `echo '{"PluginSettings":{"Plugins":{"org.relaychat.calls":{"voicebots":""}}}}' | mmctl --local config patch /dev/stdin` (clients drop the Call button at their next reconnect).
+- [ ] Worker: `launchctl bootout gui/$(id -u)/dev.relaychat.agent-voice`.
+- [ ] Bridge: `hermes plugins disable relay_voice`, restore the backed-up `~/.hermes/config.yaml`, remove `~/.hermes/plugins/relay_voice`.
+- [ ] Plugin version: reinstall the backed-up plugin dir's tarball (or the previous release tarball) with `plugin add --force`, restore the config backup with `config patch`; EnableUploads back to false.
+
 ## Production notes
 
 - The worker runs at home (the mini): the Russian LiveKit can't reach the providers. It connects out to
@@ -190,7 +241,8 @@ Production (managed Stack M2) replaces three Mojo models with Mistral/Cerebras/D
 
 Tracked in the QA registry as VOIC-… (`qa.py bug list --area voice`):
 VOIC-001 dev chat path blocked by the allow-list; VOIC-002 cancel (fixed); VOIC-003 dev end of turn ~0.7 s;
-VOIC-004 the dev talker over-delegates; VOIC-005 any bot's transcript props render; VOIC-006 the call language is the
-worker's setting; VOIC-007 no visible ring; VOIC-008 Voxtral 2602 has no context bias.
+VOIC-004 talker over-delegated (fixed: policy + eval); VOIC-005 any bot's transcript props rendered (fixed: voice bots
+only, iOS and Android); VOIC-006 call language from config (fixed: follows the caller); VOIC-007 no visible ring;
+VOIC-008 Voxtral 2602 has no context bias; VOIC-009 simulator connects timed out (fixed: LiveKit queue order).
 
 ## Results
