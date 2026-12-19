@@ -634,6 +634,33 @@ final class ContextControllerExtractedPresentationNode: ASDisplayNode, ContextCo
         }
     }
     
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate {
+            self.relayDismissIfScrolledAway()
+        }
+    }
+    
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        self.relayDismissIfScrolledAway()
+    }
+    
+    /// Relay (BROW-055): a long menu (taller than the screen, so it scrolls) dragged down until it is mostly below the
+    /// screen's edge closes, as a swiped-away sheet does, instead of staying there with its full-screen dismiss layer
+    /// eating the next tap.
+    private func relayDismissIfScrolledAway() {
+        guard self.actionsContainerNode.isNodeLoaded else {
+            return
+        }
+        let frame = self.actionsContainerNode.view.convert(self.actionsContainerNode.bounds, to: self.view)
+        guard frame.height > 1.0 else {
+            return
+        }
+        let visible = max(0.0, min(frame.maxY, self.bounds.height) - max(frame.minY, 0.0))
+        if visible < frame.height * 0.35 {
+            self.requestDismiss(.default)
+        }
+    }
+    
     func highlightGestureMoved(location: CGPoint, hover: Bool) {
         self.actionsStackNode.highlightGestureMoved(location: self.view.convert(location, to: self.actionsStackNode.view))
         

@@ -600,6 +600,7 @@ final class RelayOtter {
         if !RelayOtter.enabled && !controller.otterNode.isShown {
             self.hiddenReason = "off"
             controller.otterNode.update(obstructions: [], top: 0.0, wanted: false, transition: .immediate)
+            self.updateChatInsets(app: app)
             return
         }
         if self.bot == nil || Date().timeIntervalSince(self.botCheckAt) > 5.0 {
@@ -639,6 +640,72 @@ final class RelayOtter {
         } else {
             self.hiddenReason = controller.otterNode.isShown ? "" : "no-room"
         }
+        self.updateChatInsets(app: app)
+    }
+
+    /// The chats that have room made under their newest message for the window (rc-3 OTTE-011).
+    private var insetChats: [WeakChat] = []
+
+    private struct WeakChat {
+        weak var chat: ChatControllerImpl?
+    }
+
+    /// While the window sits in a bottom corner over a chat's column (not tucked, not turned off, with room), that chat's
+    /// history ends above it: the newest message's «1 ответ», time and checks rest clear of it as they do of the
+    /// composer, and the history still scrolls under it. A menu, an alert or the agent's sheet hiding the window for a
+    /// moment keeps the room (the messages do not jump under a menu); tucked, a top corner, off or no room takes it away.
+    /// Per chat, so on an iPad only the column under the window gets it. Telegram's layout transition moves the history.
+    private func updateChatInsets(app: AuthorizedApplicationContext?) {
+        if let node = self.controller?.otterNode, node.isDragging {
+            // Where it lands decides (no history moving under the finger).
+            return
+        }
+        var wanted: [(ChatControllerImpl, CGFloat)] = []
+        if let app, let node = self.controller?.otterNode, RelayOtter.enabled, self.bot != nil, !node.place.tucked, !node.place.corner.isTop,
+           !["off", "no-agent", "no-room"].contains(self.hiddenReason) {
+            let window = node.windowNode.frame
+            for controller in app.rootController.viewControllers {
+                guard let chat = controller as? ChatControllerImpl, !chat.relayAgentSheet, chat.isNodeLoaded, chat.view.window != nil else {
+                    continue
+                }
+                let frame = RelayOtter.frameInWindow(chat.view)
+                guard frame.minX < window.maxX - 1.0, window.minX < frame.maxX - 1.0 else {
+                    continue
+                }
+                let historyBottom = RelayOtter.inputTop(chat) ?? frame.maxY
+                let inset = max(0.0, historyBottom - window.minY + 8.0)
+                if inset > 0.0 && inset < frame.height * 0.5 {
+                    wanted.append((chat, (inset).rounded()))
+                }
+            }
+        }
+        let transition = ContainedViewLayoutTransition.animated(duration: 0.4, curve: .spring)
+        for item in self.insetChats {
+            if let chat = item.chat, !wanted.contains(where: { $0.0 === chat }), chat.isNodeLoaded, chat.chatDisplayNode.relayOtterHistoryInset != 0.0 {
+                chat.chatDisplayNode.relayOtterHistoryInset = 0.0
+                chat.requestLayout(transition: transition)
+            }
+        }
+        for (chat, inset) in wanted where abs(chat.chatDisplayNode.relayOtterHistoryInset - inset) > 1.0 {
+            chat.chatDisplayNode.relayOtterHistoryInset = inset
+            chat.requestLayout(transition: transition)
+        }
+        self.insetChats = wanted.map { WeakChat(chat: $0.0) }
+    }
+
+    /// The top of a chat's input panel in window coordinates (where its history ends), the navigate buttons not counted.
+    private static func inputTop(_ chat: ChatControllerImpl) -> CGFloat? {
+        let node = chat.chatDisplayNode
+        var top: CGFloat?
+        if let panel = node.inputPanelNode, panel.isNodeLoaded, panel.view.window != nil, panel.alpha > 0.01, !panel.isHidden {
+            top = RelayOtter.frameInWindow(panel.view).minY
+        }
+        let background = node.inputPanelBackgroundNode
+        if background.isNodeLoaded, background.view.window != nil, background.frame.height > 1.0 {
+            let minY = RelayOtter.frameInWindow(background.view).minY
+            top = min(top ?? minY, minY)
+        }
+        return top
     }
 
     private func hideReason(context: AccountContext, app: AuthorizedApplicationContext) -> String? {

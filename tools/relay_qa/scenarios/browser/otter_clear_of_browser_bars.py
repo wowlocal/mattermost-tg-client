@@ -21,9 +21,10 @@ META = {
     "title": "The otter does not cover the browser's bar, the agent bar's «Стоп» or the overview's «Готово»",
     "spec": "docs/relay-otter.md",
     "flows": ["OTTER-F1"],
-    "run_on": {"size": ["default", "small", "large"]},   # phones: the iPad has no bottom bar
+    # Phones and the iPad: the iPad keeps Telegram's top bar (⧉ and ⋯ up there), but the agent's bar and the overview's
+    # «Готово» are at the bottom where the otter sits (rc-3 BROW-072, BROW-069 re-check).
     "tags": ["browser", "otter", "regression"],
-    "bugs": ["BROW-069"],
+    "bugs": ["BROW-069", "BROW-072"],
     "surfaces": ["relay-agent-browser-"],
 }
 
