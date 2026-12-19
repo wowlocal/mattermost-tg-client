@@ -136,6 +136,10 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// How long after the last command the stage is parked (PERF-002).
     public var stageParkDelay: TimeInterval = 2.0
     var stageParkWork: DispatchWorkItem?
+    /// The longest a command waits for its parked page to wake (`wakeStagedPage`).
+    public var stageWakeCap: TimeInterval = 0.5
+    /// The last waits for a parked page to wake (debug state `stageWakes`).
+    var stageWakes: [[String: Any]] = []
     /// An agent page nobody drove for this long is closed (the chip goes).
     public var idlePageClose: TimeInterval = 300.0
     /// Another account is on screen (`suspendOffscreen`): commands are not claimed, so the bot hears
@@ -682,10 +686,14 @@ public final class AgentBrowserSession: AgentBrowserHost {
         let command = task.queue.removeFirst()
         task.runningCommand = command
         task.cancelStoppedRun = false
+        let wasParked = self.stage.isParked
         self.updateStageParking()
         task.lastActivity = Date()
         self.logCommand(task, command, "start")
         Task { @MainActor in
+            if wasParked {
+                await self.wakeStagedPage(task, command)
+            }
             var result = await self.run(task, command)
             if self.cancelledIds.contains(command.id) {
                 if task.cancelStoppedRun, result.ok {
@@ -760,6 +768,23 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         self.stageParkWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + self.stageParkDelay, execute: work)
+    }
+
+    /// The first command after the stage was parked (PERF-002): its page on the stage gets a frame and says it is
+    /// visible before the command acts, at most `stageWakeCap` (`AgentPage.awaitAwake`). Each wait is kept for the
+    /// debug state (`stageWakes`), so a device run shows whether WebKit throttled the parked page at all.
+    func wakeStagedPage(_ task: AgentTask, _ command: AgentBrowserCommand) async {
+        guard let page = self.currentPage(task, for: command), page.agentPageApp == nil, self.stage.contains(page.agentPageContainerView), let webView = page.agentPageWebView else {
+            return
+        }
+        let report = await AgentPage.awaitAwake(webView, capMs: Int(self.stageWakeCap * 1000.0))
+        var entry = report.debugValue
+        entry["action"] = command.action
+        entry["id"] = command.id
+        self.stageWakes.append(entry)
+        if self.stageWakes.count > 10 {
+            self.stageWakes.removeFirst(self.stageWakes.count - 10)
+        }
     }
 
     private func run(_ task: AgentTask, _ command: AgentBrowserCommand) async -> AgentBrowserResult {

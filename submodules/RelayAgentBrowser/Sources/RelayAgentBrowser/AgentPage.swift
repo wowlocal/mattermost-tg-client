@@ -64,6 +64,60 @@ public final class AgentPage {
         return value is NSNull ? nil : value
     }
 
+    /// What `awaitAwake` saw: how long it waited, whether a frame came and the page said it was visible, and
+    /// whether the cap ended the wait instead.
+    public struct WakeReport: Equatable {
+        public var waitedMs: Int
+        public var frame: Bool
+        public var visible: Bool
+        public var capped: Bool
+
+        public var debugValue: [String: Any] {
+            return ["ms": self.waitedMs, "frame": self.frame, "visible": self.visible, "capped": self.capped]
+        }
+    }
+
+    /// The body `awaitAwake` runs (an async function's body, `callAsyncJavaScript`): one animation frame, then
+    /// `visibilityState` visible (or its change to visible), or the cap.
+    static let wakeScript = """
+    return await new Promise(function (resolve) {
+      var t0 = performance.now(), framed = false, done = false, timer = null;
+      function finish(capped) {
+        if (done) { return; }
+        done = true;
+        document.removeEventListener('visibilitychange', check);
+        if (timer !== null) { clearTimeout(timer); }
+        resolve({ frame: framed, visible: document.visibilityState === 'visible', capped: capped, ms: Math.round(performance.now() - t0) });
+      }
+      function check() { if (framed && document.visibilityState === 'visible') { finish(false); } }
+      document.addEventListener('visibilitychange', check);
+      requestAnimationFrame(function () { framed = true; check(); });
+      timer = setTimeout(function () { finish(true); }, __relayCap);
+    });
+    """
+
+    /// A parked agent page (its stage at alpha 0 between commands, PERF-002) was just brought back to 0.01: waits for
+    /// one animation frame and `document.visibilityState === 'visible'` before the command acts, so a page WebKit
+    /// throttled or hid while parked (suspected on devices, not seen on the simulator) has resumed. At most `capMs`
+    /// (counted here, in case the page's own timers are the throttled ones); the command goes on either way.
+    public static func awaitAwake(_ webView: WKWebView, capMs: Int = 500) async -> WakeReport {
+        let started = Date()
+        let answer: [String: Any]? = await withCheckedContinuation { continuation in
+            let once = Once()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(capMs) / 1000.0) {
+                once { continuation.resume(returning: nil) }
+            }
+            webView.callAsyncJavaScript(AgentPage.wakeScript, arguments: ["__relayCap": capMs], in: nil, in: AgentPage.contentWorld) { result in
+                once { continuation.resume(returning: (try? result.get()) as? [String: Any] ?? [:]) }
+            }
+        }
+        let waited = min(capMs, Int(Date().timeIntervalSince(started) * 1000.0))
+        guard let answer else {
+            return WakeReport(waitedMs: capMs, frame: false, visible: false, capped: true)
+        }
+        return WakeReport(waitedMs: waited, frame: answer["frame"] as? Bool ?? false, visible: answer["visible"] as? Bool ?? false, capped: answer["capped"] as? Bool ?? answer.isEmpty)
+    }
+
     /// Installs Gepetto's script and the extras (`PageScriptExtras`) in a document that lacks them (every new document
     /// does: they are not user scripts here, the browser's configuration belongs to BrowserUI). Gepetto's script skips
     /// itself where it is already installed.

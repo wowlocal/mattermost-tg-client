@@ -1716,6 +1716,8 @@ extension AgentBrowserSession {
             state["stage"] = focus?.browser == nil ? "none" : "app"
         }
         state["stagePages"] = self.stage.pages.count
+        state["stageParked"] = self.stage.isParked
+        state["stageWakes"] = self.stageWakes
         if let presence = self.presence, presence.superview != nil, presence.islandVisible {
             let geometry = presence.effectiveIslandGeometry
             state["island"] = ["mode": presence.island.model.mode.rawValue, "text": presence.island.debugText, "frame": [presence.island.frame.minX, presence.island.frame.minY, presence.island.frame.width, presence.island.frame.height].map { Double($0) }, "statusHeight": Double(geometry.statusHeight), "dynamicIsland": geometry.hasDynamicIsland, "band": [Double(geometry.band.minX), Double(geometry.band.maxX)]] as [String: Any]
