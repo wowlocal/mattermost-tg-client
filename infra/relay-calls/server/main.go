@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,9 @@ type configuration struct {
 	APNsTeamID         string
 	APNsKeyPath        string
 	APNsBaseURL        string
+	// VoiceBots lists the bots a person can call (comma or space separated user ids or usernames): an agent's
+	// voice worker answers for them (docs/relay-agent-voice.md). Any other bot stays uncallable.
+	VoiceBots string
 }
 
 type joinResponse struct {
@@ -86,6 +90,9 @@ type Plugin struct {
 	allowedPushes  map[string]allowedPush
 
 	pending sync.WaitGroup
+
+	// voiceBots are the resolved user ids of configuration.VoiceBots (bots only), guarded by mu.
+	voiceBots map[string]bool
 }
 
 func main() { plugin.ClientMain(&Plugin{}) }
@@ -163,9 +170,11 @@ func (p *Plugin) OnConfigurationChange() error {
 			return errors.New("LiveKitURL must be an HTTPS or WSS URL without credentials (HTTP or WS only for a loopback host)")
 		}
 	}
+	voiceBots := p.resolveVoiceBots(c.VoiceBots)
 	p.mu.Lock()
 	sender, voipErr := newAPNsSender(c, p.apnsClient)
 	p.config = c
+	p.voiceBots = voiceBots
 	p.voip = sender
 	logDisabled := sender == nil && voipErr == nil && !p.voipLogged
 	if logDisabled {
@@ -214,6 +223,7 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 			writeJSON(w, map[string]any{
 				"enabled": true, "version": contractVersion, "max_participants": p.config.MaxParticipants,
 				"screen_sharing": true, "camera": true, "ringing": true, "ring_timeout_seconds": p.config.RingTimeoutSeconds,
+				"voice_bots": p.voiceBotIDs(),
 			})
 			return
 		}
@@ -285,6 +295,43 @@ func (p *Plugin) participantAllowed(channelID, identity string) bool {
 	}
 	member, appErr := p.API.GetChannelMember(channelID, userID)
 	return appErr == nil && member != nil
+}
+
+// resolveVoiceBots turns the VoiceBots setting into the ids of the active bots it names; anything else is
+// skipped with a warning (a person must never be callable "as a bot", and a typo must not open a human).
+func (p *Plugin) resolveVoiceBots(setting string) map[string]bool {
+	bots := map[string]bool{}
+	for _, entry := range strings.FieldsFunc(setting, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' || r == ';' }) {
+		entry = strings.TrimPrefix(strings.TrimSpace(entry), "@")
+		if entry == "" {
+			continue
+		}
+		var user *model.User
+		var appErr *model.AppError
+		if model.IsValidId(entry) {
+			user, appErr = p.API.GetUser(entry)
+		} else {
+			user, appErr = p.API.GetUserByUsername(strings.ToLower(entry))
+		}
+		if appErr != nil || user == nil || user.DeleteAt != 0 || !user.IsBot {
+			p.API.LogWarn("Relay Calls: a VoiceBots entry is not an active bot and stays uncallable", "entry", entry)
+			continue
+		}
+		bots[user.Id] = true
+	}
+	return bots
+}
+
+func (p *Plugin) isVoiceBot(userID string) bool { return p.voiceBots[userID] }
+
+// voiceBotIDs is the sorted list /config publishes, so clients offer Call for those bots only.
+func (p *Plugin) voiceBotIDs() []string {
+	ids := make([]string, 0, len(p.voiceBots))
+	for id := range p.voiceBots {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
 }
 
 func (p *Plugin) activeUser(userID string) (*model.User, bool) {
