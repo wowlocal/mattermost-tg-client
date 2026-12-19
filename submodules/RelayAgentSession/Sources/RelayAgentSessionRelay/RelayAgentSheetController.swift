@@ -31,6 +31,9 @@ final class RelayAgentSheetController: ViewController {
         self.displayNode = ASDisplayNode()
         self.displayNodeDidLoad()
         self.displayNode.view.addSubview(self.sheet)
+        // The otter keeps above the card's buttons (CLOU-004: it sat on the cloud Watch's «Взять управление» and
+        // «Стоп»), as above the tab bar and the browser's bars.
+        RelayBottomChrome.register(self.sheet.buttonArea)
     }
 
     override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {

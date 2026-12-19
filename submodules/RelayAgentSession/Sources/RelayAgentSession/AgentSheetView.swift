@@ -94,9 +94,19 @@ open class AgentSheetView: UIView {
         self.cardView.layer.cornerCurve = .continuous
         self.cardView.clipsToBounds = true
         self.addSubview(self.cardView)
+        self.cardView.addSubview(self.buttonArea)
 
         self.loadContent()
     }
+
+    /// The card's button area (from the first button's top to the card's bottom), for the host's floating windows
+    /// to keep clear of (Relay: the otter, `RelayBottomChrome`). Draws nothing and takes no touches.
+    public let buttonArea: UIView = {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }()
 
     /// Adds the content views to `cardView` and the buttons (`addButton`), in order.
     open func loadContent() {
@@ -149,6 +159,7 @@ open class AgentSheetView: UIView {
         let contentHeight = self.layoutContent(width: inner, available: max(120.0, maxHeight - topInset - gapBeforeButtons - buttonHeights.reduce(0.0, +)))
 
         var y = topInset + contentHeight + gapBeforeButtons
+        let buttonsTop = y
         let separatorHeight = 1.0 / UIScreen.main.scale
         for (index, button) in self.buttons.enumerated() {
             self.separators[index].frame = CGRect(x: 0.0, y: y, width: width, height: separatorHeight)
@@ -156,6 +167,7 @@ open class AgentSheetView: UIView {
             y += buttonHeights[index]
         }
         let cardHeight = min(maxHeight, y)
+        self.buttonArea.frame = self.buttons.isEmpty ? .zero : CGRect(x: 0.0, y: min(buttonsTop, cardHeight), width: width, height: max(0.0, cardHeight - buttonsTop))
         let cardFrame = CGRect(x: floor((size.width - width) / 2.0), y: size.height - bottomInset - cardHeight, width: width, height: cardHeight)
         if self.didAnimateIn {
             self.cardView.frame = cardFrame
