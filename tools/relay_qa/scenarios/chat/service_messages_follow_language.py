@@ -84,7 +84,8 @@ def run(q):
         q.shot("chat-list-ru")
         open_chat(q, room["display_name"])
         q.see(RU[0], ocr="only", timeout=10)
-        q.see(RU[1], ocr="only", timeout=5)
+        # The verb is enough: OCR reads «(а)» as a Latin «(a)» now and then (rc-3 r7: the line was there, Russian).
+        q.see("покинул", ocr="only", timeout=5)
         q.not_see(EN[0], ocr="only", timeout=2)
         q.not_see(EN[1], ocr="only", timeout=1)
         q.shot("service-messages-ru")
