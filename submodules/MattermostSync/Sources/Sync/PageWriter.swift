@@ -192,6 +192,8 @@ extension MattermostAccountSync {
         }
         // Widgets (docs/relay-telegram-widgets.md): only bots' posts, and the newer state by update_at.
         let users = self.state.with { $0.users }
+        let voiceBots = self.state.with { $0.voiceBots }
+        context.isVoiceBot = { userId in voiceBots.contains(userId) }
         let userPeerId = context.userPeerId
         context.isBot = { userId in
             if let user = users[userId] {

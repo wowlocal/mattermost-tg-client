@@ -51,6 +51,9 @@ struct PostConversionContext {
     var forwardedMessageId: (String, String) -> MessageId? = { _, _ in nil }
     /// Whether a user is a bot: only a bot's post is drawn as a widget (docs/relay-telegram-widgets.md, §3.1).
     var isBot: (String) -> Bool = { _ in false }
+    /// Whether a user is a voice bot the calls plugin lists (`voice_bots`): only its posts are drawn as call
+    /// transcripts (docs/relay-agent-voice.md), never another bot's that happens to carry the props.
+    var isVoiceBot: (String) -> Bool = { _ in false }
     /// The stored widget of a message (by local id): an older post (a catch-up page landing after a newer WebSocket
     /// edit) never rolls the widget's state back (§3.2, "Ordering").
     var existingWidget: (Int32) -> RelayWidgetMessageAttribute? = { _ in nil }
@@ -137,7 +140,7 @@ enum PostConverter {
         // A voice call's transcript (an agent's call, docs/livekit-calls-native-ui.md "Voice bots"): a bot's own post with
         // `props.relay_voice_transcript`, drawn from the props (an unknown version keeps the markdown fallback).
         var transcript: RelayVoiceTranscript?
-        if forwarded == nil, progress == nil, post.type.isEmpty, context.isBot(post.userId), let value = post.props[RelayVoiceTranscript.propsKey]?.foundationObject {
+        if forwarded == nil, progress == nil, post.type.isEmpty, context.isBot(post.userId), context.isVoiceBot(post.userId), let value = post.props[RelayVoiceTranscript.propsKey]?.foundationObject {
             transcript = RelayVoiceTranscript(propsValue: value)
         }
         if post.editAt > 0 {
