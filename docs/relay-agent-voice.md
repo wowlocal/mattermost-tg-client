@@ -1,0 +1,144 @@
+# Relay agent voice: calling the agent
+
+Status: MVP on dev (mmdev), 2026-12-19. Branches `relay/agent-voice` (iOS + plugin + worker + Hermes plugin) and
+`relay-agent-voice` (Android). Research: `~/relay-builds/agent-voice/tech-research.md` (§0.10, Stack M2) and
+`ux-research.md`.
+
+A person calls a voice-capable bot from its chat exactly as they call a person: Telegram's call UI, CallKit /
+`VoIPService`, our LiveKit. The bot rings for a moment and answers by itself, and talks back in Russian (or English).
+After the call the DM has Telegram's call record and a collapsed transcript.
+
+## Pieces
+
+```
+Relay (iOS/Android)  ──ring──►  org.relaychat.calls 0.5.0  ──incoming (bot WebSocket)──►  voice worker (Mac mini)
+   Telegram call UI   ◄─LiveKit room relay_<call>─►  LiveKit  ◄──── <botId>:agent ─────────  LiveKit Agents 1.9.6
+                                                                                              │ ask_agent
+                                                                       relay_voice (Hermes plugin, live-loaded)
+                                                                       → a turn in the person's DM session
+```
+
+| Piece | Where | What |
+| --- | --- | --- |
+| Calls plugin | `infra/relay-calls` 0.5.0 | Setting **VoiceBots** (bot ids or usernames). Those bots ring in DMs (never in groups), are never "busy", and `/config` lists them as `voice_bots`. Everything else unchanged: the call record is the plugin's usual `custom_relay_call`. |
+| iOS | `MattermostSync`, `PeerInfoData`, `TelegramCallsUI` (see the iOS commit) | A bot in `voice_bots` gets the same call entry points as a person, voice only. `props.relay_voice_transcript` posts render as a title line and a collapsed quote. |
+| Android | `relay-agent-voice` (`RelayCallsClient`, `RelayReadPath`, `RelayCallManager`, `AgentVoiceTranscript`) | Same contract. `docs/relay/CALLS.md` "Voice bots". |
+| Worker | `tools/relay-agent-voice/worker` | Python, LiveKit Agents OSS. Answers as the bot, runs the cascade, posts the transcript. |
+| Hermes bridge | `tools/relay-agent-voice/hermes/relay_voice` | Where `ask_agent` lands; no Hermes core change, no gateway restart. |
+| Stand-ins | `tools/relay-agent-voice/standin/voice_standin.py` (Mojo) | The open models on Apple Silicon, same API shapes as the managed providers. |
+| Scripted caller | `tools/relay-agent-voice/peer/voice_peer.py` | Rings the bot, speaks Russian, measures latency, barge-in and backchannels. |
+
+## The call, step by step
+
+1. The person taps Call on the bot (profile / chat header, as for a person). The client rings the DM
+   (`POST /channels/<dm>/ring`); the plugin invites the voice bot and sends `incoming` to the bot's WebSocket.
+2. The worker, logged in as the bot (its token), posts `/calls/<id>/received` (the caller hears ringback within
+   ~20 ms; Telegram ends an outgoing call that is not `received` within 20 s), waits `answer_delay_s` (0.8 s, a real
+   ring), then `/accept {device_id:"agent"}` and joins the room as `<botId>:agent` with the token the plugin returns.
+   The clients match the peer on the identity's user part, so the call becomes active like any answered call.
+3. The worker says «Алло! Слушаю.» and the conversation runs (below).
+4. Either side hangs up. The caller's End, or leaving the room, ends the session; the agent ends it with the
+   `end_call` tool after saying goodbye. The plugin posts the call record; the worker then posts the transcript as the
+   bot: `message` = markdown fallback, `props.relay_voice_transcript = {v:1, call_id, record_post_id, duration_ms,
+   agent_name, lines:[{role: user|agent, text}]}`. Hermes ignores both: the record has a post `type`, the transcript is
+   the bot's own post.
+
+## The conversation (open models only)
+
+| Stage | Model / part | Runs | Notes |
+| --- | --- | --- | --- |
+| Voice activity | Silero VAD 6.x (MIT) | worker CPU | `min_silence_duration` 0.25 s |
+| End of turn | Smart Turn v3.2 (BSD-2, `pipecat-ai/smart-turn-v3`) | worker CPU, ~12 ms | `smart_turn.py`: a LiveKit *streaming* turn detector (prosody of the last 8 s); below 0.5 the session waits up to 2 s |
+| Speech → text | prod **Mistral Voxtral Realtime 2602**; dev Qwen3-ASR 0.6B on Mojo | provider | `providers.py` |
+| Talker | prod **Cerebras Qwen3.8-27B**; dev Qwen3.5-4B (MLX) | provider | tool `ask_agent` (the brain), `cancel_agent_task`, `end_call` |
+| Text → speech | prod **DeepInfra Qwen3-TTS**; dev Qwen3-TTS 12Hz 0.6B Base (voice clone) | provider | OpenAI-compatible `/audio/speech`, PCM 24 kHz, streamed |
+| Brain | Hermes (the bot's own profile and model) | gateway on the mini | through the bridge |
+
+- **Barge-in.** Interruption mode `vad`, `min_duration` 0.2 s: when the person talks over the agent, LiveKit pauses
+  the agent's audio output, and a real turn cancels the rest of the reply (its chat context keeps only what was played).
+- **Coughs, doors, «угу».** A paused reply resumes when nothing intelligible follows (`false_interruption_timeout`
+  1 s). A turn that is only a listener's backchannel («угу», «ага», «да», «ок», «mhm»…) while the agent's speech is
+  paused never takes the floor (`install_backchannel_rule`): the reply resumes.
+- **Agent backchannels.** «Угу.», «Ага.», «Так.», «Да-да.» are synthesised once per call in the agent's voice; at a
+  pause in a long turn (> 4 s) that Smart Turn calls unfinished, the agent plays one (at most every 7 s).
+- **Preemptive generation** (LiveKit): the talker starts on the final transcript before the turn is confirmed and is
+  cancelled if the person keeps talking.
+- **Talker vs brain.** The talker answers small talk, advice and knowledge itself. Actions and fresh or personal data
+  (open a site, order, today's weather, Relay settings, a screen in Relay, what was agreed in chat) go to `ask_agent`:
+  the talker says one line («Секунду, открываю букинг»), the tool releases it at once (`ctx.update(silent=True)`, a
+  non-blocking LiveKit tool), the person can keep talking, and the result comes back as a deferred reply in the
+  talker's words. One spoken progress line after 8 s («ещё открываю…»). «Стоп» → `cancel_agent_task`.
+
+## The Hermes bridge (`relay_voice`)
+
+`POST http://127.0.0.1:8962/v1/ask` (bearer `~/.relay-secrets/voice/bridge.key`, mode 600) with
+`{call_id, user_id, channel_id, text, voice_context, language}` →
+`ctx.inject_message(text + " (voice-call <id>)", origin = the person's DM)`: a normal turn in **the person's DM session
+with the bot**, so memory, the conversation and every tool are the chat's. The browser in the person's phone, Relay
+settings (`relay_settings_*`) and navigation (`relay_navigate`) go through `org.relaychat.browser` over the Mattermost
+WebSocket, which does not depend on the call. The plugin follows the turn through its hooks and streams NDJSON back:
+`accepted`, `started`, `progress` (from `pre_tool_call`: «открываю booking.com», «меняю настройку»), `delta`
+(`on_stream_delta`), `final` (`post_llm_call`), `error` (`unauthorized` | `busy` | `timeout` | `unavailable` |
+`cancelled`). `pre_llm_call` adds the voice guidance (spoken, 1–3 short sentences, no markdown) and the call so far.
+The turn's reply is also posted in the DM as usual, so what was done stays in the chat.
+
+- **Loads live:** `hermes -p <profile> plugins enable relay_voice` with
+  `plugins.entries.relay_voice.allow_gateway_injection: true`. Verified on the dev profile `relaybrowser`: "Gateway
+  reloaded plugins — active in the running gateway now", bridge up, no restart.
+- **Authorization is Hermes'.** An injected turn passes the same allow-list as a typed message, and Hermes injects
+  only into a chat where the person has already written. A caller the bot may not talk to gets `unauthorized`, and the
+  talker says so. On mmdev the dev bot's allow-list is carol/bob/dave (lent to other agents); extending it needs a
+  gateway restart, so the new voice users can't reach the dev brain through the chat path.
+- **Dev fallback** (`bridge.dev_fallback: true`, development only): on `unauthorized` the worker runs the request as a
+  local Hermes session of the dev profile (`hermes -p relaybrowser chat -Q -t web`) and follows it through the same
+  hooks (`/v1/expect`). This exercises the real brain, model, streaming and hooks, but not the person's chat or Relay
+  tools (`-t web` only, so it never touches another account's phone).
+- **Cancel** stops the call waiting; the Hermes turn itself runs to its end (plugins have no stop for a messaging turn).
+
+## Providers and keys
+
+`~/.config/relay-agent-voice/worker.json` (all keys optional; defaults in `providers.py` / `relay_voice_worker.py`):
+
+```json
+{"mattermost_url": "https://chat.my-max.ru", "bot_token_file": "~/.relay-secrets/voice/vitalik-bot.token",
+ "agent_name": "Виталик", "language": "ru",
+ "stt": {"provider": "mistral"}, "llm": {"provider": "cerebras"}, "tts": {"provider": "deepinfra", "voice": "<voice id>"},
+ "bridge": {"url": "http://127.0.0.1:8962", "mode": "inject"}}
+```
+
+- Keys: `~/.relay-secrets/voice/mistral.key`, `cerebras.key`, `deepinfra.key` (mode 600; the worker refuses looser
+  files and never logs them). Switching is config only: `"provider": "local"` uses the Mojo stand-ins.
+- Fallbacks already wired: talker `deepinfra` (Qwen4-35B-A3B). TTS `deepinfra` uses the OpenAI-compatible speech
+  endpoint; the cloned-voice id and DeepInfra's exact streaming transport are unverified until the account exists.
+
+## Run it (dev)
+
+- Stand-ins on Mojo: `~/relay-builds/agent-voice/tools/standin start|stop|status|log` (port 8960 on the Thunderbolt
+  address 10.77.254.2; ~10 GB resident; exits after 45 min idle).
+- Worker on the mini: `tmux -L relay-agent-voice new -s worker '…/worker-venv/bin/python -u relay_voice_worker.py'`
+  (venv: `~/relay-builds/agent-voice/worker-venv`, Python 3.13, `livekit-agents[silero,openai,mistralai,cerebras]`
+  1.9.6, onnxruntime, transformers for the Whisper feature extractor). LaunchAgent template:
+  `tools/relay-agent-voice/launchd/dev.relaychat.agent-voice.plist`.
+- Plugin on mmdev: `infra/relay-calls` build in Docker (README of dev-livekit), then
+  `config patch` `{"PluginSettings":{"Plugins":{"org.relaychat.calls":{"voicebots":"agent-browser"}}}}`.
+- Scripted caller: `worker-venv/bin/python tools/relay-agent-voice/peer/voice_peer.py --scenario all`.
+- Logs: one JSONL per call in `~/relay-builds/agent-voice/calls/` (text and timings, never audio).
+
+## Measured (dev, 2026-12-19)
+
+See "Results" at the end (filled from `~/relay-builds/agent-voice/results/`).
+
+## Production notes
+
+- The worker runs at home (the mini): the Russian LiveKit can't reach the providers. It connects out to
+  `wss://chat.my-max.ru/relay-livekit` like a phone and to the providers through the mini's Amsterdam exit. Route
+  chat.my-max.ru directly (already a direct host in MiniVPN).
+- Vitalik: enable `relay_voice` in the default profile (live, no restart) and set its `allow_gateway_injection`.
+  The owner is allow-listed there, so the chat path works for him without the dev fallback.
+- Prod plugin: `VoiceBots = vitalik's bot`. Clients: the iOS/Android builds of these branches.
+
+## Known gaps
+
+Tracked in the QA registry as VOIC-… (`qa.py bug list --area voice`).
+
+## Results

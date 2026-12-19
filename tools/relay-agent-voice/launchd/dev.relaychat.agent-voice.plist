@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Relay agent voice worker as a LaunchAgent on the Mac mini (docs/relay-agent-voice.md, "Run it").
+     Install: copy to ~/Library/LaunchAgents/, set the paths, then
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.relaychat.agent-voice.plist
+     Config: ~/.config/relay-agent-voice/worker.json (providers, bot token file, bridge). Not loaded by default:
+     in development the worker runs in tmux (tmux -L relay-agent-voice, session worker). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>dev.relaychat.agent-voice</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/michael/relay-builds/agent-voice/worker-venv/bin/python</string>
+    <string>-u</string>
+    <string>/Users/michael/relay-builds/agent-voice/app/worker/relay_voice_worker.py</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>/Users/michael/relay-builds/agent-voice/worker.launchd.log</string>
+  <key>StandardErrorPath</key><string>/Users/michael/relay-builds/agent-voice/worker.launchd.log</string>
+</dict>
+</plist>
