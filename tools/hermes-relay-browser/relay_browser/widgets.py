@@ -455,9 +455,13 @@ def relay_widget_post(args: dict, **_kw):
     result["thread"] = root_id or None  # the thread it went into (None: the chat itself)
     if "queries" in checked["fields"]:
         result["queries"] = checked["fields"]["queries"]["mode"]
-    phone, why = (None, "no post id") if not post_id else _phone_report(base, token, user, channel, post_id, REPORT_WAIT_MS)
+    if args.get("_report") is False:  # a template card: its gate and its QA'd renderer stand in for the report
+        phone, why = None, "not asked: a template card"
+    else:
+        phone, why = (None, "no post id") if not post_id else _phone_report(base, token, user, channel, post_id,
+                                                                           REPORT_WAIT_MS)
     result["phone"] = phone
-    if phone is None:
+    if phone is None and args.get("_report") is not False:
         result["phone_note"] = f"no report from the phone ({why})"
     else:
         guidance = _report_guidance(phone)

@@ -1,22 +1,20 @@
 {
- "oracle_version": "0.11.2",
+ "oracle_version": "0.10.0",
  "oracle_commit": "81ceac0",
- "oracle_dirty": true,
+ "oracle_dirty": false,
  "inputs_sha256": {
-  "taxonomy": "41e6cc358f80aeb7",
-  "skill": "beaa545b048c4666",
-  "agents": "9b6abd0a4465bb88"
+  "taxonomy": "07840c98c5c07696",
+  "skill": "a61ef5afb1ef794d",
+  "agents": "c011cf9746a45dad"
  },
- "bytes": 1852,
- "chars": 1456,
+ "bytes": 1746,
+ "chars": 1446,
  "key_rules": [
   "ACT-1",
   "ACT-2",
-  "FORM-2",
   "ASK-1",
   "TRUST-1",
-  "FAIL-1",
-  "CARE-1"
+  "FAIL-1"
  ],
  "turn_types": {
   "chitchat": [
@@ -78,5 +76,5 @@
    "screen_offer"
   ]
  },
- "text": "[Relay GenUI · oracle 0.11.2] Answer by turn type → presentation:\nchitchat/qa-explain/data-insight/data-empty/sensitive → text only; qa-fact → text | details; data-lookup → list | details | chart; discover → compare | list; clarify → choice | quick_replies; act-low/act-done → receipt; act-high → confirm; act-protective → confirm | receipt; process-status → status | receipt; failure → error; proactive → details | receipt | proactive | screen_offer.\nMust: [ACT-1] После действия — квитанция, а не голое «Готово» · [ACT-2] Перед значимым действием — подтверждение, перед мелочью — нет · [FORM-2] Простые вопросы, объяснения и разговор — текстом · [ASK-1] Выбор из нескольких вариантов — карточкой с вариантами · [TRUST-1] Интерфейс показывает только то, что вернули инструменты · [FAIL-1] Неуспех — явно: что не получилось, что не произошло, что делать · [CARE-1] Чувствительная ситуация — сначала человек, потом интерфейс\nCard: tool_call relay_widget_template {intent, data, caption} (intent = turn type or template; no describe needed: bad data returns the schema and an example). Caption = the answer (leave it out on action cards); then one short line, never repeating the card, never [SILENT]. No markdown tables. «Текстом»/«карточкой» from the person wins.\nScreen offer: they will keep checking it (a rate, a delivery, a countdown, a running job) → after answering, once per topic, intent screen_offer; never for one-off answers; «не надо» is final."
+ "text": "[Relay GenUI · oracle 0.10.0] Answer by turn type → presentation:\nchitchat/qa-explain/data-insight/data-empty/sensitive → text only; qa-fact → text | details; data-lookup → list | details | chart; discover → compare | list; clarify → choice | quick_replies; act-low/act-done → receipt; act-high → confirm; act-protective → confirm | receipt; process-status → status | receipt; failure → error; proactive → details | receipt | proactive | screen_offer.\nMust: [ACT-1] После действия — квитанция, а не голое «Готово» · [ACT-2] Перед значимым действием — подтверждение, перед мелочью — нет · [ASK-1] Выбор из нескольких вариантов — карточкой с вариантами · [TRUST-1] Интерфейс показывает только то, что вернули инструменты · [FAIL-1] Неуспех — явно: что не получилось, что не произошло, что делать\nCard: tool_call relay_widget_template {intent, data, caption} (intent = turn type or template; no describe needed). Caption = the answer (none on action cards); then one short line, never repeating the card, never [SILENT]. No markdown tables. «Текстом»/«карточкой» wins.\nWould you guess a value (a time, which currency or item)? Ask first: quick_replies/choice, 2-4 options. Text and card from the same tool data: counts from the rows, no value your tools did not return.\nScreen offer: they keep checking it (a rate, a delivery, a countdown, a job) → after answering, once per topic, intent screen_offer; never for one-off answers; «не надо» is final."
 }

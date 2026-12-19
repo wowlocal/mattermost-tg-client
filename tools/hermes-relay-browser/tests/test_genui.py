@@ -200,13 +200,14 @@ class ScreenOfferTests(unittest.TestCase):
 class GuideTests(unittest.TestCase):
     def test_the_guide_is_generated_small_and_current(self):
         data = genui_hints.guide_data()
-        self.assertEqual(data["oracle_version"], "0.11.2")
+        self.assertEqual(data["oracle_version"], "0.10.0")  # genui-principles 81ceac0, its last commit
+        self.assertFalse(data["oracle_dirty"])
         self.assertLessEqual(data["chars"], 1500)
         self.assertLessEqual(data["bytes"], 2000)
         text = data["text"]
         for words in ("act-done → receipt", "act-high → confirm", "clarify → choice | quick_replies",
-                      "failure → error", "[ACT-1]", "[FORM-2]", "[ASK-1]", "screen_offer", "never [SILENT]",
-                      "No markdown tables"):
+                      "failure → error", "[ACT-1]", "[ASK-1]", "[TRUST-1]", "screen_offer", "never [SILENT]",
+                      "No markdown tables", "Ask first", "counts from the rows"):
             self.assertIn(words, text)
         oracle = Path(os.path.expanduser("~/Developer/genui-principles"))
         if not (oracle / "oracle" / "taxonomy.yaml").exists():
@@ -215,16 +216,13 @@ class GuideTests(unittest.TestCase):
             import yaml  # noqa: F401
         except ImportError:
             self.skipTest("PyYAML is not installed")
-        check = subprocess.run([sys.executable, str(ROOT / "genui" / "sync_genui.py"), "--check"], capture_output=True,
-                               text=True)
-        if check.returncode and "out of date" in check.stdout and data["oracle_commit"] != subprocess.run(
-                ["git", "-C", str(oracle), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip():
-            self.skipTest("the oracle checkout moved on since the guide was generated")
+        check = subprocess.run([sys.executable, str(ROOT / "genui" / "sync_genui.py"), "--check", "--commit",
+                                data["oracle_commit"]], capture_output=True, text=True)
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
 
     def test_the_reference_ships_with_the_skill(self):
         ref = (ROOT / "skills" / "relay" / "references" / "genui.md").read_text()
-        self.assertIn("oracle 0.11.2", ref)
+        self.assertIn("oracle 0.10.0", ref)
         self.assertIn("[ACT-2]", ref)
         self.assertNotIn("обоснование:", ref)
         self.assertIn("references/genui.md", (ROOT / "skills" / "relay" / "SKILL.md").read_text())
