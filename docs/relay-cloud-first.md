@@ -310,3 +310,19 @@ Where a decision changes a section above, this table wins.
 | 23 | Confirm hand-overs never returned the page | They return after the answer (iOS; Android has none) |
 
 Edge case not fixed by design: a take_back while the phone with the page is asleep now ends the request and restarts the task in the cloud from its last state (the phone closes its copy when it wakes).
+
+## Before rc-4 (coordinator's list, 2026-12-19)
+
+- **CLOU-001** (oauth-silent 401 after the return): not a tier limit (Reliable failed the same way). The phone uploads the
+  cookies of the page's hosts in play (an identity provider the main frame went through), but the service's shadow kept
+  only the site's, so the cloud's silent re-auth reached the IdP without its session (`/cb` login_required). The service
+  now carries cookies of the hosts in play outside the site (never a bare TLD; the phone's filter already refuses public
+  suffixes) into the shadow, the takeover's import, the export and the jar. Lab truth after the fix: the cloud's
+  `/api/me` 401 → IdP → `/cb` 302 → 200. The runner also skipped the cases' `goto`/`wait` steps; it now runs them.
+- **CLOU-002** (back-new-login probe "no answer"): the skipped `goto` (the runner read the old document). Passes.
+- **CLOU-003**: chips and third-party-iframe are refused on Reliable as on Standard (the phone's signed-in signature
+  comes from a third-party iframe's cookie, which the import filter never carries); service-worker does not sign in on
+  the phone's agent page (both tiers). None is routed to Reliable under Automatic: the per-site refusal memory keeps such
+  a site on the phone.
+- **CLOU-004**: the agent sheets register their button area with `RelayBottomChrome`; the otter keeps above them.
+- **CLOU-006**: see the Android branch.
