@@ -299,7 +299,9 @@ emulator (bob), light and dark, beside the Mac renders and five of Telegram's ow
 `~/relay-builds/genui/shots/index.html` (findings in `findings.json`; for the independent UX review, no verdict
 here). No clipping, overflow, overlap or mid-number breaks on either device; every button and chip is 44 pt / 44 dp.
 Fixed after the first pass: secondary text drew in the theme's hint colour, which Relay Android passes as #A1AAB3
-(2.4:1 on white), so labels and subtitles now use the text colour at 62% in every template; an answered quick-reply
+(2.4:1 on white), so labels and subtitles now use the text colour at 62% in every template, as the last rule of
+the page (placed earlier, the templates' own `color:var(--hint)` rules won and the opacity only made it lighter:
+1.65:1 on Android, measured in the second pass); an answered quick-reply
 chip was a disabled button that the native renderer dims, now a solid chip. Known, not fixed: the details sparkline
 draws smaller on devices than on the Mac; Android groups «1 000» in a chart's target where iOS shows «1000».
 
