@@ -606,3 +606,17 @@ func TestCloudFirstTakeBackOfAnUnadoptedGiveBack(t *testing.T) {
 		t.Fatalf("take_back: %v", res)
 	}
 }
+
+// A cloud-first start posts no "continues in the cloud" DM (the default place for pages; review of the real-model run).
+func TestCloudFirstStartPostsNoCloudNote(t *testing.T) {
+	api, p, _ := cloudFirstSetup(t)
+	before := len(api.postMessages())
+	cloudCmd(p, cid(1), "open", "t1", nav("example.com"), 5000)
+	takeover(t, p, "example.com")
+	p.cloud.wg.Wait()
+	for _, m := range api.postMessages()[before:] {
+		if strings.Contains(m, "continues in the cloud") {
+			t.Fatalf("a start posted %q", m)
+		}
+	}
+}
