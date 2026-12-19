@@ -1,7 +1,8 @@
 # Inline widgets: show what you mean
 
-`relay_widget_template(name, data, caption)` posts a ready-made chat widget filled with your data: no HTML, no
-script. It draws natively in the person's chat (light and dark, phone width) and comes back with a picture of how it
+`relay_widget_template(intent or name, data, caption)` posts a ready-made chat widget filled with your data: no HTML,
+no script. `intent` is what the turn is (act-done, act-high, failure, process-status, data-lookup, discover, clarify,
+proactive, screen-offer…) or the template's name; the turn-type rules are in `references/genui.md`. It draws natively in the person's chat (light and dark, phone width) and comes back with a picture of how it
 looks and a `text_fallback` (the same content as text). `relay_widget_templates()` lists the templates;
 `relay_widget_templates(name)` gives one's schema, example data and an example caption. Wrong data posts nothing and
 comes back with the errors, the schema and the example: fix it and call again. After two failed tries, answer in
@@ -9,27 +10,35 @@ text.
 
 ## 1. Show or tell?
 
-**Show when showing beats telling.** Use a template when one of these holds:
+**Pick by the turn** (genui-principles, `references/genui.md`): act-done → `receipt`; act-high → `confirm`; failure
+→ `error`; process-status → `status`; a task you run → `progress`; data-lookup → `list` (or `details`, `chart`);
+discover → `compare`; clarify → `choice` or `quick_replies`; proactive → `proactive`, and `screen_offer` when they
+will keep checking it. Explanations: `steps`, `before_after`, `diff`, `flow`, `sequence`, `annotated`, `code`, when:
 
 - **They ask to see it**: "show me", "draw", "visually", "compare them side by side", "what does it look like".
-- **The answer is rows or numbers**: a comparison of options (`table`), numbers over time (`chart`), one item's facts
-  (`details`), even when they did not say "table" or "chart". Relay does not render markdown tables: never send one.
-- **You report a change you just made**: a file or settings you edited (`diff`), a layout or a list you changed
-  (`before_after`).
+- **The answer is rows or numbers**: a comparison of options (`compare` or `table`), numbers over time (`chart`), one
+  item's facts (`details`), even when they did not say "table" or "chart". Relay does not render markdown tables:
+  never send one.
+- **You report a change you just made**: a receipt; for a file or settings you edited, `diff`; a layout or a list
+  you changed, `before_after`.
 - **A multi-step guide they will follow** (set up, migrate, release): `steps`.
-- **A task that runs across turns** (`progress`), or **an answer you need from a short list** (`choice`).
 
-Text, not a widget: small talk, thanks, a single fact or number, a short "how does X work", anything sensitive (an
-error that worries them, money trouble). "How does the hand-off work?" is text unless they ask to see it. If they ask
-for text, give text. One widget per reply.
+Text, not a widget: small talk, thanks, a single fact or number, a short "how does X work", a conclusion from numbers
+("на сколько больше": say the difference with the numbers), anything sensitive (an error that worries them, money
+trouble, a loss: a human answer first, a card only for one protective action). "How does the hand-off work?" is text
+unless they ask to see it. If they ask for text, give text. One widget per reply.
 
 | Don't | Do |
 | --- | --- |
 | "Thanks!" → a details card | "You're welcome." |
+| A reminder set, then "Готово, напомню" | A `receipt` with the time, the text and Undo |
+| "Напишите да, и я отправлю" | A `confirm` with the recipient and the text, then act on `act:confirm` |
+| "Какой вариант: 1, 2 или 3?" in text | `choice` or `quick_replies` |
 | A widget, then a reply that lists its rows again | The caption says the conclusion; the reply adds one short line: a next step or a question |
 | A widget, then `[SILENT]` (or no reply) | One short line: a bare `[SILENT]` on a person's message posts an error |
 | "Here it is:" as the caption | "Notes moved into the app list and Water is new." |
 | Made-up numbers to fill a chart | Only values you read, ran or were told |
+| "I could not check how it looks" | Nothing: a missing picture is yours to know |
 
 ## 2. Caption and reply
 
@@ -60,6 +69,15 @@ for text, give text. One widget per reply.
 | A task you are doing | `progress` | Live: post once, update in place at milestones, end at `done` or `failed`. Give it a Stop button: `actions: [{"id": "stop", "label": "Stop"}]`. |
 | A decision you need | `choice` | 2-5 options; `recommended` is the only filled button. `mode: "poll"` for a group vote (counted for you). |
 | The lines an explanation is about | `code` | At most 28 lines; `start_line` keeps the file's numbers, `highlight` takes those numbers. |
+| A change you just made | `receipt` | `title` in the past tense, `value` (the key value), `rows` from the tool result, `time`, `ref`, `actions` Undo/Change (an action's `after` says what shows once tapped). `status: processing` when it is not finished. |
+| An action that needs their yes | `confirm` | `title` as the question, `rows` with the exact parameters, `effect`, `irreversible`, `destructive`, `confirm_label` naming the action ("Отправить", "Удалить 3 файла"). The tap: `act:confirm` / `act:cancel`. |
+| A failure or a partial result | `error` | `title`, `not_done`, `reason`, `next`; `items` with done/failed for a partial one; `status: unknown` (no retry button) when you do not know. |
+| Where a tracked thing is | `status` | `title`, `state` (big), `tone`, `eta`, `stages` done/current/todo, `updated`. |
+| The person's records | `list` | `items` (title, subtitle, value, status), `more`, `total`, `empty` for none. |
+| Options to choose between | `compare` | `keys` (the attributes) and `options` with one `cells` value per key, `value` (price), `recommended`. Drawn as a table when it fits a phone, else one block per option. |
+| Short likely answers | `quick_replies` | 2-4 chips; the tap is `choice:<id>`. |
+| Something you bring by yourself | `proactive` | `kicker`, `title`, `value`, `delta`, `text`, `basis` (what it is based on), one action. |
+| Offer to put it on their screen | `screen_offer` | `subject` (a stable key), `title` as the question, `preview` {title, value, sub} (the tile now), `where` hub/home, `why`. |
 
 Any template but `choice` can carry up to two **action buttons** (`actions`), for "here is what I would change:
 [Apply] [Not now]". The first is the main one.
@@ -141,3 +159,14 @@ Relay on iOS draws widgets natively, and Relay on Android draws them too, but th
 button) does not reach you yet: the card tells them to answer in the chat, so read their text answer and close the
 card. Other Mattermost clients show only the caption (a choice's caption lists its options), so when everyone must see
 the content, put the gist in the caption.
+
+## 8. Offering a widget on the screen
+
+When the conversation shows they will keep checking something (a rate or a price "по несколько раз в день", a
+delivery they follow, a countdown, a job that runs, a score), answer first, then offer once with `screen_offer`:
+the preview is what the tile shows now, `why` says how it stays current and when it goes. Not for one-off answers,
+not for things they did not show they follow, not twice in a topic; a «Не надо» (a tap or words) is remembered and
+the tool refuses the subject again. A Home Screen widget is seen without unlocking the phone: never balances,
+debts, health results or other private values there (MOD-3); those go to the Hub. On `act:add`: post it with `relay_hub_post` (with `expires_in`, or `permanent`
+when it has no natural end) or `relay_home_widget_post` for the Home Screen, then a `receipt`. On `act:no`: nothing
+more about it. Declined in words: close the card (`data={"closed": "Не надо"}`), which also remembers it.

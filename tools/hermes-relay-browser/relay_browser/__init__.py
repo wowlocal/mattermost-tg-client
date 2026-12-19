@@ -1119,6 +1119,10 @@ def register(ctx) -> None:
     # The Relay platform hint (relay_client.py): no markdown tables in Relay, use the widget templates.
     from . import relay_client
     relay_client.register(ctx)
+    # The GenUI moment-of-need hints (genui_hints.py): a receipt after a change, an error card after a failure, a list
+    # for records, beside the tool result that shows the turn type.
+    from . import genui_hints
+    genui_hints.register(ctx)
     # relay.agent (docs/relay-agent-browser.md, "relay.agent"): the app-call worker and the ask task.
     from . import agent_bridge
     home = getattr(getattr(ctx, "_manager", None), "home_path", None) or _profile_home()

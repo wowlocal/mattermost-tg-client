@@ -1,0 +1,82 @@
+{
+ "oracle_version": "0.11.2",
+ "oracle_commit": "81ceac0",
+ "oracle_dirty": true,
+ "inputs_sha256": {
+  "taxonomy": "41e6cc358f80aeb7",
+  "skill": "beaa545b048c4666",
+  "agents": "9b6abd0a4465bb88"
+ },
+ "bytes": 1852,
+ "chars": 1456,
+ "key_rules": [
+  "ACT-1",
+  "ACT-2",
+  "FORM-2",
+  "ASK-1",
+  "TRUST-1",
+  "FAIL-1",
+  "CARE-1"
+ ],
+ "turn_types": {
+  "chitchat": [
+   "text"
+  ],
+  "qa-explain": [
+   "text"
+  ],
+  "data-insight": [
+   "text"
+  ],
+  "data-empty": [
+   "text"
+  ],
+  "sensitive": [
+   "text"
+  ],
+  "qa-fact": [
+   "text",
+   "details"
+  ],
+  "data-lookup": [
+   "list",
+   "details",
+   "chart"
+  ],
+  "discover": [
+   "compare",
+   "list"
+  ],
+  "clarify": [
+   "choice",
+   "quick_replies"
+  ],
+  "act-low": [
+   "receipt"
+  ],
+  "act-done": [
+   "receipt"
+  ],
+  "act-high": [
+   "confirm"
+  ],
+  "act-protective": [
+   "confirm",
+   "receipt"
+  ],
+  "process-status": [
+   "status",
+   "receipt"
+  ],
+  "failure": [
+   "error"
+  ],
+  "proactive": [
+   "details",
+   "receipt",
+   "proactive",
+   "screen_offer"
+  ]
+ },
+ "text": "[Relay GenUI · oracle 0.11.2] Answer by turn type → presentation:\nchitchat/qa-explain/data-insight/data-empty/sensitive → text only; qa-fact → text | details; data-lookup → list | details | chart; discover → compare | list; clarify → choice | quick_replies; act-low/act-done → receipt; act-high → confirm; act-protective → confirm | receipt; process-status → status | receipt; failure → error; proactive → details | receipt | proactive | screen_offer.\nMust: [ACT-1] После действия — квитанция, а не голое «Готово» · [ACT-2] Перед значимым действием — подтверждение, перед мелочью — нет · [FORM-2] Простые вопросы, объяснения и разговор — текстом · [ASK-1] Выбор из нескольких вариантов — карточкой с вариантами · [TRUST-1] Интерфейс показывает только то, что вернули инструменты · [FAIL-1] Неуспех — явно: что не получилось, что не произошло, что делать · [CARE-1] Чувствительная ситуация — сначала человек, потом интерфейс\nCard: tool_call relay_widget_template {intent, data, caption} (intent = turn type or template; no describe needed: bad data returns the schema and an example). Caption = the answer (leave it out on action cards); then one short line, never repeating the card, never [SILENT]. No markdown tables. «Текстом»/«карточкой» from the person wins.\nScreen offer: they will keep checking it (a rate, a delivery, a countdown, a running job) → after answering, once per topic, intent screen_offer; never for one-off answers; «не надо» is final."
+}

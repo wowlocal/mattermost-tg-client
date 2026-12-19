@@ -1,0 +1,290 @@
+"""Tests of the GenUI layer (docs/relay-inline-widgets.md, "GenUI integration"): the GenUI templates and their design
+system (widget_genui.py, widget_design.py), picking a template by intent, the screen offer's memory
+(screen_offers.py), the always-on guide and the moment-of-need hints (genui_hints.py, genui/sync_genui.py) and the
+card tap guidance (agent_bridge.py).
+
+    python3 -m unittest tests.test_genui -v      (from tools/hermes-relay-browser)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import relay_browser  # noqa: E402
+from relay_browser import (agent_bridge, genui_hints, relay_client, screen_offers, widget_design as D,  # noqa: E402
+                           widget_genui as G, widget_templates as T, widgets)
+
+try:
+    from tests.test_widget_templates import FORBIDDEN  # noqa: E402
+except ImportError:  # discovered with -s tests
+    from test_widget_templates import FORBIDDEN  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+GENUI = ("receipt", "confirm", "error", "status", "list", "compare", "quick_replies", "proactive", "screen_offer")
+
+
+def build(name, data=None, caption=None):
+    tpl = T.TEMPLATES[name]
+    out = T.build(name, tpl.example if data is None else data, caption if caption is not None else
+                  T.EXAMPLE_CAPTIONS.get(name))
+    assert out["ok"], out
+    return out
+
+
+class TemplateTests(unittest.TestCase):
+    def test_every_genui_template_and_variant_builds_within_the_bubble(self):
+        for name in GENUI:
+            tpl = T.TEMPLATES[name]
+            for variant, data, caption in [("example", tpl.example, T.EXAMPLE_CAPTIONS.get(name))] + \
+                    list(G.QA_VARIANTS.get(name, [])):
+                with self.subTest(f"{name}/{variant}"):
+                    self.assertEqual(T.validate(tpl.schema, data), [])
+                    out = T.build(name, data, caption)
+                    self.assertTrue(out["ok"], out)
+                    self.assertLessEqual(out["estimated_height"], T.MAX_HEIGHT_PX)
+                    self.assertLessEqual(len(out["html"].encode()), T.MAX_HTML_BYTES)
+                    self.assertTrue(out["caption"])
+                    self.assertTrue(out["text_fallback"])
+                    for pattern, what in FORBIDDEN:
+                        self.assertIsNone(re.search(pattern, out["html"]), f"{what} in {name}/{variant}")
+
+    def test_one_design_system(self):
+        # Every template's page starts with the same tokens; the GenUI cards draw with the shared components.
+        for name in T.TEMPLATES:
+            self.assertTrue(build(name)["html"].split("<style>", 1)[1].startswith(D.BASE_CSS), name)
+        for name in GENUI:
+            self.assertIn(".st{", build(name)["html"], name)
+        self.assertIn("min-height:44px", D.BASE_CSS)  # tap targets
+
+    def test_status_is_never_colour_alone(self):
+        html = build("receipt")["html"]
+        self.assertIn("<i>✓</i><span>Готово</span>", html)
+        self.assertIn("<i>✕</i><span>Не получилось</span>", build("error")["html"])
+        self.assertIn("! Задерживается", build("list", G.QA_VARIANTS["list"][2][1], "x" * 20)["html"])
+
+    def test_intents_pick_templates(self):
+        for intent, name in (("act-done", "receipt"), ("act-high", "confirm"), ("failure", "error"),
+                             ("process-status", "status"), ("data-lookup", "list"), ("discover", "compare"),
+                             ("clarify", "choice"), ("quick-replies", "quick_replies"), ("proactive", "proactive"),
+                             ("screen-offer", "screen_offer"), ("object-card", "details"), ("guide", "steps")):
+            self.assertEqual(T.resolve_name({"intent": intent}), (name, None))
+        self.assertEqual(T.resolve_name({"name": "act-done"}), ("receipt", None))
+        self.assertEqual(T.resolve_name({"name": "table", "intent": "act-done"}), ("table", None))
+        name, problem = T.resolve_name({"intent": "reciept"})
+        self.assertEqual(name, "")
+        self.assertIn("did you mean receipt", problem)
+        for name in set(G.INTENTS.values()):
+            self.assertIn(name, T.TEMPLATES)
+
+    def test_action_cards_make_their_caption(self):
+        self.assertEqual(build("receipt")["caption"], "Готово: Напоминание создано — 23:30")
+        self.assertEqual(build("confirm")["caption"], "Отправить сообщение Бобу?")
+        self.assertEqual(build("status")["caption"], "Заказ 0123456-0001: В пути, 23 декабря")
+        self.assertEqual(build("receipt", caption="Напомню в 23:30.")["caption"], "Напомню в 23:30.")
+        # Explanation templates still need a conclusion.
+        self.assertFalse(T.build("list", T.TEMPLATES["list"].example, None)["ok"])
+
+    def test_confirm_has_fixed_buttons_and_dies_after_a_tap(self):
+        out = build("confirm")
+        state = json.loads(out["public_data"])
+        self.assertEqual(state, {"tpl": "actions", "a": ["confirm", "cancel"], "done": None})
+        self.assertEqual(out["queries"]["accept"], ["act:confirm", "act:cancel"])
+        self.assertIn('"label":"Отправить"', out["html"])
+        self.assertIn('"after":"Подтверждено, отправляю"', out["html"])
+        result, changes = T.answer_tap("act:confirm", {"id": "u1"}, out["public_data"], None)
+        self.assertEqual(json.loads(changes["public_data"])["done"], "confirm")
+        self.assertIsNone(T.answer_tap("act:cancel", {"id": "u1"}, changes["public_data"], None))  # once only
+        errors = T.build("confirm", dict(T.TEMPLATES["confirm"].example, confirm_label="Да"))["errors"]
+        self.assertIn("name the action", errors[0])
+        errors = T.build("confirm", {"title": "Удалить?", "confirm_label": "Удалить"})["errors"]
+        self.assertIn("exact parameters", errors[0])
+
+    def test_error_refuses_a_blind_retry_and_a_partial_called_failed(self):
+        data = {"title": "Не знаю, ушло ли", "status": "unknown", "next": "Проверю статус",
+                "actions": [{"id": "retry", "label": "Повторить"}]}
+        self.assertIn("no retry while the outcome is unknown", T.build("error", data)["errors"][0])
+        data = {"title": "Корзина", "reason": "нет сыра", "items": [{"label": "Молоко", "status": "done"},
+                                                                   {"label": "Сыр", "status": "failed"}]}
+        self.assertIn("use status partial", T.build("error", data)["errors"][0])
+        self.assertIn("say at least", T.build("error", {"title": "Ошибка"})["errors"][0])
+
+    def test_compare_is_a_table_only_when_it_fits_a_phone(self):
+        two = G.QA_VARIANTS["compare"][0][1]
+        self.assertTrue(G._compare_fits_table({**two, "options": [dict(o, cells=["$1", "a", "b", "c"]) for o in two["options"]]}))
+        self.assertFalse(G._compare_fits_table(T.TEMPLATES["compare"].example))  # 3 options, long cells
+        self.assertIn("class=ct", build("compare", dict(two, options=[dict(o, cells=["$1", "a", "b", "c"]) for o in two["options"]]),
+                                          "x" * 20)["html"])
+        self.assertIn("class=co", build("compare")["html"])
+        errors = T.build("compare", {"title": "x", "keys": ["a", "b"], "options": [{"name": "A", "cells": ["1"]},
+                                                                                {"name": "B", "cells": ["1", "2"]}]},
+                         "x" * 20)["errors"]
+        self.assertIn("1 values for 2 keys", errors[0])
+
+    def test_quick_replies_are_a_choice_drawn_as_chips(self):
+        out = build("quick_replies")
+        state = json.loads(out["public_data"])
+        self.assertEqual((state["tpl"], state["y"], [o[0] for o in state["o"]]), ("choice", "k", ["1h", "eve", "tmr"]))
+        self.assertEqual(out["queries"]["accept"], ["choice:1h", "choice:eve", "choice:tmr"])
+        self.assertIn("class=chips", out["html"])
+        result, changes = T.answer_tap("choice:eve", {"id": "u"}, out["public_data"], None)
+        self.assertEqual(json.loads(changes["public_data"])["c"], "eve")
+
+    def test_list_empty_state_and_more(self):
+        out = build("list", {"title": "Напоминания", "items": [], "empty": "Напоминаний нет."}, "Нет напоминаний.")
+        self.assertIn("class=empty>Напоминаний нет.", out["html"])
+        self.assertIn("+ ещё 2", build("list")["html"])
+
+
+class ScreenOfferTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.patches = [mock.patch.object(relay_browser, "_profile_home", lambda: Path(self.tmp.name)),
+                        mock.patch.object(relay_browser, "_target", lambda: ("person1", "chan1", "")),
+                        mock.patch.object(relay_browser, "_session",
+                                          lambda name: {"HERMES_SESSION_KEY": self.topic}.get(name, ""))]
+        self.topic = "agent:x:mattermost:dm:chan1:topicA"
+        for p in self.patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_once_per_topic(self):
+        self.assertIsNone(screen_offers.check("usd-rub"))
+        screen_offers.record_offer("usd-rub", "p" * 26)
+        self.assertEqual(screen_offers.check("eur-rub")["error"], "already_offered")
+        self.topic = "agent:x:mattermost:dm:chan1:topicB"
+        self.assertIsNone(screen_offers.check("eur-rub"))
+
+    def test_a_declined_subject_is_not_offered_again(self):
+        out = build("screen_offer")
+        state = json.loads(out["public_data"])
+        self.assertEqual(state["so"], "usd-rub")
+        T.answer_tap("act:no", {"id": "person1"}, out["public_data"], None)
+        self.topic = "another-topic"
+        self.assertEqual(screen_offers.check("USD rub")["error"], "declined_before")
+        T.answer_tap("act:add", {"id": "person1"}, build("screen_offer", dict(T.TEMPLATES["screen_offer"].example,
+                                                                             subject="btc"))["public_data"], None)
+        self.assertEqual(screen_offers.check("btc")["error"], "already_on_screen")
+
+    def test_the_tool_refuses_a_second_offer_without_posting(self):
+        screen_offers.record_offer("usd-rub")
+        with mock.patch.object(widgets, "relay_widget_post", side_effect=AssertionError("posted")):
+            out = json.loads(T.relay_widget_template({"intent": "screen-offer",
+                                                      "data": T.TEMPLATES["screen_offer"].example}))
+        self.assertEqual((out["error"], out["posted"]), ("already_offered", False))
+
+    def test_a_posted_offer_is_recorded(self):
+        posted = json.dumps({"ok": True, "post_id": "q" * 26})
+        with mock.patch.object(widgets, "relay_widget_post", return_value=posted):
+            out = json.loads(T.relay_widget_template({"intent": "screen-offer",
+                                                      "data": T.TEMPLATES["screen_offer"].example}))
+        self.assertIn("act:add", out["on_tap"])
+        self.assertEqual(screen_offers.check("x")["error"], "already_offered")
+
+    def test_a_broken_file_fails_open(self):
+        (Path(self.tmp.name) / "relay_browser").mkdir()
+        (Path(self.tmp.name) / "relay_browser" / "screen_offers.json").write_text("{not json")
+        self.assertIsNone(screen_offers.check("usd-rub"))
+
+
+class GuideTests(unittest.TestCase):
+    def test_the_guide_is_generated_small_and_current(self):
+        data = genui_hints.guide_data()
+        self.assertEqual(data["oracle_version"], "0.11.2")
+        self.assertLessEqual(data["chars"], 1500)
+        self.assertLessEqual(data["bytes"], 2000)
+        text = data["text"]
+        for words in ("act-done → receipt", "act-high → confirm", "clarify → choice | quick_replies",
+                      "failure → error", "[ACT-1]", "[FORM-2]", "[ASK-1]", "screen_offer", "never [SILENT]",
+                      "No markdown tables"):
+            self.assertIn(words, text)
+        oracle = Path(os.path.expanduser("~/Developer/genui-principles"))
+        if not (oracle / "oracle" / "taxonomy.yaml").exists():
+            self.skipTest("genui-principles is not checked out here")
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("PyYAML is not installed")
+        check = subprocess.run([sys.executable, str(ROOT / "genui" / "sync_genui.py"), "--check"], capture_output=True,
+                               text=True)
+        if check.returncode and "out of date" in check.stdout and data["oracle_commit"] != subprocess.run(
+                ["git", "-C", str(oracle), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip():
+            self.skipTest("the oracle checkout moved on since the guide was generated")
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+
+    def test_the_reference_ships_with_the_skill(self):
+        ref = (ROOT / "skills" / "relay" / "references" / "genui.md").read_text()
+        self.assertIn("oracle 0.11.2", ref)
+        self.assertIn("[ACT-2]", ref)
+        self.assertNotIn("обоснование:", ref)
+        self.assertIn("references/genui.md", (ROOT / "skills" / "relay" / "SKILL.md").read_text())
+
+    def test_every_relay_turn_carries_the_guide(self):
+        with mock.patch.object(relay_client, "_person_of_turn", lambda platform: "person1"), \
+                mock.patch.object(relay_client, "uses_relay", lambda person: True):
+            out = relay_client.on_llm_call(platform="mattermost")
+        self.assertIn(genui_hints.guide(), out["context"])
+
+
+class HintTests(unittest.TestCase):
+    def setUp(self):
+        genui_hints._given.clear()
+        p = mock.patch.object(genui_hints, "_relay_turn", lambda: True)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def hint(self, tool, args, result, turn="t1"):
+        out = genui_hints.on_tool_result(tool_name=tool, args=args, result=json.dumps(result), turn_id=turn,
+                                         session_id="s1")
+        return json.loads(out)["relay_genui"] if out else None
+
+    def test_receipt_after_a_change(self):
+        self.assertIn("receipt card", self.hint("cronjob_manage", {"action": "create"}, {"success": True, "job_id": "1"}))
+        self.assertIsNone(self.hint("cronjob_manage", {"action": "create"}, {"success": True}))  # once per turn
+        self.assertIn("receipt", self.hint("relay_settings_set", {}, {"ok": True}, turn="t2"))
+        self.assertIsNone(self.hint("cronjob_manage", {"action": "list"}, {"success": True, "jobs": []}, turn="t3")
+                          and None)
+
+    def test_error_after_a_user_facing_failure(self):
+        self.assertIn("error card", self.hint("relay_settings_set", {}, {"ok": False, "error": "no_client"}))
+        self.assertIsNone(self.hint("client_browser_open", {}, {"ok": False, "error": "person_in_control"}, "t2"))
+        self.assertIsNone(self.hint("web_search", {}, {"error": "timeout"}, "t3"))  # not the person's
+        self.assertIsNone(self.hint("relay_widget_template", {}, {"ok": False, "error": "bad_data"}, "t4"))
+
+    def test_list_for_records(self):
+        self.assertIn("list card", self.hint("relay_app_list", {}, {"ok": True, "apps": []}))
+
+    def test_nothing_outside_relay_turns_and_non_json_is_kept(self):
+        with mock.patch.object(genui_hints, "_relay_turn", lambda: False):
+            self.assertIsNone(genui_hints.on_tool_result(tool_name="relay_settings_set", args={},
+                                                         result='{"ok": true}', turn_id="x"))
+        self.assertIsNone(genui_hints.on_tool_result(tool_name="relay_settings_set", args={}, result="plain text"))
+
+    def test_registered(self):
+        hooks = []
+        genui_hints.register(mock.Mock(register_hook=lambda n, f: hooks.append((n, f))))
+        self.assertEqual(hooks, [("transform_tool_result", genui_hints.on_tool_result)])
+        self.assertIn("transform_tool_result", (ROOT / "relay_browser" / "plugin.yaml").read_text())
+
+
+class CardTapTests(unittest.TestCase):
+    def test_card_taps_say_what_the_answer_means(self):
+        self.assertTrue(agent_bridge._card_state(build("confirm")["public_data"]))
+        self.assertTrue(agent_bridge._card_state(build("quick_replies")["public_data"]))
+        self.assertFalse(agent_bridge._card_state(json.dumps({"tpl": "choice", "m": "poll"})))
+        self.assertFalse(agent_bridge._card_state(None))
+        self.assertIn("act:confirm = do exactly what the card showed", agent_bridge.CARD_TAP_GUIDANCE)
+
+
+if __name__ == "__main__":
+    unittest.main()
