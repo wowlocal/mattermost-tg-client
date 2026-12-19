@@ -545,7 +545,7 @@ type commitInput struct {
 	} `json:"sites"`
 	// Immediate (cloud-first, docs/relay-cloud-first.md): the phone returns the sites to the cloud while Relay is
 	// open (the person's part is over): no 10 s wait, the service takes them over at once.
-	Immediate bool `json:"immediate"`
+	Immediate   bool `json:"immediate"`
 	Interrupted []struct {
 		ID    string `json:"id"`
 		Phase string `json:"phase"`

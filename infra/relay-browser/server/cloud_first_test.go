@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/mattermost/mattermost/server/public/model"
 	"strings"
 	"testing"
 	"time"
@@ -483,7 +484,7 @@ func TestCloudFirstHandOverViewSaysWhere(t *testing.T) {
 	p.cloud.wg.Wait()
 	// The phone returned the page, then ended the hand-over.
 	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "hide_at": time.Now().UnixMilli(), "immediate": true,
-		"sites": []map[string]any{{"site": site, "tasks": []map[string]any{{"bot": botID, "task": "t1", "title": "t1", "url": "https://www.example.com/"}}}},
+		"sites":        []map[string]any{{"site": site, "tasks": []map[string]any{{"bot": botID, "task": "t1", "title": "t1", "url": "https://www.example.com/"}}}},
 		"allowed_bots": []string{botID}})
 	decode(do(p, personID, "POST", "/v2/cloud/commit", string(b)))
 	e, _ := json.Marshal(map[string]any{"state": "done", "auto": "done_url"})
@@ -588,7 +589,7 @@ func TestValidDoneURL(t *testing.T) {
 // The hand-over's give-back no device adopted (Relay in the background): the page is on no phone, so take_back ends
 // the request and restarts the task in the cloud at once (found in the integrated run: client_unavailable).
 func TestCloudFirstTakeBackOfAnUnadoptedGiveBack(t *testing.T) {
-	_, p, _ := cloudFirstSetup(t)
+	api, p, _ := cloudFirstSetup(t)
 	site := "example.com"
 	epoch, _ := cloudHandOver(t, p, site)
 	if v := svcRoute(p, site, epoch, routePhone, "", tierStandard, ""); v.code != 200 {
@@ -598,6 +599,7 @@ func TestCloudFirstTakeBackOfAnUnadoptedGiveBack(t *testing.T) {
 	if r := routeOf(t, p, site); !r.PendingTakeback || len(r.Arriving) != 0 {
 		t.Fatalf("an unadopted give-back is not arriving: %+v", r)
 	}
+	api.status = model.StatusOffline // Relay in the background: Mattermost says offline
 	cloudCmd(p, cid(9), "take_back", "t1", nil, 5000)
 	res, _ := get(p, botID, cid(9), "0").body["result"].(map[string]any)
 	if res["ok"] != true || res["runs_on"] != routeCloud || res["handover_ended"] != true {

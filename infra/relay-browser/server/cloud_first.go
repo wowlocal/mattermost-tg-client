@@ -21,12 +21,12 @@ const (
 	// for hours still gets cloud-first starts.
 	deviceFeaturesFresh = 7 * 24 * time.Hour
 	// visibleSiteFresh: how long a reported own page on screen keeps its site the phone's.
-	visibleSiteFresh = 10 * time.Minute
+	visibleSiteFresh        = 10 * time.Minute
 	featureCloudFirstDevice = "cloud_first"
 	maxReportedPages        = 64
 	// arrivingWindow: a page a device is restoring for the person counts as on the phone this long, until a report
 	// names it (or a report well after the restore began does not).
-	arrivingWindow = 60 * time.Second
+	arrivingWindow      = 60 * time.Second
 	arrivingReportGrace = 15 * time.Second
 	// seedWait: how long the service waits for a present device's cookies before a start takeover.
 	seedWaitMS = 2500

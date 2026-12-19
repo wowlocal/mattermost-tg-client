@@ -266,7 +266,7 @@ type cloudPerson struct {
 	// defaultOn: the setting is on for this person until they turn it off (CloudOffByDefault false, or the auto-on
 	// list names them).
 	defaultOn bool
-	pref                                              cloudPref
+	pref      cloudPref
 	// tier: the configured tier the person's choice resolves to.
 	tier string
 }

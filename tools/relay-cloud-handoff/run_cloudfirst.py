@@ -170,6 +170,11 @@ def clean_phone(phone, bot_id):
     for key in (st.get("extra") or {}).get("taskKeys") or []:
         if isinstance(key, str) and key.startswith(bot_id + "/"):
             phone.remote(do="stop", task=key)
+    # a stopped page stays on screen as the person's own browser, which keeps its site on the phone (one holder): the
+    # person closes it, as they would
+    for _ in range(3):
+        if phone.remote(do="close-browser").get("error"):
+            break
 
 
 def run_case(bot, phone, case, bot_id, rounds):

@@ -293,6 +293,10 @@ func (p *Plugin) cloudSkipsOfflineCheck(in commandInput, actor string) bool {
 	if t := p.readCloudTask(in.UserID, actor, in.Task); t != nil {
 		taskSite = t.Site
 	}
+	if in.Action == "take_back" && taskSite != "" && cp.cloudFirst() {
+		// the plugin answers take_back itself when no phone is there (cloudPrepare)
+		return true
+	}
 	site, opens := cloudCommandSite(in.Action, args, taskSite)
 	if site == "" || cp.keptOnPhone(site) {
 		return false
