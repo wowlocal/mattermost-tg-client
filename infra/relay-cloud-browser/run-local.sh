@@ -4,7 +4,7 @@
 #   Reliable  the Mac engine service, 127.0.0.1:$RELAY_CLOUD_DEV_RELIABLE_PORT (8976) (tmux -L cloud-handoff window "reliable")
 # Production on this Mac uses 8975/8976 too (relay-cloud-browser-prod, dev.relaychat.cloud-reliable): a dev run beside it
 # must take other ports, names and state, e.g.
-#   RELAY_CLOUD_DEV_STANDARD_PORT=8985 RELAY_CLOUD_DEV_RELIABLE_PORT=8986 RELAY_CLOUD_DEV_NAME=relay-cloud-browser-dev \
+#   RELAY_CLOUD_DEV_STANDARD_PORT=8995 RELAY_CLOUD_DEV_RELIABLE_PORT=8996 RELAY_CLOUD_DEV_NAME=relay-cloud-browser-dev \
 #   RELAY_CLOUD_DEV_STATE=~/relay-builds/cloudfirst-cloud RELAY_CLOUD_DEV_WINDOW=reliable-dev \
 #   RELAY_CLOUD_DEV_IMAGE=relay-cloud-browser:cloudfirst ./run-local.sh
 # The service secret is ~/.config/relay-cloud-browser/secret (created once, mode 600); the plugin's CloudServiceSecret
