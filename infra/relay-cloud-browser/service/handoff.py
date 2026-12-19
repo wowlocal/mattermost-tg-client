@@ -181,10 +181,14 @@ async def import_state(es, bundle, page_url, page_state=None, site=None):
 
 
 async def export_state(es, site, partitions=None):
-    """The site's cookies, the current page's origin storage and page state, from a live engine session."""
+    """The site's cookies, the current page's origin storage and page state, from a live engine session. A page whose
+    main frame is on another registrable domain (an identity provider, a payment or 3-D Secure page) brings that site's
+    cookies too (`extra_site`; docs/relay-cloud-first.md, review #11): the person continues the flow there on the phone."""
     u = await es.url()
     url = u.get("url") or ""
-    cookies = [c for c in await es.cookies() if in_site(c, site)]
+    here = site_of_url(url) if url.startswith("http") else ""
+    extra = here if here and here != site and not host_in_site(here, site) else ""
+    cookies = [c for c in await es.cookies() if in_site(c, site) or (extra and in_site(c, extra))]
     for c in cookies:
         if not c.get("partition") and partitions and cookie_key(c) in partitions:
             c["partition"] = partitions[cookie_key(c)]
@@ -195,7 +199,8 @@ async def export_state(es, site, partitions=None):
         except Exception as e:
             origins[E.origin_of(url)] = {"error": type(e).__name__}
     page_state = (origins.get(E.origin_of(url)) or {}).get("pageState") if url.startswith("http") else None
-    return {"url": url, "title": u.get("title"), "cookies": cookies, "origins": origins, "pageState": page_state}
+    return {"url": url, "title": u.get("title"), "cookies": cookies, "origins": origins, "pageState": page_state,
+            "extra_site": extra or None}
 
 
 def fingerprint(state):

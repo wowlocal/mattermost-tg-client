@@ -35,6 +35,8 @@ import handoff as H
 MIN_SINCE_HIDE_S = 10.0       # no takeover sooner than this after the hide (Notification Center, a quick switch)
 NO_NEED_TAKEOVER_S = 60.0     # a committed site with no command waiting is taken over after this anyway
 IDLE_GIVEBACK_S = 180.0       # a cloud site with no command for this long goes back to the phone
+CLOUD_FIRST_IDLE_S = 900.0    # cloud-first (docs/relay-cloud-first.md): a site idle this long closes in the cloud and its
+                              # state goes back without its pages (idle_end); idle in the cloud costs the phone nothing
 HB_TIMEOUT_S = 3.0            # the phone's heartbeat on the device socket
 STEP_WAIT_S = 20.0            # a give-back waits this long for the running step
 TAKEOVER_LIMIT_S = 18.0       # a takeover (opening, import, settle, the signed-in check) ends within this; the
@@ -290,12 +292,18 @@ class Hold:
         self.passkey = {}              # page key -> origin: the page asked for a passkey (WebAuthn), which is on the phone
         self.closed = {}               # page key -> {"state": export_state(...), "last"}: a task's page that ended in the
                                        # cloud (the bot's close, a Stop), for the give-back's mailbox
+        # cloud-first (docs/relay-cloud-first.md)
+        self.cloud_first = False       # committed by the plugin's cloud-first start, return or away commit
+        self.fresh = set()             # page keys opened for the first time: about:blank + cookies, the command navigates
+        self.seed_until = 0.0          # a present device's cookies are awaited until then (a start)
+        self.seeded = False            # its seed arrived (the first one per epoch counts)
 
     def summary(self):
         return {"site": self.site, "state": self.state, "epoch": self.epoch, "pages": sorted(self.pages),
                 "since_hide_s": round(now() - self.hide_at, 1) if self.hide_at else None,
                 "need": self.need, "idle_s": round(now() - self.last_command, 1) if self.last_command else None,
-                "queued": len(self.queued), "pending_giveback": bool(self.pending_giveback)}
+                "queued": len(self.queued), "pending_giveback": bool(self.pending_giveback), "cloud_first": self.cloud_first,
+                "seeded": self.seeded}
 
 
 class Device:
@@ -408,10 +416,15 @@ class Cloud:
                     continue
                 if h.state == "committed":
                     since = t - h.hide_at
+                    if h.seed_until and t < h.seed_until and not h.seeded:
+                        continue                               # a start waits a moment for the phone's sign-ins
                     if since >= MIN_SINCE_HIDE_S and (h.need or since >= NO_NEED_TAKEOVER_S):
                         asyncio.create_task(self.takeover(h, "need" if h.need else "no command in 60 s"))
-                elif h.state == "cloud" and h.last_command and t - h.last_command >= IDLE_GIVEBACK_S and not h.queued:
-                    asyncio.create_task(self.give_back(h, "idle"))
+                elif h.state == "cloud" and h.last_command and not h.queued:
+                    if h.cloud_first and t - h.last_command >= CLOUD_FIRST_IDLE_S:
+                        asyncio.create_task(self.give_back(h, "idle_end"))
+                    elif not h.cloud_first and t - h.last_command >= IDLE_GIVEBACK_S:
+                        asyncio.create_task(self.give_back(h, "idle"))
             for d in self.devices.values():
                 if d.ws is not None and d.last_hb and t - d.last_hb > HB_TIMEOUT_S:
                     d.state = "stale"
@@ -468,9 +481,25 @@ class Cloud:
             # only an http(s) address of the hold's site: the synced URL is the device's word (a file: URL or another
             # host would be read back through frames and the mailbox)
             url = next((u for u in (pg.get("url"), task.get("url")) if H.page_url_in_site(u, h.site)), None)
-            if not url:
+            if not url and key not in h.fresh:
                 continue
             es = None
+            if key in h.fresh:
+                # cloud-first, a page opened for the first time: the cookies only, and the held open navigates (loading
+                # the address here too would spend a one-time link: a magic link, an OAuth code).
+                try:
+                    es = await self.engine.open(None, {"width": 402, "height": 874}, self.page_events(h, key), site=h.site)
+                    h.opening.append(es)
+                    t_ck = now()
+                    cookies = [c for c in bundle.get("cookies", []) if H.in_site(c, h.site)]
+                    await es.set_cookies(cookies)
+                except Exception as e:
+                    failed, why = "unavailable", f"{type(e).__name__}: {str(e)[:120]}"
+                    break
+                opened.append((key, es, {"partitions": {H.cookie_key(c): c["partition"] for c in cookies if c.get("partition")},
+                                         "timings": {"cookies_ms": int((now() - t_ck) * 1000), "fresh": True}}))
+                es = None
+                continue
             try:
                 es = await self.engine.open(None, pg.get("viewport") or {"width": 402, "height": 874}, self.page_events(h, key),
                                             site=h.site)
@@ -566,8 +595,13 @@ class Cloud:
                         for page in final["pages"]:
                             if f"{page.get('bot')}/{page.get('task')}" not in h.pages:
                                 page["ended"] = True
+                if reason == "idle_end":
+                    for page in final["pages"]:
+                        page["ended"] = True       # cloud-first: the state comes back, no page reopens on the phone
+                final["gen"] = int(now() * 1000)   # the jar's generation: the phone says which one it applied (the seed)
                 self.store.put_indexed("mail", h.user, h.site, final)
-                self.store.put("jar", h.user, h.site, {"cookies": final["cookies"], "origins": final["origins"], "t": now()})
+                self.store.put("jar", h.user, h.site, {"cookies": final["cookies"], "origins": final["origins"], "t": now(),
+                                                       "gen": final["gen"]})
                 self.store.put_indexed("ckpt", h.user, h.site, self.ckpt_of(h, final))   # kept until the route is back
                 for key in list(h.pages):
                     await self.close_page(h, key)
@@ -605,7 +639,8 @@ class Cloud:
         """The site's state from every page: the jars merged (a cookie from the most recently active page wins), the
         cookies the cloud deleted since the takeover, the pages' URLs and states, and the hosts seen."""
         final = {"site": h.site, "epoch": h.epoch, "url": None, "pages": [], "cookies": [], "deleted": [], "origins": {},
-                 "hosts": []}
+                 "hosts": [], "extra_sites": []}
+        extra = set()
         cookies = {}
         hosts = set()
         sh = self.shadows.get((h.user, h.site))
@@ -631,6 +666,8 @@ class Cloud:
             for c in st["cookies"]:
                 cookies[H.cookie_wire_key(c)] = c          # later (more recently active) pages win
             final["origins"].update(st["origins"])
+            if st.get("extra_site"):
+                extra.add(st["extra_site"])
             host = urlparse(st["url"] or "").hostname
             if host and H.host_in_site(host, h.site):
                 hosts.add(host)
@@ -643,6 +680,7 @@ class Cloud:
         if final["pages"]:
             final["url"] = final["pages"][-1]["url"]
         final["hosts"] = sorted(hosts)
+        final["extra_sites"] = sorted(extra)
         return final
 
     @staticmethod
@@ -799,6 +837,12 @@ class Cloud:
         h.pending_giveback, h.pending_stops = None, set()
         h.passkey = {}
         h.closed = {}
+        h.cloud_first = bool(b.get("cloud_first"))
+        h.fresh = set(b.get("fresh") or [])
+        wait = int(b.get("seed_wait_ms") or 0)
+        h.seed_from = now()
+        h.seed_until = now() + min(wait, 5000) / 1000.0 if wait > 0 else 0.0
+        h.seeded = False
 
     async def h_committed(self, req):
         b = await self.body(req)
@@ -1131,6 +1175,50 @@ class Cloud:
                 d.ws, d.closed_at = None, now()
         return ws
 
+    async def h_seed(self, req):
+        """POST /v1/seed/{site} (the device's ticket; cloud-first): the site's cookies from the phone's agent store, for a
+        start the plugin committed. The first seed of the hold's epoch counts. Merged into the shadow under the jar rule
+        (docs/relay-cloud-first.md): when the phone applied the jar's generation (or a later one) its cookies win, else
+        the jar's do (a refresh token the cloud rotated is never replaced by the phone's spent one)."""
+        user, device = self.auth.ticket(req)
+        site = req.match_info["site"]
+        try:
+            b = await req.json()
+        except Exception:
+            raise web.HTTPBadRequest(text="json")
+        status, answer = self.apply_seed(user, site, b)
+        return web.json_response(answer, status=status)
+
+    def apply_seed(self, user, site, b):
+        """The seed's merge (h_seed): (status, answer)."""
+        h = self.holds.get((user, site))
+        if not h or h.state != "committed" or int(b.get("epoch") or 0) != h.epoch:
+            return 409, {"ok": False, "error": "not_waiting", "state": h.state if h else None}
+        if h.seeded:
+            return 200, {"ok": True, "kept": "first"}
+        phone = {}
+        for c in b.get("cookies") or []:
+            if isinstance(c, dict) and c.get("name") and c.get("domain") and H.in_site(c, site):
+                c = {k: v for k, v in c.items() if k != "key"}
+                phone[H.cookie_wire_key(c)] = c
+        sh = self.shadows.get((user, site))
+        jar = self.store.get("jar", user, site) or {}
+        cloud = dict(sh.cookies) if sh and sh.cookies else {H.cookie_wire_key(c): c for c in jar.get("cookies") or [] if H.in_site(c, site)}
+        phone_newer = int(b.get("applied_gen") or 0) >= int(jar.get("gen") or 0)
+        merged = dict(cloud)
+        for k, c in phone.items():
+            if phone_newer or k not in merged:
+                merged[k] = c
+        sh = self.shadow(user, site)
+        sh.cookies = merged
+        if not sh.origins and jar.get("origins"):
+            sh.origins = {o: d for o, d in jar["origins"].items() if H.origin_in_site(o, site) and d and not d.get("error")}
+        sh.last_sync = now()
+        h.seeded = True
+        self.note("seeded", user=user, site=site, phone=len(phone), cloud=len(cloud), merged=len(merged), phone_newer=phone_newer,
+                  waited_ms=int((now() - getattr(h, "seed_from", now())) * 1000))
+        return 200, {"ok": True, "cookies": len(merged)}
+
     async def h_mailbox(self, req):
         user, device = self.auth.ticket(req)
         site = req.match_info["site"]
@@ -1193,6 +1281,7 @@ def main():
     r.add_get("/v1/mailbox/{site}", cloud.h_mailbox)
     r.add_post("/v1/mailbox/{site}/ack", cloud.h_mailbox)
     r.add_get("/v1/frames/{site}/{bot}/{task}", cloud.h_frame)
+    r.add_post("/v1/seed/{site}", cloud.h_seed)
     web.run_app(app, host=args.host, port=args.port, print=None, access_log=None)
 
 

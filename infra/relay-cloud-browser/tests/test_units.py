@@ -51,6 +51,7 @@ class FakeSession:
         return {}
 
     async def goto(self, url, timeout=25):
+        self.gotos = getattr(self, "gotos", []) + [url]
         self.cur = url
         return {"url": url, "status": 200}
 
@@ -456,6 +457,83 @@ async def main():
     got = ((es2.seeded if es2 else {}).get("https://www.example.com") or {}).get("localStorage", {}).get("oidc.user")
     t.check("the next cloud start starts from the rotated token", got == "rt-cloud-rotated", (h.summary(), got))
     t.check("and the cookies the cloud kept", es2 is not None and any(k[0] == "sid" for k in es2.jar), es2 and list(es2.jar))
+
+    # 19. cloud-first (docs/relay-cloud-first.md): a fresh start opens no address (the held open navigates), waits for
+    # the seed, and the seed merges under the jar rule
+    c = make_cloud()
+    c.store.put("jar", "u1", SITE, {"cookies": [dict(sid, value="cloud-rotated")], "origins": {}, "gen": 100})
+    c.plugin.routes[SITE] = {"site": SITE, "state": "committed", "epoch": 1, "device": ""}
+    h = c.hold("u1", SITE)
+    c.adopt(h, {"epoch": 1, "device": "", "hide_at": (RC.now() - 10) * 1000, "need": True, "cloud_first": True,
+                "fresh": ["bot1/t1"], "seed_wait_ms": 2500, "tasks": [{"bot": "bot1", "task": "t1", "url": "https://www.example.com/app"}]})
+    t.check("a start waits for the seed", h.seed_until > RC.now() and not h.seeded and h.cloud_first, h.summary())
+    st, ans = c.apply_seed("u1", SITE, {"epoch": 1, "applied_gen": 50, "cookies": [dict(sid, value="phone-old"),
+                                                                                  {"name": "theme", "value": "dark", "domain": "www.example.com", "path": "/"},
+                                                                                  {"name": "x", "value": "1", "domain": "other.example", "path": "/"}]})
+    sh = c.shadows.get(("u1", SITE))
+    vals = {k.split("|")[0]: v["value"] for k, v in (sh.cookies if sh else {}).items()}
+    t.check("a phone behind the jar: the jar's cookie wins, the phone fills the rest, other sites are dropped",
+            st == 200 and vals == {"sid": "cloud-rotated", "theme": "dark"}, (st, ans, vals))
+    st2, ans2 = c.apply_seed("u1", SITE, {"epoch": 1, "applied_gen": 200, "cookies": [dict(sid, value="phone-new")]})
+    t.check("only the first seed of an epoch counts", ans2.get("kept") == "first" and vals["sid"] == "cloud-rotated", ans2)
+    await c.takeover(h, "need")
+    es = (h.pages.get("bot1/t1") or {}).get("es")
+    t.check("the fresh page got the cookies and no address", es is not None and not getattr(es, "gotos", []) and
+            any(k[0] == "sid" and v["value"] == "cloud-rotated" for k, v in es.jar.items()), es and (getattr(es, "gotos", None), es.jar))
+    t.check("and it is the cloud's", h.state == "cloud" and c.plugin.routes[SITE]["state"] == "cloud", h.summary())
+
+    # 20. a phone that applied the jar's generation: its cookies win
+    c = make_cloud()
+    c.store.put("jar", "u1", SITE, {"cookies": [dict(sid, value="cloud")], "origins": {}, "gen": 100})
+    c.plugin.routes[SITE] = {"site": SITE, "state": "committed", "epoch": 3, "device": ""}
+    h = c.hold("u1", SITE)
+    c.adopt(h, {"epoch": 3, "hide_at": (RC.now() - 10) * 1000, "need": True, "cloud_first": True, "seed_wait_ms": 2500,
+                "tasks": [{"bot": "bot1", "task": "t1", "url": "https://www.example.com/app"}]})
+    c.apply_seed("u1", SITE, {"epoch": 3, "applied_gen": 100, "cookies": [dict(sid, value="phone-signed-in-again")]})
+    sh = c.shadows.get(("u1", SITE))
+    t.check("a phone at the jar's generation: its cookie wins", sh and [v["value"] for v in sh.cookies.values()] == ["phone-signed-in-again"],
+            sh and sh.cookies)
+    st, _ = c.apply_seed("u1", SITE, {"epoch": 2, "cookies": []})
+    t.check("a seed of another epoch is refused", st == 409)
+    # a reopen (not fresh) loads the task's address
+    await c.takeover(h, "need")
+    es = (h.pages.get("bot1/t1") or {}).get("es")
+    t.check("a reopened page loads its last address", es is not None and getattr(es, "gotos", []) == ["https://www.example.com/app"],
+            es and getattr(es, "gotos", None))
+
+    # 21. idle_end: the state comes back with every page ended, and a jar generation
+    await c.give_back(h, "idle_end")
+    mail = c.store.get("mail", "u1", SITE) or {}
+    jar = c.store.get("jar", "u1", SITE) or {}
+    t.check("idle_end's mailbox marks every page ended", mail.get("pages") and all(p.get("ended") for p in mail["pages"]), mail.get("pages"))
+    t.check("the mailbox and the jar carry the same generation", mail.get("gen") and mail.get("gen") == jar.get("gen"), (mail.get("gen"), jar.get("gen")))
+    t.check("the route is the phone's", c.plugin.routes[SITE]["state"] == "phone")
+
+    # 22. a page on another registrable domain at the give-back brings that site's cookies (review #11)
+    c = make_cloud()
+    h = await in_cloud(c, cookies=[sid])
+    es = h.pages["bot1/t1"]["es"]
+    es.cur = "https://accounts.idp.example/login?flow=1"
+    es.jar[("flow", "accounts.idp.example", "/")] = {"name": "flow", "value": "f1", "domain": "accounts.idp.example", "path": "/"}
+    es.jar[("track", "ads.example", "/")] = {"name": "track", "value": "t", "domain": "ads.example", "path": "/"}
+    await c.give_back(h, "handover")
+    mail = c.store.get("mail", "u1", SITE) or {}
+    names = sorted(x["name"] for x in mail.get("cookies", []))
+    t.check("the identity provider's cookies come with the hand-over, a third site's do not", names == ["flow", "sid"] and mail.get("extra_sites") == ["idp.example"],
+            (names, mail.get("extra_sites")))
+
+    # 23. cloud-first holds never go back after 180 s idle
+    c = make_cloud()
+    h = await in_cloud(c, cookies=[sid])
+    h.cloud_first = True
+    h.last_command = RC.now() - 200
+    wd = asyncio.create_task(c.watchdog())
+    await asyncio.sleep(0.6)
+    t.check("a cloud-first hold stays after 180 s idle", h.state == "cloud", h.summary())
+    h.last_command = RC.now() - RC.CLOUD_FIRST_IDLE_S - 1
+    await asyncio.sleep(0.8)
+    wd.cancel()
+    t.check("and closes as idle_end after 15 min", h.state == "idle" and c.plugin.calls[-1][3] == "idle_end", c.plugin.calls[-1:])
 
     print(f"{t.ok} passed, {t.fail} failed")
     sys.exit(1 if t.fail else 0)
