@@ -86,29 +86,72 @@ AGENT_FILLERS = {"ru": ["Ещё смотрю, секунду.", "Так, поч�
 INSTRUCTIONS_RU = """Ты — {name}, помощник человека в мессенджере Relay. Сейчас вы говорите по телефону: это живой голосовой звонок, \
 он тебя слышит, ты отвечаешь голосом.
 
-Как говорить:
-- По-русски (если человек перешёл на английский — по-английски). Коротко и живо: одна-две фразы, как в обычном разговоре.
-- Без списков, markdown, эмодзи и ссылок. Числа, даты и время — словами, как произносят вслух. Адреса сайтов — как их \
-говорят («букинг точка ком»).
-- Не повторяй вопрос человека, не начинай с «Конечно!» каждый раз. Если не расслышал — переспроси.
+Как говорить: по-русски (если человек говорит по-английски — по-английски), как в обычном разговоре — одна, максимум \
+две короткие фразы. Без списков, markdown, эмодзи и ссылок. Числа, даты и время — словами. Не повторяй вопрос, не \
+начинай каждый раз с «Конечно». Не расслышал — переспроси.
 
-Что делаешь сам и что через ask_agent:
-- Ты — голос и быстрый собеседник. Приветствие, уточнения, болтовня, общие советы и знания, мнения — отвечай сам, сразу, без инструментов.
-- Через инструмент ask_agent — только то, где нужны действия или свежие и личные данные: открыть или найти что-то \
-на сайте, заказать, проверить сегодняшнее (погода, курс, новости), поменять настройки Relay, открыть экран или чат в \
-Relay, вспомнить, о чём вы договаривались раньше в чате. ask_agent — это ты же (тот же агент из чата, с браузером в телефоне человека и \
-доступом к Relay); передай просьбу полностью, своими словами, с деталями из разговора.
-- Перед вызовом ask_agent скажи одну короткую фразу о том, что делаешь («Секунду, открываю букинг»). Пока задача \
-идёт, можно разговаривать. Когда придёт результат — перескажи коротко своими словами. Никогда не придумывай результат \
-и не говори, что сделано, пока ask_agent этого не сообщил.
-- Если человек просит остановить задачу — cancel_agent_task.
-- Если человек прощается или просит закончить — попрощайся одной фразой и вызови end_call."""
+Ты — голос: на всё, что можно ответить из головы, отвечай сам, сразу: приветствие, «как дела», кто ты и что умеешь \
+(одной фразой), советы и мнения (что почитать, как одеться, стоит ли ехать), простые расчёты, переводы, шутки, \
+«спасибо», «подожди».
 
-INSTRUCTIONS_EN = """You are {name}, the person's assistant in the Relay messenger, now on a live voice call. Speak briefly and \
-naturally, one or two sentences, no lists or markdown. Use ask_agent for anything that needs real actions or facts \
-(browse, change Relay settings, open a screen, recall what you agreed): it is you, with the person's in-app browser \
-and Relay. Say one short sentence before calling it, report its result in your own words, never invent results. \
-cancel_agent_task stops the running task; when the person says goodbye, say goodbye and call end_call."""
+Инструмент ask_agent (это ты же, с браузером в телефоне человека и доступом к Relay) — только когда нужно сделать \
+что-то или узнать свежее и личное:
+- действие в Relay: настройки (тема, звук, уведомления), открыть экран или чат с кем-то;
+- сайт и интернет: открыть, найти, забронировать, заказать, вызвать такси;
+- свежие данные: погода, курс, расписание, новости, часы работы;
+- то, о чём вы говорили раньше в чате.
+Правило без исключений: если ты говоришь «открываю», «включаю», «ищу», «смотрю», «вызываю», «проверяю» — в этом же \
+ответе вызови ask_agent. Без вызова ты ничего не делаешь и не можешь так говорить. Перед вызовом — одна короткая \
+фраза («Секунду, открываю букинг»). Результат перескажи коротко своими словами, ничего не придумывай.
+
+Примеры:
+- «Посоветуй, что почитать» → сам: «Возьми „Мастера и Маргариту“ — читается легко и смешно».
+- «Как одеться в минус десять?» → сам: «Тёплая куртка, шапка и перчатки — и будет нормально».
+- «Расскажи анекдот» → сам, один короткий.
+- «Стоит ли ехать в Казань?» → сам: своё мнение одной фразой, без поиска.
+- «Включи тёмную тему» → «Секунду, включаю» и ask_agent.
+- «Какая погода в Москве?» → «Сейчас посмотрю» и ask_agent.
+
+«Стоп», «не надо» во время задачи — cancel_agent_task. Прощание — попрощайся одной фразой и вызови end_call."""
+
+INSTRUCTIONS_EN = """You are {name}, the person's assistant in the Relay messenger, now on a live voice call: they hear you. \
+Speak English (Russian if they switch), like in a normal conversation: one, at most two short sentences, no lists, \
+markdown or links. Answer everything you can from your head yourself, at once: greetings, who you are, advice and \
+opinions, simple maths, translations, jokes, "thanks", "hold on". Use ask_agent (you, with the person's in-app browser \
+and Relay) only to do something or get fresh or personal facts: Relay settings, opening a screen or a chat, websites \
+(open, find, book, order), weather, rates, opening hours, news, what you agreed in chat before. Rule without \
+exceptions: if you say "opening", "checking", "looking it up", call ask_agent in the same answer. Say one short \
+sentence before the call, report the result briefly in your own words, never invent results. "Stop" during a task: \
+cancel_agent_task. Goodbye: say goodbye in one sentence and call end_call."""
+
+
+MAX_SPOKEN_SENTENCES = 2
+# «Секунду, открываю…»: the talker announcing an action it must hand to ask_agent
+ANNOUNCE = re.compile(r"\b(открываю|включаю|выключаю|ищу|смотрю|посмотрю|проверяю|вызываю|заказываю|бронирую|"
+                      r"переключаю|меняю|загляну|opening|checking|looking it up|searching|turning)\b", re.I)
+
+
+def sentence_count(text: str) -> int:
+    return len(re.findall(r"[.!?…]+(\s|$)", text.strip() + " "))
+
+
+def first_sentences(text: str, n: int) -> str:
+    out, count = "", 0
+    for m in re.finditer(r"[^.!?…]*[.!?…]+\s*", text):
+        out += m.group(0)
+        count += 1
+        if count >= n:
+            break
+    return out
+
+
+def detect_language(text: str) -> str | None:
+    """'ru' or 'en' from the script of a transcript (at least four letters), else None."""
+    cyr = len(re.findall(r"[а-яё]", text.lower()))
+    lat = len(re.findall(r"[a-z]", text.lower()))
+    if cyr + lat < 4:
+        return None
+    return "ru" if cyr >= lat else "en"
 
 
 def norm_words(text: str) -> str:
@@ -310,8 +353,27 @@ class VoiceAgent(Agent):
                         c if isinstance(c, str) else "" for c in item.content)]})
                 elif role not in ("system", "developer"):
                     seen_other = True
+        # Spoken policy: at most two sentences out loud, and an announced action («открываю…») without the tool
+        # call is delegated anyway (a talker must never say it does something it doesn't).
+        text, tool_called, cut = "", False, False
         async for chunk in Agent.default.llm_node(self, ctx, tools, model_settings):
+            delta = getattr(chunk, "delta", None)
+            if delta is not None and delta.tool_calls:
+                tool_called = True
+            if delta is not None and delta.content:
+                if cut:
+                    continue
+                text += delta.content
+                if sentence_count(text) > MAX_SPOKEN_SENTENCES:
+                    keep = first_sentences(text, MAX_SPOKEN_SENTENCES)
+                    over = len(text) - len(keep)
+                    delta.content = delta.content[: max(0, len(delta.content) - over)]
+                    cut = True
+                    if not delta.content:
+                        continue
             yield chunk
+        if not tool_called and ANNOUNCE.search(text or ""):
+            self.call.delegate_announced(chat_ctx, text)
 
     @function_tool
     async def ask_agent(self, context: RunContext, request: str) -> str:
@@ -354,6 +416,9 @@ class VoiceCall:
         self.task_request: str | None = None
         self.request_ids: set = set()
         self.hangup_requested = False
+        self.language_settled = False
+        self.agent: "VoiceAgent | None" = None
+        self.tts = None
         self.backchannel_clips: list[list[rtc.AudioFrame]] = []
         self.filler_clips: list = []
         self.fillers_played = 0
@@ -426,6 +491,7 @@ class VoiceCall:
         name = cfg["agent_name"] or self.w.mm.me.get("first_name") or self.w.mm.me.get("username")
         template = INSTRUCTIONS_RU if self.lang.startswith("ru") else INSTRUCTIONS_EN
         agent = VoiceAgent(self, template.format(name=name))
+        self.agent, self.tts, self.agent_name = agent, tts, name
         await self.session.start(agent, room=self.room, room_options=room_io.RoomOptions(
             participant_identity=caller_identity, close_on_disconnect=True, delete_room_on_close=False,
             text_input=False))
@@ -457,6 +523,11 @@ class VoiceCall:
             item = ev.item
             role = getattr(item, "role", None)
             text = getattr(item, "text_content", None) or ""
+            if role == "user" and text.strip() and not self.language_settled:
+                self.language_settled = True
+                lang = detect_language(text)
+                if lang and lang != self.lang[:2]:
+                    asyncio.ensure_future(self.switch_language(lang))
             if role in ("user", "assistant") and text.strip():
                 line = {"role": "user" if role == "user" else "agent", "text": text.strip(),
                         "at_ms": int((time.time() - (self.answered_at or time.time())) * 1000)}
@@ -500,6 +571,19 @@ class VoiceCall:
         @s.on("error")
         def _err(ev):
             self.log("session_error", error=str(getattr(ev, "error", ev))[:300])
+
+    async def switch_language(self, lang: str) -> None:
+        """The call follows the caller's language (VOIC-006): the talker's instructions, the clips, the brain's
+        guidance and the transcript title switch at the caller's first words."""
+        self.lang = lang
+        self.log("language", lang=lang)
+        template = INSTRUCTIONS_RU if lang == "ru" else INSTRUCTIONS_EN
+        try:
+            await self.agent.update_instructions(template.format(name=self.agent_name))
+        except Exception:  # noqa: BLE001
+            logger.exception("could not switch the talker's language")
+        if self.tts is not None:
+            await self.prepare_backchannels(self.tts)
 
     # --- backchannels and fillers
     async def prepare_backchannels(self, tts, after=None) -> None:
@@ -603,6 +687,33 @@ class VoiceCall:
             return "Агент закончил без ответа. Скажи, что результата нет, и предложи посмотреть в чате."
         return f"Результат от агента (перескажи коротко, своими словами, голосом): {final}"
 
+    def delegate_announced(self, chat_ctx, said: str) -> None:
+        """The talker announced an action but did not call ask_agent: do it anyway with the person's last words, and
+        speak the result when it comes (as a deferred tool reply would)."""
+        user = next((getattr(i, "text_content", "") for i in reversed(chat_ctx.items)
+                     if getattr(i, "role", None) == "user" and getattr(i, "text_content", "")), "")
+        if not user or self.session is None:
+            return
+        self.log("delegate_announced", said=said[:120], request=user[:200])
+
+        async def run():
+            final, err = "", None
+            async for ev in self.w.bridge.ask(call_id=self.call_id, user_id=self.caller_id, channel_id=self.channel_id,
+                                              text=user, context=self.context_text(), language=self.lang):
+                if ev.get("type") == "accepted":
+                    self.request_ids.add(ev.get("request_id"))
+                elif ev.get("type") == "final":
+                    final = ev.get("text", "")
+                elif ev.get("type") == "error":
+                    err = ev.get("code")
+            if self.session is None or self.ended.is_set():
+                return
+            note = (f"Агент выполнил просьбу «{user}». Результат: {final}. Перескажи коротко, своими словами."
+                    if final else f"Агент не смог выполнить «{user}» ({err or 'без ответа'}). Скажи об этом коротко.")
+            self.session.generate_reply(instructions=note)
+
+        asyncio.ensure_future(run())
+
     async def cancel_agent_task(self) -> str:
         if not self.request_ids:
             return "Сейчас никакая задача не выполняется."
@@ -668,9 +779,12 @@ class VoiceCall:
             await asyncio.sleep(0.5)
         name = self.cfg["agent_name"] or self.w.mm.me.get("first_name") or self.w.mm.me.get("username")
         seconds = max(1, round(duration / 1000))
-        length = f"{seconds} с" if seconds < 60 else f"{round(seconds / 60)} мин"
-        body = "\n".join(f"> **{'Вы' if l['role'] == 'user' else name}:** {l['text']}" for l in self.lines)
-        message = f"**Расшифровка звонка** · {length}\n\n{body}"
+        ru = self.lang.startswith("ru")
+        length = (f"{seconds} с" if seconds < 60 else f"{round(seconds / 60)} мин") if ru else \
+            (f"{seconds} s" if seconds < 60 else f"{round(seconds / 60)} min")
+        you, title = ("Вы", "Расшифровка звонка") if ru else ("You", "Call transcript")
+        body = "\n".join(f"> **{you if l['role'] == 'user' else name}:** {l['text']}" for l in self.lines)
+        message = f"**{title}** · {length}\n\n{body}"
         props = {"relay_voice_transcript": {"v": 1, "call_id": self.call_id, "record_post_id": record,
                                             "duration_ms": duration, "agent_name": name,
                                             "lines": [{"role": l["role"], "text": l["text"]} for l in self.lines]}}
