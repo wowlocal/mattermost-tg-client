@@ -1422,8 +1422,18 @@ def _relay_widget_template(args: dict, **kw):
     for key in ("root_id", "thread", "snapshot"):
         if key in args:
             post_args[key] = args[key]
+    # Latency (docs/relay-inline-widgets.md §8.6): a template card is checked by its gate and drawn by a renderer QA'd
+    # on devices, so it does not wait for the phone's report (up to 8 s when the phone is away) nor for a picture,
+    # unless asked (snapshot: true) or the card carries a picture of its own that may need looking at.
+    if not args.get("snapshot") and not _has_image(name, args["data"]):
+        post_args["snapshot"] = False
+        post_args["_report"] = False
     result = widgets.relay_widget_post(post_args, **kw)
     extra = {"template": name, "text_fallback": built["text_fallback"], "note": TEMPLATE_NOTES.get(name, TEMPLATE_NOTE)}
+    if name == "list":
+        extra["count"] = G.list_count(args["data"])
+        extra["note"] = (f"The list stands for {extra['count']} records (its rows and more): if your text gives a "
+                         "number, give this one. " + extra["note"])
     if TEMPLATES[name].live:
         extra["update"] = (f"change it in place: relay_widget_template(name='{name}', post_id=<post_id>, data=<the "
                            "whole new data>)")
@@ -1442,6 +1452,13 @@ def _relay_widget_template(args: dict, **kw):
         if posted:
             screen_offers.record_offer(args["data"].get("subject", ""), posted.group(1))
     return attached
+
+
+def _has_image(name: str, data) -> bool:
+    if not isinstance(data, dict):
+        return False
+    return bool(data.get("image") or any(isinstance(data.get(k), dict) and data[k].get("image")
+                                         for k in ("before", "after")))
 
 
 def catalogue() -> list[dict]:
@@ -1536,7 +1553,8 @@ def _tool_texts() -> None:
                                                           "quick_replies with the whole new data; any other only {closed}"},
              "root_id": {"type": "string", "description": "Post into this thread (default: where your replies go)"},
              "thread": {"type": "boolean", "description": "false: post in the chat itself"},
-             "snapshot": {"type": "boolean", "description": "Attach a picture of the posted widget (default true)"}},
+             "snapshot": {"type": "boolean", "description": "Attach a picture of the posted card (default: only for "
+                                                           "cards with an image; the gate checks the rest)"}},
             ["data"]),
         "relay_widget_templates": _schema(
             "relay_widget_templates",

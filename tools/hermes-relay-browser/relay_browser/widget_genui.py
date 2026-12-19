@@ -390,8 +390,17 @@ LIST_ITEM = OBJ({"title": S(60), "subtitle": S(80), "value": VALUE, "value_sub":
                 ["title"])
 
 
+def list_count(data) -> int:
+    """How many records the list stands for: its rows and the ones left out (the number the text may give)."""
+    return len(data.get("items") or []) + int(data.get("more") or 0)
+
+
 def render_list(data, words):
-    body = _title(data) + _subtitle(data)
+    count = list_count(data)
+    title = _title(data)
+    if title and count > 1:  # the count comes from the rows, so the card and a number in the text agree
+        title = title.replace("</h1>", f" <span class=hint style=\"font-weight:500\">{count}</span></h1>")
+    body = title + _subtitle(data)
     items = data.get("items") or []
     avatars = data.get("avatars")
     if avatars is None:
@@ -468,7 +477,9 @@ _add(Template(
 # MARK: compare (discover, FORM-1)
 
 COMPARE_OPTION = OBJ({"id": ID, "name": S(30), "badge": S(24, description="a short tag: 'Дешевле всего'"),
-                      "value": VALUE, "cells": ARR(VALUE, 1, 6, description="one value per key, in order"),
+                      "value": dict(VALUE, description="the headline value (price) as your results give it"),
+                      "cells": ARR(VALUE, 1, 6, description="one value per key, in order, only as your tool results "
+                                                            "give it; '–' when you did not find it (never an estimate)"),
                       "note": S(80)}, ["name", "cells"])
 
 

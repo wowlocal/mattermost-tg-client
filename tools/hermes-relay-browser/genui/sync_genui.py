@@ -3,7 +3,7 @@
 genui-principles is only read: its principles change only by a human, so nothing here is hand-copied prose that could
 drift from it. Run after the oracle changes, then commit the two outputs:
 
-    python3 tools/hermes-relay-browser/genui/sync_genui.py [--oracle ~/Developer/genui-principles] [--check]
+    python3 tools/hermes-relay-browser/genui/sync_genui.py [--oracle ~/Developer/genui-principles] [--commit SHA] [--check]
 
 Inputs (from the oracle checkout): oracle/taxonomy.yaml (turn type → default presentation), the generated
 dist/skills/genui-oracle/SKILL.md (version and the "Главное" list of key rules, one line each) and dist/AGENTS.md
@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.dirname(HERE)
 GUIDE = os.path.join(PLUGIN, "relay_browser", "genui_guide.json")
 REFERENCE = os.path.join(PLUGIN, "skills", "relay", "references", "genui.md")
-GUIDE_MAX_BYTES = 2000  # UTF-8 bytes of the always-on text (Cyrillic rule titles take 2 bytes a letter)
+GUIDE_MAX_BYTES = 1900  # UTF-8 bytes of the always-on text (Cyrillic rule titles take 2 bytes a letter)
 
 # The oracle's presentation patterns (taxonomy.yaml patterns) → the Relay template that draws each. The only table
 # here that is ours: it says how Relay renders the oracle's vocabulary.
@@ -37,14 +37,16 @@ PATTERN_TEMPLATE = {
 # so this is an extension here, written up in docs/relay-inline-widgets.md as a note for the oracle).
 RELAY_EXTRA = {"proactive": ["proactive", "screen_offer"]}
 # The key rules quoted always-on (ids from the oracle's "Главное" list; their titles come from the oracle).
-KEY_RULES = ["ACT-1", "ACT-2", "FORM-2", "ASK-1", "TRUST-1", "FAIL-1", "CARE-1"]
+KEY_RULES = ["ACT-1", "ACT-2", "ASK-1", "TRUST-1", "FAIL-1"]  # FORM-2, CARE-1: the turn map says text only
 
 RELAY_MECHANICS = (
     "Card: tool_call relay_widget_template {{intent, data, caption}} (intent = turn type or template; no describe "
-    "needed: bad data returns the schema and an example). Caption = the answer (leave it out on action cards); then "
-    "one short line, never repeating the card, never [SILENT]. No markdown tables. «Текстом»/«карточкой» from the person wins.\n"
-    "Screen offer: they will keep checking it (a rate, a delivery, a countdown, a running job) → after answering, once "
-    "per topic, intent screen_offer; never for one-off answers; «не надо» is final.")
+    "needed). Caption = the answer (none on action cards); then one short line, never repeating the card, never "
+    "[SILENT]. No markdown tables. «Текстом»/«карточкой» wins.\n"
+    "Would you guess a value (a time, which currency or item)? Ask first: quick_replies/choice, 2-4 options. Text and "
+    "card from the same tool data: counts from the rows, no value your tools did not return.\n"
+    "Screen offer: they keep checking it (a rate, a delivery, a countdown, a job) → after answering, once per topic, "
+    "intent screen_offer; never for one-off answers; «не надо» is final.")
 
 
 def read(path):
@@ -63,11 +65,22 @@ def load_yaml(text):
         return json.loads(out.stdout)
 
 
-def oracle_inputs(oracle):
+def from_commit(oracle, commit):
+    """The oracle's inputs as committed (git archive into a temporary folder): never its uncommitted files."""
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="genui-oracle-")
+    archive = subprocess.run(["git", "-C", oracle, "archive", commit, "oracle", "dist"], capture_output=True, check=True)
+    subprocess.run(["tar", "-x", "-C", tmp], input=archive.stdout, check=True)
+    return tmp
+
+
+def oracle_inputs(oracle, commit=None):
     paths = {"taxonomy": os.path.join(oracle, "oracle", "taxonomy.yaml"),
              "skill": os.path.join(oracle, "dist", "skills", "genui-oracle", "SKILL.md"),
              "agents": os.path.join(oracle, "dist", "AGENTS.md")}
     texts = {k: read(p) for k, p in paths.items()}
+    if commit:
+        return texts, commit, False
     try:
         commit = subprocess.run(["git", "-C", oracle, "rev-parse", "--short", "HEAD"], capture_output=True,
                                 text=True, check=True).stdout.strip()
@@ -165,8 +178,13 @@ end the turn, act on `act:confirm`.
 """
 
 
-def build(oracle):
-    texts, commit, dirty = oracle_inputs(oracle)
+def build(oracle, commit=None):
+    if commit:
+        commit = subprocess.run(["git", "-C", oracle, "rev-parse", "--short", commit], capture_output=True, text=True,
+                                check=True).stdout.strip()
+        texts, commit, dirty = oracle_inputs(from_commit(oracle, commit), commit)
+    else:
+        texts, commit, dirty = oracle_inputs(oracle)
     taxonomy = load_yaml(texts["taxonomy"])
     version = version_of(texts["skill"])
     rules = key_rules(texts["skill"])
@@ -186,8 +204,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--oracle", default=os.path.expanduser("~/Developer/genui-principles"))
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--commit", help="build from this commit of the oracle (git archive), not its working tree; use it "
+                                     "when the checkout has uncommitted changes in oracle/ or dist/")
     a = ap.parse_args()
-    guide, ref = build(a.oracle)
+    guide, ref = build(a.oracle, a.commit)
+    if guide["oracle_dirty"]:
+        sys.exit("the oracle checkout has uncommitted changes in oracle/ or dist/: pass --commit <sha> (its last "
+                 "commit) so the guide is built from committed principles")
     guide_json = json.dumps(guide, ensure_ascii=False, indent=1) + "\n"
     if a.check:
         same = os.path.exists(GUIDE) and json.loads(read(GUIDE))["text"] == guide["text"] and \
