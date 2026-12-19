@@ -275,6 +275,27 @@ class HintTests(unittest.TestCase):
         self.assertIn("transform_tool_result", (ROOT / "relay_browser" / "plugin.yaml").read_text())
 
 
+class LatencyTests(unittest.TestCase):
+    def test_a_template_card_posts_without_waiting_for_the_phone_or_a_picture(self):
+        sent = []
+        ctx = ("http://mm", "tok", "user1", "chan1")
+
+        def request(method, url, token, body=None, timeout_s=30):
+            sent.append(url)
+            return 201, {"post_id": "p" * 26, "update_at": 1}
+
+        with mock.patch.object(widgets, "_context", return_value=(ctx, None)), \
+                mock.patch.object(widgets, "_request", side_effect=request), \
+                mock.patch.object(widgets, "_phone_report", side_effect=AssertionError("waited for the phone")), \
+                mock.patch.object(widgets, "_with_snapshot", side_effect=AssertionError("rendered a picture")):
+            out = T.relay_widget_template({"intent": "act-done", "data": T.TEMPLATES["receipt"].example})
+        out = json.loads(out)
+        self.assertTrue(out["ok"], out)
+        self.assertIsNone(out["phone"])
+        self.assertNotIn("phone_note", out)
+        self.assertEqual(len(sent), 1)
+
+
 class CardTapTests(unittest.TestCase):
     def test_card_taps_say_what_the_answer_means(self):
         self.assertTrue(agent_bridge._card_state(build("confirm")["public_data"]))
