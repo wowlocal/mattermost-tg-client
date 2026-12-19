@@ -299,7 +299,7 @@ class BrowserCallLineTests(unittest.TestCase):
         self.assertTrue(line.startswith(R.RELAY_HINT))
         for call in ("client_browser_open {url}", "client_browser_click {index}", "client_browser_type {index, text, submit?}",
                      "client_browser_scroll {direction: down|up|top|bottom|left|right, index?}", "client_browser_close {all?}",
-                     "client_browser_hand_over {reason, message?, index?}"):
+                     "client_browser_hand_over {reason, message?, index?, done_url?}"):
             self.assertIn(call, line)
         self.assertNotIn("client_browser_eval", line)
         self.assertIn("read client_browser_open's rules once", line)

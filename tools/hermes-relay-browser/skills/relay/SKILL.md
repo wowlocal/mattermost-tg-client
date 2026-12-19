@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Any Relay reply: tables/charts as widgets, apps, browser. Relay does not render markdown tables; load this before answering with a comparison, numbers or steps."
-version: 0.12.0
+version: 0.13.0
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.29.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.30.0) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -125,11 +125,22 @@ belongs to: read it with that section.
 
 ### The person's cloud browser
 
-- With Relay's **Cloud browser** on, your page keeps running in the person's cloud browser while their phone is away:
-  results say `runs_on: cloud` and your tools work the same. When the page moves (to the cloud or back to the phone)
-  the result has a `note`: read the page again before using any index, and expect the layout may differ.
-- A site that refuses the cloud goes back to the phone, and a step that needs the person (`needs_person`, a sign-in, a
-  code) is a hand-over as usual: they get a notification and open Relay, and the page comes back to their phone.
+- **Pages open in the person's cloud browser by default** (Relay's **Cloud browser**, on unless they turned it off):
+  results say `runs_on: cloud` and your tools work the same. Their phone does no page work then, so it stays cool:
+  that is the point. Work there; do not try to move a page to the phone yourself.
+- **Hand over only when you need the person**: a sign-in, 2FA or a code, a captcha, consent, payment, choosing or
+  uploading a file, a choice that is theirs. `client_browser_hand_over` with a one-line `message` saying what to do,
+  and `done_url` when you know where the page lands once they are done (a prefix, or with `*`). The page moves to
+  their phone with its sign-ins; they get a notification in your chat.
+- **It comes back by itself.** When they tap Done (or the page reaches `done_url`) the page returns to the cloud with
+  what they did, and the `[relay_browser]` message says so: read the page again (`client_browser_snapshot`) before
+  using any index; the layout may differ. If they tell you in the chat that they are done but did not tap Done, call
+  `client_browser_take_back`.
+- `needs_person` with `handover_pending`: you already asked and they have not opened it yet; do not ask again, end the
+  turn. A downloaded file stays in the cloud browser: when the person needs the file, hand over for that step.
+- `where` saying the page runs on the phone (`cloud_fallback`): the cloud could not take it (unreachable, full, the
+  site refused it, or the person keeps that site on the phone). Carry on the same way.
+- A site that refuses the cloud stays on the phone; never work around a site's bot checks (above).
 
 ### `client_browser_eval`, only when needed
 
