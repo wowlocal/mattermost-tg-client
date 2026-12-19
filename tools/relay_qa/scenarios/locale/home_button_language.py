@@ -13,6 +13,7 @@ META = {
     "spec": "docs/relay-home-widgets.md",
     "flows": ["RU-F3"],
     "tags": ["locale", "home-widgets", "regression"],
+    "run_on": {"size": ["default", "small", "large"]},   # reads the tab bar's titles; the iPad's bar has icons only
     "bugs": ["HOME-001"],
 }
 

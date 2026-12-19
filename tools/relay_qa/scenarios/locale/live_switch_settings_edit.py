@@ -15,6 +15,7 @@ META = {
     "spec": "docs/relay-ru-locale.md",
     "flows": ["RU-F3"],
     "tags": ["locale", "settings"],
+    "run_on": {"size": ["default", "small", "large"]},   # reads the tab bar's titles; the iPad's bar has icons only
     "bugs": [],
 }
 

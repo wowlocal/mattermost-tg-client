@@ -11,6 +11,7 @@ META = {
     "title": "Language: Русский → English → Русский, live and after a relaunch",
     "flows": ["RU-F2", "RU-F3", "RU-F8"],
     "tags": ["locale"],
+    "run_on": {"size": ["default", "small", "large"]},   # reads the tab bar's titles; the iPad's bar has icons only
 }
 
 
