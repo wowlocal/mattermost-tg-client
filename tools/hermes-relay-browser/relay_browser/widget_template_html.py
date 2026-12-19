@@ -20,26 +20,12 @@ import textwrap
 
 # MARK: shared look
 
-# Colours only from the theme (accent, hint, separator), plus the status colours (green, red, amber) and a neutral
-# fill that reads in both themes. Status colours mean status only (genui-principles VIS-2), and status is never shown
-# by colour alone: a mark (✓ ! ✕ + −) goes with it.
-BASE_CSS = (
-    ":root{--fg:var(--tg-theme-text-color,#000);--hint:var(--tg-theme-hint-color,#8e8e93);"
-    "--acc:var(--tg-theme-accent-text-color,#007aff);--btn:var(--tg-theme-button-color,#007aff);"
-    "--btnt:var(--tg-theme-button-text-color,#fff);--sep:var(--tg-theme-section-separator-color,#c8c7cc);"
-    "--fill:rgba(128,128,128,.13);--ok:#248a3d;--bad:var(--tg-theme-destructive-text-color,#d70015);--warn:#b25000;"
-    "--okb:rgba(52,199,89,.16);--badb:rgba(255,59,48,.13);--warnb:rgba(255,149,0,.16)}"
-    "@media(prefers-color-scheme:dark){:root{--ok:#30d158;--warn:#ff9f0a;--okb:rgba(48,209,88,.2);"
-    "--badb:rgba(255,69,58,.22);--warnb:rgba(255,159,10,.2)}}"
-    "body{margin:0;padding:10px 12px 12px;font:15px/1.35 system-ui,sans-serif;color:var(--fg)}"
-    "h1{font-size:16px;font-weight:600;margin:0 0 6px;line-height:1.25}"
-    ".sub{color:var(--hint);font-size:13px;margin:-3px 0 8px}"
-    ".note{color:var(--hint);font-size:13px;margin-top:8px}.note.warn{color:var(--warn);font-weight:500}"
-    ".ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.hint{color:var(--hint)}"
-    "svg{display:block;width:100%;max-width:400px}"
-    "button{font:inherit;font-weight:600;border:0;border-radius:10px;background:var(--btn);color:var(--btnt);"
-    "padding:9px 12px;min-height:40px}button.sec{background:var(--fill);color:var(--fg)}"
-)
+# The shared look comes from the one design system (widget_design.py): tokens, colours, status marks, components.
+# Status colours mean status only (genui-principles VIS-2), and status is never shown by colour alone: a mark
+# (✓ ! ✕ + −) goes with it.
+from . import widget_design as D  # noqa: E402
+
+BASE_CSS = D.BASE_CSS
 
 READY_SCRIPT = "window.TelegramWidget&&TelegramWidget.ready()"
 
@@ -64,7 +50,9 @@ WORDS = {
 
 # The words a template's own text is in: the data's prose fields (titles, labels, notes), not its code or file names.
 PROSE_KEYS = {"title", "subtitle", "note", "label", "detail", "text", "question", "caption", "current", "status_text",
-              "value_label", "key", "via", "labels", "name", "items", "lanes", "status"}
+              "value_label", "key", "via", "labels", "name", "items", "lanes", "status", "state", "kicker", "effect",
+              "reason", "next", "not_done", "why", "empty", "confirm_label", "keys", "badge", "cells", "options",
+              "rows", "stages", "preview", "sub", "value"}
 
 
 def _prose(value, key=None, out=None) -> list:
@@ -165,7 +153,9 @@ def fill(js: str, values: dict) -> str:
 # MARK: action buttons (any template but choice, which is all buttons)
 
 ACT_CSS = (
-    ".acts{display:flex;gap:8px;margin-top:10px}.acts button{flex:1}.actd{margin-top:10px;font-size:14px;font-weight:600}"
+    ".acts{display:flex;gap:8px;margin-top:12px}.acts button{flex:1 1 0;padding:10px 8px}"
+    ".acts button:first-child:not(.sec):not(:only-child){flex-grow:1.7}.actd{margin-top:12px;font-size:14px;font-weight:600}"
+    ".actd.hint{color:var(--hint);font-weight:500}"
     ".actn{font-size:13px;color:var(--hint);margin-top:6px}.actn.bad{color:var(--bad)}"
 )
 
@@ -174,16 +164,16 @@ ACT_JS = r"""var A=__ACTS__,AW=__AWORDS__,AP=__APLAIN__,abusy=0,aerr=0;
 function ae(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function ast(){try{return JSON.parse(window.TelegramWidget&&TelegramWidget.publicData)||{}}catch(x){return{}}}
 function als(v){try{if(v===undefined)return localStorage.getItem('act');localStorage.setItem('act',v)}catch(x){}return null}
-function alab(id){for(var i=0;i<A.length;i++)if(A[i].id==id)return A[i].label;return id}
+function aof(id){for(var i=0;i<A.length;i++)if(A[i].id==id)return A[i];return{id:id,label:id}}
 function arender(){var d=ast(),h='',mine=als();
-if(d.done!=null)h='<div class=actd>\u2713 '+ae(alab(d.done))+'</div>';
+if(d.done!=null){var x=aof(d.done),no=x.kind=='no';h='<div class="actd'+(no?' hint':'')+'">'+(no?'':'\u2713 ')+ae(x.after||x.label)+'</div>'}
 else if(d.closed)h='<div class=actn>'+ae(d.closed)+'</div>';
 else if(d.s=='done'||d.s=='failed')h='';
-else{h='<div class=acts>';for(var i=0;i<A.length;i++)h+='<button data-a="'+ae(A[i].id)+'"'+(i||AP?' class=sec':'')+'>'+ae(A[i].label)+'</button>';h+='</div>';
+else{h='<div class=acts>';for(var i=0;i<A.length;i++){var c=A[i].kind=='dst'?' class=dst':(i||AP||A[i].kind=='no'?' class=sec':'');h+='<button data-a="'+ae(A[i].id)+'"'+c+'>'+ae(A[i].label)+'</button>'}h+='</div>';
 if(abusy)h+='<div class=actn>'+ae(AW.sending)+'</div>';else if(aerr)h+='<div class="actn'+(aerr>1?'':' bad')+'">'+ae(aerr>1?AW.not_here:AW.failed_send)+'</div>';else if(mine)h+='<div class=actn>'+ae(AW.sent)+'</div>'}
 document.getElementById('acts').innerHTML=h}
 document.addEventListener('click',function(ev){var TW=window.TelegramWidget,b=ev.target&&ev.target.closest&&ev.target.closest('button[data-a]');if(!b||abusy||!TW||!TW.request)return;var d=ast();if(d.done!=null||d.closed)return;
-var id=b.getAttribute('data-a');abusy=1;aerr=0;arender();TW.request('act:'+id).then(function(){abusy=0;als(id);arender()},function(x){abusy=0;aerr=x&&x.code=='NOT_ALLOWED'?2:1;arender()})});
+var id=b.getAttribute('data-a');abusy=1;aerr=0;arender();TW.HapticFeedback&&TW.HapticFeedback.impactOccurred('light');TW.request('act:'+id).then(function(){abusy=0;als(id);arender()},function(x){abusy=0;aerr=x&&x.code=='NOT_ALLOWED'?2:1;arender()})});
 if(window.TelegramWidget)TelegramWidget.onEvent('publicDataChanged',arender);arender();window.TelegramWidget&&TelegramWidget.ready()"""
 
 
@@ -195,7 +185,7 @@ def with_actions(body: str, css: str, script, data: dict, words: dict, plain_fir
         return body, css, script
     js = fill(ACT_JS, {"APLAIN": "1" if plain_first else "0",
                        "AWORDS": js_json({k: words[k] for k in ("sending", "sent", "failed_send", "not_here")}),
-                       "ACTS": js_json([{"id": a["id"], "label": a["label"]} for a in acts])})
+                       "ACTS": js_json([{k: a[k] for k in ("id", "label", "after", "kind") if a.get(k)} for a in acts])})
     return body + "<div id=acts></div>", css + ACT_CSS, js
 
 

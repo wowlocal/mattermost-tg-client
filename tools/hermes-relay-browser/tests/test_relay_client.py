@@ -167,11 +167,14 @@ class RelayHintTests(unittest.TestCase):
         with mock.patch.object(R, "_person_of_turn", side_effect=RuntimeError("boom")):
             self.assertIsNone(R.on_llm_call(platform="mattermost"))
 
-    def test_the_hint_is_one_short_line(self):
+    def test_the_hint_carries_the_genui_guide(self):
         self.assertLess(len(R.RELAY_HINT), 240)
         self.assertNotIn("\n", R.RELAY_HINT)
-        self.assertIn("markdown tables do not render", R.RELAY_HINT)
-        self.assertIn("relay_widget_template", R.RELAY_HINT)
+        from relay_browser import genui_hints
+        guide = genui_hints.guide()
+        self.assertIn("No markdown tables", guide)
+        self.assertIn("relay_widget_template", guide)
+        self.assertIn(guide, R.hint())
 
     def test_registered_with_the_plugin(self):
         hooks = []
@@ -183,7 +186,9 @@ class RelayHintTests(unittest.TestCase):
 class TemplateDescriptionTests(unittest.TestCase):
     def test_the_description_opens_with_the_trigger(self):
         description = widget_templates.SCHEMAS["relay_widget_template"]["description"]
-        self.assertTrue(description.startswith("Relay does not render markdown tables:"))
+        self.assertTrue(description.startswith("Post a chat card: receipt, confirm, choice, list"))
+        self.assertLessEqual(len(description.split(". ")[0]) + 1, 80)  # the deferred catalog shows 80 characters
+        self.assertIn("Relay does not render markdown tables", description)
 
 
 class HubFullTests(unittest.TestCase):
