@@ -51,19 +51,14 @@ def watch_agent_page_scrolled(q):
 
 def sheet_top(q):
     """Where a person grabs the sheet: Relay's strip at its top (`relay-browser-grabber`), else (builds before
-    BROW-073) the sheet's top edge, 12 pt into the card under the status bar."""
+    BROW-073) the sheet's top edge: 12 pt into the agent's page, whose glow starts where the card does."""
     grabber = q.find(id="relay-browser-grabber")
     if grabber:
         g = grabber[0]
         return g.cx, g.cy
-    app = next((e for e in q.screen() if e.type == "Application"), None)
-    top = 0.0
-    for e in q.screen():
-        # The status bar's height: the card starts 10 pt under it (Telegram's modal container).
-        if e.type == "StatusBar" or (e.id or "") == "StatusBar":
-            top = max(top, e.y + e.h)
-    top = top or 54.0
-    return (app.w / 2.0 if app else q.screen_w / 2.0), top + 10.0 + 12.0
+    glow = q.find(id="relay-agent-page-glow")
+    q.check(bool(glow), "the agent's page (its glow) is on screen")
+    return glow[0].cx, glow[0].y + 12.0
 
 
 def agent_still_on(q):

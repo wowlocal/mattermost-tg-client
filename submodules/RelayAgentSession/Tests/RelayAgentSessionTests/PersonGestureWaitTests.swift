@@ -2,6 +2,7 @@ import XCTest
 import UIKit
 import WebKit
 @testable import RelayAgentBrowser
+@testable import RelayAgentSession
 
 /// rc-3 BROW-073: while the person's finger is on the browser (a drag of the sheet, a scroll of their own), the agent's
 /// page-moving commands wait for it to lift; reads do not wait. The real executor on a real WKWebView.
@@ -96,6 +97,39 @@ final class PersonGestureWaitTests: XCTestCase {
         }
         XCTAssertEqual(self.host.waits, [], "reads do not wait for the person's gesture")
         self.host.touching = false
+    }
+
+    /// The session's wait: it ends when the finger lifts, when the agent is stopped, at its limit, and never starts
+    /// without a finger.
+    func testSessionWaitEnds() async {
+        var polls = 0
+        let none = await AgentBrowserSession.waitWhilePersonTouches(limit: 5.0, touching: { false }, stop: { false })
+        XCTAssertEqual(none, 0.0, "no finger: no wait")
+
+        let lifted = await AgentBrowserSession.waitWhilePersonTouches(limit: 5.0, touching: {
+            polls += 1
+            return polls < 4
+        }, stop: { false })
+        XCTAssertGreaterThan(lifted, 0.0)
+        XCTAssertLessThan(lifted, 1.0, "the wait ends once the finger lifts")
+
+        var stopPolls = 0
+        let stopped = await AgentBrowserSession.waitWhilePersonTouches(limit: 5.0, touching: { true }, stop: {
+            stopPolls += 1
+            return stopPolls > 3
+        })
+        XCTAssertLessThan(stopped, 1.0, "the person's stop ends the wait")
+
+        let capped = await AgentBrowserSession.waitWhilePersonTouches(limit: 0.3, touching: { true }, stop: { false })
+        XCTAssertGreaterThanOrEqual(capped, 0.3)
+        XCTAssertLessThan(capped, 1.0, "a finger left resting never stalls the agent past the limit")
+
+        let cancelled = Task { @MainActor in
+            await AgentBrowserSession.waitWhilePersonTouches(limit: 5.0, touching: { true }, stop: { false })
+        }
+        cancelled.cancel()
+        let waitedCancelled = await cancelled.value
+        XCTAssertLessThan(waitedCancelled, 1.0, "a cancelled task does not spin for the whole limit")
     }
 
     func testPageMovingActionsWait() {

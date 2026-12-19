@@ -49,7 +49,13 @@ def run(q):
     if bar:
         q.check(button.y > bar[0].y, "⌄ is under the agent's bar, reachable while it shows")
     q.shot("agent-scrolled-down")
-    q.tap(id="relay-browser-minimize", settle=1.5)
+    if collapsed:
+        # The collapsed bar draws ⌄ at the capsule's size; its target stays 44 pt: a tap just above the drawn circle.
+        q.tap_xy(button.cx, button.y - 3.0, "⌄ on the collapsed bar, 3 pt above the drawn circle (inside its 44 pt target)",
+                 settle=1.5)
+        q.tapped_ids.add("relay-browser-minimize")
+    else:
+        q.tap(id="relay-browser-minimize", settle=1.5)
     q.shot("after-minimize")
     q.not_see(id=AGENT_BAR, timeout=5)
     time.sleep(0.5)

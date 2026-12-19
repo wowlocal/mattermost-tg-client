@@ -19,6 +19,7 @@ final class RelayBrowserSheetGrabber: UIView {
         self.pill.layer.cornerRadius = 2.5
         self.addSubview(self.pill)
         self.isAccessibilityElement = true
+        self.accessibilityTraits = .button
         self.accessibilityIdentifier = "relay-browser-grabber"
     }
 
@@ -99,6 +100,10 @@ final class RelayPersonTouchTracker: UIGestureRecognizer, UIGestureRecognizerDel
 
     override func reset() {
         super.reset()
+        if !self.touches.isEmpty {
+            // Ended without its touches (the view left the window): the settle window still starts now.
+            self.lastTouchEnded = Date()
+        }
         self.touches.removeAll()
     }
 

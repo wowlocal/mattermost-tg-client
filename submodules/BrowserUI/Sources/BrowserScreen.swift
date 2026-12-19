@@ -1758,7 +1758,8 @@ public class BrowserScreen: ViewController, MinimizableController {
             if result == self.componentHost.view {
                 // Relay: the agent's panel and the start page lie under the chrome's (full-screen) host view; a touch
                 // on them is theirs, not the page's.
-                for overlay in [self.relayAccessory, self.relayStartPage, self.relayTyping as UIView?] {
+                // BROW-073: the sheet's top strip is the touch's own (the modal container drags the sheet from it).
+                for overlay in [self.relayAccessory, self.relayStartPage, self.relayTyping as UIView?, self.relaySheetGrabber as UIView?] {
                     guard let overlay, overlay.superview === self.view, !overlay.isHidden, overlay.alpha > 0.01, overlay.isUserInteractionEnabled else {
                         continue
                     }
@@ -2065,9 +2066,10 @@ public class BrowserScreen: ViewController, MinimizableController {
             
             self.navigationBarHeight = environment.navigationHeight
             self.toolbarHeight = 49.0
+            // The strip first: the typing list below starts under it.
+            self.relayLayoutSheetGrabber(layout: layout, isShown: relaySheetGrabber, transition: transition)
             self.relayLayoutOverlays(layout: layout, accessoryHeight: accessoryHeight, accessoryWidth: accessoryFrameWidth, transition: transition)
             self.relayLayoutStatusBackdrop(layout: layout, isShown: relayBottomChrome, transition: transition)
-            self.relayLayoutSheetGrabber(layout: layout, isShown: relaySheetGrabber, transition: transition)
         }
 
         // MARK: Relay: the sheet's top strip (rc-3 BROW-073)
