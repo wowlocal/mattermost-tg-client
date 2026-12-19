@@ -18,17 +18,30 @@ final class PersonGestureWaitTests: XCTestCase {
         func agentWebView(open: Bool, url: URL?) async -> WKWebView? { self.webView }
         func agentHandOver(command: AgentBrowserCommand, reason: String) -> Bool { true }
         func agentCloseBrowser() {}
-        func agentInterruption() -> String? { nil }
+        /// Set by a test: the person stopped the agent (or closed the page) meanwhile.
+        var interruption: String?
+        func agentInterruption() -> String? { self.interruption }
         func agentActivity(_ text: String) {}
         func agentApproveEval(_ request: AgentEvalRequest) async -> AgentEvalApproval { .denied }
-        func agentWaitForPersonGesture() async {
+        func agentWaitForPersonGesture() async -> Bool {
             self.waits.append("wait")
+            var waited = false
             while self.touching {
+                waited = true
                 if let y = try? await self.webView.evaluateJavaScript("window.scrollY") as? Double {
                     self.scrollYWhileTouching.append(y)
                 }
                 try? await Task.sleep(nanoseconds: 20_000_000)
             }
+            return waited
+        }
+        /// The parked page's wake (PERF-002's guard): recorded, so the order with the finger's wait shows.
+        var parked = false
+        func agentWakeParkedPage() async -> Bool {
+            self.waits.append("wake")
+            let was = self.parked
+            self.parked = false
+            return was
         }
     }
 
@@ -79,7 +92,7 @@ final class PersonGestureWaitTests: XCTestCase {
         let executor = self.executor!
         let run = Task { @MainActor in await executor.execute(command) }
         try await Task.sleep(nanoseconds: 600_000_000)
-        XCTAssertEqual(self.host.waits.count, 1, "the scroll asked for the person's gesture first")
+        XCTAssertEqual(self.host.waits, ["wait"], "the scroll asked for the person's gesture first")
         XCTAssertFalse(self.host.scrollYWhileTouching.isEmpty)
         XCTAssertTrue(self.host.scrollYWhileTouching.allSatisfy { $0 == 0.0 }, "the page did not move under the finger: \(self.host.scrollYWhileTouching)")
         self.host.touching = false
@@ -95,7 +108,7 @@ final class PersonGestureWaitTests: XCTestCase {
         for action in ["snapshot", "status", "extract"] {
             _ = await self.executor.execute(self.command(action))
         }
-        XCTAssertEqual(self.host.waits, [], "reads do not wait for the person's gesture")
+        XCTAssertFalse(self.host.waits.contains("wait"), "reads do not wait for the person's gesture")
         self.host.touching = false
     }
 
@@ -130,6 +143,46 @@ final class PersonGestureWaitTests: XCTestCase {
         cancelled.cancel()
         let waitedCancelled = await cancelled.value
         XCTAssertLessThan(waitedCancelled, 1.0, "a cancelled task does not spin for the whole limit")
+    }
+
+    /// The finger's wait first, then the parked page's wake, then the action (the two guards compose).
+    func testTheFingerWaitComesBeforeTheWake() async throws {
+        self.host.touching = true
+        self.host.parked = true
+        let command = self.command("scroll", ["direction": "down"])
+        let executor = self.executor!
+        let run = Task { @MainActor in await executor.execute(command) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(self.host.waits, ["wait"], "no wake while the finger is down")
+        self.host.touching = false
+        let result = await run.value
+        XCTAssertTrue(result.ok, result.outcome)
+        XCTAssertEqual(self.host.waits, ["wait", "wake"])
+    }
+
+    /// A Stop (or a close) during the finger's wait: the command does nothing on the page.
+    func testAStopDuringTheWaitIsNotSwallowed() async throws {
+        self.host.touching = true
+        let command = self.command("scroll", ["direction": "down"])
+        let executor = self.executor!
+        let run = Task { @MainActor in await executor.execute(command) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        self.host.interruption = "the person stopped you"
+        self.host.touching = false
+        let result = await run.value
+        XCTAssertFalse(result.ok)
+        XCTAssertEqual(result.error, "stopped", result.outcome)
+        let y = try await self.webView.evaluateJavaScript("window.scrollY") as? Double ?? -1.0
+        XCTAssertEqual(y, 0.0, "the page did not move after the Stop")
+    }
+
+    /// A Stop during the parked page's wake: nothing is done either.
+    func testAStopDuringTheWakeIsNotSwallowed() async throws {
+        self.host.parked = true
+        self.host.interruption = "the page was closed"
+        let result = await self.executor.execute(self.command("snapshot"))
+        XCTAssertFalse(result.ok)
+        XCTAssertEqual(result.error, "stopped", result.outcome)
     }
 
     func testPageMovingActionsWait() {

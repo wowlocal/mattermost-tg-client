@@ -44,7 +44,12 @@ public protocol AgentBrowserHost: AnyObject {
     /// Returns once the person has no finger on the page's screen (rc-3 BROW-073: a drag of the browser sheet, a
     /// scroll of their own): a command that moves the page waits for it, so the person's gesture always wins and the
     /// agent's scroll never moves the page under it. Returns at once when nobody touches; never waits forever.
-    func agentWaitForPersonGesture() async
+    @discardableResult
+    func agentWaitForPersonGesture() async -> Bool
+    /// After the person's gesture, right before the command uses its page: a page parked on the offscreen stage since
+    /// the last command (PERF-002) gets a frame and says it is visible (at most ~0.5 s). True when it waited.
+    @discardableResult
+    func agentWakeParkedPage() async -> Bool
 }
 
 public extension AgentBrowserHost {
@@ -52,7 +57,14 @@ public extension AgentBrowserHost {
         return nil
     }
 
-    func agentWaitForPersonGesture() async {
+    @discardableResult
+    func agentWaitForPersonGesture() async -> Bool {
+        return false
+    }
+
+    @discardableResult
+    func agentWakeParkedPage() async -> Bool {
+        return false
     }
 
     /// Hosts without wording of their own (the cloud browser's Mac tier) show the English line and draw no label.
@@ -179,6 +191,19 @@ public final class AgentBrowserExecutor {
             self.forgetObservation()
             return AgentBrowserResult(ok: true, outcome: "closed the browser")
         }
+        // The person's gesture first (BROW-073): a drag of the sheet or the page ends before the agent moves the page.
+        // Then a page parked between commands wakes (PERF-002's guard), right before it is used. A Stop, a close or
+        // the person taking the page during either wait: nothing is done.
+        var waited = false
+        if AgentBrowserExecutor.actionsAfterPersonGesture.contains(command.action) {
+            waited = await host.agentWaitForPersonGesture()
+        }
+        if await host.agentWakeParkedPage() {
+            waited = true
+        }
+        if waited, let why = host.agentInterruption() {
+            return .failure(why.contains("took the page") ? "person_in_control" : "stopped", "\(why) before this \(command.action) acted; nothing was done on the page")
+        }
         if command.action == "eval" {
             // The bot's code can change anything on the page.
             self.lastScreenshot = nil
@@ -191,10 +216,6 @@ public final class AgentBrowserExecutor {
         }
         if command.action == "console" {
             return await self.executeConsole(command, host: host)
-        }
-        // The person's gesture first (BROW-073): a drag of the sheet or the page ends before the agent moves the page.
-        if AgentBrowserExecutor.actionsAfterPersonGesture.contains(command.action) {
-            await host.agentWaitForPersonGesture()
         }
         let opens = command.action == "open" || command.action == "navigate"
         var openURL: URL?

@@ -697,18 +697,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
         let wakes = wasParked || self.stageUnparkedAt.map { Date().timeIntervalSince($0) < self.stageWakeCap } ?? false
         task.lastActivity = Date()
         self.logCommand(task, command, "start")
+        // The wait itself runs in the executor, after the person's gesture and inside `execute`'s epoch and page lock
+        // (`agentWakeParkedPage`), so a Stop or close during it is answered as during the command.
+        task.pendingWakeId = wakes ? command.id : nil
         Task { @MainActor in
-            var result: AgentBrowserResult
-            let epoch = task.epoch
-            if wakes {
-                await self.wakeStagedPage(task, command)
-            }
-            if epoch != task.epoch {
-                // Stopped or closed during the wait: answered as `execute` answers it (its own epoch is taken later).
-                result = self.endedBeforeRun(task, command)
-            } else {
-                result = await self.run(task, command)
-            }
+            var result = await self.run(task, command)
             if self.cancelledIds.contains(command.id) {
                 if task.cancelStoppedRun, result.ok {
                     result = .failure("cancelled", "the bot cancelled this command; it stopped early (\(result.outcome))")
@@ -787,9 +780,19 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// The first command after the stage was parked (PERF-002): its page on the stage gets a frame and says it is
     /// visible before the command acts, at most `stageWakeCap` (`AgentPage.awaitAwake`). Each wait is kept for the
     /// debug state (`stageWakes`), so a device run shows whether WebKit throttled the parked page at all.
-    func wakeStagedPage(_ task: AgentTask, _ command: AgentBrowserCommand) async {
+    /// The executor's hook (`AgentBrowserHost.agentWakeParkedPage`): the running command's wait, once.
+    func agentWakeParkedPage(task: AgentTask) async -> Bool {
+        guard let id = task.pendingWakeId, let command = task.runningCommand, command.id == id else {
+            return false
+        }
+        task.pendingWakeId = nil
+        return await self.wakeStagedPage(task, command)
+    }
+
+    @discardableResult
+    func wakeStagedPage(_ task: AgentTask, _ command: AgentBrowserCommand) async -> Bool {
         guard let page = self.currentPage(task, for: command), page.agentPageApp == nil, self.stage.contains(page.agentPageContainerView), let webView = page.agentPageWebView else {
-            return
+            return false
         }
         let report = await AgentPage.awaitAwake(webView, capMs: Int(self.stageWakeCap * 1000.0))
         var entry = report.debugValue
@@ -799,17 +802,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if self.stageWakes.count > 10 {
             self.stageWakes.removeFirst(self.stageWakes.count - 10)
         }
-    }
-
-    /// The answer for a command whose task was stopped or closed before it ran (as `execute` answers it).
-    func endedBeforeRun(_ task: AgentTask, _ command: AgentBrowserCommand) -> AgentBrowserResult {
-        task.runningOnOwnApp = false
-        if task.endedBy == "closed" {
-            var closed = AgentBrowserResult.failure("no_browser", "this task's page was closed before \(command.action) could run; open it again to go on")
-            closed.extra["task_closed"] = "closed"
-            return closed
-        }
-        return .failure("stopped", "the person stopped you before \(command.action) ran; you no longer have their browser. Ask in the chat before doing more.")
+        return true
     }
 
     private func run(_ task: AgentTask, _ command: AgentBrowserCommand) async -> AgentBrowserResult {
@@ -1760,7 +1753,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// paused and nothing is reported to the bot but the time taken. The page is the one the command will act on
     /// (`agentWebView`: the page on top, else the task's; offscreen, the task's own), and the wait ends 3 s before the
     /// command's deadline at the latest.
-    func agentWaitForPersonGesture(task: AgentTask) async {
+    @discardableResult
+    func agentWaitForPersonGesture(task: AgentTask) async -> Bool {
         let deadline = task.runningCommand?.deadline ?? .distantFuture
         let limit = min(AgentBrowserSession.personGestureMaxWait, deadline.timeIntervalSinceNow - 3.0)
         let waited = await AgentBrowserSession.waitWhilePersonTouches(limit: limit, touching: {
@@ -1773,6 +1767,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
             let action = task.runningCommand?.action ?? "?"
             self.debugEvents.append("browser: \(action) waited \(Int(waited * 1000.0)) ms for the person's gesture")
         }
+        return waited > 0.0
     }
 
     /// The wait itself: `touching` polled every 50 ms until it reads false, `stop` reads true, `limit` seconds pass or
@@ -1835,10 +1830,18 @@ public final class AgentBrowserSession: AgentBrowserHost {
         return self.focusTask().flatMap { self.agentPendingHTTPAuth(task: $0) }
     }
 
-    public func agentWaitForPersonGesture() async {
-        if let task = self.focusTask() {
-            await self.agentWaitForPersonGesture(task: task)
+    public func agentWaitForPersonGesture() async -> Bool {
+        guard let task = self.focusTask() else {
+            return false
         }
+        return await self.agentWaitForPersonGesture(task: task)
+    }
+
+    public func agentWakeParkedPage() async -> Bool {
+        guard let task = self.focusTask() else {
+            return false
+        }
+        return await self.agentWakeParkedPage(task: task)
     }
 
     // MARK: The host's browser events (minimize, the browsing context)

@@ -57,6 +57,8 @@ final class AgentTask {
 
     var queue: [AgentBrowserCommand] = []
     var runningCommand: AgentBrowserCommand?
+    /// The running command started on a parked stage: its page wakes before it acts (`agentWakeParkedPage`).
+    var pendingWakeId: String?
     var executing = false
     /// The epoch value this task runs under: one session-wide counter, set again when the task is stopped or closed,
     /// so a command that was running then neither reports success nor restarts the keep-awake.
@@ -259,8 +261,12 @@ final class AgentTaskHost: AgentBrowserHost {
         return self.session?.agentPendingHTTPAuth(task: self.task)
     }
 
-    func agentWaitForPersonGesture() async {
-        await self.session?.agentWaitForPersonGesture(task: self.task)
+    func agentWaitForPersonGesture() async -> Bool {
+        return await self.session?.agentWaitForPersonGesture(task: self.task) ?? false
+    }
+
+    func agentWakeParkedPage() async -> Bool {
+        return await self.session?.agentWakeParkedPage(task: self.task) ?? false
     }
 }
 
