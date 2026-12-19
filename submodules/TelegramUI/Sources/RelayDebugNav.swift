@@ -457,6 +457,14 @@ extension TelegramRootController {
                     }
                 }
                 reply()
+            case "age":
+                // QA's simulated clock (HOME-F11): the cards' data written `h` hours older (h=0 back to now), then
+                // the catalog rewritten and the widgets reloaded, so the stale footer shows without waiting hours.
+                let hours = Double(command["h"] as? String ?? "") ?? (command["h"] as? Double ?? 0.0)
+                RelayHomeCatalogWriter.shared.debugAgeMilliseconds = Int64(max(0.0, hours) * 3600.0 * 1000.0)
+                RelayHomeCatalogWriter.shared.writeNow(reason: "debug age")
+                RelayHomeCatalogWriter.shared.reload(reason: "debug age")
+                reply()
             case "queue-score":
                 // A scoreboard tap queued as the widget queues it (`overlay.json`), without the widget: QA of the
                 // app's flush (HOME-008). `key`, `side` 0|1, `delta`.

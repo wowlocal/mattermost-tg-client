@@ -444,7 +444,11 @@ def start(q, cards=(), clear_widgets=True):
     (slug, title, template, fields, visual); Relay pulls them on its relaunch."""
     reset_cards(q)
     for c in cards:
-        post_card(q, *c)
+        # A card may end with a dict of the post's extra arguments (e.g. {"stale_after": 3600}).
+        if c and isinstance(c[-1], dict):
+            post_card(q, *c[:-1], **c[-1])
+        else:
+            post_card(q, *c)
     if clear_widgets:
         remove_all(q)
     q.launch()

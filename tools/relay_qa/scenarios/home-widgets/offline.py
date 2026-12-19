@@ -18,7 +18,9 @@ META = {
     "run_on": {"size": ["large", "small"]},
 }
 
-CARD = ("weather", "Погода", "stat", {"value": "−3", "unit": "°C", "caption": "Москва"}, "⛅")
+# Stale after 1 h: the simulated 2 h (`home op=age h=2`) puts the footer in the warning colour (a card without
+# stale_after never goes stale).
+CARD = ("weather", "Погода", "stat", {"value": "−3", "unit": "°C", "caption": "Москва"}, "⛅", {"stale_after": 3600})
 
 
 def stamp_el(q):

@@ -93,4 +93,19 @@ import Testing
         #expect(RelayHomeStore.groupIdentifier(bundleIdentifier: "org.relaychat.Relay.Widget", isExtension: true) == "group.org.relaychat.Relay")
         #expect(RelayHomeStore.groupIdentifier(bundleIdentifier: "org.relaychat.Relay", isExtension: false) == "group.org.relaychat.Relay")
     }
+
+    /// HOME-F11's simulated clock (`home op=age h=2`): the data reads 2 h older, so a card stale after 1 h shows its
+    /// stale footer; 0 changes nothing, and a time never goes below zero.
+    @Test func agedItemIsStale() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000.0)
+        let card = RelayHomeItem(key: RelayHomeKey.card(account: "7", bot: "b1", slug: "weather"), account: "7", kind: .card, bot: "b1", botName: "Виталик", title: "Погода", template: "stat", updatedAt: nowMs - 60_000, checkedAt: nowMs - 30_000, staleAfter: 3600)
+        #expect(RelayHomeStamp.make(item: card, now: now, lang: "ru")?.stale == false)
+        let aged = card.aged(byMilliseconds: 2 * 3600 * 1000)
+        #expect(aged.updatedAt == nowMs - 60_000 - 7_200_000)
+        #expect(aged.checkedAt == nowMs - 30_000 - 7_200_000)
+        #expect(RelayHomeStamp.make(item: aged, now: now, lang: "ru")?.stale == true)
+        #expect(card.aged(byMilliseconds: 0) == card)
+        #expect(card.aged(byMilliseconds: nowMs * 2).updatedAt == 0)
+    }
 }

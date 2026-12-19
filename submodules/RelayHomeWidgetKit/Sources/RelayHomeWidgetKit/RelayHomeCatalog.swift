@@ -99,6 +99,23 @@ public struct RelayHomeAccount: Codable, Equatable {
 }
 
 /// One source the person can choose for a widget.
+/// QA's simulated clock (the debug remote's `home op=age h=N`; docs/relay-home-widgets.md HOME-F11): the item as if
+/// its data were `milliseconds` older, so the footer's «Обновлено …» and its stale colour can be checked without
+/// waiting hours. Only the debug remote calls it.
+extension RelayHomeItem {
+    public func aged(byMilliseconds milliseconds: Int64) -> RelayHomeItem {
+        guard milliseconds > 0 else {
+            return self
+        }
+        var item = self
+        item.updatedAt = max(0, item.updatedAt - milliseconds)
+        if let checkedAt = item.checkedAt {
+            item.checkedAt = max(0, checkedAt - milliseconds)
+        }
+        return item
+    }
+}
+
 public struct RelayHomeItem: Codable, Equatable {
     public enum Kind: String, Codable {
         /// A Hub card or a home card: drawn natively from its template and fields.
