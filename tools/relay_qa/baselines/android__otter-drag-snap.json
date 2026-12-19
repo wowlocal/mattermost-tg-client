@@ -1,0 +1,420 @@
+{
+ "bottom-left.rc3-full-android.light.ru": {
+  "approved": {
+   "at": "2026-12-19T14:04:59",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "645c9e7d53c83727310a9872ae2c88f685bef569",
+   "run": "20261219-134534-uxr2-android-ru"
+  },
+  "png": "7bde87d01f80fdfc6519a78e5d8a2ea223e236c0755ae8e6fe6486117f631a20",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     48,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     110,
+     389,
+     40
+    ],
+    "key": "TextField:Поиск чатов",
+    "label": "Поиск чатов",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     343,
+     764,
+     48,
+     48
+    ],
+    "key": "Button:Новое сообщение",
+    "label": "Новое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     411,
+     96
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Спросить Agent Browser",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     830,
+     48,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:Активность",
+    "label": "Активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     192,
+     830,
+     75,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Приложения",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     4,
+     710,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-bottom-left.rc3-full-android.light.ru": {
+  "approved": {
+   "at": "2026-12-19T14:04:59",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "645c9e7d53c83727310a9872ae2c88f685bef569",
+   "run": "20261219-134534-uxr2-android-ru"
+  },
+  "png": "50da5ad37beed878f20d53554cfe4ac94a407ef0c52f3086e791fd7a73de8687",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     10,
+     837,
+     44,
+     44
+    ],
+    "key": "Button:Эмодзи",
+    "label": "Эмодзи",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     58,
+     839,
+     252,
+     41
+    ],
+    "key": "TextField:Сообщение",
+    "label": "Сообщение",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     316,
+     837,
+     44,
+     44
+    ],
+    "key": "Button:Прикрепить медиа",
+    "label": "Прикрепить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     2,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     52,
+     0,
+     307,
+     108
+    ],
+    "key": "Button:Town Square\n48 участников, 4 в сети",
+    "label": "Town Square\n48 участников, 4 в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     364,
+     52,
+     37,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     4,
+     722,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ },
+ "relaunched-bottom-left.rc3-full-android.light.ru": {
+  "approved": {
+   "at": "2026-12-19T14:04:59",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "645c9e7d53c83727310a9872ae2c88f685bef569",
+   "run": "20261219-134534-uxr2-android-ru"
+  },
+  "png": "91a34a73efd7fc80c184e79e48ac5112a2772d3b3afb3760e25ef1592069261b",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     48,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     110,
+     389,
+     40
+    ],
+    "key": "TextField:Поиск чатов",
+    "label": "Поиск чатов",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     343,
+     764,
+     48,
+     48
+    ],
+    "key": "Button:Новое сообщение",
+    "label": "Новое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     411,
+     96
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Спросить Agent Browser",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     830,
+     48,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:Активность",
+    "label": "Активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     192,
+     830,
+     75,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Приложения",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     4,
+     710,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ }
+}

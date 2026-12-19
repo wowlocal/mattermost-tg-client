@@ -15,7 +15,7 @@ META = {
     "spec": "docs/relay-otter.md",
     "flows": ["OTTER-F1", "OTTER-F2"],
     "tags": ["android", "otter", "smoke-android", "regression"],
-    "bugs": ["OTTE-001"],
+    "bugs": ["OTTE-001", "OTTE-015"],
     "platforms": ["android"],
 }
 
@@ -71,4 +71,18 @@ def run(q):
     expect(q, bool(fab), "no «New Message» button on the chat list")
     expect(q, not frame_hits(o, fab[0]), "the otter covers «New Message»: %r vs %r" % (o, fab[0]))
     q.shot("bottom-right-above-pencil")
+    q.step("A chat with the otter bottom right: it goes to the top right under the header, clear of the composer (OTTE-015)")
+    open_town_square(q)
+    time.sleep(1.0)
+    o = otter(q, timeout=4)
+    c = composer(q)
+    expect(q, o is not None and corner_of(q, o) == "tr", "in the chat the bottom-right otter is not top right: %r" % o)
+    if c is not None:
+        expect(q, not frame_hits(o, c), "the otter covers the composer in the chat: %r vs %r" % (o, c))
+    q.shot("chat-top-right")
+    q.key("back")
+    time.sleep(1.5)
+    chat_list(q)
+    o = otter(q, timeout=4)
+    expect(q, o is not None and corner_of(q, o) == "br", "after the chat the otter is not back bottom right: %r" % o)
     place_top_right(q)

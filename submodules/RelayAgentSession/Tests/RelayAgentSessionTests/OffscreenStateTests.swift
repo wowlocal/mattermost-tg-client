@@ -504,6 +504,46 @@ final class OffscreenStateTests: XCTestCase {
         XCTAssertNil(plain.extra["blocked"])
     }
 
+    // MARK: A parked page wakes before the next command (PERF-002 guard)
+
+    func testTheFirstCommandAfterParkingWaitsForItsPageToWakeAndSucceeds() async throws {
+        let page = await self.openAgentPage()
+        self.session.stageParkDelay = 0.2
+        await self.until { !page.webView.isLoading }
+        self.plugin.send("snapshot", id: "k1")
+        let firstAnswer = await self.result("k1")
+        let first = try XCTUnwrap(firstAnswer)
+        XCTAssertEqual(first["ok"] as? Bool, true)
+        await self.until(3.0) { self.session.stage.isParked }
+        XCTAssertTrue(self.session.stage.isParked, "parked after the delay")
+
+        self.plugin.send("snapshot", id: "k2")
+        let secondAnswer = await self.result("k2")
+        let second = try XCTUnwrap(secondAnswer)
+        XCTAssertEqual(second["ok"] as? Bool, true, "the first command after parking succeeds: \(second)")
+        XCTAssertTrue(second.description.contains("Email"), "it saw the page's field: \(second)")
+        let wake = try XCTUnwrap(self.session.stageWakes.last(where: { $0["id"] as? String == "k2" }), "k2 waited for its page: \(self.session.stageWakes)")
+        XCTAssertEqual(wake["action"] as? String, "snapshot")
+        XCTAssertLessThan(wake["ms"] as? Int ?? 9999, 900, "capped: \(wake)")
+        let state = self.session.debugState()
+        XCTAssertNotNil((state["stageWakes"] as? [[String: Any]])?.last)
+        XCTAssertNotNil(state["stageParked"])
+    }
+
+    func testTheWakeWaitIsCappedForAPageThatNeverDraws() async {
+        // Not in a window: no animation frame ever comes.
+        let webView = WKWebView(frame: CGRect(x: 0.0, y: 0.0, width: 100.0, height: 100.0))
+        webView.loadHTMLString("<html><body>x</body></html>", baseURL: URL(string: "https://example.com/"))
+        await self.until { !webView.isLoading }
+        let started = Date()
+        let report = await AgentPage.awaitAwake(webView, capMs: 300)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1.2, "the cap ends the wait")
+        XCTAssertLessThan(report.waitedMs, 300 + 150 + 300, "\(report)")
+        if !report.frame {
+            XCTAssertTrue(report.capped, "no frame: the cap ended it \(report)")
+        }
+    }
+
     // MARK: The permission question is Telegram's alert (docs/relay-consent-alert.md, BROW-050)
 
     private func until(_ timeout: TimeInterval = 10.0, _ condition: () -> Bool) async {

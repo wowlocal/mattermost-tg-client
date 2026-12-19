@@ -41,11 +41,30 @@ public protocol AgentBrowserHost: AnyObject {
     /// The host whose HTTP sign-in dialog (Basic / Digest authentication) waits for the person over the page, if
     /// any: the page's load cannot finish until they answer it, and only they should.
     func agentPendingHTTPAuth() -> String?
+    /// Returns once the person has no finger on the page's screen (rc-3 BROW-073: a drag of the browser sheet, a
+    /// scroll of their own): a command that moves the page waits for it, so the person's gesture always wins and the
+    /// agent's scroll never moves the page under it. Returns at once when nobody touches; never waits forever.
+    @discardableResult
+    func agentWaitForPersonGesture() async -> Bool
+    /// After the person's gesture, right before the command uses its page: a page parked on the offscreen stage since
+    /// the last command (PERF-002) gets a frame and says it is visible (at most ~0.5 s). True when it waited.
+    @discardableResult
+    func agentWakeParkedPage() async -> Bool
 }
 
 public extension AgentBrowserHost {
     func agentPendingHTTPAuth() -> String? {
         return nil
+    }
+
+    @discardableResult
+    func agentWaitForPersonGesture() async -> Bool {
+        return false
+    }
+
+    @discardableResult
+    func agentWakeParkedPage() async -> Bool {
+        return false
     }
 
     /// Hosts without wording of their own (the cloud browser's Mac tier) show the English line and draw no label.
@@ -103,9 +122,15 @@ public protocol AgentPageHost: AnyObject {
     func agentPageSetAccessory(_ view: UIView?) -> Bool
     /// The docked view's height changed: the page is laid out again.
     func agentPageAccessoryNeedsLayout()
+    /// The person has a finger on this page's screen, or its sheet is still moving after one (rc-3 BROW-073).
+    var agentPagePersonTouching: Bool { get }
 }
 
 public extension AgentPageHost {
+    var agentPagePersonTouching: Bool {
+        return false
+    }
+
     func agentPageSetAccessory(_ view: UIView?) -> Bool {
         return false
     }
@@ -147,6 +172,13 @@ public final class AgentBrowserExecutor {
     /// them: reads (`snapshot`, `status`), `screenshot`, `extract` and `hand_over`.
     static let actionsWithoutReceipt: Set<String> = ["snapshot", "status", "screenshot", "extract", "hand_over"]
 
+    /// Actions that move or change the page (rc-3 BROW-073): they wait while the person's finger is on the screen
+    /// (`AgentBrowserHost.agentWaitForPersonGesture`). Reads, `wait`, `hand_over` and `close` do not.
+    static let actionsAfterPersonGesture: Set<String> = [
+        "open", "navigate", "click", "tap_at", "hover", "type", "select", "set_checked", "scroll", "scroll_to", "press",
+        "back", "forward", "reload"
+    ]
+
     public func execute(_ command: AgentBrowserCommand) async -> AgentBrowserResult {
         guard let host = self.host else {
             return .failure("unavailable", "the browser is not available")
@@ -158,6 +190,17 @@ public final class AgentBrowserExecutor {
             host.agentCloseBrowser()
             self.forgetObservation()
             return AgentBrowserResult(ok: true, outcome: "closed the browser")
+        }
+        // The person's gesture first (BROW-073): a drag of the sheet or the page ends before the agent moves the page.
+        // Then a page parked between commands wakes (PERF-002's guard), right before it is used. A Stop, a close, a
+        // cancel or the person taking the page, during either wait or before it (the page's lock, a question): nothing
+        // is done (review: checked only after a wait, a Stop that came before let the action go ahead).
+        if AgentBrowserExecutor.actionsAfterPersonGesture.contains(command.action) {
+            await host.agentWaitForPersonGesture()
+        }
+        await host.agentWakeParkedPage()
+        if let why = host.agentInterruption() {
+            return .failure(why.contains("took the page") ? "person_in_control" : "stopped", "\(why) before this \(command.action) acted; nothing was done on the page")
         }
         if command.action == "eval" {
             // The bot's code can change anything on the page.

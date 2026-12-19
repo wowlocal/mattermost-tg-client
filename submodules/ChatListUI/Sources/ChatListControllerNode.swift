@@ -1397,6 +1397,12 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         tapRecognizer.isEnabled = false
     }
     
+    override func didEnterHierarchy() {
+        super.didEnterHierarchy()
+        // Relay: the Hub's title hint is not placed while the list is covered (PERF-001); back on screen it is.
+        self.relayHub.listAppeared()
+    }
+    
     @objc private func tapGesture(_ recognizer: UITapGestureRecognizer) {
         if case .ended = recognizer.state {
             self.cancelEditing?()

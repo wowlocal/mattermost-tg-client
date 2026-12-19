@@ -22,6 +22,23 @@ public final class AgentOffscreenStage {
     /// Pages on the stage, bottom first (an opener, then the popup it opened).
     public private(set) var pages: [UIView] = []
 
+    /// Between the agent's commands the stage is parked (PERF-002): at alpha 0 the render server leaves the pages out of
+    /// every frame. At alpha 0.01 a staged page was composited into every frame anything on screen animated (the
+    /// island's spinner, the otter): on the simulator the render server ran at ~25 % with a page held and the spinner
+    /// turning, the same as the spinner alone (~7 %) once parked; a real site's own animations kept it busy too, for the
+    /// 5 minutes a page stays after its task's last command. A command unparks it before it acts.
+    /// The simulator runs a page at alpha 0 at full rate, as at 0.01 (docs/relay-agent-offscreen.md, the placement
+    /// table), and `takeSnapshot` paints in the web process and is right there, so pictures of a parked page still come
+    /// out. Not measured on a device: the WEB proxy carrier suspected WebKit treats zero alpha as off screen there; if so
+    /// a parked page is throttled between commands (its timers slow, its `visibilityState` hidden until the next one).
+    public var isParked: Bool = false {
+        didSet {
+            if self.isParked != oldValue {
+                self.view.alpha = self.isParked ? 0.0 : 0.01
+            }
+        }
+    }
+
     public init() {
         self.view.alpha = 0.01
         self.view.isUserInteractionEnabled = false

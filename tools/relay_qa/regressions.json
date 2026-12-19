@@ -641,6 +641,46 @@
    "bad": "d7aac2b422",
    "stage_should_have_caught": "2 (obstruction list: tab bar, composer, minimized bar, keyboard; not the search strip) and 3"
   },
+  "CHAT-029": {
+   "title": "A long message's context menu (taller than ~2.5 screens) closes itself on the finger's lift after dragging it to read the start (BROW-055's fix in Telegram's shared menu code)",
+   "found_by": "ux-reviewer (rc-3 r2)",
+   "platform": "ios",
+   "scenario": "chat/long-message-menu-stays-open",
+   "bad": "65186349fa",
+   "stage_should_have_caught": "2 (a change in Telegram's shared menu code reviewed only for the browser's menu) and 3"
+  },
+  "OTTE-014": {
+   "title": "OTTE-011's room under a chat's newest message leaves a ~230 pt band that reads as a chat not scrolled to the bottom",
+   "found_by": "ux-reviewer (rc-3 r2)",
+   "platform": "ios",
+   "scenario": "otter/chat-last-message-clear",
+   "bad": "65186349fa",
+   "stage_should_have_caught": "4 (UX review of the chat with the otter in a bottom corner)"
+  },
+  "LOCA-001": {
+   "title": "After a live switch Русский → English, Settings' «Edit» still reads «Изм.» until a relaunch",
+   "found_by": "ux-reviewer (rc-3 r2)",
+   "platform": "ios",
+   "scenario": "locale/live-switch-settings-edit",
+   "bad": "65186349fa",
+   "stage_should_have_caught": "3 (the scenario covered only English → Русский)"
+  },
+  "OTTE-015": {
+   "title": "Android: an otter in a bottom corner of a chat covers the first words of the newest messages",
+   "found_by": "ux-reviewer (rc-3 r2)",
+   "platform": "android",
+   "scenario": "android/otter-always-there",
+   "bad": "645c9e7d5",
+   "stage_should_have_caught": "4 (UX compared only the iOS chat)"
+  },
+  "BROW-074": {
+   "title": "The agent's finished-task card over its watched page lets the page's text show through",
+   "found_by": "coordinator",
+   "platform": "ios",
+   "scenario": "browser/agent-done-card-opaque",
+   "bad": "2edb519847",
+   "stage_should_have_caught": "4 (no pixel check of the docked panel over a page)"
+  },
   "BROW-072": {
    "title": "iPad: the otter covers the tab overview's «Готово»; the tap hits the otter",
    "found_by": "qa rc3-full",
@@ -648,16 +688,20 @@
    "scenario": "strip/tap-opens-task",
    "bad": "d7aac2b422",
    "stage_should_have_caught": "3 (the otter's iPad QA did not open the tab overview)"
+  },
+  "BROW-073": {
+   "title": "The browser sheet is hard to swipe down: no header (Relay's bottom chrome), a drag at the top scrolls the page; impossible while the agent has scrolled the page down",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "browser/sheet-drag-agent-scrolled",
+   "bad": "65186349fa",
+   "stage_should_have_caught": "1 (the bottom-chrome spec kept the swipe down «at the top of the sheet», which had become the page; no flow dragged the sheet with the page scrolled)"
   }
  },
  "quarantine": {
   "chat/slash-confirm-buttons": {
    "reason": "lane limit (rc-2 as on relay/consent-alert): needs a test user on the dev bot's allow-list (carol, bob, dave only; changing it needs a gateway restart, which is not allowed); chat code untouched by rc-2's merges; passed on rc-1 (a96234d8b1)",
    "until": "2026-12-22"
-  },
-  "home-widgets/offline": {
-   "reason": "HOME-F11 needs the DEBUG clock op `debug home op=age h=2`, which is not built: without it the stamp stays fresh and grey, so the «2 h old → warning colour» step cannot happen on any lane (rc2: «the 2 h old footer is the warning colour (134, 134, 141)»); on hw the simulator stalls at the Home button (axe button home TimeoutExpired). Offline keeping the last value is covered by the HOME-008 repro (~/relay-builds/rc2/hw008).",
-   "until": "2027-01-15"
   },
   "home-widgets/lock-screen": {
    "reason": "HOME-F14: Lock Screen redaction is device-only (the spec: «device only»; the simulator does not redact a locked Lock Screen's widgets); on rc2 the iOS 27 widget gallery's Edit Widget sheet stays half-open, on hw the simulator stalls (axe tap TimeoutExpired). Covered by the coordinator's device smoke on a real iPhone before the wide release.",

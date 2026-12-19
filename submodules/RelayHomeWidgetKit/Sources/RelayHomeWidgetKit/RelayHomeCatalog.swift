@@ -250,3 +250,32 @@ public enum RelayHomeKey {
         return account.isEmpty ? nil : account
     }
 }
+
+/// QA's simulated clock (the debug remote's `home op=age h=N`; docs/relay-home-widgets.md HOME-F11): the item as if
+/// its data were `milliseconds` older (negative: newer, to undo an earlier age), so the footer's «Обновлено …» and its
+/// stale colour can be checked without waiting hours. Only the debug remote calls it.
+extension RelayHomeItem {
+    public func aged(byMilliseconds milliseconds: Int64) -> RelayHomeItem {
+        guard milliseconds != 0 else {
+            return self
+        }
+        var item = self
+        item.updatedAt = max(0, item.updatedAt - milliseconds)
+        if let checkedAt = item.checkedAt {
+            item.checkedAt = max(0, checkedAt - milliseconds)
+        }
+        return item
+    }
+}
+
+extension RelayHomeCatalog {
+    /// Every item `aged(byMilliseconds:)` (the debug remote's simulated clock); `writtenAt` stays.
+    public func aged(byMilliseconds milliseconds: Int64) -> RelayHomeCatalog {
+        guard milliseconds != 0 else {
+            return self
+        }
+        var catalog = self
+        catalog.items = catalog.items.map { $0.aged(byMilliseconds: milliseconds) }
+        return catalog
+    }
+}

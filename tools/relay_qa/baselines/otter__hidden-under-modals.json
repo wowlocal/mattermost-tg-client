@@ -680,5 +680,313 @@
     "type": "Button"
    }
   ]
+ },
+ "under-menu.rc3-full-ipad.dark.en": {
+  "approved": {
+   "at": "2026-12-19T14:08:35",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-134405-uxr2-ipad-en"
+  },
+  "png": "c6768bcab93cdf982c55756e97d33d721821fefd3c1d20cad9d9a93be98248fb",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Dismiss Context Menu",
+    "label": "Dismiss Context Menu",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     579,
+     220,
+     42
+    ],
+    "key": "Button:Add to Folder",
+    "label": "Add to Folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     641,
+     220,
+     42
+    ],
+    "key": "Button:Mark as Read",
+    "label": "Mark as Read",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     683,
+     220,
+     42
+    ],
+    "key": "Button:Pin",
+    "label": "Pin",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     725,
+     220,
+     42
+    ],
+    "key": "Button:Mute",
+    "label": "Mute",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     767,
+     220,
+     42
+    ],
+    "key": "Button:Delete",
+    "label": "Delete",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-menu.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-19T13:42:45",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-130942-uxr2-ipad-ru"
+  },
+  "png": "c671419b3514720ab5eb4d2740ad6d6eb3574585bbc5234e58cefbb8427fcddc",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     579,
+     239,
+     42
+    ],
+    "key": "Button:Добавить в папку",
+    "label": "Добавить в папку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     641,
+     239,
+     42
+    ],
+    "key": "Button:Пометить как новое",
+    "label": "Пометить как новое",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     683,
+     239,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     725,
+     239,
+     62
+    ],
+    "key": "Button:Выключить уведомления",
+    "label": "Выключить уведомления",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     787,
+     239,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-menu.rc3-full.dark.en": {
+  "approved": {
+   "at": "2026-12-19T14:27:16",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-135740-uxr2-iphone-en"
+  },
+  "png": "0c3a922b30d7794f4d07a3833d93f48de03b650bd14a8e7d2addb0c96e981b00",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Dismiss Context Menu",
+    "label": "Dismiss Context Menu",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     604,
+     220,
+     42
+    ],
+    "key": "Button:Add to Folder",
+    "label": "Add to Folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     666,
+     220,
+     42
+    ],
+    "key": "Button:Mark as Read",
+    "label": "Mark as Read",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     708,
+     220,
+     42
+    ],
+    "key": "Button:Pin",
+    "label": "Pin",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     750,
+     220,
+     42
+    ],
+    "key": "Button:Mute",
+    "label": "Mute",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     792,
+     220,
+     42
+    ],
+    "key": "Button:Delete",
+    "label": "Delete",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-menu.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-19T13:58:20",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-130943-uxr2-iphone-ru"
+  },
+  "png": "60b352c850aedcb2cc7ed812c33c668e1076a25a40cb667fdf11199e943adc3b",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     584,
+     239,
+     42
+    ],
+    "key": "Button:Добавить в папку",
+    "label": "Добавить в папку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     646,
+     239,
+     42
+    ],
+    "key": "Button:Пометить как новое",
+    "label": "Пометить как новое",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     688,
+     239,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     730,
+     239,
+     62
+    ],
+    "key": "Button:Выключить уведомления",
+    "label": "Выключить уведомления",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     792,
+     239,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   }
+  ]
  }
 }

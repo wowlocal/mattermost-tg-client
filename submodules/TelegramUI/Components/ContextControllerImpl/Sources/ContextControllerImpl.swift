@@ -1890,6 +1890,7 @@ public final class ContextControllerImpl: ViewController, ContextController, Sta
     
     public var useComplexItemsTransitionAnimation = false
     public var immediateItemsTransitionAnimation = false
+    public var relayDismissWhenScrolledAway = false
     let workaroundUseLegacyImplementation: Bool
     let disableScreenshots: Bool
     let hideReactionPanelTail: Bool

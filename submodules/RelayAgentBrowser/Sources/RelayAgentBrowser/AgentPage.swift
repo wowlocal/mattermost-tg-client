@@ -64,6 +64,77 @@ public final class AgentPage {
         return value is NSNull ? nil : value
     }
 
+    /// What `awaitAwake` saw: how long it waited, whether a frame came and the page said it was visible, whether the
+    /// page's own cap ended its wait, whether the page never answered (`noAnswer`: the native watchdog ended it,
+    /// the page's timers too slow to), and a script error (the page had no document to ask).
+    public struct WakeReport: Equatable {
+        public var waitedMs: Int
+        public var frame: Bool
+        public var visible: Bool
+        public var capped: Bool
+        public var noAnswer: Bool = false
+        public var error: String? = nil
+
+        public var debugValue: [String: Any] {
+            var value: [String: Any] = ["ms": self.waitedMs, "frame": self.frame, "visible": self.visible, "capped": self.capped, "noAnswer": self.noAnswer]
+            if let error = self.error {
+                value["error"] = error
+            }
+            return value
+        }
+    }
+
+    /// The body `awaitAwake` runs (an async function's body, `callAsyncJavaScript`): one animation frame, then
+    /// `visibilityState` visible (or its change to visible), or the page's own cap, after which it answers what it saw.
+    static let wakeScript = """
+    return await new Promise(function (resolve) {
+      var t0 = performance.now(), framed = false, done = false, timer = null;
+      function finish(capped) {
+        if (done) { return; }
+        done = true;
+        document.removeEventListener('visibilitychange', check);
+        if (timer !== null) { clearTimeout(timer); }
+        resolve({ frame: framed, visible: document.visibilityState === 'visible', capped: capped, ms: Math.round(performance.now() - t0) });
+      }
+      function check() { if (framed && document.visibilityState === 'visible') { finish(false); } }
+      document.addEventListener('visibilitychange', check);
+      requestAnimationFrame(function () { framed = true; check(); });
+      timer = setTimeout(function () { finish(true); }, __relayCap);
+    });
+    """
+
+    /// How much longer than the page's cap the native watchdog waits: the page's own cap answers what it saw (a frame
+    /// but still hidden), the watchdog only a page whose timers never ran.
+    static let wakeWatchdogMarginMs = 150
+
+    /// A parked agent page (its stage at alpha 0 between commands, PERF-002) was just brought back to 0.01: waits for
+    /// one animation frame and `document.visibilityState === 'visible'` before the command acts, so a page WebKit
+    /// throttled or hid while parked (suspected on devices, not seen on the simulator) has resumed. The page answers
+    /// at its `capMs`; a page that does not (its timers throttled) is let go `wakeWatchdogMarginMs` later. The
+    /// command goes on either way.
+    public static func awaitAwake(_ webView: WKWebView, capMs: Int = 500) async -> WakeReport {
+        let started = Date()
+        let answer: Result<Any, Error>? = await withCheckedContinuation { continuation in
+            let once = Once()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(capMs + AgentPage.wakeWatchdogMarginMs) / 1000.0) {
+                once { continuation.resume(returning: nil) }
+            }
+            webView.callAsyncJavaScript(AgentPage.wakeScript, arguments: ["__relayCap": capMs], in: nil, in: AgentPage.contentWorld) { result in
+                once { continuation.resume(returning: result) }
+            }
+        }
+        let waited = Int(Date().timeIntervalSince(started) * 1000.0)
+        switch answer {
+        case nil:
+            return WakeReport(waitedMs: waited, frame: false, visible: false, capped: true, noAnswer: true)
+        case let .failure(error)?:
+            return WakeReport(waitedMs: waited, frame: false, visible: false, capped: false, error: String(describing: error).prefix(200).description)
+        case let .success(value)?:
+            let seen = value as? [String: Any] ?? [:]
+            return WakeReport(waitedMs: waited, frame: seen["frame"] as? Bool ?? false, visible: seen["visible"] as? Bool ?? false, capped: seen["capped"] as? Bool ?? false, error: seen.isEmpty ? "no answer value" : nil)
+        }
+    }
+
     /// Installs Gepetto's script and the extras (`PageScriptExtras`) in a document that lacks them (every new document
     /// does: they are not user scripts here, the browser's configuration belongs to BrowserUI). Gepetto's script skips
     /// itself where it is already installed.

@@ -13,7 +13,7 @@ Ops (each returns the plugin's JSON answer):
   hub_remove slug                remove a card as the bot
   hub_list                       the bot's cards for the person: {"widgets": [...], "muted": bool}
   hub_mute muted=bool            the person mutes or unmutes the bot (as the person, as Relay's menu does)
-  bot_post message / bot_edit id message / bot_typing
+  bot_post message [props] / bot_edit id message / bot_typing
                                  the dev bot posts, edits (a streamed answer) or types in its DM with the person
   app_push slug name files icon color
                                  create the app if needed and publish a version ({path: text})
@@ -254,11 +254,15 @@ class Seeder:
                                        "message": p.get("message", ""), "props": p.get("props") or {},
                                        "create_at": p.get("create_at")} for p in posts]}
 
-    def op_bot_post(self, message):
-        """The dev bot posts `message` in its DM with the person (the floating otter's «speaking»); {"id"}."""
+    def op_bot_post(self, message, props=None):
+        """The dev bot posts `message` in its DM with the person (the floating otter's «speaking»); {"id"}. `props`: the
+        post's props (e.g. `relay_progress`, the progress block Hermes' plugin sets on its turn's post)."""
         self._use_bot()
         _, channel = self._target
-        status, body = self._request("POST", "/api/v4/posts", self._bot_token(), {"channel_id": channel, "message": message})
+        post = {"channel_id": channel, "message": message}
+        if props:
+            post["props"] = props
+        status, body = self._request("POST", "/api/v4/posts", self._bot_token(), post)
         if status // 100 != 2:
             raise SeedError("bot_post: HTTP %s %s" % (status, body))
         return {"ok": True, "id": body.get("id")}

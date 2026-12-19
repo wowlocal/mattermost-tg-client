@@ -265,6 +265,7 @@ final class HubTests: XCTestCase {
         XCTAssertFalse(store.isAvailable)
         XCTAssertTrue(store.tiles().isEmpty)
         XCTAssertTrue(store.hintBotIds.isEmpty)
+        XCTAssertEqual(store.hintState, .none, "the title hint's one-composition state says no Hub too")
         // An old plugin without a config route: no Hub either.
         let old = FakeTransport()
         let oldStore = self.makeStore(old)
@@ -289,6 +290,7 @@ final class HubTests: XCTestCase {
         XCTAssertEqual(store.tiles().map(\.id), ["bot2.b", "bot1.a"])
         XCTAssertEqual(store.hintBotIds, ["bot2", "bot1"])
         XCTAssertFalse(store.hasUnseenChanges, "the first list is not news")
+        XCTAssertEqual(store.hintState, RelayHubHintState(isAvailable: true, botIds: ["bot2", "bot1"], hasUnseenChanges: false, label: store.hintLabel))
         XCTAssertEqual(store.html(for: store.widget("bot1.a")!), "<div>a</div>")
         XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("hub.json").path))
         // A second pull at the same html_rev fetches nothing again.
@@ -298,8 +300,10 @@ final class HubTests: XCTestCase {
         transport.set("GET", "v1/hub", json: ["rev": 4, "widgets": [self.meta("a", createdMs: 1_800_000_000_000), self.meta("b", bot: "bot2", createdMs: 1_800_000_010_000)]])
         await store.pullNow(reason: "event post")
         XCTAssertTrue(store.hasUnseenChanges)
+        XCTAssertTrue(store.hintState.hasUnseenChanges, "the title hint's state has the dot as hasUnseenChanges does")
         store.markSeen()
         XCTAssertFalse(store.hasUnseenChanges)
+        XCTAssertFalse(store.hintState.hasUnseenChanges)
         // The disk copy starts the next launch (offline: the config does not answer).
         let offline = FakeTransport()
         offline.offline = true

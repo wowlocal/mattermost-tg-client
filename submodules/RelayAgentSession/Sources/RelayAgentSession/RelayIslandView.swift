@@ -161,6 +161,7 @@ public final class RelayIslandView: UIControl {
             spin.duration = 1.1
             spin.repeatCount = .infinity
             spin.isRemovedOnCompletion = false
+            RelayIslandView.limitFrameRate(spin)
             self.spinner.add(spin, forKey: "spin")
         }
         if self.model.needsYou {
@@ -171,7 +172,17 @@ public final class RelayIslandView: UIControl {
             pulse.autoreverses = true
             pulse.repeatCount = .infinity
             pulse.isRemovedOnCompletion = false
+            RelayIslandView.limitFrameRate(pulse)
             self.ring.add(pulse, forKey: "pulse")
+        }
+    }
+
+    /// The spinner turns for a whole agent turn and 20 s after it: at the display's rate (120 Hz on ProMotion) it
+    /// had the render server composite the screen, a staged agent page included, all that time (PERF-002). A 22 pt
+    /// arc turning once in 1.1 s reads the same at 30 frames a second.
+    static func limitFrameRate(_ animation: CAAnimation) {
+        if #available(iOS 15.0, *) {
+            animation.preferredFrameRateRange = CAFrameRateRange(minimum: 15.0, maximum: 30.0, preferred: 30.0)
         }
     }
 

@@ -43,10 +43,17 @@ public protocol MinimizableController: ViewController {
     func resetContentSnapshotView()
     
     func shouldDismissImmediately() -> Bool
+    /// Relay (rc-3 BROW-073): the last `requestMinimize` took the screen off its modal stack itself instead of into the
+    /// minimized strip (the agent's watched page going back offscreen): the screens under it in the same sheet stay.
+    var minimizeLeftModalStack: Bool { get }
 }
 
 public extension MinimizableController {
     var isFullscreen: Bool {
+        return false
+    }
+
+    var minimizeLeftModalStack: Bool {
         return false
     }
     

@@ -201,6 +201,19 @@ public struct RelayHomePlaced: Codable, Equatable {
     }
 }
 
+/// QA's simulated clock for the widget's own copy (`home op=age h=N`): `resolve` keeps the newer of the catalog's and
+/// this copy's `updatedAt` and the later `checkedAt`, so the catalog aged alone still shows the fresh time (rc-3 r8).
+extension RelayHomeFetched {
+    public func aged(byMilliseconds milliseconds: Int64) -> RelayHomeFetched {
+        guard milliseconds != 0 else {
+            return self
+        }
+        var fetched = self
+        fetched.items = fetched.items.map { $0.aged(byMilliseconds: milliseconds) }
+        return fetched
+    }
+}
+
 public extension RelayHomeStore {
     static let overlayFile = "overlay.json"
     static let placedFile = "placed.json"

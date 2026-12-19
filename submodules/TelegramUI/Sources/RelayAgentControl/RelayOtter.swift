@@ -134,6 +134,27 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
         self.relayout(transition: .immediate)
     }
 
+    /// rc-3 OTTE-014: in a chat, an otter in a bottom corner sits in the same side's top corner for the visit (as
+    /// Telegram's PiP keeps clear of the newest messages and the composer): the saved place does not change. nil: the
+    /// saved place. A drag during the visit ends it (`draggedThisVisit`).
+    private(set) var visitPlace: RelayOtterGeometry.Place?
+    /// The person dragged the window since the current chat visit began: their place wins until they leave.
+    var draggedThisVisit = false
+
+    /// Where the window sits now: the visit's place, else the saved one.
+    var effectivePlace: RelayOtterGeometry.Place {
+        return self.visitPlace ?? self.place
+    }
+
+    func setVisitPlace(_ place: RelayOtterGeometry.Place?) {
+        guard place != self.visitPlace else {
+            return
+        }
+        self.visitPlace = place
+        // Telegram's PiP moving between corners: one spring.
+        self.relayout(transition: .animated(duration: 0.35, curve: .spring))
+    }
+
     var isRegular: Bool {
         guard let layout = self.layout else {
             return false
@@ -189,14 +210,15 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
         guard let bounds = self.geometryBounds() else {
             return nil
         }
-        return RelayOtterGeometry.frame(self.place, size: self.windowSize, bounds: bounds)
+        return RelayOtterGeometry.frame(self.effectivePlace, size: self.windowSize, bounds: bounds)
     }
 
     var hasRoom: Bool {
         guard let bounds = self.geometryBounds() else {
             return false
         }
-        return self.place.tucked || RelayOtterGeometry.hasRoom(self.place.corner, size: self.windowSize, bounds: bounds)
+        let place = self.effectivePlace
+        return place.tucked || RelayOtterGeometry.hasRoom(place.corner, size: self.windowSize, bounds: bounds)
     }
 
     private func relayout(transition: ContainedViewLayoutTransition) {
@@ -204,9 +226,10 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
             return
         }
         let size = self.windowSize
-        let shown = self.wanted && (self.place.tucked || RelayOtterGeometry.hasRoom(self.place.corner, size: size, bounds: bounds))
+        let place = self.effectivePlace
+        let shown = self.wanted && (place.tucked || RelayOtterGeometry.hasRoom(place.corner, size: size, bounds: bounds))
         if !self.isDragging {
-            let frame = RelayOtterGeometry.frame(self.place, size: size, bounds: bounds)
+            let frame = RelayOtterGeometry.frame(place, size: size, bounds: bounds)
             if self.windowNode.frame.isEmpty || !self.isShown {
                 // Appearing: no slide from an old place.
                 self.windowNode.frame = frame
@@ -253,7 +276,7 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
         self.isLeaving = true
         let from = self.windowNode.frame
         // Off its side from where it shows (a tucked window flies off from its edge too; review fix).
-        let to = RelayOtterGeometry.frame(RelayOtterGeometry.Place(corner: self.place.corner, tucked: false), size: self.windowSize, bounds: bounds, hidden: true)
+        let to = RelayOtterGeometry.frame(RelayOtterGeometry.Place(corner: self.effectivePlace.corner, tucked: false), size: self.windowSize, bounds: bounds, hidden: true)
         self.windowNode.frame = to
         self.windowNode.layer.animateFrame(from: from, to: to, duration: 0.3, timingFunction: kCAMediaTimingFunctionSpring, completion: { [weak self] _ in
             guard let self else {
@@ -276,7 +299,9 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
         switch recognizer.state {
         case .began:
             self.isDragging = true
+            self.draggedThisVisit = true
             self.dragStart = self.windowNode.frame.origin
+            self.windowNode.wake()
         case .changed:
             let translation = recognizer.translation(in: self.view)
             var frame = self.windowNode.frame
@@ -296,6 +321,8 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
                 corner = RelayOtterGeometry.Corner(left: corner.isLeft, top: true)
             }
             self.place = RelayOtterGeometry.Place(corner: corner, tucked: tuck)
+            // Where the person put it wins over the chat's visit place (OTTE-014).
+            self.visitPlace = nil
             self.windowNode.updateTuckEdge(left: tuck ? corner.isLeft : nil, adjusting: false)
             let target = RelayOtterGeometry.frame(self.place, size: self.windowSize, bounds: bounds)
             self.windowNode.frame = target
@@ -311,6 +338,7 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
         case .began:
             self.pinchStartScale = self.scale
             self.windowNode.isResizing = true
+            self.windowNode.wake()
         case .changed:
             let updated = RelayOtterGeometry.clampScale(self.pinchStartScale * recognizer.scale)
             if updated != self.scale {
@@ -329,6 +357,7 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
         guard case .ended = recognizer.state else {
             return
         }
+        self.windowNode.wake()
         if self.place.tucked {
             // The PiP: a tap on the tucked window brings it back.
             self.untuck()
@@ -349,6 +378,7 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
 
     @objc private func longPressGesture(_ recognizer: UILongPressGestureRecognizer) {
         if case .began = recognizer.state, !self.isDragging {
+            self.windowNode.wake()
             self.longPressed?()
         }
     }
@@ -482,6 +512,7 @@ final class RelayOtter {
             self.bot = nil
             self.botCheckAt = .distantPast
             self.moodState = RelayOtterMoodState()
+            self.botTyping = false
             self.subscribe(context: app.context)
         }
         RelayAgentStatusBar.otterObserver = { root, kind in
@@ -518,7 +549,10 @@ final class RelayOtter {
                     return space.peerId == bot.peerId && list.contains(where: { $0.0 == bot.peerId })
                 })
                 RelayOtter.shared.moodState.noteTyping(typing, now: Date())
-                RelayOtter.shared.updateMood()
+                // Every chat's typing comes here: only the bot starting to type wakes the window (PERF-003).
+                let started = typing && !RelayOtter.shared.botTyping
+                RelayOtter.shared.botTyping = typing
+                RelayOtter.shared.updateMood(wake: started)
             }
         })
         self.postsDisposable?.dispose()
@@ -538,15 +572,20 @@ final class RelayOtter {
                 } else {
                     RelayOtter.shared.moodState.noteProgress(now: now)
                 }
-                RelayOtter.shared.updateMood()
+                RelayOtter.shared.updateMood(wake: true)
             }
         })
     }
 
     func noteStrip(_ kind: RelayAgentStrip.Kind?) {
+        // The strip is told about at every presence update (toasts, the cloud's checks): only a new kind is an event.
+        let changed = kind != self.moodState.strip
         self.moodState.noteStrip(kind, now: Date())
-        self.updateMood()
+        self.updateMood(wake: changed)
     }
+
+    /// The bot was typing at the last activity update (a start wakes the window).
+    private var botTyping = false
 
     /// Looping motion only with Telegram's full translucency (energy saving off) and without Reduce Motion.
     private var animationsEnabled: Bool {
@@ -554,12 +593,17 @@ final class RelayOtter {
         return energy && !UIAccessibility.isReduceMotionEnabled
     }
 
-    private func updateMood() {
+    /// `wake`: an event of the agent's (its strip, a progress or answer post, it started typing) plays the looping
+    /// motion again for a while even when the mood stays (PERF-003); a mood change always does.
+    private func updateMood(wake: Bool = false) {
         let now = Date()
         let mood = self.moodState.mood(now: now)
         let animationsEnabled = self.animationsEnabled
         self.mood = mood
         self.controller?.otterNode.windowNode.setMood(mood, animationsEnabled: animationsEnabled)
+        if wake {
+            self.controller?.otterNode.windowNode.wake()
+        }
         self.moodGeneration += 1
         let generation = self.moodGeneration
         if let next = self.moodState.nextChange(now: now) {
@@ -600,7 +644,6 @@ final class RelayOtter {
         if !RelayOtter.enabled && !controller.otterNode.isShown {
             self.hiddenReason = "off"
             controller.otterNode.update(obstructions: [], top: 0.0, wanted: false, transition: .immediate)
-            self.updateChatInsets(app: app)
             return
         }
         if self.bot == nil || Date().timeIntervalSince(self.botCheckAt) > 5.0 {
@@ -633,140 +676,83 @@ final class RelayOtter {
             }
         }
         let reason = self.hideReason(context: context, app: app)
-        let (top, obstructions) = self.readObstructions(app: app)
+        var (top, obstructions) = self.readObstructions(app: app)
+        if let chatTop = self.updateChatVisit(app: app) {
+            top = max(top, chatTop)
+        }
         controller.otterNode.update(obstructions: obstructions, top: top, wanted: reason == nil, transition: .animated(duration: 0.3, curve: .spring))
         if let reason {
             self.hiddenReason = reason
         } else {
             self.hiddenReason = controller.otterNode.isShown ? "" : "no-room"
         }
-        self.updateChatInsets(app: app)
     }
 
-    /// The chats that have room made under their newest message for the window (rc-3 OTTE-011).
-    private var insetChats: [WeakChat] = []
-    /// How many times a chat was laid out again for the window's room (the debug state).
-    private var insetUpdates = 0
+    /// The chat being visited (rc-3 OTTE-014): its visit place and the top of its history (window coordinates).
+    private weak var visitChat: ChatControllerImpl?
+    private var visitChatTop: CGFloat?
 
-    private static func isEditing(_ view: UIView) -> Bool {
-        if view.isFirstResponder {
+    /// The chat on top of the root stack, on screen (not the agent's sheet), and where its history's visible top is in
+    /// the window: under its navigation bar and pinned or header panels.
+    private static func chatOnTop(_ app: AuthorizedApplicationContext) -> (ChatControllerImpl, CGFloat, CGRect)? {
+        let root = app.rootController
+        let shown = root.viewControllers.filter { controller in
+            guard controller.isViewLoaded, controller.view.window != nil, !controller.view.isHidden else {
+                return false
+            }
+            if let sheet = controller as? ChatControllerImpl, sheet.relayAgentSheet {
+                return false
+            }
             return true
         }
-        for subview in view.subviews where RelayOtter.isEditing(subview) {
-            return true
-        }
-        return false
-    }
-
-    private struct WeakChat {
-        weak var chat: ChatControllerImpl?
-    }
-
-    /// While the window sits in a bottom corner over a chat's column (not tucked, not turned off, with room), that chat's
-    /// history ends above it: the newest message's «1 ответ», time and checks rest clear of it as they do of the
-    /// composer, and the history still scrolls under it. A menu, an alert or the agent's sheet hiding the window for a
-    /// moment keeps the room (the messages do not jump under a menu); tucked, a top corner, off or no room takes it away.
-    /// Per chat, so on an iPad only the column under the window gets it. Telegram's layout transition moves the history.
-    /// The room a chat's history keeps under its newest message for the otter (OTTE-011), read by the chat during its
-    /// own layout, so its first layout already has it (rc-3 review: pushed from the 4 Hz tick, the history sprang up
-    /// ~110 pt just after every chat opened, and again after coming back to it). `historyBottom`: where the history
-    /// ends in the chat's own coordinates. nil: unknown here (an iPad chat not in the window yet), keep the last value.
-    static func historyRoom(chat: ChatControllerImpl?, chatView: UIView, size: CGSize, historyBottom: CGFloat, editing: Bool) -> CGFloat? {
-        let otter = RelayOtter.shared
-        // Only a chat of the root stack (not the agent's sheet, not a long-press preview or a peek): the tick's set
-        // (rc-3 review: the sheet and previews got a blank band under their newest message).
-        guard let chat, !chat.relayAgentSheet, let root = otter.app?.rootController, root.viewControllers.contains(where: { $0 === chat }) else {
-            return 0.0
-        }
-        guard RelayOtter.enabled, otter.bot != nil, let node = otter.controller?.otterNode, !node.place.tucked, !node.place.corner.isTop,
-              !["off", "no-agent", "no-room"].contains(otter.hiddenReason) else {
-            return 0.0
-        }
-        let window = node.windowNode.frame
-        var minX: CGFloat = 0.0
-        var maxX: CGFloat = size.width
-        var originY: CGFloat = 0.0
-        if chatView.window != nil {
-            let frame = RelayOtter.frameInWindow(chatView)
-            minX = frame.minX
-            maxX = frame.minX + size.width
-            originY = frame.minY
-        } else if node.isRegular {
+        guard let chat = shown.last as? ChatControllerImpl, chat.isNodeLoaded else {
             return nil
         }
-        guard minX < window.maxX - 1.0, window.minX < maxX - 1.0 else {
-            return 0.0
-        }
-        let inset = originY + historyBottom - window.minY + 8.0
-        return inset > 0.0 && inset < size.height * 0.5 ? inset.rounded() : 0.0
+        let frame = RelayOtter.frameInWindow(chat.view)
+        return (chat, frame.minY + chat.chatDisplayNode.relayHistoryTop, frame)
     }
 
-    private func updateChatInsets(app: AuthorizedApplicationContext?) {
-        if let node = self.controller?.otterNode, node.isDragging {
-            // Where it lands decides (no history moving under the finger).
-            return
+    /// rc-3 OTTE-014 (the coordinator's decision, replacing OTTE-011's room under the newest message): in a chat an
+    /// otter in a bottom corner moves to the same side's top corner, just under the navigation bar and the pinned or
+    /// header panels, and only covers older messages there, which scroll under it as under Telegram's PiP. The newest
+    /// message, the composer and the scroll-to-bottom button stay clear. It goes back when the person leaves the chat;
+    /// a drag during the visit wins until then. Returns the top limit a chat sets (nil: no chat on top).
+    private func updateChatVisit(app: AuthorizedApplicationContext) -> CGFloat? {
+        guard let node = self.controller?.otterNode else {
+            return nil
         }
-        var wanted: [(ChatControllerImpl, CGFloat)] = []
-        if let app, let node = self.controller?.otterNode, RelayOtter.enabled, self.bot != nil, !node.place.tucked, !node.place.corner.isTop,
-           !["off", "no-agent", "no-room"].contains(self.hiddenReason) {
+        var visit = RelayOtter.chatOnTop(app)
+        // iPad split view: only the side whose window lies over the chat's column (review: a bottom-left otter over the
+        // chat list sprang to the top over the list).
+        if let (_, _, chatFrame) = visit, !node.isDragging {
             let window = node.windowNode.frame
-            for controller in app.rootController.viewControllers {
-                guard let chat = controller as? ChatControllerImpl, !chat.relayAgentSheet, chat.isNodeLoaded, chat.view.window != nil else {
-                    continue
-                }
-                let frame = RelayOtter.frameInWindow(chat.view)
-                guard frame.minX < window.maxX - 1.0, window.minX < frame.maxX - 1.0 else {
-                    continue
-                }
-                let historyBottom = RelayOtter.inputTop(chat) ?? frame.maxY
-                let inset = max(0.0, historyBottom - window.minY + 8.0)
-                if inset > 0.0 && inset < frame.height * 0.5 {
-                    wanted.append((chat, (inset).rounded()))
-                }
+            if !(chatFrame.minX < window.maxX - 1.0 && window.minX < chatFrame.maxX - 1.0) {
+                visit = nil
             }
         }
-        let transition = ContainedViewLayoutTransition.animated(duration: 0.4, curve: .spring)
-        for item in self.insetChats {
-            // A chat under a pushed screen keeps its room (no jump when it comes back); its own layout re-reads it.
-            if let chat = item.chat, chat.isNodeLoaded, chat.view.window == nil, app?.rootController.viewControllers.contains(where: { $0 === chat }) == true {
-                if !wanted.contains(where: { $0.0 === chat }) {
-                    wanted.append((chat, chat.chatDisplayNode.relayOtterHistoryInset))
-                }
-                continue
-            }
-            if let chat = item.chat, !wanted.contains(where: { $0.0 === chat }), chat.isNodeLoaded, chat.chatDisplayNode.relayOtterHistoryInset != 0.0 {
-                chat.chatDisplayNode.relayOtterHistoryInset = 0.0
-                chat.requestLayout(transition: transition)
-            }
+        if visit?.0 !== self.visitChat {
+            self.visitChat = visit?.0
+            node.draggedThisVisit = false
         }
-        for (chat, inset) in wanted where abs(chat.chatDisplayNode.relayOtterHistoryInset - inset) > 1.0 {
-            // Not while the person types in it: a relayout of the chat under the text field can bring the keyboard back
-            // up on every keystroke (the composer grows, the window follows it); the room is set when typing stops.
-            // While the person types the room only grows (the otter rose for the scroll-to-bottom button after the chat
-            // opened: rc-3 run r5, the room stayed short under the newest message); it shrinks when typing stops.
-            if inset < chat.chatDisplayNode.relayOtterHistoryInset, chat.chatDisplayNode.textInputPanelNode?.isFocused == true {
-                continue
-            }
-            chat.chatDisplayNode.relayOtterHistoryInset = inset
-            chat.requestLayout(transition: transition)
-            self.insetUpdates += 1
+        guard let (chat, measuredTop, _) = visit else {
+            self.visitChatTop = nil
+            node.setVisitPlace(nil)
+            return nil
         }
-        self.insetChats = wanted.map { WeakChat(chat: $0.0) }
-    }
-
-    /// The top of a chat's input panel in window coordinates (where its history ends), the navigate buttons not counted.
-    private static func inputTop(_ chat: ChatControllerImpl) -> CGFloat? {
-        let node = chat.chatDisplayNode
-        var top: CGFloat?
-        if let panel = node.inputPanelNode, panel.isNodeLoaded, panel.view.window != nil, panel.alpha > 0.01, !panel.isHidden {
-            top = RelayOtter.frameInWindow(panel.view).minY
+        var chatTop = measuredTop
+        // While the agent's sheet is up (its collapse into the otter takes the window's frame) the chat under it may be
+        // scaled down: its history top is kept from before (review: the card flew a little low, then the otter hopped).
+        if RelayOtter.agentSheetOnStack(app), chat === self.visitChat, let previous = self.visitChatTop {
+            chatTop = previous
         }
-        let background = node.inputPanelBackgroundNode
-        if background.isNodeLoaded, background.view.window != nil, background.frame.height > 1.0 {
-            let minY = RelayOtter.frameInWindow(background.view).minY
-            top = min(top ?? minY, minY)
+        self.visitChatTop = chatTop
+        let place = node.place
+        if place.tucked || place.corner.isTop || node.draggedThisVisit || node.isDragging {
+            node.setVisitPlace(nil)
+        } else {
+            node.setVisitPlace(RelayOtterGeometry.Place(corner: RelayOtterGeometry.Corner(left: place.corner.isLeft, top: true), tucked: false))
         }
-        return top
+        return chatTop + 8.0
     }
 
     private func hideReason(context: AccountContext, app: AuthorizedApplicationContext) -> String? {
@@ -793,7 +779,8 @@ final class RelayOtter {
     }
 
     /// The browser's bottom controls by identifier (the bar's buttons and address, the agent's bar).
-    static let browserBottomControls: Set<String> = ["relay-browser-tabs", "relay-browser-menu", "relay-browser-address", "relay-browser-back", "relay-agent-browser-bar"]
+    /// rc-3 BROW-073: ⌄ (`relay-browser-minimize`) too, also on the collapsed bar where it is the only button.
+    static let browserBottomControls: Set<String> = ["relay-browser-minimize", "relay-browser-tabs", "relay-browser-menu", "relay-browser-address", "relay-browser-back", "relay-agent-browser-bar"]
 
     /// The highest top of visible views with these identifiers whose top is below `below` (window coordinates), not
     /// looking into web views (their tree is the page's).
@@ -1078,7 +1065,7 @@ final class RelayOtter {
                 }
             }
         })))
-        let menu = makeContextController(presentationData: presentationData, source: .reference(RelayOtterMenuSource(view: controller.otterNode.windowNode.view, above: !controller.otterNode.place.corner.isTop)), items: .single(ContextController.Items(content: .list(items))), gesture: nil)
+        let menu = makeContextController(presentationData: presentationData, source: .reference(RelayOtterMenuSource(view: controller.otterNode.windowNode.view, above: !controller.otterNode.effectivePlace.corner.isTop)), items: .single(ContextController.Items(content: .list(items))), gesture: nil)
         self.menu = menu
         if let front = RelayScreenDescriptor.visibleControllers(app: app).first {
             front.presentInGlobalOverlay(menu)
@@ -1203,8 +1190,14 @@ final class RelayOtter {
             }
         }
         state["parked"] = RelayAgentSheetHost.shared.isParked
-        state["chatInsets"] = self.insetChats.compactMap { $0.chat.map { Double($0.chatDisplayNode.relayOtterHistoryInset) } }
-        state["insetUpdates"] = self.insetUpdates
+        if let node = self.controller?.otterNode {
+            // OTTE-014: where it sits now (a chat's visit place, else the saved corner), and the chat's history top.
+            state["shownCorner"] = node.effectivePlace.corner.rawValue
+            state["visit"] = node.visitPlace != nil
+            state["draggedThisVisit"] = node.draggedThisVisit
+        }
+        state["chatTop"] = self.visitChatTop.map { Double($0) } ?? -1.0
+        state["chatInsets"] = [Double]()
         state["sheetOnStack"] = RelayAgentSheetHost.shared.isOnStack
         state["sheetEvents"] = RelayAgentSheetHost.shared.debugEvents
         if let app = self.app {

@@ -135,6 +135,15 @@ public final class AgentBrowserSession: AgentBrowserHost {
     public var attentionTimeout: TimeInterval = 600.0
     /// A pause between commands longer than this ends the task: the phone may sleep again (DEBUG `keep-awake-gap`).
     public var keepAwakeGap: TimeInterval = 180.0
+    /// How long after the last command the stage is parked (PERF-002).
+    public var stageParkDelay: TimeInterval = 2.0
+    var stageParkWork: DispatchWorkItem?
+    /// The longest a command waits for its parked page to wake (`wakeStagedPage`).
+    public var stageWakeCap: TimeInterval = 0.5
+    /// The last waits for a parked page to wake (debug state `stageWakes`).
+    var stageWakes: [[String: Any]] = []
+    /// When a command last unparked the stage.
+    var stageUnparkedAt: Date?
     /// An agent page nobody drove for this long is closed (the chip goes).
     public var idlePageClose: TimeInterval = 300.0
     /// Another account is on screen (`suspendOffscreen`): commands are not claimed, so the bot hears
@@ -333,6 +342,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     /// Forgets a task with nothing left: no page, no command, the person does not have its page.
     func dropTaskIfDone(_ task: AgentTask) {
+        // Paths that empty a queue without a command ending (cancel, Stop, a resolved command, close all) come here.
+        self.updateStageParking()
         guard self.tasks[task.key] === task, task.browser == nil, task.pages.isEmpty, task.queue.isEmpty, task.runningCommand == nil, !task.personHas, !self.hasPrompt(of: task) else {
             return
         }
@@ -695,8 +706,18 @@ public final class AgentBrowserSession: AgentBrowserHost {
         let command = task.queue.removeFirst()
         task.runningCommand = command
         task.cancelStoppedRun = false
+        let wasParked = self.stage.isParked
+        self.updateStageParking()
+        if wasParked {
+            self.stageUnparkedAt = Date()
+        }
+        // Another task's command just after the unpark wakes its page too: it was parked as long (review).
+        let wakes = wasParked || self.stageUnparkedAt.map { Date().timeIntervalSince($0) < self.stageWakeCap } ?? false
         task.lastActivity = Date()
         self.logCommand(task, command, "start")
+        // The wait itself runs in the executor, after the person's gesture and inside `execute`'s epoch and page lock
+        // (`agentWakeParkedPage`), so a Stop or close during it is answered as during the command.
+        task.pendingWakeId = wakes ? command.id : nil
         Task { @MainActor in
             var result = await self.run(task, command)
             if self.cancelledIds.contains(command.id) {
@@ -747,7 +768,64 @@ public final class AgentBrowserSession: AgentBrowserHost {
             self.runNext(task)
             self.dropTaskIfDone(task)
             self.endBackgroundTaskIfIdle()
+            self.updateStageParking()
         }
+    }
+
+    /// The stage is live (alpha 0.01, as a shown page) while any task runs or queues a command, and parked
+    /// `stageParkDelay` after the last one ends (PERF-002).
+    func updateStageParking() {
+        let busy = self.tasks.values.contains { $0.runningCommand != nil || !$0.queue.isEmpty }
+        self.stageParkWork?.cancel()
+        self.stageParkWork = nil
+        if busy {
+            self.stage.isParked = false
+            return
+        }
+        guard !self.stage.isParked else {
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else {
+                    return
+                }
+                self.stageParkWork = nil
+                if !self.tasks.values.contains(where: { $0.runningCommand != nil || !$0.queue.isEmpty }) {
+                    self.stage.isParked = true
+                }
+            }
+        }
+        self.stageParkWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + self.stageParkDelay, execute: work)
+    }
+
+    /// The first command after the stage was parked (PERF-002): its page on the stage gets a frame and says it is
+    /// visible before the command acts, at most `stageWakeCap` (`AgentPage.awaitAwake`). Each wait is kept for the
+    /// debug state (`stageWakes`), so a device run shows whether WebKit throttled the parked page at all.
+    /// The executor's hook (`AgentBrowserHost.agentWakeParkedPage`): the running command's wait, once.
+    func agentWakeParkedPage(task: AgentTask) async -> Bool {
+        guard let id = task.pendingWakeId, let command = task.runningCommand, command.id == id else {
+            return false
+        }
+        task.pendingWakeId = nil
+        return await self.wakeStagedPage(task, command)
+    }
+
+    @discardableResult
+    func wakeStagedPage(_ task: AgentTask, _ command: AgentBrowserCommand) async -> Bool {
+        guard let page = self.currentPage(task, for: command), page.agentPageApp == nil, self.stage.contains(page.agentPageContainerView), let webView = page.agentPageWebView else {
+            return false
+        }
+        let report = await AgentPage.awaitAwake(webView, capMs: Int(self.stageWakeCap * 1000.0))
+        var entry = report.debugValue
+        entry["action"] = command.action
+        entry["id"] = command.id
+        self.stageWakes.append(entry)
+        if self.stageWakes.count > 10 {
+            self.stageWakes.removeFirst(self.stageWakes.count - 10)
+        }
+        return true
     }
 
     private func run(_ task: AgentTask, _ command: AgentBrowserCommand) async -> AgentBrowserResult {
@@ -1691,6 +1769,48 @@ public final class AgentBrowserSession: AgentBrowserHost {
         return nil
     }
 
+    /// rc-3 BROW-073: the longest a command waits for the person's gesture on its page; then it acts anyway (a finger
+    /// left resting on the screen must not stall the agent).
+    static var personGestureMaxWait: TimeInterval = 15.0
+
+    /// The person's gesture wins (BROW-073): while a finger is on the task's page (a drag of the browser sheet, a
+    /// scroll of their own) or the sheet still settles after it, a command that moves the page waits. The agent is not
+    /// paused and nothing is reported to the bot but the time taken. The page is the one the command will act on
+    /// (`agentWebView`: the page on top, else the task's; offscreen, the task's own), and the wait ends 3 s before the
+    /// command's deadline at the latest.
+    @discardableResult
+    func agentWaitForPersonGesture(task: AgentTask) async -> Bool {
+        let deadline = task.runningCommand?.deadline ?? .distantFuture
+        let limit = min(AgentBrowserSession.personGestureMaxWait, deadline.timeIntervalSinceNow - 3.0)
+        let waited = await AgentBrowserSession.waitWhilePersonTouches(limit: limit, touching: {
+            let page = self.offscreenActive ? task.browser : (self.screens?.topPage() ?? task.browser)
+            return page?.agentPagePersonTouching ?? false
+        }, stop: {
+            return self.agentInterruption(task: task) != nil
+        })
+        if waited > 0.0 {
+            let action = task.runningCommand?.action ?? "?"
+            self.debugEvents.append("browser: \(action) waited \(Int(waited * 1000.0)) ms for the person's gesture")
+        }
+        return waited > 0.0
+    }
+
+    /// The wait itself: `touching` polled every 50 ms until it reads false, `stop` reads true, `limit` seconds pass or
+    /// the Swift task is cancelled. Returns how long it waited (0: the finger was not down).
+    static func waitWhilePersonTouches(limit: TimeInterval, touching: () -> Bool, stop: () -> Bool) async -> TimeInterval {
+        let started = Date()
+        var waited = false
+        while touching(), !stop(), Date().timeIntervalSince(started) < limit {
+            waited = true
+            do {
+                try await Task.sleep(nanoseconds: 50_000_000)
+            } catch {
+                break
+            }
+        }
+        return waited ? max(0.001, Date().timeIntervalSince(started)) : 0.0
+    }
+
     // MARK: AgentBrowserHost, the session's own (DEBUG tools and tests): the focus task, else the default task
 
     private func hostTask() -> AgentTask {
@@ -1733,6 +1853,20 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     public func agentPendingHTTPAuth() -> String? {
         return self.focusTask().flatMap { self.agentPendingHTTPAuth(task: $0) }
+    }
+
+    public func agentWaitForPersonGesture() async -> Bool {
+        guard let task = self.focusTask() else {
+            return false
+        }
+        return await self.agentWaitForPersonGesture(task: task)
+    }
+
+    public func agentWakeParkedPage() async -> Bool {
+        guard let task = self.focusTask() else {
+            return false
+        }
+        return await self.agentWakeParkedPage(task: task)
     }
 
     // MARK: The host's browser events (minimize, the browsing context)
@@ -2606,6 +2740,25 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if let webView = focus?.browser?.agentPageWebView {
             state["url"] = webView.url?.absoluteString ?? ""
             state["title"] = webView.title ?? ""
+            if webView.window != nil {
+                state["webViewFrame"] = NSCoder.string(for: webView.convert(webView.bounds, to: nil))
+            }
+        }
+        // How the docked panel is composited (the done card showed the page through it): its alpha up the hierarchy,
+        // its frame, and what lies over it in its superview.
+        if let bar = focus?.bar, bar.window != nil {
+            var alpha: CGFloat = 1.0
+            var view: UIView? = bar
+            while let current = view {
+                alpha *= current.alpha
+                view = current.superview
+            }
+            var info: [String: Any] = ["effectiveAlpha": Double(alpha), "alpha": Double(bar.alpha), "presentationOpacity": Double(bar.layer.presentation()?.opacity ?? -1.0),
+                                       "frame": NSCoder.string(for: bar.convert(bar.bounds, to: nil)), "background": bar.backgroundColor.map { "\($0.resolvedColor(with: bar.traitCollection))" } ?? "nil"]
+            if let superview = bar.superview, let index = superview.subviews.firstIndex(of: bar) {
+                info["above"] = superview.subviews[(index + 1)...].filter { !$0.isHidden && $0.alpha > 0.01 && $0.frame.intersects(bar.frame) }.map { "\(type(of: $0)) alpha \($0.alpha) \(NSCoder.string(for: $0.frame))" }
+            }
+            state["barLayer"] = info
         }
         if let prompt = self.consentPrompts.values.min(by: { $0.since < $1.since }) {
             state["consentPrompt"] = prompt.alert?.debugText ?? ""

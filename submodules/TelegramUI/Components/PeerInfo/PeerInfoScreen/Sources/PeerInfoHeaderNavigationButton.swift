@@ -128,6 +128,8 @@ final class PeerInfoHeaderNavigationButton: HighlightTrackingButtonNode {
     private var animationNode: MoreIconNode?
     
     private var key: PeerInfoHeaderNavigationButtonKey?
+    /// The strings the title was made with (LOCA-001).
+    private weak var keyStrings: PresentationStrings?
     
     private var contentsColor: UIColor = .white
     
@@ -203,8 +205,11 @@ final class PeerInfoHeaderNavigationButton: HighlightTrackingButtonNode {
         
         let textSize: CGSize
         let isFirstTime = self.key == nil
-        if self.key != key {
+        // Relay (LOCA-001): a live language switch gives the same key new strings (the container calls again when
+        // the strings change); the title follows them, as on the first layout.
+        if self.key != key || self.keyStrings !== presentationData.strings {
             self.key = key
+            self.keyStrings = presentationData.strings
             
             let text: String
             var accessibilityText: String

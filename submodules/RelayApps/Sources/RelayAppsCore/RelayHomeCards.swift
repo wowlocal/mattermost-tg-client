@@ -240,6 +240,9 @@ public final class RelayHomeCatalogWriter {
     /// nothing is written, so a launch whose syncs have not started yet never writes a catalog without accounts (every
     /// placed widget would say «Нет доступа», review fix 6).
     public private(set) var accountsKnown = false
+    /// The debug remote's simulated clock (`home op=age h=N`, debug builds only): the cards' data written this much
+    /// older; 0 in every release build (nothing else sets it).
+    public var debugAgeMilliseconds: Int64 = 0
 
     /// `confirmed`: from MattermostSync's account hook (an empty list then means everyone signed out).
     public func setAccounts(_ accounts: [RelayHomeAccount], confirmed: Bool) {
@@ -280,12 +283,12 @@ public final class RelayHomeCatalogWriter {
 
     /// The catalog for the accounts: a loaded store's cards, else the cards the previous catalog had for that account
     /// (an account whose session has not started this launch keeps its widgets). Signed-out accounts drop out. Pure.
-    static func compose(accounts: [RelayHomeAccount], loaded: [String: [RelayHomeItem]], previous: RelayHomeCatalog?, lang: String, now: Date) -> RelayHomeCatalog {
+    static func compose(accounts: [RelayHomeAccount], loaded: [String: [RelayHomeItem]], previous: RelayHomeCatalog?, lang: String, now: Date, debugAgeMilliseconds: Int64 = 0) -> RelayHomeCatalog {
         var items: [RelayHomeItem] = []
         for account in accounts {
             if let cards = loaded[account.recordId] {
                 for card in cards {
-                    var item = card
+                    var item = card.aged(byMilliseconds: debugAgeMilliseconds)
                     item.account = account.id
                     item.key = RelayHomeKey.card(account: account.id, bot: card.bot, slug: card.slug ?? "")
                     items.append(item)
@@ -325,7 +328,7 @@ public final class RelayHomeCatalogWriter {
             }
         }
         let previous = store.readCatalog()
-        let catalog = RelayHomeCatalogWriter.compose(accounts: self.accounts, loaded: loaded, previous: previous, lang: self.lang, now: Date())
+        let catalog = RelayHomeCatalogWriter.compose(accounts: self.accounts, loaded: loaded, previous: previous, lang: self.lang, now: Date(), debugAgeMilliseconds: self.debugAgeMilliseconds)
         let changed = RelayHomeCatalogWriter.changedKeys(old: previous, new: catalog)
         let accountsChanged = previous?.accounts != catalog.accounts || previous?.lang != catalog.lang
         if !changed.isEmpty || accountsChanged || previous == nil {

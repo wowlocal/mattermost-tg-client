@@ -71,6 +71,12 @@ final class RelayOtterWindowNode: ASDisplayNode {
     private var isShown = false
     private var sipWork: DispatchWorkItem?
     private var glintWork: DispatchWorkItem?
+    /// PERF-003: the looping motion settles on its rest pose `RelayOtterWindowNode.playTime` after it last started or
+    /// was woken (a mood change, a touch, the app becoming active), so an otter left alone renders no frames.
+    static let playTime: TimeInterval = 8.0
+    private var freezeWork: DispatchWorkItem?
+    private(set) var isFrozen = false
+    private var activeObserver: NSObjectProtocol?
 
     override init() {
         super.init()
@@ -79,8 +85,18 @@ final class RelayOtterWindowNode: ASDisplayNode {
         })
     }
 
+    deinit {
+        if let activeObserver = self.activeObserver {
+            NotificationCenter.default.removeObserver(activeObserver)
+        }
+    }
+
     override func didLoad() {
         super.didLoad()
+        self.activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            // Back from the background the loops may be gone: start them again rather than only moving the freeze.
+            self?.wake(restart: true)
+        }
 
         self.view.isAccessibilityElement = true
         self.view.accessibilityIdentifier = "relay-otter"
@@ -425,6 +441,9 @@ final class RelayOtterWindowNode: ASDisplayNode {
     }
 
     private func stopMotion() {
+        self.freezeWork?.cancel()
+        self.freezeWork = nil
+        self.isFrozen = false
         self.sipWork?.cancel()
         self.sipWork = nil
         self.glintWork?.cancel()
@@ -437,6 +456,8 @@ final class RelayOtterWindowNode: ASDisplayNode {
         for bar in self.barLayers {
             bar.removeAnimation(forKey: "level")
             bar.opacity = 0.0
+            // A freeze left them at their level's rest (PERF-003): full height again for the still, energy-saving look.
+            bar.setValue(1.0, forKeyPath: "transform.scale.y")
         }
         self.brainLayer.opacity = 0.0
     }
@@ -456,6 +477,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
             }
             return
         }
+        self.scheduleFreeze()
         switch mood {
         case .idle, .done:
             self.addBreathing(duration: 1.6)
@@ -467,13 +489,14 @@ final class RelayOtterWindowNode: ASDisplayNode {
             self.addPulse(self.rimLayer, from: 0.35, to: 0.95, duration: 0.9, keyPath: "shadowOpacity")
             self.scheduleSip(after: 0.2)
         case .speaking:
-            let bob = CABasicAnimation(keyPath: "transform.rotation.z")
-            bob.fromValue = -0.022
-            bob.toValue = 0.022
-            bob.duration = 0.34
-            bob.autoreverses = true
+            // From the rest pose (0) both ways and back: a wake from the frozen pose starts with no tick (PERF-003).
+            let bob = CAKeyframeAnimation(keyPath: "transform.rotation.z")
+            bob.values = [0.0, 0.022, 0.0, -0.022, 0.0]
+            bob.keyTimes = [0.0, 0.25, 0.5, 0.75, 1.0]
+            bob.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn), CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn)]
+            bob.duration = 0.68
             bob.repeatCount = .infinity
-            bob.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            RelayOtterWindowNode.limitFrameRate(bob)
             self.mascotContainer.add(bob, forKey: "bob")
             let bobY = CABasicAnimation(keyPath: "transform.translation.y")
             bobY.fromValue = 0.0
@@ -482,6 +505,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
             bobY.autoreverses = true
             bobY.repeatCount = .infinity
             bobY.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            RelayOtterWindowNode.limitFrameRate(bobY)
             self.mascotContainer.add(bobY, forKey: "bobY")
             for (index, bar) in self.barLayers.enumerated() {
                 bar.opacity = 1.0
@@ -491,6 +515,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
                 level.duration = 0.55 + Double(index) * 0.12
                 level.repeatCount = .infinity
                 level.beginTime = CACurrentMediaTime() + Double(index) * 0.07
+                RelayOtterWindowNode.limitFrameRate(level)
                 bar.add(level, forKey: "level")
             }
             self.addPulse(self.rimLayer, from: 0.45, to: 1.0, duration: 0.45, keyPath: "shadowOpacity")
@@ -501,8 +526,80 @@ final class RelayOtterWindowNode: ASDisplayNode {
             bounce.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn), CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn), CAMediaTimingFunction(name: .linear)]
             bounce.duration = 2.0
             bounce.repeatCount = .infinity
+            RelayOtterWindowNode.limitFrameRate(bounce)
             self.mascotContainer.add(bounce, forKey: "bounce")
             self.addPulse(self.rimLayer, from: 0.4, to: 1.0, duration: 0.8, keyPath: "shadowOpacity")
+        }
+    }
+
+    /// The looping motions run as long as the window shows (idle breathing included): at the display's rate (120 Hz on
+    /// ProMotion) the render server composited the screen, a staged agent page included, without a pause (PERF-002:
+    /// ~16–25 % of the simulator's render server with the app idle, ~0 % without the otter). Breathing, bobbing and
+    /// pulsing read the same at 30 frames a second.
+    static func limitFrameRate(_ animation: CAAnimation) {
+        if #available(iOS 15.0, *) {
+            animation.preferredFrameRateRange = CAFrameRateRange(minimum: 15.0, maximum: 30.0, preferred: 30.0)
+        }
+    }
+
+    /// Plays again for `playTime`: a frozen otter restarts its mood's motion from the rest pose (every loop starts there),
+    /// a moving one keeps going and freezes later.
+    func wake(restart: Bool = false) {
+        guard self.isNodeLoaded, self.isShown, self.animationsEnabled else {
+            return
+        }
+        if self.isFrozen || restart {
+            self.restartMotion()
+        } else if self.freezeWork != nil {
+            self.scheduleFreeze()
+        }
+    }
+
+    private func scheduleFreeze() {
+        self.freezeWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.freeze()
+        }
+        self.freezeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + RelayOtterWindowNode.playTime, execute: work)
+    }
+
+    /// Settles every loop on its rest pose over 0.45 s (eased out from wherever it is, no snap) and stops the sips and
+    /// glints; the mood still shows by the rim's colour and the badge. A sip or the jump under way finishes by itself.
+    private func freeze() {
+        self.freezeWork = nil
+        guard self.isNodeLoaded, self.isShown, !self.isFrozen else {
+            return
+        }
+        self.isFrozen = true
+        self.sipWork?.cancel()
+        self.sipWork = nil
+        self.glintWork?.cancel()
+        self.glintWork = nil
+        let loops: [(CALayer, String)] = [(self.mascotContainer, "breath"), (self.mascotContainer, "bounce"), (self.mascotContainer, "bob"), (self.mascotContainer, "bobY"), (self.brainLayer, "pulse"), (self.rimLayer, "pulse")] + self.barLayers.map { ($0, "level") }
+        for (layer, key) in loops {
+            guard let animation = layer.animation(forKey: key) as? CAPropertyAnimation, let keyPath = animation.keyPath else {
+                continue
+            }
+            let current = layer.presentation()?.value(forKeyPath: keyPath)
+            layer.removeAnimation(forKey: key)
+            // An opacity loop rests where it starts (the brain dim, the rim's glow low), and so do the speaking bars
+            // (their level's first value), so waking starts them with no jump; the mascot's transforms rest at the
+            // model's, where their loops start.
+            if let basic = animation as? CABasicAnimation, let from = basic.fromValue, keyPath == "opacity" || keyPath == "shadowOpacity" {
+                layer.setValue(from, forKeyPath: keyPath)
+            } else if key == "level", let keyframes = animation as? CAKeyframeAnimation, let first = keyframes.values?.first {
+                layer.setValue(first, forKeyPath: keyPath)
+            }
+            guard let current else {
+                continue
+            }
+            let settle = CABasicAnimation(keyPath: keyPath)
+            settle.fromValue = current
+            settle.toValue = layer.value(forKeyPath: keyPath)
+            settle.duration = 0.45
+            settle.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(settle, forKey: key + "-settle")
         }
     }
 
@@ -514,6 +611,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
         breath.autoreverses = true
         breath.repeatCount = .infinity
         breath.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        RelayOtterWindowNode.limitFrameRate(breath)
         self.mascotContainer.add(breath, forKey: "breath")
     }
 
@@ -525,6 +623,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
         pulse.autoreverses = true
         pulse.repeatCount = .infinity
         pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        RelayOtterWindowNode.limitFrameRate(pulse)
         layer.add(pulse, forKey: "pulse")
     }
 
