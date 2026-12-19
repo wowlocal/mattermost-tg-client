@@ -184,6 +184,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     /// over this chat's column (set by `RelayOtter`), so the last message's replies button, time and checks rest above
     /// it, as above the composer.
     var relayOtterHistoryInset: CGFloat = 0.0
+    /// The first on-screen layout has read the room (`RelayOtter.historyRoom`); the tick owns it since.
+    var relayOtterHistoryInsetPulled = false
 
     let context: AccountContext
     private(set) var chatLocation: ChatLocation
@@ -2571,11 +2573,12 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         let relayView = self.view
         let relayChat = self.controller
         let relayEditing = self.textInputPanelNode?.isFocused ?? false
-        if let room = MainActor.assumeIsolated({ RelayOtter.historyRoom(chat: relayChat, chatView: relayView, size: layout.size, historyBottom: relayHistoryBottom, editing: relayEditing) }) {
-            // While the person types it only grows: the otter follows the keyboard a moment after this layout, and a
-            // shrink here would drop the history and raise it again on the way.
-            if !relayEditing || room > self.relayOtterHistoryInset {
-                self.relayOtterHistoryInset = room
+        // Read once, for the chat's first layouts (so it opens with the room instead of springing up after); from then
+        // on `RelayOtter`'s tick owns the value (moves, tucks, typing), and a chat under a pushed screen keeps it.
+        if !self.relayOtterHistoryInsetPulled, let room = MainActor.assumeIsolated({ RelayOtter.historyRoom(chat: relayChat, chatView: relayView, size: layout.size, historyBottom: relayHistoryBottom, editing: relayEditing) }) {
+            self.relayOtterHistoryInset = room
+            if relayChat?.view.window != nil {
+                self.relayOtterHistoryInsetPulled = true
             }
         }
         listInsets.top += self.relayOtterHistoryInset
