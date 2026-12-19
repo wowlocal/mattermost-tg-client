@@ -285,13 +285,21 @@ final class NavigationModalContainer: ASDisplayNode, ASScrollViewDelegate, ASGes
         let dismissProgress: CGFloat
         if (velocity.y < -0.5 || progress >= 0.5) && self.checkInteractiveDismissWithControllers() {
             if let controller = self.container.controllers.last as? MinimizableController, controller.isMinimizable {
-                dismissProgress = 0.0
-                targetOffset = 0.0
-                transition = .immediate
-                
                 let topEdgeOffset = self.container.view.convert(self.container.bounds, to: self.view).minY
                 controller.requestMinimize(topEdgeOffset: topEdgeOffset, initialVelocity: velocity.y)
-                self.dim.removeFromSupernode()
+                if controller.minimizeLeftModalStack, self.container.controllers.contains(where: { $0 !== controller }) {
+                    // Relay (rc-3 BROW-073): the screen left the stack itself (the agent's watched page back offscreen)
+                    // and screens stay under it in this sheet (the person's own browser): the sheet springs back to
+                    // show them, as the ⌄ button does, instead of dismissing them all with it.
+                    dismissProgress = 0.0
+                    targetOffset = self.bounds.height
+                    transition = .animated(duration: 0.5, curve: .spring)
+                } else {
+                    dismissProgress = 0.0
+                    targetOffset = 0.0
+                    transition = .immediate
+                    self.dim.removeFromSupernode()
+                }
             } else {
                 dismissProgress = 1.0
                 targetOffset = 0.0

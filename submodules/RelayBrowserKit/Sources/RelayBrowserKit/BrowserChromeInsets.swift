@@ -38,10 +38,20 @@ public enum BrowserChromeInsets {
         return relayCapsuleBottom(safeBottom: safeBottom) + relayCapsuleHeight + relayCapsuleGap
     }
 
+    /// rc-3 BROW-073: the strip at the top of the browser sheet that drags it (Telegram's header does in Telegram's
+    /// browser): the bottom chrome left the sheet no header, so a drag at its top scrolled the page.
+    public static let relaySheetGrabberHeight: CGFloat = 24.0
+
+    /// The sheet has its top strip when the bottom chrome is shown and no status bar is inside the screen (a card
+    /// under the status bar: its backdrop is the strip otherwise, already not the page).
+    public static func relayShowsSheetGrabber(bottomChrome: Bool, statusBar: CGFloat) -> Bool {
+        return bottomChrome && statusBar <= 0.0
+    }
+
     /// The web view's top with Relay's bottom chrome: the header keeps only the status bar's backdrop, whatever the
-    /// collapse.
-    public static func relayContentTop(statusBar: CGFloat) -> CGFloat {
-        return statusBar
+    /// collapse, and the sheet's strip under it (BROW-073).
+    public static func relayContentTop(statusBar: CGFloat, sheetGrabber: Bool = false) -> CGFloat {
+        return statusBar + (sheetGrabber ? relaySheetGrabberHeight : 0.0)
     }
 
     /// `contentBottom` for Relay's bottom bar. Without an accessory the bar slides away as BrowserUI's toolbar does

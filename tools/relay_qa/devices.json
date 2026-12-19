@@ -347,6 +347,14 @@
       "size": "large",
       "person": "carol",
       "note": "real-bot flows only (chat/slash-confirm-buttons, home-widgets/bot-conversation): the rc3-full iPhone with carol signed in as a second, active account (lent: the dev bot answers only carol, bob and dave); logged out again after the run"
+    },
+    "sheet-drag": {
+      "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "carol",
+      "note": "browser sheet drag lane (relay/browser-sheet-drag, BROW-073), the ac-1/otter-1 simulator; carol on mmdev 8065 (lent exclusively for the dev bot relaybrowser, which answers only carol, bob and dave); logged out after the run"
     }
   },
   "matrix": {
@@ -795,6 +803,18 @@
         "device": "rc3-full",
         "appearance": "dark",
         "lang": "en"
+      }
+    ],
+    "sheet-drag": [
+      {
+        "device": "sheet-drag",
+        "appearance": "light",
+        "lang": "ru"
+      },
+      {
+        "device": "sheet-drag",
+        "appearance": "dark",
+        "lang": "ru"
       }
     ]
   },

@@ -648,6 +648,14 @@
    "scenario": "strip/tap-opens-task",
    "bad": "d7aac2b422",
    "stage_should_have_caught": "3 (the otter's iPad QA did not open the tab overview)"
+  },
+  "BROW-073": {
+   "title": "The browser sheet is hard to swipe down: no header (Relay's bottom chrome), a drag at the top scrolls the page; impossible while the agent has scrolled the page down",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "browser/sheet-drag-agent-scrolled",
+   "bad": "65186349fa",
+   "stage_should_have_caught": "1 (the bottom-chrome spec kept the swipe down «at the top of the sheet», which had become the page; no flow dragged the sheet with the page scrolled)"
   }
  },
  "quarantine": {

@@ -692,6 +692,11 @@ extension BrowserScreen: @retroactive AgentPageHost {
         // An agent's page on the stage has no navigation to leave: its `.closing` takes it off the stage.
         self.dismiss()
     }
+
+    /// rc-3 BROW-073: the agent's page actions wait for the person's finger on this browser.
+    public var agentPagePersonTouching: Bool {
+        return self.relayPersonIsTouching
+    }
 }
 
 /// A bot app's screen as the agent drives it (its load reports for `app_open` / `app_report`).

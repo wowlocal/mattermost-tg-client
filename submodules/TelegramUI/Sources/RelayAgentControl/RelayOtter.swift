@@ -811,7 +811,8 @@ final class RelayOtter {
     }
 
     /// The browser's bottom controls by identifier (the bar's buttons and address, the agent's bar).
-    static let browserBottomControls: Set<String> = ["relay-browser-tabs", "relay-browser-menu", "relay-browser-address", "relay-browser-back", "relay-agent-browser-bar"]
+    /// rc-3 BROW-073: ⌄ (`relay-browser-minimize`) too, also on the collapsed bar where it is the only button.
+    static let browserBottomControls: Set<String> = ["relay-browser-minimize", "relay-browser-tabs", "relay-browser-menu", "relay-browser-address", "relay-browser-back", "relay-agent-browser-bar"]
 
     /// The highest top of visible views with these identifiers whose top is below `below` (window coordinates), not
     /// looking into web views (their tree is the page's).

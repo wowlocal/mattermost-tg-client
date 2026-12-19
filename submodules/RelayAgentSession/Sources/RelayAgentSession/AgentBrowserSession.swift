@@ -1751,6 +1751,46 @@ public final class AgentBrowserSession: AgentBrowserHost {
         return nil
     }
 
+    /// rc-3 BROW-073: the longest a command waits for the person's gesture on its page; then it acts anyway (a finger
+    /// left resting on the screen must not stall the agent).
+    static var personGestureMaxWait: TimeInterval = 15.0
+
+    /// The person's gesture wins (BROW-073): while a finger is on the task's page (a drag of the browser sheet, a
+    /// scroll of their own) or the sheet still settles after it, a command that moves the page waits. The agent is not
+    /// paused and nothing is reported to the bot but the time taken. The page is the one the command will act on
+    /// (`agentWebView`: the page on top, else the task's; offscreen, the task's own), and the wait ends 3 s before the
+    /// command's deadline at the latest.
+    func agentWaitForPersonGesture(task: AgentTask) async {
+        let deadline = task.runningCommand?.deadline ?? .distantFuture
+        let limit = min(AgentBrowserSession.personGestureMaxWait, deadline.timeIntervalSinceNow - 3.0)
+        let waited = await AgentBrowserSession.waitWhilePersonTouches(limit: limit, touching: {
+            let page = self.offscreenActive ? task.browser : (self.screens?.topPage() ?? task.browser)
+            return page?.agentPagePersonTouching ?? false
+        }, stop: {
+            return self.agentInterruption(task: task) != nil
+        })
+        if waited > 0.0 {
+            let action = task.runningCommand?.action ?? "?"
+            self.debugEvents.append("browser: \(action) waited \(Int(waited * 1000.0)) ms for the person's gesture")
+        }
+    }
+
+    /// The wait itself: `touching` polled every 50 ms until it reads false, `stop` reads true, `limit` seconds pass or
+    /// the Swift task is cancelled. Returns how long it waited (0: the finger was not down).
+    static func waitWhilePersonTouches(limit: TimeInterval, touching: () -> Bool, stop: () -> Bool) async -> TimeInterval {
+        let started = Date()
+        var waited = false
+        while touching(), !stop(), Date().timeIntervalSince(started) < limit {
+            waited = true
+            do {
+                try await Task.sleep(nanoseconds: 50_000_000)
+            } catch {
+                break
+            }
+        }
+        return waited ? max(0.001, Date().timeIntervalSince(started)) : 0.0
+    }
+
     // MARK: AgentBrowserHost, the session's own (DEBUG tools and tests): the focus task, else the default task
 
     private func hostTask() -> AgentTask {
@@ -1793,6 +1833,12 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     public func agentPendingHTTPAuth() -> String? {
         return self.focusTask().flatMap { self.agentPendingHTTPAuth(task: $0) }
+    }
+
+    public func agentWaitForPersonGesture() async {
+        if let task = self.focusTask() {
+            await self.agentWaitForPersonGesture(task: task)
+        }
     }
 
     // MARK: The host's browser events (minimize, the browsing context)

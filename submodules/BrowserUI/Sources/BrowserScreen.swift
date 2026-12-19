@@ -575,6 +575,8 @@ private final class BrowserScreenComponent: CombinedComponent {
                         isEditing: context.component.presentationState.addressFocused,
                         canGoBack: context.component.contentState?.canGoBack ?? false,
                         showsTabs: context.component.relayShowsTabs,
+                        // rc-3 BROW-073: ⌄, the sheet's swipe down as a button in thumb reach.
+                        showsMinimize: (environment.controller() as? BrowserScreen)?.isMinimizable ?? true,
                         tabCount: context.component.relayTabCount,
                         agentDot: context.component.relayAgentDot,
                         collapseFraction: collapseFraction,
@@ -1141,7 +1143,15 @@ public class BrowserScreen: ViewController, MinimizableController {
             self.relayStatusBackdrop.isHidden = true
             self.relayStatusBackdrop.isUserInteractionEnabled = false
             self.view.addSubview(self.relayStatusBackdrop)
+            // BROW-073: the sheet's top strip (hidden until a sheet with the bottom chrome lays it out).
+            self.relaySheetGrabber.isHidden = true
+            self.view.addSubview(self.relaySheetGrabber)
+            // BROW-073: the person's fingers on the screen (the agent's page actions wait for them).
+            self.view.addGestureRecognizer(self.relayTouchTracker)
         }
+
+        /// Touches on the browser, watched without taking part (`RelayPersonTouchTracker`).
+        let relayTouchTracker = RelayPersonTouchTracker()
         
         func updatePresentationState(transition: ComponentTransition = .immediate, _ f: (BrowserPresentationState) -> BrowserPresentationState) {
             self.presentationState = f(self.presentationState)
@@ -1748,7 +1758,8 @@ public class BrowserScreen: ViewController, MinimizableController {
             if result == self.componentHost.view {
                 // Relay: the agent's panel and the start page lie under the chrome's (full-screen) host view; a touch
                 // on them is theirs, not the page's.
-                for overlay in [self.relayAccessory, self.relayStartPage, self.relayTyping as UIView?] {
+                // BROW-073: the sheet's top strip is the touch's own (the modal container drags the sheet from it).
+                for overlay in [self.relayAccessory, self.relayStartPage, self.relayTyping as UIView?, self.relaySheetGrabber as UIView?] {
                     guard let overlay, overlay.superview === self.view, !overlay.isHidden, overlay.alpha > 0.01, overlay.isUserInteractionEnabled else {
                         continue
                     }
@@ -1953,6 +1964,7 @@ public class BrowserScreen: ViewController, MinimizableController {
                 canShare = false
             }
             let relayBottomChrome = self.relayUsesBottomChrome(layout: layout)
+            let relaySheetGrabber = BrowserChromeInsets.relayShowsSheetGrabber(bottomChrome: relayBottomChrome, statusBar: layout.navigationBarStatusBarHeight ?? 0.0)
 
             let componentSize = self.componentHost.update(
                 transition: transition,
@@ -2021,7 +2033,8 @@ public class BrowserScreen: ViewController, MinimizableController {
                             hasBottomPanel: !layout.metrics.isTablet || self.presentationState.isSearching,
                             accessoryHeight: isTop ? accessoryHeight : 0.0,
                             keyboardHeight: isTop ? accessoryKeyboard : 0.0,
-                            relayBottomChrome: relayBottomChrome
+                            relayBottomChrome: relayBottomChrome,
+                            relaySheetGrabber: relaySheetGrabber
                         )
                     ))
                 )
@@ -2053,8 +2066,37 @@ public class BrowserScreen: ViewController, MinimizableController {
             
             self.navigationBarHeight = environment.navigationHeight
             self.toolbarHeight = 49.0
+            // The strip first: the typing list below starts under it.
+            self.relayLayoutSheetGrabber(layout: layout, isShown: relaySheetGrabber, transition: transition)
             self.relayLayoutOverlays(layout: layout, accessoryHeight: accessoryHeight, accessoryWidth: accessoryFrameWidth, transition: transition)
             self.relayLayoutStatusBackdrop(layout: layout, isShown: relayBottomChrome, transition: transition)
+        }
+
+        // MARK: Relay: the sheet's top strip (rc-3 BROW-073)
+
+        /// The top of the sheet, dragged like Telegram's browser header (Relay's bottom chrome has none): at any scroll
+        /// position, also while the agent has scrolled the page.
+        private let relaySheetGrabber = RelayBrowserSheetGrabber()
+
+        var relaySheetGrabberShown: Bool {
+            return !self.relaySheetGrabber.isHidden
+        }
+
+        private func relayLayoutSheetGrabber(layout: ContainerViewLayout, isShown: Bool, transition: ComponentTransition) {
+            guard isShown else {
+                self.relaySheetGrabber.isHidden = true
+                return
+            }
+            let top = layout.navigationBarStatusBarHeight ?? 0.0
+            let frame = CGRect(x: 0.0, y: top, width: layout.size.width, height: BrowserChromeInsets.relaySheetGrabberHeight)
+            self.relaySheetGrabber.isHidden = false
+            transition.setFrame(view: self.relaySheetGrabber, frame: frame)
+            self.relaySheetGrabber.update(color: self.relayPageTopColor(), label: BrowserScreen.relayStrings().minimize, size: frame.size)
+            if self.relaySheetGrabber.onActivate == nil {
+                self.relaySheetGrabber.onActivate = { [weak self] in
+                    self?.performAction.invoke(.minimize)
+                }
+            }
         }
 
         // MARK: Relay: the bottom chrome (docs/relay-browser-v2.md, 2.1)
@@ -2317,7 +2359,7 @@ public class BrowserScreen: ViewController, MinimizableController {
                     }
                 }
                 if let typing = self.relayTyping {
-                    let top = layout.statusBarHeight ?? layout.safeInsets.top
+                    let top = (layout.statusBarHeight ?? layout.safeInsets.top) + (self.relaySheetGrabberShown ? BrowserChromeInsets.relaySheetGrabberHeight : 0.0)
                     let bottomInset = (layout.inputHeight ?? 0.0) > 0.0 ? (layout.inputHeight ?? 0.0) : layout.intrinsicInsets.bottom
                     let bottom = layout.size.height - bottomInset - BrowserChromeInsets.relayBarHeight
                     let frame = CGRect(x: layout.safeInsets.left, y: top, width: max(0.0, layout.size.width - layout.safeInsets.left - layout.safeInsets.right), height: max(0.0, bottom - top))
@@ -2703,6 +2745,35 @@ public class BrowserScreen: ViewController, MinimizableController {
         navigationController.maximizeViewController(self, animated: true)
     }
 
+    /// rc-3 BROW-073: the person's finger is on the browser, or the sheet is still moving after one (dragged,
+    /// settling, minimizing): the agent's page actions wait (`AgentBrowserHost.agentWaitForPersonGesture`), so the
+    /// person's gesture always wins over the agent's scroll.
+    public var relayPersonIsTouching: Bool {
+        guard self.isNodeLoaded, self.view.window != nil else {
+            return false
+        }
+        let tracker = self.node.relayTouchTracker
+        if tracker.isTouching || Date().timeIntervalSince(tracker.lastTouchEnded) < BrowserScreen.relayGestureSettle {
+            return true
+        }
+        // Telegram's modal container drags the sheet with its own scroll view (`NavigationModalContainer`, tag 0x5C4011).
+        var current = self.view.superview
+        while let view = current {
+            if let scrollView = view as? UIScrollView, scrollView.tag == 0x5C4011, scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating {
+                return true
+            }
+            current = view.superview
+        }
+        return false
+    }
+
+    /// rc-3 BROW-073: the last swipe down took this screen off its sheet itself (`relayMinimizeOverride`, the agent's
+    /// watched page back offscreen): the modal container keeps the screens under it (the person's own browser).
+    public private(set) var minimizeLeftModalStack = false
+
+    /// How long after the last finger lifts the sheet is taken to still be settling (its spring, the minimize).
+    public static var relayGestureSettle: TimeInterval = 0.5
+
     /// Relay: minimizes the browser as the person's gesture does (the debug remote).
     public func relayMinimize() {
         guard !self.isMinimized, self.isNodeLoaded else {
@@ -2814,8 +2885,10 @@ public class BrowserScreen: ViewController, MinimizableController {
         // Relay: the agent's page the person watches goes back offscreen instead (the agent goes on); only the
         // person's gesture and menu come here, not the browser's own minimizes (popups, links).
         if BrowserScreen.relayMinimizeOverride?(self) == true {
+            self.minimizeLeftModalStack = true
             return
         }
+        self.minimizeLeftModalStack = false
         self.openPreviousOnClose = false
         self.node.minimize(topEdgeOffset: topEdgeOffset, damping: 180.0, initialVelocity: initialVelocity)
     }
@@ -2888,7 +2961,7 @@ public class BrowserScreen: ViewController, MinimizableController {
         if let contentSnapshot = self.node.content.last?.makeContentSnapshotView(), let layout = self.validLayout {
             if let wrapperView = self.view.snapshotView(afterScreenUpdates: false) {
                 // Relay's bottom chrome: the page starts under the status bar, not under a header.
-                let topInset = self.node.relayBottomChromeShown ? (layout.navigationBarStatusBarHeight ?? 0.0) : self.navigationLayout(layout: layout).navigationFrame.height
+                let topInset = self.node.relayBottomChromeShown ? BrowserChromeInsets.relayContentTop(statusBar: layout.navigationBarStatusBarHeight ?? 0.0, sheetGrabber: self.node.relaySheetGrabberShown) : self.navigationLayout(layout: layout).navigationFrame.height
                 contentSnapshot.frame = contentSnapshot.frame.offsetBy(dx: 0.0, dy: topInset)
                 wrapperView.addSubview(contentSnapshot)
                 return wrapperView
@@ -2928,6 +3001,8 @@ private final class BrowserContentComponent: Component {
     /// Relay's bottom chrome (docs/relay-browser-v2.md, 2.1): the page starts under the status bar and ends above the
     /// bottom bar (RelayBrowserKit `BrowserChromeInsets.relayContentBottom`).
     let relayBottomChrome: Bool
+    /// rc-3 BROW-073: the sheet's top strip (`RelayBrowserSheetGrabber`) is over the page's top.
+    let relaySheetGrabber: Bool
     
     init(
         content: BrowserContent,
@@ -2937,7 +3012,8 @@ private final class BrowserContentComponent: Component {
         hasBottomPanel: Bool,
         accessoryHeight: CGFloat = 0.0,
         keyboardHeight: CGFloat = 0.0,
-        relayBottomChrome: Bool = false
+        relayBottomChrome: Bool = false,
+        relaySheetGrabber: Bool = false
     ) {
         self.content = content
         self.insets = insets
@@ -2947,6 +3023,7 @@ private final class BrowserContentComponent: Component {
         self.accessoryHeight = accessoryHeight
         self.keyboardHeight = keyboardHeight
         self.relayBottomChrome = relayBottomChrome
+        self.relaySheetGrabber = relaySheetGrabber
     }
     
     static func ==(lhs: BrowserContentComponent, rhs: BrowserContentComponent) -> Bool {
@@ -2968,7 +3045,7 @@ private final class BrowserContentComponent: Component {
         if lhs.accessoryHeight != rhs.accessoryHeight || lhs.keyboardHeight != rhs.keyboardHeight {
             return false
         }
-        if lhs.relayBottomChrome != rhs.relayBottomChrome {
+        if lhs.relayBottomChrome != rhs.relayBottomChrome || lhs.relaySheetGrabber != rhs.relaySheetGrabber {
             return false
         }
         return true
@@ -2996,7 +3073,7 @@ private final class BrowserContentComponent: Component {
             var bottom = BrowserChromeInsets.contentBottom(hasBottomPanel: component.hasBottomPanel, safeBottom: component.insets.bottom, collapse: component.scrollingPanelOffsetFraction, accessory: component.accessoryHeight, keyboard: component.keyboardHeight)
             if component.relayBottomChrome {
                 // RELAY: the bottom bar; the top keeps only the status bar.
-                topInset = BrowserChromeInsets.relayContentTop(statusBar: component.insets.top)
+                topInset = BrowserChromeInsets.relayContentTop(statusBar: component.insets.top, sheetGrabber: component.relaySheetGrabber)
                 fullTopInset = topInset
                 bottom = BrowserChromeInsets.relayContentBottom(safeBottom: component.insets.bottom, collapse: component.scrollingPanelOffsetFraction, accessory: component.accessoryHeight, keyboard: component.keyboardHeight)
             }
