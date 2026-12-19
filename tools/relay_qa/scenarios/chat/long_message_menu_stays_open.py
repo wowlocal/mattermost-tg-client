@@ -29,7 +29,8 @@ def long_text(tag):
 
 
 def run(q):
-    tag = "QA-%d" % (int(time.time()) % 100000)
+    # Letters and digits only: OCR misread «QA-14548.» on the iPhone (final3).
+    tag = "QAM%d" % (int(time.time()) % 100000)
     open_bot_dm(q)
     q.step("The bot posts a 4096-character message (SEED)")
     q.seed("bot_post", message=long_text(tag))

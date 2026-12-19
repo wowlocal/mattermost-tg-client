@@ -13,6 +13,7 @@ ENGLISH_CHROME = ["Chats", "Settings", "Edit", "Search", "Message", "Reply", "Co
 
 import os  # noqa: E402
 import sys  # noqa: E402
+import time  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _locale_common import ipad, tab_bar  # noqa: E402
 
@@ -41,7 +42,16 @@ def run(q):
         q.tap_text("Избранное", exact=True)
         q.see("Сообщение", ocr="only", timeout=8)
         q.shot("chat")
-        mine = q.find("Ваше сообщение")
+        # Not a message that is only a link (saved-messages-info leaves «https://example.com/savedNNN»): a hold on it
+        # opens the link's menu, not the message's (final3).
+        mine = [e for e in q.find("Ваше сообщение") if not (e.value or "").strip().startswith("http")]
+        if not mine:
+            q.tap_text("Сообщение", exact=True)
+            q.paste("Привет, это проверка меню")
+            time.sleep(0.8)
+            q.tap("Отправить", exact=True)
+            time.sleep(2.0)
+            mine = [e for e in q.find("Ваше сообщение") if not (e.value or "").strip().startswith("http")]
         q.check(bool(mine), "a message of the person's is on screen")
         # Near the bubble's left edge, not its centre: the newest message may hold a link there (saved-messages-info
         # sends «savedNNN https://…»), and a hold on a link opens the link's menu instead of the message's.

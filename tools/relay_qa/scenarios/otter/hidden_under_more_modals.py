@@ -29,7 +29,13 @@ def run(q):
     otter(q)
     time.sleep(1.0)
     q.screen()
-    lines = [t for t in q.d.texts() if q.screen_h * 0.3 < t.cy < q.screen_h * 0.7 and len(t.label) > 8 and t.x < q.screen_w * 0.6]
+    # A message's line, not a date header («7 декабря»: a hold on it opens no menu; without OTTE-011's room the middle
+    # of the chat can be a header, final run).
+    month = ("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября",
+             "декабря", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+             "November", "December", "Сегодня", "Вчера", "Today", "Yesterday")
+    lines = [t for t in q.d.texts() if q.screen_h * 0.3 < t.cy < q.screen_h * 0.7 and len(t.label) > 8 and t.x < q.screen_w * 0.6
+             and not (len(t.label) < 20 and any(m in t.label for m in month))]
     expect(q, bool(lines), "no message text in the middle of the chat")
     msg = lines[-1]
     q.log("long-pressing the message line %r" % msg.label)
