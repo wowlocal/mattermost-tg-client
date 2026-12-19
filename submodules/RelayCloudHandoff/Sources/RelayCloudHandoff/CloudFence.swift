@@ -253,6 +253,11 @@ public enum CloudFence {
         case .phone:
             return route.heldBy(device: deviceId) ? .resumeHere : .elsewhere
         case .committed:
+            if route.committedToCloud {
+                // Cloud-first (docs/relay-cloud-first.md): a start, a return or an away commit is the cloud's from the
+                // commit; only the person's own Bring back pulls it.
+                return personAsked ? .bringBack(.person) : .stay
+            }
             return route.device == deviceId || route.device.isEmpty ? .unfence : .elsewhere
         case .moving:
             // The takeover runs (at most 20 s): Bring back waits for it to land.
@@ -266,6 +271,10 @@ public enum CloudFence {
             }
             if route.tasks.isEmpty {
                 return .bringBack(.taskEnd)
+            }
+            if route.cloudFirst {
+                // Cloud-first: an idle page stays in the cloud (the service closes it after 15 min: idle_end).
+                return .stay
             }
             let last = route.tasks.compactMap { $0.lastCommandAt }.max() ?? route.since ?? 0
             if last > 0, now.timeIntervalSince1970 * 1000.0 - Double(last) >= CloudFence.idleReturn * 1000.0 {

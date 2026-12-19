@@ -34,6 +34,8 @@ type routeHandover struct {
 	ID      string `json:"id"`
 	Message string `json:"message,omitempty"`
 	Index   *int   `json:"index,omitempty"`
+	// DoneURL: the hand-over's done_url (cloud-first): the phone ends it when the page gets there.
+	DoneURL string `json:"done_url,omitempty"`
 }
 
 // routeEval: what the task's bot may run without asking, as the phone decided it at the commit (the service's eval

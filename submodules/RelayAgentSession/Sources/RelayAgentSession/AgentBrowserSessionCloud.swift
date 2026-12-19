@@ -88,7 +88,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     public private(set) var cache = CloudSettingsCache()
     /// The host keeps the server's answer (Relay: the account's preferences, key 1002).
     public var onSettingsFetched: (@MainActor (CloudSettingsCache) -> Void)?
-    public private(set) var routes = CloudRouteTable()
+    public internal(set) var routes = CloudRouteTable()
     var followed: [String: Followed] = [:]
     var fenced: [String: FenceKind] = [:]
     /// What the shadow had of pages that left the phone (the base of their take-back), by task key. Kept on disk
@@ -117,6 +117,11 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     var routesKnown = false
     /// What the plugin was last told of the person's consent (nil: not told since the hand-off went on).
     var sentConsent: CloudConsent?
+    /// Cloud-first: the page report last sent, and when.
+    var sentReport: CloudPageReport?
+    var reportSentAt: Date?
+    /// Seeds sent, per "site e<epoch>" (one per start).
+    var seeded = Set<String>()
     /// Sites whose commit got no answer (a timeout, a 5xx): their pages stay fenced and their queued commands aside
     /// until the routes say whether the plugin committed them.
     var unresolvedCommits: [String: UnresolvedCommit] = [:]
@@ -124,7 +129,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// Sites that refused the cloud, and when (24 hours).
     var refusedAt: [String: Date] = [:]
     /// Task keys being committed (the hide).
-    public private(set) var committing = Set<String>()
+    public internal(set) var committing = Set<String>()
     /// Sites being brought back.
     var bringingBack = Set<String>()
     /// A Bring back asked while one for the same site was still running: it runs again when that one ends (dropping it
@@ -351,7 +356,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         }
     }
 
-    private func unfollow(_ key: String) {
+    func unfollow(_ key: String) {
         if let mirror = self.sync.mirror(page: key) {
             self.mirrors[key] = mirror
         }
@@ -371,8 +376,10 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         if let site = CloudSite.site(of: url), site != followed.site {
             followed.site = site
             self.sync.register(page: key, site: site, source: followed.page)
+            self.allowedBotsChanged() // the report names the page's site
         }
         self.sync.pageChanged(key, kind: "navigation")
+        self.checkDoneURL(key: key, webView: webView)
     }
 
     // MARK: Committable (finding 5)
@@ -453,7 +460,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         let hideAt = Int64(Date().timeIntervalSince1970 * 1000.0)
         let tasks = candidates.map { (task: $0.0, site: $0.1 ?? "") }
         Task { @MainActor in
-            await self.commit(tasks, hideAt: hideAt, debugForce: debugForce)
+            await self.commit(tasks, hideAt: hideAt, debugForce: debugForce, returning: nil)
         }
         return Set(candidates.map { $0.0.key })
     }
@@ -464,14 +471,23 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         return !debugForce && AgentBrowserSession.applicationState() == .active
     }
 
-    private func commit(_ tasks: [(task: AgentTask, site: String)], hideAt: Int64, debugForce: Bool) async {
+    /// `returning` (cloud-first, docs/relay-cloud-first.md): the person's part is over and the pages go back to the cloud
+    /// now, Relay open: no background task, no abandon on becoming active, `immediate` with each task's note, no
+    /// notification. `done` gets whether the sites were committed (false: refused, or not known yet: the pages stay
+    /// here).
+    func commit(_ tasks: [(task: AgentTask, site: String)], hideAt: Int64, debugForce: Bool, returning: [String: String]?, done: ((Bool) -> Void)? = nil) async {
         guard let session = self.session else {
+            done?(false)
             return
         }
+        var landed = false
         defer {
             self.committing.removeAll()
-            self.sync.inBackgroundTask = false
-            self.endBackgroundTask()
+            if returning == nil {
+                self.sync.inBackgroundTask = false
+                self.endBackgroundTask()
+            }
+            done?(landed)
         }
         // The budget from the hide (CloudCommitBudget): the request leaves within about 4 s whatever a phase waits for
         // (a backgrounded page's JavaScript may not answer at all). Each phase's time goes into the log and lastCommit.
@@ -533,7 +549,15 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             self.note("commit: \(keys[index]) hit the deadline at \(step); its warm sync stands")
         }
         lap("pages")
-        if self.commitAbandoned(debugForce: debugForce) {
+        if returning != nil {
+            // The return has no 10 s cushion before the takeover: the final delta must have reached the shadow (up to 3 s).
+            let syncEnd = Date().addingTimeInterval(3.0)
+            while Date() < syncEnd, keys.contains(where: { !self.sync.isSynced(page: $0) }) {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            lap("synced")
+        }
+        if returning == nil, self.commitAbandoned(debugForce: debugForce) {
             // Before the request: nothing was committed by this device. A site some other route holds meanwhile (the
             // plugin's away commit, another device) is not let go here: it goes the normal way (un-fence or Bring back).
             self.note("commit: abandoned before the request, Relay is active again (\(self.phaseText(phases)))")
@@ -556,11 +580,14 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             let url = task.browser?.agentPageWebView?.url?.absoluteString ?? ""
             let bot = task.bot.botUserId
             let grant = CloudEvalGrant(trusted: session.isTrusted(bot), origins: Array(session.siteGrants[bot] ?? []).sorted())
-            sites[site, default: []].append(CloudCommitTask(bot: bot, task: task.key.task, title: task.title ?? "", url: url, eval: grant))
+            sites[site, default: []].append(CloudCommitTask(bot: bot, task: task.key.task, title: task.title ?? "", url: url, eval: grant, note: returning?[task.key.id]))
         }
         let consent = self.consentNow()
         let allowedBots = consent.bots
-        let request = CloudCommitRequest(deviceId: self.deviceId, hideAt: hideAt, sites: sites.keys.sorted().map { CloudCommitSite(site: $0, tasks: sites[$0] ?? []) }, interrupted: interrupted, released: released, allowedBots: consent.bots, continueTasks: consent.tasks)
+        // The report goes with the commit, without the pages that move (they are the cloud's from now on).
+        let movingKeys = Set(tasks.map { $0.task.key.id })
+        let report = self.pageReport(excluding: movingKeys)
+        let request = CloudCommitRequest(deviceId: self.deviceId, hideAt: hideAt, sites: sites.keys.sorted().map { CloudCommitSite(site: $0, tasks: sites[$0] ?? []) }, interrupted: interrupted, released: released, allowedBots: consent.bots, continueTasks: consent.tasks, immediate: returning != nil, report: self.cache.isOn ? report : nil)
         let started = Date()
         phases["toRequest"] = Int(started.timeIntervalSince(budget.hide) * 1000)
         let response = await self.plugin.request(method: "POST", path: CloudPaths.commit, body: JSONEncoder.cloud(request), timeout: 4.0)
@@ -576,6 +603,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             }
             session.forgetSeen(released)
             self.sentConsent = consent
+            self.sentReport = report
+            self.reportSentAt = Date()
             let now = Int64(Date().timeIntervalSince1970 * 1000.0)
             for route in answer.routes {
                 if let refused = route.refused {
@@ -601,7 +630,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             for (task, _) in tasks {
                 self.unfence(task.key.id)
             }
-            self.notifyPaused(tasks.map { $0.task })
+            if returning == nil {
+                self.notifyPaused(tasks.map { $0.task })
+            }
         } else {
             // No answer (a timeout, a 5xx, an unreadable body): the plugin may have committed, and then holds the
             // released commands. The pages stay fenced and the commands aside until the routes say (now, or on the
@@ -630,9 +661,10 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         self.note("commit: \(committedSites.joined(separator: ",")) (interrupted \(interrupted.count), released \(released.count); \(self.phaseText(phases)); pages \(outcomes.map { "\($0.key) \($0.value)" }.sorted().joined(separator: ", ")))")
         // 7. The merge base of each committed page, on disk now: a kill while suspended must not lose it.
         let moved = tasks.filter { committedSites.contains($0.site) }
+        landed = !moved.isEmpty && moved.count == tasks.count
         self.saveMirrors(moved.map { $0.task.key.id })
-        // 8. One notification for what moved.
-        if !moved.isEmpty {
+        // 8. One notification for what moved (not for a return: the person is looking).
+        if !moved.isEmpty, returning == nil {
             self.notifyMoved(moved)
         }
         // 9. The storage delta once more, if time allows (bounded too; the page is fenced, so this only catches a late
@@ -882,6 +914,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return
         }
         self.session?.presenceHost?.withdrawNotification(id: "relay-agent-cloud")
+        // The page report again on every return (the plugin keeps the cloud-first starts for a device that reported lately).
+        self.reportSentAt = nil
         self.sync.reconnectNow()
         self.followPages()
         Task { @MainActor in
@@ -1149,7 +1183,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     }
 
     /// Until the route of `site` is this phone's (an event, or the routes asked every 3 s), at most `timeout`.
-    private func waitUntilPhones(site: String, timeout: TimeInterval) async -> Bool {
+    func waitUntilPhones(site: String, timeout: TimeInterval) async -> Bool {
         let end = Date().addingTimeInterval(timeout)
         var lastAsked = Date()
         while Date() < end {
@@ -1247,6 +1281,17 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 break
             }
             let reopen = mailbox.reopening(entry.tasks)
+            var adoptedFirst = false
+            if !reopen.isEmpty, let epoch = entry.adopt, self.cache.isCloudFirst {
+                // Cloud-first (review #9): a give-back that names no device is the first device's: adopt before opening
+                // pages, so two devices never both restore it.
+                guard await self.adoptFirst(site: site, epoch: epoch) else {
+                    self.note("take back \(site): another device took it")
+                    self.pending.remove(site: site)
+                    break
+                }
+                adoptedFirst = true
+            }
             let left: [CloudRouteTask]
             if reopen.isEmpty {
                 await self.applyWithoutPage(site: site, mailbox: mailbox, why: "every task ended in the cloud")
@@ -1258,7 +1303,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 await client.ackMailbox(site: site, epoch: mailbox.epoch)
             }
             self.pending.keep(site: site, tasks: left)
-            if left.isEmpty, let epoch = entry.adopt {
+            if left.isEmpty, !adoptedFirst, let epoch = entry.adopt {
                 await self.adopt(site: site, epoch: epoch)
             }
             self.note("take back \(site): \(entry.tasks.count - left.count) of \(entry.tasks.count) page(s) restored")
@@ -1282,7 +1327,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return
         }
         let container = self.session?.screens?.windowContainerView
-        let applied = await CloudTransfer.applyWithoutPage(mailbox, mirrors: self.mirrors, filter: CloudImportFilter(sites: [site], hosts: [site]), dataStore: store, attach: { webView in
+        self.noteApplied(site: site, mailbox: mailbox)
+        let applied = await CloudTransfer.applyWithoutPage(mailbox, mirrors: self.mirrors, filter: CloudImportFilter(sites: mailbox.filterSites(site), hosts: [site]), dataStore: store, attach: { webView in
             guard let container else { return }
             webView.alpha = 0.01
             webView.isUserInteractionEnabled = false
@@ -1297,7 +1343,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// `POST /v2/cloud/adopted`: this device took back a `pending_takeback` route. A 409: another device adopted it
     /// (or the route moved on), nothing more to do here.
     /// Not reached: the adoption stays owed (pending, with nothing to restore) and is sent on the next evaluation.
-    private func adopt(site: String, epoch: Int64) async {
+    func adopt(site: String, epoch: Int64) async {
         let body = JSONEncoder.cloud(CloudAdoptedRequest(deviceId: self.deviceId, site: site, epoch: epoch))
         let response = await self.plugin.request(method: "POST", path: CloudPaths.adopted, body: body, timeout: 10.0)
         switch response?.status {
@@ -1349,7 +1395,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
 
     /// Restores each task's page of the site from `mailbox` (nil: reopened at its address). The tasks that found no
     /// room on the phone (still waiting for their state).
-    private func restoreAll(_ routeTasks: [CloudRouteTask], site: String, mailbox: CloudMailbox?) async -> [CloudRouteTask] {
+    func restoreAll(_ routeTasks: [CloudRouteTask], site: String, mailbox: CloudMailbox?) async -> [CloudRouteTask] {
         // A page of the site still here was fenced at the commit: let go, or the restore's own loads are blocked.
         for key in self.localKeys(site: site) where self.fenced[key] != nil {
             self.unfence(key)
@@ -1366,7 +1412,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
 
     /// One task's page. False when there was no room for it on the phone; true when it was restored, reopened, or the
     /// task was closed meanwhile.
-    private func restore(_ routeTask: CloudRouteTask, site: String, mailbox: CloudMailbox?) async -> Bool {
+    func restore(_ routeTask: CloudRouteTask, site: String, mailbox: CloudMailbox?) async -> Bool {
         guard let session = self.session else {
             return false
         }
@@ -1406,7 +1452,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 guard let session, let task else { return true }
                 return session.task(id: key) !== task
             }
-            let applied = await CloudTransfer.apply(mailbox, page: page ?? CloudMailbox.Page(bot: routeTask.bot, task: routeTask.task, url: routeTask.url), mirror: mirror, filter: CloudImportFilter(sites: [site], hosts: hosts), to: webView, cancelled: closed)
+            let applied = await CloudTransfer.apply(mailbox, page: page ?? CloudMailbox.Page(bot: routeTask.bot, task: routeTask.task, url: routeTask.url), mirror: mirror, filter: CloudImportFilter(sites: mailbox.filterSites(site), hosts: hosts), to: webView, cancelled: closed)
+            self.noteApplied(site: site, mailbox: mailbox)
             self.mirrors[key] = nil
             if closed() {
                 // The bot closed the task during the take-back: no page is kept for it.
@@ -1429,6 +1476,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             task.handOver = (id: handover.id, bot: routeTask.bot, since: Date())
             task.handOverMessage = String((handover.message ?? "\(task.botName) needs you to finish something on this page. Tap Done when you're finished.").prefix(400))
             task.handOverIndex = handover.index
+            task.doneURL = handover.doneURL
             session.store.addPersonWait(RelayAgentBrowserStore.PersonWait(id: handover.id, kind: "hand_over", bot: routeTask.bot, channel: routeTask.channel, task: key))
             session.showBar(task, on: browser)
             session.givePersonThePage(task, browser)
@@ -1491,6 +1539,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 self.allowedBotsChanged()
             }
             self.note("route \(route.site): \(route.state.rawValue) e\(route.epoch)")
+            if applied, route.state == .committed, route.seed, route.cloudFirst {
+                self.seed(route)
+            }
             self.evaluate(site: route.site)
             if route.heldBy(device: self.deviceId) {
                 self.wakeLeaseWaiters(site: route.site, held: false)
@@ -1524,7 +1575,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         state.key = remote.key
         state.title = remote.title
         state.inCloud = true
-        state.activity = remote.state == .moving ? strings.movingToCloud : strings.inTheCloud
+        state.activity = remote.state == .cloud ? strings.inTheCloud : strings.movingToCloud
         state.attention = remote.handover.map { $0.message ?? strings.stateNeedsYou }
         state.forgettable = self.session?.permissions.alwaysAllowed.contains(remote.bot) ?? false
         return state
@@ -1539,9 +1590,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         case .watch:
             self.watch(remote)
         case .bringBack, .takeOver:
-            Task { @MainActor in
-                await self.bringBack(site: remote.site, reason: .person)
-            }
+            // Cloud-first: «Взять управление» (and «На телефон») is a hand-over the person starts: the page comes here
+            // in Take over and returns on «Вернуть» (docs/relay-cloud-first.md).
+            self.takeOverRemote(remote)
         case .keepOnPhone:
             self.keepOnPhone(site: remote.site)
         case .stop:
@@ -1613,13 +1664,12 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         }
         let sheet = AgentCloudWatchSheet(theme: theme, title: "\(remote.label) · \(remote.site)", strings: AgentStrings(AgentBrowserSession.chromeLanguage))
         sheet.fetchFrame = { [weak self] in
-            guard let self, let ticket = await self.sync.validTicket() else { return nil }
+            // Frames only while Watch is on screen and Relay is active (cloud-first: the phone stays cool).
+            guard let self, AgentBrowserSession.applicationState() == .active, let ticket = await self.sync.validTicket() else { return nil }
             return await CloudServiceClient(ticket: ticket).frame(site: remote.site, bot: remote.bot, task: remote.task)
         }
         sheet.onBringBack = { [weak self] in
-            Task { @MainActor in
-                await self?.bringBack(site: remote.site, reason: .person)
-            }
+            self?.takeOverRemote(remote)
         }
         sheet.onStop = { [weak self] in
             self?.stop(remote, forget: false)
@@ -1646,6 +1696,11 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return true
         }
         switch route.state {
+        case _ where route.cloudFirst && route.state != .phone:
+            // Cloud-first: the agent's page comes here in Take over (it waits), and returns on «Вернуть».
+            for remote in self.remoteTasks where remote.site == site {
+                self.takeOverRemote(remote)
+            }
         case .committed where route.device == self.deviceId || route.device.isEmpty:
             // Committed here, or by the plugin while the person was away (any device may un-fence that).
             await self.postUnfence([site])
@@ -1686,7 +1741,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         let end = Date().addingTimeInterval(20.0)
         var unfenced = false
         while let lease = self.lease(for: url) {
-            if lease.route.state == .committed, lease.route.device == self.deviceId || lease.route.device.isEmpty, !unfenced, AgentBrowserSession.applicationState() == .active {
+            if lease.route.state == .committed, !lease.route.committedToCloud, lease.route.device == self.deviceId || lease.route.device.isEmpty, !unfenced, AgentBrowserSession.applicationState() == .active {
                 unfenced = true
                 await self.postUnfence([lease.site])
                 continue
@@ -1731,10 +1786,14 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             // Again while the lists changed during the request (a change meanwhile found this check running).
             while self.isOn, self.routesKnown, !Task.isCancelled {
                 let consent = self.consentNow()
-                guard consent != self.sentConsent else {
+                // The page report rides along (cloud-first): sent when it changes, and at least every 30 minutes (the
+                // plugin trusts a report 2 hours).
+                let report = self.pageReport()
+                let stale = self.reportSentAt.map { Date().timeIntervalSince($0) > 30 * 60 } ?? true
+                guard consent != self.sentConsent || report != self.sentReport || stale else {
                     return
                 }
-                let body = JSONEncoder.cloud(CloudAllowedBotsRequest(deviceId: self.deviceId, bots: consent.bots, tasks: consent.tasks))
+                let body = JSONEncoder.cloud(CloudAllowedBotsRequest(deviceId: self.deviceId, bots: consent.bots, tasks: consent.tasks, report: report))
                 let response = await self.plugin.request(method: "PUT", path: CloudPaths.allowedBots, body: body, timeout: 10.0)
                 guard let response, response.status < 300 else {
                     // Not told: the next change, or the next commit (which carries both lists), tells it.
@@ -1742,7 +1801,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                     return
                 }
                 self.sentConsent = consent
-                self.note("allowed bots: \(consent.bots.count), tasks \(consent.tasks.count)")
+                self.sentReport = report
+                self.reportSentAt = Date()
+                self.note("allowed bots: \(consent.bots.count), tasks \(consent.tasks.count), pages \(report.pages.count)")
             }
         }
     }
@@ -1780,7 +1841,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         case .none:
             break
         case .fence:
-            for key in sync.pageKeys where self.fenced[key] == nil {
+            // A page the person has (a hand-over, Take over) is never paused under them (cloud-first, review #17).
+            for key in sync.pageKeys where self.fenced[key] == nil && self.session?.task(id: key)?.personHas != true {
                 self.fence(key, .socket)
             }
             self.publishStatus()
@@ -1859,6 +1921,7 @@ final class AgentCloudWatchSheet: AgentSheetView {
     private let imageView = UIImageView()
     private let statusLabel = UILabel()
     private var timer: Foundation.Timer?
+    private var fetching = false
 
     init(theme: AgentSheetTheme, title: String, strings: AgentStrings) {
         self.titleText = title
@@ -1888,7 +1951,7 @@ final class AgentCloudWatchSheet: AgentSheetView {
         self.statusLabel.textColor = self.theme.secondaryText
         self.statusLabel.textAlignment = .center
         self.cardView.addSubview(self.statusLabel)
-        self.addButton(self.strings.bringBackToPhone, weight: .semibold, identifier: "relay-agent-cloud-watch-bringback") { [weak self] in
+        self.addButton(self.strings.takeOver, weight: .semibold, identifier: "relay-agent-cloud-watch-bringback") { [weak self] in
             guard let self else { return }
             _ = self.finish { self.onBringBack?() }
         }
@@ -1915,12 +1978,15 @@ final class AgentCloudWatchSheet: AgentSheetView {
     }
 
     private func refresh() {
-        guard let fetchFrame = self.fetchFrame else {
+        // One fetch at a time (a slow frame never stacks requests).
+        guard let fetchFrame = self.fetchFrame, !self.fetching else {
             return
         }
+        self.fetching = true
         Task { @MainActor [weak self] in
             let data = await fetchFrame()
             guard let self else { return }
+            self.fetching = false
             if let data, let image = UIImage(data: data) {
                 self.imageView.image = image
                 self.statusLabel.text = self.strings.cloudReadOnly

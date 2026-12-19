@@ -25,6 +25,32 @@ public struct AgentStrings: Hashable, Sendable {
     }
     public var inCloud: String { t("в облаке", "in the cloud") }
 
+    // MARK: Cloud-first (docs/relay-cloud-first.md)
+
+    /// The toast when a page goes back to the cloud after the person's part: «Виталик продолжает в облаке».
+    public func continuesInCloud(_ bot: String) -> String { t("\(bot) продолжает в облаке", "\(bot) continues in the cloud") }
+    /// The toast when the agent took the page back (take_back).
+    public func takenToCloud(_ bot: String) -> String { t("\(bot) забрал страницу в облако", "\(bot) took the page back to the cloud") }
+    /// The cloud task's menu: keep this site's agent pages on the phone from now on.
+    public func keepOnPhone(_ site: String) -> String {
+        return site.isEmpty ? t("Оставлять на телефоне", "Keep on Phone") : t("Оставлять \(site) на телефоне", "Keep \(site) on Phone")
+    }
+    /// A task row's second line when its page runs on the phone although the cloud browser is on.
+    public func cloudFallback(_ code: String) -> String {
+        switch code {
+        case "refused":
+            return t("сайт не работает в облаке · на телефоне", "the site won't run in the cloud · on your phone")
+        case "kept_on_phone":
+            return t("оставлено на телефоне", "kept on your phone")
+        case "site_on_phone":
+            return t("сайт открыт на телефоне", "the site is open on your phone")
+        case "cloud_full":
+            return t("облако занято · на телефоне", "the cloud is full · on your phone")
+        default:
+            return t("облако недоступно · на телефоне", "the cloud is unreachable · on your phone")
+        }
+    }
+
     // MARK: The dock (Phase 1: the bar and the request card, docked under the page)
 
     /// The headline while a command runs and no step is known yet.

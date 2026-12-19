@@ -880,6 +880,16 @@ public struct CloudServiceClient {
         return ((response as? HTTPURLResponse)?.statusCode ?? 500) < 300
     }
 
+    /// `POST /v1/seed/{site}` (cloud-first): this device's cookies of a site the plugin started in the cloud. True when
+    /// the service took it (or had one already).
+    @discardableResult
+    public func seed(site: String, _ body: CloudSeedRequest) async -> Bool {
+        guard let request = self.request("v1/seed/\(CloudServiceClient.escape(site))", method: "POST", body: JSONEncoder.cloud(body), timeout: 5.0), let (_, response) = try? await self.session.data(for: request) else {
+            return false
+        }
+        return ((response as? HTTPURLResponse)?.statusCode ?? 500) < 300
+    }
+
     /// `GET /v1/frames/{site}/{bot}/{task}`: the last frame (JPEG), for Watch and the swap overlay.
     public func frame(site: String, bot: String, task: String) async -> Data? {
         let path = "v1/frames/\(CloudServiceClient.escape(site))/\(CloudServiceClient.escape(bot))/\(CloudServiceClient.escape(task.isEmpty ? "_" : task))"

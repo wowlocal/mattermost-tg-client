@@ -139,13 +139,14 @@ extension AgentPresenceState {
         return string
     }
 
-    /// The menu of a task in the cloud: Watch, Bring back to phone, Keep on phone, Stop.
+    /// The menu of a task in the cloud (cloud-first, docs/relay-cloud-first.md): «Смотреть», «Взять управление» (the page
+    /// comes to the phone in Take over and returns on «Вернуть»), «Оставлять на телефоне», «Стоп».
     @MainActor
     public func cloudMenuActions(_ perform: @escaping (AgentPresenceMenuAction) -> Void) -> [UIAction] {
         return [
             RelayMenus.action(title: self.strings.watch, image: UIImage(systemName: "eye")) { perform(.watch) },
-            RelayMenus.action(title: self.strings.bringBack, image: UIImage(systemName: "iphone.and.arrow.forward")) { perform(.bringBack) },
-            RelayMenus.action(title: "Keep \(self.site.isEmpty ? "This Site" : self.site) on Phone", image: UIImage(systemName: "iphone")) { perform(.keepOnPhone) },
+            RelayMenus.action(title: self.strings.takeOver, image: UIImage(systemName: "hand.raised")) { perform(.takeOver) },
+            RelayMenus.action(title: self.strings.keepOnPhone(self.site), image: UIImage(systemName: "iphone")) { perform(.keepOnPhone) },
             RelayMenus.action(title: self.strings.stop, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { perform(.stop) }
         ]
     }

@@ -1,0 +1,329 @@
+import Foundation
+import UIKit
+import WebKit
+import RelayAgentBrowser
+import RelayBrowserKit
+import RelayCloudHandoff
+
+// Cloud-first on the phone (docs/relay-cloud-first.md, plugin 0.22.0). The plugin opens new agent task pages in the
+// cloud; a page comes to the phone only for a hand-over (or the person's «Взять управление») and goes back when the
+// person's part is over. This file:
+//
+// - the page report (`pageReport`): the phone's task pages and their sites, the person's own page, and that this build
+//   knows cloud-first (the plugin's truth of "a task's page is on a phone");
+// - the seed: the site's cookies from the agent store for a start the plugin committed (`seed`), with the jar
+//   generation this device last applied (`noteApplied`);
+// - the return: «Готово», «Не могу», «Вернуть», `done_url`, the agent's take_back and the first command after consent
+//   commit the page's site to the cloud at once (`returnToCloud`), and only then end the hand-over in the plugin;
+// - «Взять управление» on a cloud task: Bring back, then Take over on the restored page (`takeOverRemote`);
+// - a give-back that names no device is adopted before its pages open (`adoptFirst`, multi-device).
+
+extension AgentSessionCloud {
+    /// The person's cloud browser runs cloud-first on this device.
+    var isCloudFirst: Bool {
+        return self.isOn && self.cache.isCloudFirst
+    }
+
+    // MARK: The page report
+
+    /// The task pages on this phone with a website, their sites, and the site of the person's own page while Relay is
+    /// open. `excluding`: pages that are leaving (a commit's).
+    func pageReport(excluding: Set<String> = []) -> CloudPageReport {
+        guard let session = self.session else {
+            return CloudPageReport(pages: [], visibleSites: [])
+        }
+        var pages: [CloudReportedPage] = []
+        for task in session.liveTasks() where !excluding.contains(task.key.id) {
+            guard let page = task.browser, page.agentPageApp == nil, let url = page.agentPageWebView?.url, let site = CloudSite.site(of: url) else {
+                continue
+            }
+            pages.append(CloudReportedPage(bot: task.bot.botUserId, task: task.key.task, site: site))
+        }
+        var visible: [String] = []
+        if AgentBrowserSession.applicationState() == .active, let url = session.offscreenScreens?.personBrowserURL, let site = CloudSite.site(of: url) {
+            visible.append(site)
+        }
+        return CloudPageReport(pages: pages, visibleSites: visible)
+    }
+
+    // MARK: The seed
+
+    /// A start the plugin committed while this device is here (`seed`): the site's cookies from the agent pages' store,
+    /// once per start, with the jar generation this device last applied for the site (the service's jar rule).
+    func seed(_ route: CloudRoute) {
+        let mark = "\(route.site) e\(route.epoch)"
+        guard self.isCloudFirst, !self.seeded.contains(mark), let url = URL(string: "https://\(route.site)/"), let store = self.session?.screens?.websiteDataStore(for: url) else {
+            return
+        }
+        self.seeded.insert(mark)
+        if self.seeded.count > 64 {
+            self.seeded.removeFirst()
+        }
+        let site = route.site
+        let epoch = route.epoch
+        let applied = self.appliedGen(site: site)
+        Task { @MainActor in
+            let started = Date()
+            let all = await store.httpCookieStore.allCookies()
+            let filter = CloudImportFilter(sites: [site])
+            let cookies = all.filter { filter.allows(cookieDomain: $0.domain) }.map { CloudJSON(any: CloudCookieCodec.encode($0)) }
+            guard let ticket = await self.sync.validTicket() else {
+                self.note("seed \(site): no ticket")
+                return
+            }
+            let ok = await CloudServiceClient(ticket: ticket).seed(site: site, CloudSeedRequest(epoch: epoch, cookies: cookies, appliedGen: applied))
+            self.note("seed \(site) e\(epoch): \(cookies.count) cookie(s), applied gen \(applied), \(ok ? "taken" : "not taken") in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+        }
+    }
+
+    private static func appliedKey(_ account: String) -> String {
+        return "relay.cloud.appliedGen.\(account)"
+    }
+
+    /// The jar generation of the last mailbox this device applied for the site (0: none).
+    func appliedGen(site: String) -> Int64 {
+        let all = UserDefaults.standard.dictionary(forKey: AgentSessionCloud.appliedKey(self.mirrorAccount)) as? [String: NSNumber] ?? [:]
+        return all[site]?.int64Value ?? 0
+    }
+
+    /// A mailbox was applied here (a restore, or without a page): its generation is this device's now.
+    func noteApplied(site: String, mailbox: CloudMailbox) {
+        guard mailbox.gen > 0 else {
+            return
+        }
+        let key = AgentSessionCloud.appliedKey(self.mirrorAccount)
+        var all = UserDefaults.standard.dictionary(forKey: key) as? [String: NSNumber] ?? [:]
+        if (all[site]?.int64Value ?? 0) < mailbox.gen {
+            all[site] = NSNumber(value: mailbox.gen)
+            if all.count > 256, let oldest = all.min(by: { $0.value.int64Value < $1.value.int64Value })?.key {
+                all[oldest] = nil
+            }
+            UserDefaults.standard.set(all, forKey: key)
+        }
+    }
+
+    // MARK: Adopt first (multi-device)
+
+    /// `POST /v2/cloud/adopted` before the pages open: true when this device may restore (adopted, or the plugin could
+    /// not be reached: the adoption stays owed); false when another device has it.
+    func adoptFirst(site: String, epoch: Int64) async -> Bool {
+        let body = JSONEncoder.cloud(CloudAdoptedRequest(deviceId: self.deviceId, site: site, epoch: epoch))
+        let response = await self.plugin.request(method: "POST", path: CloudPaths.adopted, body: body, timeout: 10.0)
+        switch response?.status {
+        case let status? where status < 300:
+            self.note("adopted \(site) e\(epoch) before restoring")
+            if let envelope = response.flatMap({ try? JSONDecoder().decode(CloudRouteEnvelope.self, from: $0.body) }) {
+                self.routes.apply(envelope.route)
+            }
+            return true
+        case 409:
+            return false
+        default:
+            self.pending.owesAdoption(site: site, epoch: epoch)
+            return true
+        }
+    }
+
+    // MARK: Take over a cloud task
+
+    /// «Взять управление» on a task in the cloud: Bring back (the service finishes the step and writes the state), then
+    /// the restored page in Take over, on screen; «Вернуть» returns it.
+    func takeOverRemote(_ remote: CloudRemoteTask) {
+        guard let session = self.session else {
+            return
+        }
+        Task { @MainActor in
+            await self.bringBack(site: remote.site, reason: .person)
+            guard let task = session.task(id: remote.key), task.browser != nil else {
+                self.note("take over \(remote.key): no page came back")
+                return
+            }
+            if task.handOver == nil, task.takenOverSince == nil {
+                session.takeOver(task)
+            }
+            _ = session.watch(task)
+        }
+    }
+
+    // MARK: The return
+
+    /// Whether the task's page goes back to the cloud now that the person's part is over: cloud-first, a website page
+    /// of a site that is neither kept on the phone nor refused lately, and not already on its way.
+    func shouldReturn(_ task: AgentTask) -> Bool {
+        guard self.isCloudFirst, !task.returningToCloud, let page = task.browser, page.agentPageApp == nil, let url = page.agentPageWebView?.url, let site = CloudSite.site(of: url) else {
+            return false
+        }
+        if self.cache.settings.keptOnPhone.contains(site) {
+            return false
+        }
+        if let refused = self.refusedAt[site], Date().timeIntervalSince(refused) < CloudFence.refusalMemory {
+            return false
+        }
+        return self.committing.isEmpty
+    }
+
+    /// The person's part is over: the page's site is committed to the cloud now (`immediate`), with `note` for the
+    /// agent's first cloud result; `then` runs once the plugin answered (true: committed) — the hand-over ends there,
+    /// so the bot's next command is held for the cloud. The page stays fenced until the cloud has it, then closes.
+    func returnToCloud(_ task: AgentTask, note: String?, then: @escaping @MainActor (Bool) -> Void) {
+        guard let session = self.session, let url = task.browser?.agentPageWebView?.url, let site = CloudSite.site(of: url) else {
+            then(false)
+            return
+        }
+        task.returningToCloud = true
+        // Every live task page of the site goes together (one holder per site), if it may.
+        var tasks: [(task: AgentTask, site: String)] = [(task: task, site: site)]
+        for other in session.liveTasks() where other !== task && !other.personHas {
+            if let u = other.browser?.agentPageWebView?.url, CloudSite.site(of: u) == site, other.browser?.agentPageApp == nil {
+                tasks.append((task: other, site: site))
+                other.returningToCloud = true
+            }
+        }
+        var notes: [String: String] = [:]
+        if let note {
+            notes[task.key.id] = note
+        }
+        self.committing = Set(tasks.map { $0.task.key.id })
+        let hideAt = Int64(Date().timeIntervalSince1970 * 1000.0)
+        self.note("return \(task.key.id) (\(site)) to the cloud")
+        Task { @MainActor in
+            // The page stays followed (warm sync) until it closes: the shadow has what the person did.
+            self.followPages()
+            await self.commit(tasks, hideAt: hideAt, debugForce: false, returning: notes) { [self] landed in
+                for item in tasks {
+                    item.task.returningToCloud = false
+                }
+                if landed {
+                    let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
+                    self.session?.presenceOverlay().showToast(strings.continuesInCloud(task.botName), seconds: 3.0)
+                } else {
+                    // Not committed (refused, the cloud unreachable, or no answer yet): the page stays here and goes on.
+                    task.cloudFallback = "cloud_unavailable"
+                    for item in tasks where self.unresolvedCommits[site] == nil {
+                        self.unfence(item.task.key.id)
+                    }
+                    for item in tasks {
+                        self.session?.runNext(item.task)
+                    }
+                }
+                self.session?.updatePresence()
+                then(landed)
+            }
+        }
+    }
+
+    /// After the person's part (Готово, Не могу, Вернуть, done_url, the agent's take_back): the page returns to the
+    /// cloud and the hand-over's ends go to the plugin once the commit is answered; without cloud-first they go at once.
+    func finishPersonPart(_ task: AgentTask) {
+        guard let session = self.session else {
+            return
+        }
+        let waits = task.deferredWaits
+        task.deferredWaits = []
+        let auto = task.endAuto
+        task.endAuto = nil
+        let endAll: @MainActor (String) -> Void = { [weak session] state in
+            for wait in waits {
+                session?.endPersonWait(wait.wait, state: wait.state, auto: auto)
+            }
+            _ = state
+        }
+        let pending = task.pendingTakeBack
+        task.pendingTakeBack = nil
+        guard self.shouldReturn(task) else {
+            endAll("here")
+            pending?(false)
+            session.runNext(task)
+            return
+        }
+        let note = task.giveBack.map { String($0.note.prefix(400)) }
+        self.returnToCloud(task, note: note) { landed in
+            if landed {
+                // The cloud's first result says what the person did; the phone's own note would never be read.
+                task.giveBack = nil
+            }
+            endAll(landed ? "cloud" : "phone")
+            pending?(landed)
+        }
+    }
+
+    // MARK: done_url
+
+    /// The page of a hand-over reached its `done_url`: once the load finishes, the hand-over ends for the person
+    /// (`auto: done_url`) and the page returns.
+    func checkDoneURL(key: String, webView: WKWebView) {
+        guard self.isCloudFirst, let session = self.session, let task = session.task(id: key), task.handOver != nil, let pattern = task.doneURL else {
+            return
+        }
+        guard CloudDoneURL.matches(pattern, url: webView.url) else {
+            return
+        }
+        Task { @MainActor [weak webView] in
+            let end = Date().addingTimeInterval(10.0)
+            while let webView, webView.isLoading, Date() < end {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+            guard let webView, task.handOver != nil, CloudDoneURL.matches(pattern, url: webView.url) else {
+                return
+            }
+            self.note("done_url reached on \(key)")
+            task.endAuto = "done_url"
+            _ = session.finishHandOver(task)
+        }
+    }
+
+    // MARK: take_back (the agent)
+
+    /// The agent's `take_back`: the page the person has goes back to the cloud. The answer comes once the commit is
+    /// answered: `moved_to: cloud`, or `not_moved`.
+    func takeBack(_ command: AgentBrowserCommand) async -> AgentBrowserResult {
+        guard let session = self.session else {
+            return .failure("unavailable", "no session")
+        }
+        let key = AgentTaskKey(bot: command.botUserId, task: command.task)
+        if let remote = self.remoteTasks.first(where: { $0.key == key.id }) {
+            var result = AgentBrowserResult(ok: true, outcome: "the page already runs in the person's cloud browser (\(remote.site))")
+            result.extra["moved_to"] = "cloud"
+            result.extra["moved"] = false
+            return result
+        }
+        guard let task = session.task(id: key.id), task.browser != nil else {
+            return .failure("not_moved", "this phone has no page of the task")
+        }
+        guard self.isCloudFirst else {
+            return .failure("not_moved", "the person's cloud browser is off: the page stays on their phone")
+        }
+        if task.takenOverSince != nil, task.handOver == nil {
+            return .failure("person_in_control", "the person took the page over themselves; wait for them to give it back")
+        }
+        guard self.shouldReturn(task) else {
+            return .failure("not_moved", "this page stays on the person's phone (the site is kept there or refused the cloud)")
+        }
+        let landed: Bool = await withCheckedContinuation { continuation in
+            var resumed = false
+            let resume: @MainActor (Bool) -> Void = { value in
+                guard !resumed else { return }
+                resumed = true
+                continuation.resume(returning: value)
+            }
+            if task.handOver != nil {
+                task.endAuto = "agent"
+                task.pendingTakeBack = resume
+                if !session.finishHandOver(task) {
+                    resume(false)
+                }
+            } else {
+                self.returnToCloud(task, note: nil) { landed in resume(landed) }
+            }
+        }
+        if landed {
+            let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
+            session.presenceOverlay().showToast(strings.takenToCloud(task.botName), seconds: 3.0)
+            var result = AgentBrowserResult(ok: true, outcome: "the page went back to the person's cloud browser; read it again before acting")
+            result.extra["moved_to"] = "cloud"
+            result.extra["moved"] = true
+            return result
+        }
+        return .failure("not_moved", "the cloud browser could not take the page just now; it stays with the person")
+    }
+}

@@ -43,13 +43,16 @@ private struct RelayCloudBrowserTexts: Equatable {
     var status: String { t("Статус", "Status") }
     var sitesHeader: String { t("САЙТЫ, КОТОРЫЕ ОСТАЮТСЯ НА ТЕЛЕФОНЕ", "SITES KEPT ON THE PHONE") }
     var paragraph: String { t("Когда вы закрываете Relay, страницы, с которыми работает агент, продолжают открываться в облаке и возвращаются, когда вы вернётесь. Пока облачный браузер держит страницу, ваши входы в аккаунты на этих сайтах копируются в него.", "When you close Relay, pages an agent is working on keep running in the cloud, and come back when you return. Your sign-ins for those sites are copied to the cloud browser while it holds the page.") }
+    /// Cloud-first (docs/relay-cloud-first.md): the server opens agent pages in the cloud.
+    var cloudFirstParagraph: String { t("Агенты открывают страницы в облачном браузере, а не на телефоне: телефон не греется и не тратит заряд. Страница переходит на телефон, только когда нужны вы (вход, код, подтверждение), и возвращается в облако, когда вы нажмёте «Готово». Пока облачный браузер держит страницу, ваши входы в аккаунты на этих сайтах копируются в него.", "Agents open pages in a cloud browser instead of on your phone, so the phone stays cool and keeps its charge. A page comes to your phone only when you are needed (a sign-in, a code, a confirmation) and goes back to the cloud when you tap Done. Your sign-ins for those sites are copied to the cloud browser while it holds the page.") }
+    var onByDefault: String { t("Включено по умолчанию.", "On by default.") }
     var checking: String { t("Проверяем сервер…", "Checking the server…") }
     var notAvailable: String { t("Недоступно на этом сервере.", "Not available on this server.") }
     var notEnabled: String { t("Не включено для вашего аккаунта.", "Not enabled for your account.") }
     var turnedOnByAdmin: String { t("Включено администратором.", "Turned on by your administrator.") }
     var unreachable: String { t("Не удалось связаться с сервером.", "The server could not be reached.") }
     var notSaved: String { t("Не удалось сохранить настройку. Попробуйте ещё раз.", "The setting could not be saved. Try again.") }
-    var noSites: String { t("Нет. Выберите «Оставить на телефоне» у задачи в облаке, чтобы её сайт оставался здесь.", "None. Choose Keep on Phone on a task in the cloud to keep its site here.") }
+    var noSites: String { t("Нет. Выберите «Оставлять на телефоне» у задачи в облаке, чтобы её сайт оставался здесь.", "None. Choose Keep on Phone on a task in the cloud to keep its site here.") }
     var sitesInfo: String { t("Страницы этих сайтов никогда не переносятся в облако. Смахните, чтобы удалить сайт.", "Pages of these sites never move to the cloud. Swipe to remove one.") }
 
     func error(_ error: RelayCloudBrowserError) -> String {
@@ -208,7 +211,7 @@ private func relayCloudBrowserEntries(_ state: RelayCloudBrowserState, texts: Re
     let usable = available && allowed
     var entries: [RelayCloudBrowserEntry] = []
     entries.append(.toggle(title: texts.title, value: usable && settings.enabled, enabled: usable))
-    var info = texts.paragraph
+    var info = (settings.cloudFirst || config?.cloudFirst == true) ? texts.cloudFirstParagraph : texts.paragraph
     if config == nil, state.loading {
         info += "\n\n" + texts.checking
     } else if !available {
@@ -217,6 +220,8 @@ private func relayCloudBrowserEntries(_ state: RelayCloudBrowserState, texts: Re
         info += "\n\n" + texts.notEnabled
     } else if settings.adminOn, !settings.setByPerson {
         info += "\n\n" + texts.turnedOnByAdmin
+    } else if settings.defaultOn, !settings.setByPerson, settings.enabled {
+        info += "\n\n" + texts.onByDefault
     }
     if let error = state.error {
         info += "\n\n" + texts.error(error)

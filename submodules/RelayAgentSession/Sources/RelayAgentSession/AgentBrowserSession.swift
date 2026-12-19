@@ -545,6 +545,13 @@ public final class AgentBrowserSession: AgentBrowserHost {
             self.deliver(result, for: command)
             return
         }
+        if command.action == "take_back" {
+            // Cloud-first: the agent takes the page the person has back to the cloud (also while they have it).
+            self.store.setPhase(.executing, for: command)
+            let result = await self.cloud?.takeBack(command) ?? .failure("not_moved", "the cloud browser is off on this phone")
+            self.deliver(result, for: command)
+            return
+        }
         self.store.setPhase(.queued, for: command)
         if self.cancelledIds.contains(command.id) {
             self.deliver(.failure("cancelled", "the bot cancelled this command before it ran"), for: command)
@@ -552,6 +559,13 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         let task = self.task(for: command)
         self.noteLanguage(task, command)
+        if command.cloudFirst {
+            // Here only for the person's consent: after it, the page returns to the cloud.
+            task.returnAfterConsent = true
+        }
+        if let fallback = command.cloudFallback {
+            task.cloudFallback = fallback
+        }
         if self.personHasPage(task) {
             if task.pausedByTouch {
                 // A tap paused the agent: the command waits a little for «Продолжить» (docs/relay-browser-v2.md,
@@ -580,6 +594,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
         // app_control: agent control (plugin 0.19.0 refuses ui_* to a device that does not list it).
         body["features"] = (self.offscreenActive ? ["tasks"] : [String]()) + ["tap_at"] + self.snapshotFeatures
             + (self.screens?.runsAgentControl == true ? ["app_control"] : [])
+            // cloud-first (docs/relay-cloud-first.md): the agent's take_back of a page the person has
+            + ["cloud_take_back"]
         let data = try? JSONSerialization.data(withJSONObject: body)
         let started = Date()
         var delay: UInt64 = 300_000_000
@@ -671,7 +687,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     func runNext(_ task: AgentTask) {
         // In the background the page is being suspended: queued commands wait for the foreground (or their deadline).
-        guard task.runningCommand == nil, !task.queue.isEmpty, !self.personHasPage(task), AgentBrowserSession.applicationState() != .background else {
+        guard task.runningCommand == nil, !task.queue.isEmpty, !self.personHasPage(task), !task.returningToCloud, AgentBrowserSession.applicationState() != .background else {
             return
         }
         let command = task.queue.removeFirst()
@@ -721,6 +737,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
             self.updatePresence()
             self.refreshThumbnail(task)
             self.scheduleIdleClose(task)
+            if task.returnAfterConsent, result.ok, !self.personHasPage(task), let cloud = self.cloud, cloud.shouldReturn(task) {
+                // Cloud-first: the person allowed the bot; its page goes to the cloud now (the rest runs there).
+                task.returnAfterConsent = false
+                cloud.returnToCloud(task, note: nil) { _ in }
+            }
             self.runNext(task)
             self.dropTaskIfDone(task)
             self.endBackgroundTaskIfIdle()
@@ -1503,6 +1524,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
             ?? "\(command.botName) needs you to finish something on this page. Tap Done when you're finished."
         task.handOverMessage = String(message.prefix(400))
         task.handOverIndex = command.int("index")
+        task.doneURL = command.string("done_url")
         // "I can't" only where the plugin knows the end state for it (0.8.2): an older one would turn it into "gave
         // the page back", and the bot would carry on as if it were done. Kept with the hand-over (the store), since it
         // is tapped after the command ended.
@@ -1860,14 +1882,22 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         let seconds = Int(Date().timeIntervalSince(since).rounded())
         let held = self.takeHeldCommands(task)
+        let returning = self.cloud?.shouldReturn(task) == true
+        task.deferPersonWaits = returning
         self.endPersonControl(task, state: "done")
+        task.deferPersonWaits = false
         self.resetPersonInput(task)
         task.giveBack = (note: "The person took the page for \(seconds)s and gave it back; the page may have changed.", seconds: seconds)
         task.bar?.showDriving()
         self.updateCover(task)
         // Commands that waited while a touch paused the agent run now, before any that come later.
         task.queue.insert(contentsOf: held, at: 0)
-        self.runNext(task)
+        if returning, let cloud = self.cloud {
+            // Cloud-first: the page goes back to the cloud first (the queue goes with the commit, released).
+            cloud.finishPersonPart(task)
+        } else {
+            self.runNext(task)
+        }
         return true
     }
 
@@ -1880,16 +1910,31 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         let seconds = Int(Date().timeIntervalSince(handOver.since).rounded())
         let confirm = task.handOverConfirm
+        let returning = confirm == nil && self.cloud?.shouldReturn(task) == true
+        task.deferPersonWaits = returning
         self.endPersonControl(task, state: "done")
+        task.deferPersonWaits = false
         self.resetPersonInput(task)
         if let confirm {
             task.giveBack = (note: "The person allowed it once: \(confirm.title) Go ahead with exactly that step, nothing more.", seconds: seconds)
+        } else if task.endAuto == "done_url" {
+            task.giveBack = (note: "The person had the page for \(seconds)s and it reached the address you gave (done_url).", seconds: seconds)
+        } else if task.endAuto == "agent" {
+            task.giveBack = (note: "The person had the page for \(seconds)s; you took it back (take_back).", seconds: seconds)
         } else {
             task.giveBack = (note: "The person had the page for \(seconds)s and tapped Done; the page may have changed.", seconds: seconds)
         }
         task.bar?.showDriving()
         self.updateCover(task)
-        self.runNext(task)
+        if returning, let cloud = self.cloud {
+            // Cloud-first: the page returns to the cloud, then the plugin hears of the end (docs/relay-cloud-first.md).
+            cloud.finishPersonPart(task)
+        } else {
+            task.endAuto = nil
+            task.pendingTakeBack?(false)
+            task.pendingTakeBack = nil
+            self.runNext(task)
+        }
         return true
     }
 
@@ -1902,7 +1947,10 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         let seconds = Int(Date().timeIntervalSince(handOver.since).rounded())
         let confirm = task.handOverConfirm
+        let returning = confirm == nil && self.cloud?.shouldReturn(task) == true
+        task.deferPersonWaits = returning
         self.endPersonControl(task, state: "declined")
+        task.deferPersonWaits = false
         self.resetPersonInput(task)
         if let confirm {
             task.giveBack = (note: "The person declined: \(confirm.title) Do not do it; ask them in the chat what they want instead.", seconds: seconds)
@@ -1911,7 +1959,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         task.bar?.showDriving()
         self.updateCover(task)
-        self.runNext(task)
+        if returning, let cloud = self.cloud {
+            cloud.finishPersonPart(task)
+        } else {
+            self.runNext(task)
+        }
         return true
     }
 
@@ -1978,7 +2030,12 @@ public final class AgentBrowserSession: AgentBrowserHost {
         for wait in self.store.takePersonWaits(task: task.key.id) {
             // "I can't" is the hand-over's own answer, where its plugin knows it; any other wait ends done.
             let ended = state == "declined" && !(wait.kind == "hand_over" && wait.canDecline) ? "done" : state
-            self.endPersonWait(wait, state: ended)
+            if task.deferPersonWaits {
+                // Cloud-first: told once the page's return is committed (AgentSessionCloud.finishPersonPart).
+                task.deferredWaits.append((wait: wait, state: ended))
+            } else {
+                self.endPersonWait(wait, state: ended)
+            }
         }
         task.handOverMessage = nil
         task.handOverIndex = nil
@@ -1994,9 +2051,14 @@ public final class AgentBrowserSession: AgentBrowserHost {
     }
 
     /// `POST /v2/handovers/{id}/end`, again while the network fails (for up to ten minutes).
-    func endPersonWait(_ wait: RelayAgentBrowserStore.PersonWait, state: String) {
+    func endPersonWait(_ wait: RelayAgentBrowserStore.PersonWait, state: String, auto: String? = nil) {
         let plugin = self.plugin
-        let body = try? JSONSerialization.data(withJSONObject: ["state": state, "kind": wait.kind, "bot_user_id": wait.bot, "channel_id": wait.channel])
+        var fields: [String: Any] = ["state": state, "kind": wait.kind, "bot_user_id": wait.bot, "channel_id": wait.channel]
+        if let auto {
+            // cloud-first: ended without the person's tap (done_url, the agent's take_back)
+            fields["auto"] = auto
+        }
+        let body = try? JSONSerialization.data(withJSONObject: fields)
         self.debugEvents.append("hand-over \(wait.id.prefix(12)) → \(state)")
         Task { @MainActor in
             let started = Date()

@@ -50,14 +50,21 @@ public struct CloudConfig: Codable, Equatable {
     public var tiers: [String]
     /// The parity gate: Standard may run bot commands.
     public var standardRunsCommands: Bool
+    /// Cloud-first (plugin 0.22.0): new agent pages open in the cloud; `defaultOn`: on unless the person turns it off.
+    public var cloudFirst: Bool
+    public var defaultOn: Bool
 
     enum CodingKeys: String, CodingKey {
         case available, allowed, tiers
         case autoOn = "auto_on"
         case standardRunsCommands = "standard_runs_commands"
+        case cloudFirst = "cloud_first"
+        case defaultOn = "default_on"
     }
 
-    public init(available: Bool = false, allowed: Bool = false, autoOn: Bool = false, tiers: [String] = [], standardRunsCommands: Bool = false) {
+    public init(available: Bool = false, allowed: Bool = false, autoOn: Bool = false, tiers: [String] = [], standardRunsCommands: Bool = false, cloudFirst: Bool = false, defaultOn: Bool = false) {
+        self.cloudFirst = cloudFirst
+        self.defaultOn = defaultOn
         self.available = available
         self.allowed = allowed
         self.autoOn = autoOn
@@ -72,6 +79,8 @@ public struct CloudConfig: Codable, Equatable {
         self.autoOn = c.value(.autoOn, false)
         self.tiers = c.value(.tiers, [])
         self.standardRunsCommands = c.value(.standardRunsCommands, false)
+        self.cloudFirst = c.value(.cloudFirst, false)
+        self.defaultOn = c.value(.defaultOn, false)
     }
 
     /// `GET /v2/config`'s body; nil when it has no `cloud` (a plugin before 0.16.0: the feature is not offered).
@@ -97,12 +106,17 @@ public struct CloudSettings: Codable, Equatable {
     public var keptOnPhone: [String]
     public var adminOn: Bool
     public var setByPerson: Bool
+    /// Cloud-first (plugin 0.22.0).
+    public var cloudFirst: Bool
+    public var defaultOn: Bool
 
     enum CodingKeys: String, CodingKey {
         case enabled, tier
         case keptOnPhone = "kept_on_phone"
         case adminOn = "admin_on"
         case setByPerson = "set_by_person"
+        case cloudFirst = "cloud_first"
+        case defaultOn = "default_on"
     }
 
     public init(enabled: Bool = false, tier: CloudTier = .auto, keptOnPhone: [String] = [], adminOn: Bool = false, setByPerson: Bool = false) {
@@ -111,6 +125,8 @@ public struct CloudSettings: Codable, Equatable {
         self.keptOnPhone = keptOnPhone
         self.adminOn = adminOn
         self.setByPerson = setByPerson
+        self.cloudFirst = false
+        self.defaultOn = false
     }
 
     public init(from decoder: Decoder) throws {
@@ -120,6 +136,8 @@ public struct CloudSettings: Codable, Equatable {
         self.keptOnPhone = c.value(.keptOnPhone, [])
         self.adminOn = c.value(.adminOn, false)
         self.setByPerson = c.value(.setByPerson, false)
+        self.cloudFirst = c.value(.cloudFirst, false)
+        self.defaultOn = c.value(.defaultOn, false)
     }
 }
 
@@ -200,6 +218,11 @@ public struct CloudSettingsCache: Codable, Equatable {
             return false
         }
         return self.settings.enabled
+    }
+
+    /// Cloud-first (docs/relay-cloud-first.md): on, and the server opens new agent pages in the cloud.
+    public var isCloudFirst: Bool {
+        return self.isOn && (self.settings.cloudFirst || self.config?.cloudFirst == true)
     }
 }
 
@@ -313,11 +336,19 @@ public struct CloudHandover: Codable, Equatable {
     public var id: String
     public var message: String?
     public var index: Int?
+    /// Cloud-first: the hand-over's `done_url`.
+    public var doneURL: String?
 
-    public init(id: String, message: String? = nil, index: Int? = nil) {
+    enum CodingKeys: String, CodingKey {
+        case id, message, index
+        case doneURL = "done_url"
+    }
+
+    public init(id: String, message: String? = nil, index: Int? = nil, doneURL: String? = nil) {
         self.id = id
         self.message = message
         self.index = index
+        self.doneURL = doneURL
     }
 }
 
@@ -390,14 +421,23 @@ public struct CloudRoute: Codable, Equatable {
     /// A `phone` route the cloud gave back while no device of the person was there to take it (Relay closed): its
     /// state waits in the mailbox until a device takes it back and says so (`POST /v2/cloud/adopted`).
     public var pendingTakeback: Bool
+    /// Cloud-first (docs/relay-cloud-first.md): the plugin committed it in the cloud-first model; `origin` is what
+    /// committed it (`start`, `return`, `away`, `hide`); `seed`: a start that wants this device's cookies of the site.
+    public var cloudFirst: Bool
+    public var origin: String?
+    public var seed: Bool
 
     enum CodingKeys: String, CodingKey {
-        case site, state, device, epoch, since, tier, tasks, refused, reason, failed
+        case site, state, device, epoch, since, tier, tasks, refused, reason, failed, origin, seed
         case hideAt = "hide_at"
         case pendingTakeback = "pending_takeback"
+        case cloudFirst = "cloud_first"
     }
 
-    public init(site: String, state: CloudRouteState, device: String = "", epoch: Int64 = 0, since: Int64? = nil, hideAt: Int64? = nil, tier: String? = nil, tasks: [CloudRouteTask] = [], refused: String? = nil, pendingTakeback: Bool = false) {
+    public init(site: String, state: CloudRouteState, device: String = "", epoch: Int64 = 0, since: Int64? = nil, hideAt: Int64? = nil, tier: String? = nil, tasks: [CloudRouteTask] = [], refused: String? = nil, pendingTakeback: Bool = false, cloudFirst: Bool = false, origin: String? = nil, seed: Bool = false) {
+        self.cloudFirst = cloudFirst
+        self.origin = origin
+        self.seed = seed
         self.site = site
         self.state = state
         self.device = device
@@ -424,6 +464,14 @@ public struct CloudRoute: Codable, Equatable {
         self.reason = c.optional(.reason)
         self.failed = c.optional(.failed)
         self.pendingTakeback = c.value(.pendingTakeback, false)
+        self.cloudFirst = c.value(.cloudFirst, false)
+        self.origin = c.optional(.origin)
+        self.seed = c.value(.seed, false)
+    }
+
+    /// Cloud-first: a start, a return or an away commit is the cloud's from the commit: the phone never un-fences it.
+    public var committedToCloud: Bool {
+        return self.state == .committed && self.cloudFirst && ["start", "return", "away"].contains(self.origin ?? "")
     }
 
     /// A give-back no device took yet that this device should take: no device named, or this one.
@@ -444,6 +492,11 @@ public struct CloudRoute: Codable, Equatable {
     /// The cloud holds the site, or is taking it over.
     public var inCloud: Bool {
         return self.state == .moving || self.state == .cloud
+    }
+
+    /// The task list shows its tasks as remote ones: in the cloud, or committed to it (cloud-first, review #15).
+    public var showsRemote: Bool {
+        return self.inCloud || self.committedToCloud
     }
 }
 
@@ -490,13 +543,16 @@ public struct CloudCommitTask: Codable, Equatable {
     public var title: String
     public var url: String
     public var eval: CloudEvalGrant?
+    /// Cloud-first: what the person did before an immediate commit, for the agent's first cloud result.
+    public var note: String?
 
-    public init(bot: String, task: String, title: String, url: String, eval: CloudEvalGrant? = nil) {
+    public init(bot: String, task: String, title: String, url: String, eval: CloudEvalGrant? = nil, note: String? = nil) {
         self.bot = bot
         self.task = task
         self.title = title
         self.url = url
         self.eval = eval
+        self.note = note
     }
 }
 
@@ -539,16 +595,23 @@ public struct CloudCommitRequest: Codable, Equatable {
     public var allowedBots: [String]
     /// The live tasks (`<bot>/<task>`, here or in the cloud) whose commands may go on, whatever their bot's mark.
     public var continueTasks: [String]
+    /// Cloud-first: the person's part is over and the page returns now (no 10 s wait).
+    public var immediate: Bool
+    /// The device's page report (CloudPageReport), with the commit.
+    public var pages: [CloudReportedPage]?
+    public var visibleSites: [String]?
+    public var features: [String]?
 
     enum CodingKeys: String, CodingKey {
-        case sites, interrupted, released
+        case sites, interrupted, released, immediate, pages, features
         case deviceId = "device_id"
         case hideAt = "hide_at"
         case allowedBots = "allowed_bots"
         case continueTasks = "continue_tasks"
+        case visibleSites = "visible_sites"
     }
 
-    public init(deviceId: String, hideAt: Int64, sites: [CloudCommitSite], interrupted: [CloudInterrupted] = [], released: [String] = [], allowedBots: [String] = [], continueTasks: [String] = []) {
+    public init(deviceId: String, hideAt: Int64, sites: [CloudCommitSite], interrupted: [CloudInterrupted] = [], released: [String] = [], allowedBots: [String] = [], continueTasks: [String] = [], immediate: Bool = false, report: CloudPageReport? = nil) {
         self.deviceId = deviceId
         self.hideAt = hideAt
         self.sites = sites
@@ -556,6 +619,10 @@ public struct CloudCommitRequest: Codable, Equatable {
         self.released = released
         self.allowedBots = allowedBots
         self.continueTasks = continueTasks
+        self.immediate = immediate
+        self.pages = report?.pages
+        self.visibleSites = report?.visibleSites
+        self.features = report?.features
     }
 
     public init(from decoder: Decoder) throws {
@@ -567,6 +634,10 @@ public struct CloudCommitRequest: Codable, Equatable {
         self.released = c.value(.released, [])
         self.allowedBots = c.value(.allowedBots, [])
         self.continueTasks = c.value(.continueTasks, [])
+        self.immediate = c.value(.immediate, false)
+        self.pages = c.optional(.pages)
+        self.visibleSites = c.optional(.visibleSites)
+        self.features = c.optional(.features)
     }
 }
 
@@ -576,16 +647,105 @@ public struct CloudAllowedBotsRequest: Codable, Equatable {
     public var bots: [String]
     /// `continue_tasks`'s list: the live tasks that may go on.
     public var tasks: [String]
+    /// The device's page report (cloud-first): its task pages and their sites, the site of the person's own page on
+    /// screen, and what this build knows (`cloud_first`).
+    public var pages: [CloudReportedPage]?
+    public var visibleSites: [String]?
+    public var features: [String]?
 
     enum CodingKeys: String, CodingKey {
-        case bots, tasks
+        case bots, tasks, pages, features
         case deviceId = "device_id"
+        case visibleSites = "visible_sites"
     }
 
-    public init(deviceId: String, bots: [String], tasks: [String] = []) {
+    public init(deviceId: String, bots: [String], tasks: [String] = [], report: CloudPageReport? = nil) {
         self.deviceId = deviceId
         self.bots = bots
         self.tasks = tasks
+        self.pages = report?.pages
+        self.visibleSites = report?.visibleSites
+        self.features = report?.features
+    }
+}
+
+/// One task page on this device and the site it is on.
+public struct CloudReportedPage: Codable, Equatable, Hashable {
+    public var bot: String
+    public var task: String
+    public var site: String
+
+    public init(bot: String, task: String, site: String) {
+        self.bot = bot
+        self.task = task
+        self.site = site
+    }
+}
+
+/// What the device tells the plugin of its pages (docs/relay-cloud-first.md, review #2, #7, #10): the truth of "a
+/// task's page is on a phone", the sites a cloud-first start must leave to the phone, and that this build knows
+/// cloud-first. Sorted, so a change is a change of the set.
+public struct CloudPageReport: Equatable {
+    public static let features = ["cloud_first", "cloud_take_back", "handover_done_url"]
+    public var pages: [CloudReportedPage]
+    public var visibleSites: [String]
+    public var features: [String]
+
+    public init(pages: [CloudReportedPage], visibleSites: [String], features: [String] = CloudPageReport.features) {
+        self.pages = Array(Set(pages)).sorted { ($0.bot, $0.task, $0.site) < ($1.bot, $1.task, $1.site) }
+        self.visibleSites = Array(Set(visibleSites.filter { !$0.isEmpty })).sorted()
+        self.features = features
+    }
+}
+
+/// `POST /v1/seed/{site}` (cloud-first): this device's cookies of a site the plugin started in the cloud, and the jar
+/// generation of the last mailbox it applied for the site (the service's jar rule).
+public struct CloudSeedRequest: Codable, Equatable {
+    public var epoch: Int64
+    public var cookies: [CloudJSON]
+    public var appliedGen: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case epoch, cookies
+        case appliedGen = "applied_gen"
+    }
+
+    public init(epoch: Int64, cookies: [CloudJSON], appliedGen: Int64) {
+        self.epoch = epoch
+        self.cookies = cookies
+        self.appliedGen = appliedGen
+    }
+}
+
+/// `done_url` of a hand-over (cloud-first): the page the person should end on, as a prefix or with `*` (any run of
+/// characters). A bare `*` (or empty) never matches: it would end every hand-over at once.
+public enum CloudDoneURL {
+    public static func matches(_ pattern: String?, url: URL?) -> Bool {
+        guard let pattern = pattern?.trimmingCharacters(in: .whitespacesAndNewlines), !pattern.isEmpty, let url else {
+            return false
+        }
+        let bare = pattern.replacingOccurrences(of: "*", with: "")
+        guard bare.count >= 4, let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
+            return false
+        }
+        let text = url.absoluteString
+        if !pattern.contains("*") {
+            return text.hasPrefix(pattern) || text == pattern
+        }
+        // A glob: the parts in order, the first at the start; a pattern ending without * may also be followed by more
+        // of the URL (a prefix).
+        let parts = pattern.components(separatedBy: "*")
+        var rest = Substring(text)
+        for (i, part) in parts.enumerated() where !part.isEmpty {
+            if i == 0 {
+                guard rest.hasPrefix(part) else { return false }
+                rest = rest.dropFirst(part.count)
+            } else {
+                guard let r = rest.range(of: part) else { return false }
+                rest = rest[r.upperBound...]
+            }
+        }
+        return true
     }
 }
 
@@ -808,8 +968,20 @@ public struct CloudMailbox: Codable, Equatable {
     /// origin → `{localStorage, sessionStorage, indexedDB, cacheStorage, …}` (transfer.js `dump`).
     public var origins: [String: CloudJSON]
     public var hosts: [String]
+    /// The jar generation of this give-back (cloud-first: the seed says which one this device applied).
+    public var gen: Int64
+    /// Another registrable domain the cloud's page was on (an identity provider, a payment page): its cookies are in
+    /// the bundle too and pass the import filter (docs/relay-cloud-first.md, review #11).
+    public var extraSites: [String]
 
-    public init(site: String, epoch: Int64, url: String? = nil, pages: [Page] = [], cookies: [CloudJSON] = [], deleted: [CloudJSON] = [], origins: [String: CloudJSON] = [:], hosts: [String] = []) {
+    enum CodingKeys: String, CodingKey {
+        case site, epoch, url, pages, cookies, deleted, origins, hosts, gen
+        case extraSites = "extra_sites"
+    }
+
+    public init(site: String, epoch: Int64, url: String? = nil, pages: [Page] = [], cookies: [CloudJSON] = [], deleted: [CloudJSON] = [], origins: [String: CloudJSON] = [:], hosts: [String] = [], gen: Int64 = 0, extraSites: [String] = []) {
+        self.gen = gen
+        self.extraSites = extraSites
         self.site = site
         self.epoch = epoch
         self.url = url
@@ -830,6 +1002,13 @@ public struct CloudMailbox: Codable, Equatable {
         self.deleted = c.value(.deleted, [])
         self.origins = c.value(.origins, [:])
         self.hosts = c.value(.hosts, [])
+        self.gen = c.value(.gen, Int64(0))
+        self.extraSites = c.value(.extraSites, [])
+    }
+
+    /// The import filter's sites for this bundle: the route's and the extra ones.
+    public func filterSites(_ site: String) -> Set<String> {
+        return Set([site] + self.extraSites.filter { !$0.isEmpty })
     }
 
     /// The entry of one task's page, if the cloud had one.
