@@ -40,7 +40,9 @@ def run(q):
     body = " ".join(t.label for t in texts)
     q.check("Agent Browser" in body, "the alert names the bot")
     q.check(FIXTURES.split(":")[0] in body, "the alert names the site (%s)" % FIXTURES.split(":")[0])
-    q.check(any(w in body.lower() for w in ("iphone", "ipad")), "the alert says where: this iPhone / iPad")  # OCR: «IPhone»
+    # OCR: «IPhone»; on the iPad a line starting «iPad:» is read «Pad:» (rc-3 full run).
+    q.check(any(w in body.lower() for w in ("iphone", "ipad", " pad:", "/ pad:")) or "Pad:" in body,
+            "the alert says where: this iPhone / iPad")
     q.check(any(w in body for w in ("паролей", "password")), "the password sentence is there")
     cut = [t.label for t in texts if t.label.endswith("…") or t.label.endswith("...")]
     q.check(not cut, "the alert's text is whole: %r" % cut[:2])

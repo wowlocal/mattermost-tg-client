@@ -640,6 +640,14 @@
    "scenario": "otter/search-tabs",
    "bad": "d7aac2b422",
    "stage_should_have_caught": "2 (obstruction list: tab bar, composer, minimized bar, keyboard; not the search strip) and 3"
+  },
+  "BROW-072": {
+   "title": "iPad: the otter covers the tab overview's «Готово»; the tap hits the otter",
+   "found_by": "qa rc3-full",
+   "platform": "ios",
+   "scenario": "strip/tap-opens-task",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (the otter's iPad QA did not open the tab overview)"
   }
  },
  "quarantine": {

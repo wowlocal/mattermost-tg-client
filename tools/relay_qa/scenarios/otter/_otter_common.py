@@ -66,11 +66,20 @@ def to_root(q, which="chats"):
             break
         q.back()
         time.sleep(0.9)
-    s = screen(q)
-    if not (s.get("kind") == want and (want == "chats" or s.get("page") == "settings")):
+    want = "chats" if which == "chats" else "settings"
+
+    def there():
+        s = screen(q)
+        if s.get("kind") == want and (want == "chats" or s.get("page") == "settings"):
+            return True
+        # iPad split view: the tab's root is the master column; the detail column may keep a chat open.
+        master = (screen_state(q).get("split") or {}).get("master") or {}
+        return q.screen_w > 700 and master.get("kind") == want
+
+    if not there():
         tab(q, "Chats", "Чаты") if want == "chats" else tab(q, "Settings", "Настройки")
-    s = screen(q)
-    expect(q, s.get("kind") == want, "could not get to the %s tab's root (%r)" % (which, s.get("kind")))
+        time.sleep(1.0)
+    expect(q, there(), "could not get to the %s tab's root (%r)" % (which, screen(q).get("kind")))
 
 
 def settings_page(q, row_en, row_ru):

@@ -11,6 +11,12 @@ ENGLISH_CHROME = ["Chats", "Settings", "Edit", "Search", "Message", "Reply", "Co
                   "Apps", "Browser", "Search or address"]
 
 
+import os  # noqa: E402
+import sys  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _locale_common import ipad, tab_bar  # noqa: E402
+
+
 def no_english(q, words):
     for word in words:
         q.not_see(word, exact=True, ocr="only", timeout=0.5)
@@ -19,7 +25,8 @@ def no_english(q, words):
 def run(q):
     q.flow_begin("RU-F1", "a Russian iPhone shows Russian")
     q.see("Чаты", exact=True, ocr="only", timeout=15)
-    q.see("Настройки", exact=True, ocr="only")
+    if not ipad(q):                           # the iPad's tab bar has icons only (no titles to read)
+        q.see("Настройки", exact=True, ocr="only")
     no_english(q, ["Chats", "Settings", "Edit", "Search"])
     q.shot("chat-list")
 
@@ -36,7 +43,9 @@ def run(q):
         q.shot("chat")
         mine = q.find("Ваше сообщение")
         q.check(bool(mine), "a message of the person's is on screen")
-        q.d.op("tap", x=mine[-1].cx, y=mine[-1].cy, hold=1.0)
+        # Near the bubble's left edge, not its centre: the newest message may hold a link there (saved-messages-info
+        # sends «savedNNN https://…»), and a hold on a link opens the link's menu instead of the message's.
+        q.d.op("tap", x=mine[-1].x + 24, y=mine[-1].cy, hold=1.0)
         q.real_inputs += 1
     q.see("Ответить", ocr="only")
     q.see("Копировать", ocr="only")
@@ -44,7 +53,7 @@ def run(q):
     q.shot("message-menu")
     q.tap_xy(200, 90, "outside the menu: dismiss")
     q.back()
-    q.tap_text("Настройки", exact=True)
+    tab_bar(q, "Settings", "Настройки")
     q.see("Изм.", exact=True, ocr="only")
     q.shot("settings")
     q.tap(id="relay-tabbar-accessory")

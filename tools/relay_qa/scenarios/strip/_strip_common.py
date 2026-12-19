@@ -78,9 +78,13 @@ def nav_not_covered(q, texts=(), ids=(), what=""):
                                        "Outgoing message")):
             continue  # a message bubble scrolled under the bars (rc-2, rc-ux-large: «Ваше сообщение, что тут
             # решили?»): content, not a bar's control
+        if e.type == "GenericElement" and len(e.value or "") > 20:
+            continue  # a bot's message bubble (label: the sender, value: the text) scrolled under the bars (iPad, rc-3
+            # full run: «Agent Browser» [«📦 Посылка DHL — виджет…»] at y 18): content
         if e.y < 0:
             continue  # scrolled off the top (a message's button above the screen, UX rc-1 final): not a bar's control
-        if e.w > q.screen_w * 0.6:
+        # (iPad: a message's width is measured against the detail column, right of the 320 pt list.)
+        if e.w > (q.screen_w - 320 if q.screen_w >= 700 else q.screen_w) * 0.6:
             continue  # a message cell or its full-width button («2 ответа») scrolled under the bars: content, not a
             # top bar's control (QA and rc-1 final runs; the bars' controls and titles are narrower)
         if not (e.label or e.id) or e.y > band:

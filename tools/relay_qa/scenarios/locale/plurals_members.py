@@ -21,10 +21,16 @@ def russian_form(n):
     return "участников"
 
 
+import os  # noqa: E402
+import sys  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _locale_common import list_swipe  # noqa: E402
+
+
 def run(q):
     q.flow_begin("RU-F6", "a channel's profile: «N участников» by the Russian rule")
     q.see("Чаты", exact=True, ocr="only", timeout=15)
-    q.swipe("down", distance=0.25)            # the search field hides when the list is scrolled
+    list_swipe(q, "down", 0.25)               # the search field hides when the list is scrolled (iPad: the list column)
     q.tap_text(("Search", "Поиск"))
     q.type("Town")
     q.tap_text("Town Square")

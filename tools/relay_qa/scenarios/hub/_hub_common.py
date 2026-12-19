@@ -56,7 +56,9 @@ def open_band(q):
 
 def fold_band(q):
     q.step("Scroll the chat list up: the band folds away")
-    q.swipe("up", distance=0.5)
+    q.screen()
+    # iPad: the chat list is the left column (a swipe at the centre lands on the detail column).
+    q.swipe("up", at=(0.18, 0.6) if q.screen_w >= 700 else None, distance=0.5)
     q.not_see(id="relay-hub-card-*", timeout=4)
 
 

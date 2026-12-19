@@ -41,7 +41,7 @@ def run(q):
     expect(q, now.get("kind") == "settings" and now.get("page") == "appearance", "not on Appearance: %s" % now)
     q.not_see(q.L("Night Mode →", "Ночной режим →"), timeout=2)  # the toast went with the tap (the row has no arrow)
     q.shot("row-opened")
-    close = [e for e in q.screen() if q.screen_w > 700 and e.w == 44 and e.h == 44 and e.y < 100 and e.x > q.screen_w * 0.3]
+    close = [e for e in q.screen() if q.screen_w > 700 and e.w == 44 and e.h == 44 and e.y < 100 and q.screen_w * 0.38 < e.x < q.screen_w * 0.6]
     if close:
         # iPad: the page opens as the detail column's own screen with Telegram's ✕ (no ‹ to go back; unlabelled).
         q.tap_xy(close[0].cx, close[0].cy, "✕ of the detail column's Оформление (iPad)")

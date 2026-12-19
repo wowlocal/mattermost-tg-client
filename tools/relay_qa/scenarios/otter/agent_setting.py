@@ -7,6 +7,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "agent-control"))
 from _ac_common import hold  # noqa: E402
+from _qa_common import toast_sees  # noqa: E402
 from _otter_common import H, OTTER, expect, otter, otter_state, reset, to_root, ui  # noqa: E402
 
 META = {"id": "otter/agent-setting", "title": "The agent turns the otter off; Undo brings it back",
@@ -24,7 +25,8 @@ def run(q):
     out = ui(q, "ui_settings_set", id="relay.otter", value=False)
     expect(q, out.get("ok") is True, "ui_settings_set relay.otter failed: %r" % out)
     q.not_see(id=OTTER, timeout=3)
-    q.see(q.L("Floating Otter", "Плавающая выдра"), timeout=6)
+    # The toast wraps «Плавающая / выдра → Выкл» in the iPad's narrow list column: read it joined.
+    toast_sees(q, q.L("Floating Otter", "Плавающая выдра"), timeout=6)
     q.shot("agent-turned-off")
     q.tap_text(q.L("Undo", "Отменить"))
     time.sleep(1.5)

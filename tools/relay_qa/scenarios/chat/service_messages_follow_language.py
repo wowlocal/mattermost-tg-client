@@ -79,7 +79,8 @@ def run(q):
         q.step("Settings › Language › Русский")
         set_language(q, "Русский", "Язык", "Чаты")
         q.step("The chat list's preview of the channel: Russian")
-        q.see(RU[1], ocr="only", timeout=8)
+        # The iPad's 320 pt list column cuts the preview «…покинул(…»: its Russian verb is enough there.
+        q.see(RU[1] if q.screen_w < 700 else "покинул(", ocr="only", timeout=8)
         q.shot("chat-list-ru")
         open_chat(q, room["display_name"])
         q.see(RU[0], ocr="only", timeout=10)

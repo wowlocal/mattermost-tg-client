@@ -31,17 +31,23 @@ def ask(q, text, before, timeout=300):
     deadline = time.time() + timeout
     while time.time() < deadline:
         posts = q.seed("dm_posts", n=6)["posts"]
-        new = [p for p in posts if p["user"] == "bot" and p["create_at"] > before]
+        new = [p for p in posts if is_bot(p) and p["create_at"] > before]
         cards = q.seed("home_list")["cards"]
         if new and any(c.get("slug") not in before_slugs[0] for c in cards):
             time.sleep(10)                    # the bot's last words after its tool call
-            return [p for p in q.seed("dm_posts", n=8)["posts"] if p["user"] == "bot" and p["create_at"] > before], \
+            return [p for p in q.seed("dm_posts", n=8)["posts"] if is_bot(p) and p["create_at"] > before], \
                 q.seed("home_list")["cards"]
         time.sleep(8)
     q.fail("the bot did not answer «%s» with a new home card within %d s" % (text, timeout))
 
 
 before_slugs = [set()]
+
+
+def is_bot(p):
+    """seed.py has two `op_dm_posts`; the later (agent control's) wins and says `mine` instead of `user` (rc-3 full
+    run: KeyError 'user')."""
+    return p.get("user") == "bot" if "user" in p else not p.get("mine")
 
 
 def check_answer(q, new, cards, template):

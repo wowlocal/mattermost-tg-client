@@ -47,10 +47,18 @@ def settings_tab(q):
 
 def run(q):
     q.step("Settings › Уведомления и звуки › Push-уведомления и упоминания")
-    settings_tab(q)
-    time.sleep(1.2)
-    # The iPad's Settings list is its left column (the centre is the empty detail column).
-    q.swipe("up", at=(0.18, 0.55) if q.screen_w >= 700 else None, distance=0.3)
+    q.screen()
+    if q.screen_w >= 700:
+        # iPad: an icon-only tab bar (agent-control's helper finds Settings) and Settings in the list column.
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agent-control"))
+        from _qa_common import tab  # noqa: E402
+        tab(q, "Settings", "Настройки")
+        time.sleep(1.2)
+        q.swipe("up", at=(0.18, 0.6), distance=0.3)
+    else:
+        q.tap_text(q.L("Settings", "Настройки"), exact=True, below=q.screen_h - 160)
+        time.sleep(1.2)
+        q.swipe("up", distance=0.3)
     q.tap(q.L("Notifications and Sounds", "Уведомления и звуки"), exact=True, below=120)
     time.sleep(1.2)
     for _ in range(4):
@@ -59,6 +67,19 @@ def run(q):
         q.swipe("up", distance=0.3)
     q.tap(q.L("Push Notifications and Mentions", "Push-уведомления и упоминания"))
     time.sleep(1.5)
+    # ТРЕДЫ is there only while push is «Упоминания, личные…» (with «Вся активность» every reply is pushed anyway): a
+    # fresh account (rc-3 full lane) has «Вся активность». Pick the mentions option first (put back at the end).
+    restore = None
+    if not q.wait_for(q.L("THREADS", "ТРЕДЫ"), ocr="only", timeout=2):
+        q.tap_text(q.L("Mentions, direct", "Упоминания, личные"))
+        time.sleep(1.5)
+        restore = q.L("All activity", "Вся активность")
+    # A person whose name fills «О моём имени (…)» has the section lower: scroll it into view (rc-3 full run).
+    for _ in range(3):
+        if q.wait_for(q.L("THREADS", "ТРЕДЫ"), ocr="only", timeout=2) and q.find("@channel", ocr="only"):
+            break
+        q.swipe("up", distance=0.25)
+        time.sleep(0.8)
     q.see(q.L("THREADS", "ТРЕДЫ"), ocr="only", timeout=8)
     q.shot("push-and-mentions")
 
@@ -83,11 +104,30 @@ def run(q):
 
     q.check(bool(threads), "the threads switch row's title is on screen")
     title = threads[0]
-    q.log("threads title «%s» ends at x=%.1f, the switch starts at x=%.1f" % (title.label, title.x + title.w, left))
-    q.check(title.x + title.w <= left - 3.0, "the threads title ends (x=%.1f) before the switch (x=%.1f)" % (
-        title.x + title.w, left))
+    # The title's last dark pixel (OCR boxes run ~6 pt past the glyphs) against the switch's own frame in the tree
+    # (the pixel scan above starts at the glass switch's soft halo): rc-3 full run measured 301 pt vs 308 pt.
+    end = title.x + title.w
+    boxes = [e for e in q.find(type="CheckBox") if abs(e.cy - title.cy) < 26]
+    frame = boxes[0].x if boxes else left
+    pix = pixels(q, upto_pt=title.y + title.h + 2)
+    dark = 0
+    for ypt in range(int(title.y), int(title.y + title.h) + 1):
+        r = pix.rows[int(ypt * pix.scale)]
+        for x in range(int(title.x * pix.scale), int(frame * pix.scale)):
+            i = x * pix.bpp
+            if max(r[i], r[i + 1], r[i + 2]) < 110:
+                dark = max(dark, x)
+    if dark:
+        end = dark / pix.scale
+    q.log("threads title «%s» ends at x=%.1f (pixels), the switch's frame starts at x=%.1f (halo %.1f)"
+          % (title.label, end, frame, left))
+    q.check(end <= frame - 4.0, "the threads title ends (x=%.1f) before the switch (x=%.1f)" % (end, frame))
     q.check(title.label.rstrip().endswith(("…", "...", "тредах", "follow")),
             "the title is whole or cut with «…» («%s»), not cut off by the switch" % title.label)
     # The short rows keep their whole titles.
     q.see("@channel, @all", ocr="only", timeout=2)
+    if restore:
+        q.swipe("down", distance=0.4)
+        q.tap_text(restore)
+        time.sleep(1.0)
     q.back()

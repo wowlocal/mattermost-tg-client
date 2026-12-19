@@ -10,6 +10,7 @@ META = {
     "tags": ["hub", "apps", "drawer", "regression", "a11y"],
     "bugs": ["HUB-001", "HUB-002"],
     "surfaces": ["relay-apps-drawer-"],
+    "run_on": {"size": ["default", "small", "large"]},   # phones: the iPad's Apps button opens the full Apps tab, not the drawer (docs/relay-apps-drawer.md)
     # App tiles need an app of the account's bots; the scenario was written on an account that had other agents' test
     # apps. Seed one of the dev bot's own (the same app chat/composer-apps-collapses seeds).
     "seed": [{"op": "app_push", "slug": "qa-composer-app", "name": "QA Notes",

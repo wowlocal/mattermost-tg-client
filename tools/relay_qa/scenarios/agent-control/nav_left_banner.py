@@ -29,7 +29,7 @@ def run(q):
     asked = mine_since(q, t0 - 3000)
     expect(q, bool(asked), "the request did not reach the server")
     q.flow_begin("AC-NAV-F6", "the person leaves the DM before the agent answers")
-    close = [e for e in q.screen() if q.screen_w > 700 and e.w == 44 and e.h == 44 and e.y < 100 and e.x > q.screen_w * 0.3]
+    close = [e for e in q.screen() if q.screen_w > 700 and e.w == 44 and e.h == 44 and e.y < 100 and q.screen_w * 0.38 < e.x < q.screen_w * 0.6]
     if close:
         # iPad: the DM is the detail column's own screen; the person leaves it with Telegram's ✕ (no ‹ there).
         q.tap_xy(close[0].cx, close[0].cy, "✕ of the DM in the detail column (iPad)")
@@ -43,7 +43,9 @@ def run(q):
     banner = q.see(id="relay-agent-nav-banner", timeout=4)
     q.shot("left-banner")
     q.step("Swipe the banner away: nothing changes")
-    q.swipe("up", at=(banner.cx, banner.cy + 15), distance=0.1)
+    # Up to the screen's top edge, not past it (the iPad's banner sits higher than 10 % of its height: AXe refused a
+    # negative end y).
+    q.swipe("up", at=(banner.cx, banner.cy + 15), distance=min(0.1, (banner.cy + 13) / float(q.screen_h)))
     time.sleep(1.2)
     # What the person sees: the banner's text is gone (its accessibility element may linger above the screen).
     q.not_see(q.L("Open: Appearance", "Открыть: Оформление"), ocr="only", timeout=2)

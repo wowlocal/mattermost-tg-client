@@ -12,7 +12,9 @@ META = {
 def run(q):
     q.flow_begin("SMOKE-F2", "Saved Messages → type → send")
     q.step("Search for Saved Messages")
-    q.swipe("down", distance=0.25)            # the search field hides when the list is scrolled
+    q.screen()
+    # The search field hides when the list is scrolled; the iPad's list is the left column.
+    q.swipe("down", at=(0.18, 0.3) if q.screen_w >= 700 else None, distance=0.25)
     q.tap_text(("Search", "Поиск"))
     q.type("Saved")
     q.tap_text(("Saved Messages", "Избранное"))
