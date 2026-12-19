@@ -82,9 +82,24 @@ def run(q):
     threads = [t for t in q.d.texts() if ("Все ответы" in t.label or "All replies" in t.label) and t.cy > 120]
     q.check(bool(threads), "the threads switch row's title is on screen")
     title = threads[0]
-    q.log("threads title «%s» ends at x=%.1f, the switch starts at x=%.1f" % (title.label, title.x + title.w, left))
-    q.check(title.x + title.w <= left - 3.0, "the threads title ends (x=%.1f) before the switch (x=%.1f)" % (
-        title.x + title.w, left))
+    # The title's last dark pixel (OCR boxes run ~6 pt past the glyphs) against the switch's own frame in the tree
+    # (the pixel scan above starts at the glass switch's soft halo): rc-3 full run measured 301 pt vs 308 pt.
+    end = title.x + title.w
+    boxes = [e for e in q.find(type="CheckBox") if abs(e.cy - title.cy) < 26]
+    frame = boxes[0].x if boxes else left
+    pix = pixels(q, upto_pt=title.y + title.h + 2)
+    dark = 0
+    for ypt in range(int(title.y), int(title.y + title.h) + 1):
+        r = pix.rows[int(ypt * pix.scale)]
+        for x in range(int(title.x * pix.scale), int(frame * pix.scale)):
+            i = x * pix.bpp
+            if max(r[i], r[i + 1], r[i + 2]) < 110:
+                dark = max(dark, x)
+    if dark:
+        end = dark / pix.scale
+    q.log("threads title «%s» ends at x=%.1f (pixels), the switch's frame starts at x=%.1f (halo %.1f)"
+          % (title.label, end, frame, left))
+    q.check(end <= frame - 4.0, "the threads title ends (x=%.1f) before the switch (x=%.1f)" % (end, frame))
     q.check(title.label.rstrip().endswith(("…", "...", "тредах", "follow")),
             "the title is whole or cut with «…» («%s»), not cut off by the switch" % title.label)
     # The short rows keep their whole titles.
