@@ -17,6 +17,9 @@ import (
 const (
 	// phoneReportFresh: a device's page report stands this long (or until the device replaces it).
 	phoneReportFresh = 2 * time.Hour
+	// deviceFeaturesFresh: what a build said it knows (cloud_first) stands this long: a phone left in the background
+	// for hours still gets cloud-first starts.
+	deviceFeaturesFresh = 7 * 24 * time.Hour
 	featureCloudFirstDevice = "cloud_first"
 	maxReportedPages        = 64
 	// seedWait: how long the service waits for a present device's cookies before a start takeover.
@@ -37,6 +40,7 @@ type phoneReport struct {
 	// VisibleSites: the site of the person's own browser page on screen (at most a few).
 	VisibleSites []string `json:"visible_sites,omitempty"`
 	CloudFirst   bool     `json:"cloud_first,omitempty"`
+	FeaturesAt   int64    `json:"features_at,omitempty"`
 }
 
 func phoneReportsKey(user string) string { return "cloudpages:" + user }
@@ -91,16 +95,16 @@ func (p *Plugin) storePhoneReport(user, device string, pages *[]reportedPage, vi
 			}
 		}
 		if features != nil {
-			r.CloudFirst = hasFeature(features, featureCloudFirstDevice)
+			r.CloudFirst, r.FeaturesAt = hasFeature(features, featureCloudFirstDevice), now
 		}
 		all[device] = r
 		for d, old := range all {
-			if now-old.At >= phoneReportFresh.Milliseconds() {
+			if now-old.At >= deviceFeaturesFresh.Milliseconds() {
 				delete(all, d)
 			}
 		}
 		value, _ := json.Marshal(all)
-		if ok, err := p.kvSet(phoneReportsKey(user), raw, value, phoneReportFresh); err != nil || ok {
+		if ok, err := p.kvSet(phoneReportsKey(user), raw, value, deviceFeaturesFresh); err != nil || ok {
 			return
 		}
 	}
@@ -121,8 +125,9 @@ func cleanReportedPages(in []reportedPage) []reportedPage {
 // cloudFirstDevice: a device of the person runs a build that knows cloud-first (it reported so lately). Start commits
 // wait for one: an older build would un-fence them (docs/relay-cloud-first.md, review #10).
 func (p *Plugin) cloudFirstDevice(user string) bool {
-	for _, r := range p.freshReports(user) {
-		if r.CloudFirst {
+	now := p.clock().UnixMilli()
+	for _, r := range p.readPhoneReports(user) {
+		if r.CloudFirst && now-r.FeaturesAt < deviceFeaturesFresh.Milliseconds() {
 			return true
 		}
 	}
