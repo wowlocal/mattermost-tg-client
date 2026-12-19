@@ -469,7 +469,7 @@ extension TelegramRootController {
                 // Both copies the widget reads are shifted in place by the change: `resolve` keeps the newer of the
                 // two, and a card store not loaded yet (offline, just relaunched) leaves the catalog's items as they
                 // were, so a compose alone did not age them (rc-3 r8/r9). Loaded stores' cards get the full age in
-                // `compose`; h=0 shifts both back.
+                // `compose`; h=0 shifts the catalog back and drops the fetched copies.
                 // The age already applied is kept beside the files it shifted (`debug-age`), so a relaunch between
                 // h=2 and h=0 still shifts them back.
                 let ageFile = RelayHomeStore.shared()?.directory.appendingPathComponent("debug-age")
@@ -487,9 +487,17 @@ extension TelegramRootController {
                     if let catalog = store.readCatalog() {
                         _ = store.writeCatalog(catalog.aged(byMilliseconds: extra))
                     }
-                    for account in RelayHomeCatalogWriter.shared.accounts {
-                        store.mutateFetched(account: account.id) { fetched in
-                            fetched = fetched?.aged(byMilliseconds: extra)
+                    // Every account's fetched copy on disk (the account list may not be set yet after a relaunch).
+                    // Going back (h lower) deletes them instead: the extension may have written true times since the
+                    // age, which a shift back would put in the future (review); its next fetch writes them again.
+                    let files = (try? FileManager.default.contentsOfDirectory(atPath: store.directory.path)) ?? []
+                    for file in files where file.hasPrefix("server-") && file.hasSuffix(".json") {
+                        if extra < 0 {
+                            try? FileManager.default.removeItem(at: store.directory.appendingPathComponent(file))
+                        } else if let account = store.readFetched(file: file)?.account {
+                            store.mutateFetched(account: account) { fetched in
+                                fetched = fetched?.aged(byMilliseconds: extra)
+                            }
                         }
                     }
                 }
