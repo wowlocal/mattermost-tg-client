@@ -486,6 +486,7 @@ final class RelayOtter {
             self.bot = nil
             self.botCheckAt = .distantPast
             self.moodState = RelayOtterMoodState()
+            self.botTyping = false
             self.subscribe(context: app.context)
         }
         RelayAgentStatusBar.otterObserver = { root, kind in
@@ -551,8 +552,10 @@ final class RelayOtter {
     }
 
     func noteStrip(_ kind: RelayAgentStrip.Kind?) {
+        // The strip is told about at every presence update (toasts, the cloud's checks): only a new kind is an event.
+        let changed = kind != self.moodState.strip
         self.moodState.noteStrip(kind, now: Date())
-        self.updateMood(wake: true)
+        self.updateMood(wake: changed)
     }
 
     /// The bot was typing at the last activity update (a start wakes the window).
