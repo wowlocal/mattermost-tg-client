@@ -182,3 +182,56 @@ not the page: unaffected).
 sometimes sprang back: the threshold went from 40 % to 30 % of the card, and the drag that reaches the iPad's edge can be
 cancelled by the system's edge gesture (a person rarely drags to the last 4 pt). `card_swipe_close` swipes toward the
 side with room.
+
+## rc-3 BROW-073: the sheet comes down by its top, and ⌄ (2026-12-19)
+
+Owner: «проблема с браузером в шторке. сложно смахнуть, особенно когда агент управляет страницей и скроллит где-то
+вниз», then «подумай как сделать скрытие. может кнопку добавить снизу?». Tier T1 (changes to the bar and the sheet's
+top; no new screen). Branch iOS `relay/browser-sheet-drag` (from `relay/rc-3` @ `5cf7ae9050`), Android
+`relay-browser-sheet-drag` (from `relay-rc-3`).
+
+**Root cause (measured on the simulator, before build `65186349fa`).** Telegram's browser is a modal card that
+`NavigationModalContainer` drags down from anything that is not a scroll view: Telegram's header. Relay's bottom chrome
+(docs/relay-browser-v2.md, 2.1) moved the header's controls to the bottom bar and kept "only the status bar's
+backdrop" at the top — which is 0 pt inside a card, so the sheet's top edge **was the web page**. A drag there scrolled
+the page; the sheet came down only once the page was back at its top (UIKit's over-pull). With the page at its top a
+drag 25 pt into the card minimized; with the page scrolled down (by the person or by the agent, whose `scroll` keeps it
+away from the top) the same drag only scrolled the page up (shots `~/relay-builds/browser-sheet/shots/before/`). The v4
+bar swipes were not the cause (the bar's pan never begins downward), nor the agent's cover (a plain view: the sheet
+drags over it).
+
+**Changes.**
+
+| | Change | Telegram reference |
+|---|---|---|
+| Strip | A 24 pt strip at the sheet's top (`RelayBrowserSheetGrabber`, `relay-browser-grabber`) in the page's top colour with a 36 × 5 grabber; the page starts under it (`BrowserChromeInsets.relayContentTop(statusBar:sheetGrabber:)`). Not a scroll view: the modal container drags the sheet from it at any scroll position. Only on a card (no status bar inside the screen) with the bottom chrome. A tap does nothing; VoiceOver's activation minimizes. | Telegram's browser header (the drag area of `NavigationModalContainer`); the grabber of Telegram's sheets |
+| ⌄ | `⌄ ‹ [host] ⧉ ⋯`: ⌄ (`relay-browser-minimize`, «Свернуть» / Minimize, `Instant View/MinimizeArrow`, the glass 44 pt button) at the bar's leading end performs `.minimize`, exactly the swipe down (a watched agent page goes back offscreen, `relayMinimizeOverride`). On the collapsed bar it stays, at the capsule's size and line, with a 44 pt target (`hitTest`). Registered in the otter's `browserBottomControls`. | Telegram's full-screen mini apps' minimize arrow (`FullscreenControlsComponent`) |
+| Finger first | `RelayPersonTouchTracker` (a recognizer that never recognizes, prevents or cancels) + the modal container's scroll state → `BrowserScreen.relayPersonIsTouching` (also 0.5 s after the last finger lifts, while the sheet settles). `AgentBrowserHost.agentWaitForPersonGesture`: the executor's page-moving actions (`actionsAfterPersonGesture`) wait while it is true, at most 15 s; reads never wait. The agent is not paused; the debug log notes the wait. | — |
+
+Why the leading end for ⌄: the otter's default corner is bottom right (docs/relay-otter.md), the leading end mirrors
+where Telegram's header puts its dismiss control, and ‹ stays next to it. The capsule loses 52 pt (on a 390 pt phone
+the drawn capsule is ~122 pt: a host such as `dns-shop.ru` still fits). Not chosen: ⌄ in the agent's bar only (missing on the
+person's own pages); a second ⌄ in the agent's bar (the bar's ⌄ sits right under it).
+
+**Acceptance flows.**
+
+**UI4-F11.** The person watches the agent's page; the agent scrolls it to the bottom → the person drags the sheet's
+top down → the sheet goes (the page back offscreen) → still true: the agent's next command runs; the start page still
+offers «Смотреть». (`browser/sheet-drag-agent-scrolled`, BROW-073)
+
+**UI4-F12.** Same page, scrolled by the agent → tap ⌄ → the sheet goes → still true: as F11; ⌄ is ≥ 44 pt, at the
+leading end, under the agent's bar and clear of the otter. (`browser/sheet-minimize-button-agent-scrolled`)
+
+**UI4-F13 (unit).** A `scroll` that arrives while the person's finger is down does not move the page until the finger
+lifts, then scrolls; reads do not wait (`PersonGestureWaitTests`).
+
+Edge cases checked by exploration: the page at its top (over-pull still minimizes, as in Telegram); the person's own
+page scrolled down; the start page; address editing (the keyboard disables the sheet's drag, as in Telegram); dark;
+the collapsed bar.
+
+**Things this could break.** The page's top 24 pt on a sheet (moved down, never covered); the bar's layout (⌄ shifts
+‹ and the capsule: `bar-buttons-are-buttons`, the bar swipes); the otter's room over the bar; tree baselines (new
+`relay-browser-grabber`, `relay-browser-minimize`); the page snapshot of the minimize animation (offset by the strip).
+
+**Not tapped, because.** `relay-browser-grabber` is dragged, not tapped (a tap on it does nothing, as on Telegram's
+header).
