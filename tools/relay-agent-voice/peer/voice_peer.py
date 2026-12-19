@@ -229,6 +229,11 @@ class Caller:
                 start = None
         return None
 
+    def agent_talking(self, window: float, share: float) -> bool:
+        now = time.monotonic()
+        recent = [db for ts, db in self.levels if now - ts <= window]
+        return len(recent) >= window * 80 and sum(db > LEVEL_DB for db in recent) >= share * len(recent)
+
     def agent_audible_now(self, window=0.05) -> bool:
         now = time.monotonic()
         return any(db > LEVEL_DB for ts, db in self.levels if now - ts <= window)
@@ -283,9 +288,13 @@ async def scenario_bargein(c: Caller, clips, rounds):
         if not first:
             emit("bargein", round=i, error="no reply")
             continue
-        await asyncio.sleep(max(0.0, first + 2.0 - time.monotonic()))  # 2 s into the answer
-        if not c.agent_audible_now(0.2):
-            emit("bargein", round=i, error="agent already quiet")
+        await asyncio.sleep(max(0.0, first + 1.5 - time.monotonic()))  # well into the answer
+        # barge in only in the middle of speech: the agent audible in >= 80 % of the last 0.4 s
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline and not c.agent_talking(0.4, 0.8):
+            await asyncio.sleep(0.01)
+        if not c.agent_talking(0.4, 0.8):
+            emit("bargein", round=i, error="agent not talking")
             continue
         start_task = asyncio.ensure_future(c.say(clips["stop"]))
         while c.spoke_start is None:
@@ -321,6 +330,32 @@ async def scenario_backchannel(c: Caller, clips, rounds):
         kept.append(bool(resumed_at))
         await c.wait_quiet(timeout=60)
     return kept
+
+
+def worker_view(call_id: str) -> dict:
+    """The worker's own timings for this call (its JSONL log): reply gap from VAD end of speech, and barge-in from
+    the VAD's start of the caller's speech to the agent's audio pausing."""
+    logs = sorted(Path(os.path.expanduser("~/relay-builds/agent-voice/calls")).glob(f"*-{call_id}.jsonl"))
+    if not logs:
+        return {}
+    rows = [json.loads(l) for l in logs[-1].read_text().splitlines()]
+    gaps = [r["vad_eos_to_speaking_s"] for r in rows if r["event"] == "reply_gap"]
+    barge, agent_speaking, user_start = [], False, None
+    for r in rows:
+        if r["event"] == "agent_state":
+            if agent_speaking and r["new"] != "speaking" and user_start is not None:
+                barge.append(round(r["wall"] - user_start, 3))
+                user_start = None
+            agent_speaking = r["new"] == "speaking"
+        elif r["event"] == "user_state" and r["new"] == "speaking":
+            user_start = r["wall"] if agent_speaking else None
+    eou = [r["end_of_utterance_delay"] for r in rows if r["event"] == "metrics" and r.get("type") == "eou_metrics" and r.get("end_of_utterance_delay")]
+    ttft = [r["ttft"] for r in rows if r["event"] == "metrics" and r.get("type") == "llm_metrics" and r.get("ttft")]
+    ttfb = [r["ttfb"] for r in rows if r["event"] == "metrics" and r.get("type") == "tts_metrics" and r.get("ttfb")]
+    med = lambda xs: round(statistics.median(xs), 3) if xs else None
+    return {"log": str(logs[-1]), "reply_gap_from_vad_eos_s": {"median": med(gaps), "all": gaps},
+            "bargein_vad_start_to_pause_s": {"median": med(barge), "all": barge},
+            "eou_delay_median_s": med(eou), "llm_ttft_median_s": med(ttft), "tts_ttfb_median_s": med(ttfb)}
 
 
 async def main():
@@ -364,8 +399,10 @@ async def main():
         await c.wait_audible(end, timeout=10)
         await asyncio.sleep(4)
     finally:
-        emit("summary", **summary)
         await c.hangup()
+        await asyncio.sleep(3)
+        summary["worker"] = worker_view(c.call_id)
+        emit("summary", **summary)
 
 
 if __name__ == "__main__":

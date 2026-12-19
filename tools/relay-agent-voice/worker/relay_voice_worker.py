@@ -57,7 +57,7 @@ DEFAULT_CONFIG = {
     "tts": {"provider": "local"},
     "bridge": {"url": "http://127.0.0.1:8962"},
     "smart_turn_model": "~/relay-builds/agent-voice/models/smart-turn-v3/smart-turn-v3.2-cpu.onnx",
-    "turn": {"vad_silence_s": 0.25, "min_endpointing_s": 0.3, "max_endpointing_s": 2.0, "threshold": 0.5},
+    "turn": {"vad_silence_s": 0.25, "min_endpointing_s": 0.2, "max_endpointing_s": 2.0, "threshold": 0.5},
     "interruption": {"min_duration_s": 0.2, "false_interruption_timeout_s": 1.0},
     "preemptive_generation": True,
     "backchannels": True,
@@ -352,7 +352,9 @@ class VoiceCall:
                 "interruption": {"mode": "vad", "min_duration": cfg["interruption"]["min_duration_s"],
                                  "resume_false_interruption": True,
                                  "false_interruption_timeout": cfg["interruption"]["false_interruption_timeout_s"]},
-                "preemptive_generation": {"enabled": bool(cfg["preemptive_generation"])},
+                # the talker and the first sentence's TTS start on the transcript before the turn is confirmed
+                "preemptive_generation": {"enabled": bool(cfg["preemptive_generation"]),
+                                          "preemptive_tts": bool(cfg.get("preemptive_tts", True))},
             },
             user_away_timeout=None,
         )
@@ -364,9 +366,10 @@ class VoiceCall:
             participant_identity=caller_identity, close_on_disconnect=True, delete_room_on_close=False,
             text_input=False))
         self.log("session_started")
-        asyncio.ensure_future(self.prepare_backchannels(tts))
         greeting = "Алло! Слушаю." if self.lang.startswith("ru") else "Hi! I'm listening."
-        self.session.say(greeting, allow_interruptions=True)
+        hello = self.session.say(greeting, allow_interruptions=True)
+        # the backchannel clips are synthesised after the greeting has played, never competing with it
+        asyncio.ensure_future(self.prepare_backchannels(tts, after=hello))
         max_s = cfg["max_call_minutes"] * 60
         try:
             await asyncio.wait_for(self.ended.wait(), timeout=max_s)
@@ -435,7 +438,12 @@ class VoiceCall:
             self.log("session_error", error=str(getattr(ev, "error", ev))[:300])
 
     # --- backchannels and fillers
-    async def prepare_backchannels(self, tts) -> None:
+    async def prepare_backchannels(self, tts, after=None) -> None:
+        if after is not None:
+            try:
+                await after.wait_for_playout()
+            except Exception:  # noqa: BLE001
+                pass
         words = AGENT_BACKCHANNELS["ru" if self.lang.startswith("ru") else "en"]
         clips = []
         for w in words:
@@ -567,9 +575,10 @@ class VoiceCall:
                 pass
             await asyncio.sleep(0.5)
         name = self.cfg["agent_name"] or self.w.mm.me.get("first_name") or self.w.mm.me.get("username")
-        minutes = max(1, round(duration / 60000))
+        seconds = max(1, round(duration / 1000))
+        length = f"{seconds} с" if seconds < 60 else f"{round(seconds / 60)} мин"
         body = "\n".join(f"> **{'Вы' if l['role'] == 'user' else name}:** {l['text']}" for l in self.lines)
-        message = f"**Расшифровка звонка** · {minutes} мин\n\n{body}"
+        message = f"**Расшифровка звонка** · {length}\n\n{body}"
         props = {"relay_voice_transcript": {"v": 1, "call_id": self.call_id, "record_post_id": record,
                                             "duration_ms": duration, "agent_name": name,
                                             "lines": [{"role": l["role"], "text": l["text"]} for l in self.lines]}}

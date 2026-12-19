@@ -31,6 +31,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -41,6 +42,7 @@ TTS = None
 STT = None
 REF = {"audio": None, "text": None}
 GPU = threading.Lock()  # MLX work is serialized: one model step at a time
+TTS_LOCK = threading.Lock()
 LAST = {"t": time.time()}
 LLM_PROC = None
 
@@ -58,10 +60,12 @@ def load_models():
     from mlx_audio.tts.utils import load_model as load_tts
     from mlx_audio.stt.utils import load_model as load_stt
     t = time.time()
-    STT = load_stt(ARGS.stt_model)
-    log("stt loaded", ARGS.stt_model, round(time.time() - t, 1), "s")
+    if ARGS.stt_model:
+        STT = on_vox(load_stt, ARGS.stt_model)
+        log("stt loaded", ARGS.stt_model, round(time.time() - t, 1), "s")
+    load_vox()
     t = time.time()
-    TTS = load_tts(ARGS.tts_model)
+    TTS = on_vox(load_tts, ARGS.tts_model)
     log("tts loaded", ARGS.tts_model, round(time.time() - t, 1), "s")
     if ARGS.ref_audio:
         REF["audio"] = ARGS.ref_audio
@@ -78,8 +82,19 @@ def transcribe_file(path, language):
     lang = {"ru": "Russian", "en": "English"}.get((language or "").lower()[:2])
     if lang:
         kw["language"] = lang
-    with GPU:
-        r = STT.generate(path, **kw)
+    model = STT or VOX
+    if model is None:
+        raise RuntimeError("no transcription model loaded")
+    if model is VOX:
+        def run():
+            with GPU:
+                return VOX.generate(path)
+        r = on_vox(run)
+    else:
+        def run_batch():
+            with GPU:
+                return model.generate(path, **kw)
+        r = on_vox(run_batch)
     return (getattr(r, "text", None) or str(r)).strip()
 
 
@@ -91,9 +106,102 @@ def synth(text, language, interval=None):
     lang = {"ru": "russian", "en": "english"}.get((language or "").lower()[:2])
     if lang:
         kw["lang_code"] = lang
+    # the lock is held per generated chunk, not across the whole reply, so a live transcription stream
+    # (the caller talking over the agent) keeps up while the agent speaks
+    # one reply at a time through the TTS model (interleaving two generations corrupts its state); Voxtral steps
+    # still run between this reply's chunks
+    with TTS_LOCK:
+        yield from _synth_steps(text, kw)
+
+
+def _synth_steps(text, kw):
+    gen = TTS.generate(text=text, **kw)
+
+    def step():
+        with GPU:
+            try:
+                r = next(gen)
+            except StopIteration:
+                return None
+            return np.array(r.audio, dtype=np.float32).reshape(-1)
+
+    while True:
+        a = on_vox(step)
+        if a is None:
+            return
+        yield a
+
+
+# --- streaming transcription (Voxtral Mini 4B Realtime 2602, the model Mistral serves) --------------------------
+VOX = None
+VSESS: dict = {}
+VLOCK = threading.Lock()
+# MLX state belongs to the thread that made it ("no Stream(gpu, n) in current thread"), and requests arrive on
+# different handler threads: every MLX call (Voxtral, TTS steps, batch STT, loading) runs on this one thread.
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+VOX_THREAD = ThreadPoolExecutor(max_workers=1, thread_name_prefix="voxtral")
+
+
+def on_vox(fn, *a):
+    return VOX_THREAD.submit(fn, *a).result()
+
+
+def load_vox():
+    global VOX
+    if not ARGS.stream_stt_model:
+        return
+    from mlx_audio.stt.utils import load_model as load_stt
+    t = time.time()
+    VOX = on_vox(load_stt, ARGS.stream_stt_model)
+    log("streaming stt loaded", ARGS.stream_stt_model, round(time.time() - t, 1), "s")
+    sid = on_vox(vox_open, None)
+    on_vox(vox_feed, sid, np.zeros(16000, dtype=np.float32))
+    on_vox(vox_close, sid)
+
+
+def vox_open(delay_ms):
+    sid = uuid.uuid4().hex[:12]
     with GPU:
-        for r in TTS.generate(text=text, **kw):
-            yield np.array(r.audio, dtype=np.float32).reshape(-1)
+        sess = VOX.create_streaming_session(transcription_delay_ms=delay_ms)
+    with VLOCK:
+        for k in [k for k, v in VSESS.items() if time.time() - v["t"] > 120]:
+            VSESS.pop(k, None)
+        VSESS[sid] = {"s": sess, "text": "", "t": time.time(), "lock": threading.Lock()}
+    return sid
+
+
+def _vox_steps(entry, limit):
+    out = []
+    for _ in range(limit):
+        with GPU:
+            deltas = entry["s"].step(max_decode_tokens=8)
+        if not deltas:
+            break
+        out.extend(deltas)
+    return "".join(out)
+
+
+def vox_feed(sid, samples):
+    entry = VSESS[sid]
+    with entry["lock"]:
+        entry["t"] = time.time()
+        entry["s"].feed(samples)
+        delta = _vox_steps(entry, 8)
+        entry["text"] += delta
+        return delta, entry["text"]
+
+
+def vox_close(sid):
+    entry = VSESS.pop(sid)
+    with entry["lock"]:
+        entry["s"].close()
+        delta = ""
+        for _ in range(200):
+            delta += _vox_steps(entry, 8)
+            if entry["s"].done:
+                break
+        entry["text"] += delta
+        return delta, entry["text"]
 
 
 def pcm16(a):
@@ -129,6 +237,7 @@ class Handler(BaseHTTPRequestHandler):
         touch()
         if self.path == "/health":
             return self._json(200, {"ok": True, "tts": ARGS.tts_model, "stt": ARGS.stt_model, "llm": ARGS.llm_model,
+                                    "stream_stt": ARGS.stream_stt_model if VOX is not None else None,
                                     "idle_s": round(time.time() - LAST["t"])})
         if self.path.startswith("/v1/models"):
             return self._proxy(b"")
@@ -141,6 +250,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._speech(json.loads(self._body() or b"{}"))
             if self.path == "/v1/audio/transcriptions":
                 return self._transcribe()
+            if self.path.startswith("/v1/stt/stream"):
+                return self._stream_stt()
             if self.path.startswith("/v1/chat/completions") or self.path.startswith("/v1/completions"):
                 return self._proxy(self._body())
             self._json(404, {"error": "not found"})
@@ -210,6 +321,30 @@ class Handler(BaseHTTPRequestHandler):
             os.unlink(path)
         log("stt", f"{time.time()-t0:.3f}s", repr(text[:60]))
         self._json(200, {"text": text, "language": language})
+
+    def _stream_stt(self):
+        """/v1/stt/stream/open {delay_ms} → {id}; /<id>/feed (PCM s16le 16 kHz) → {delta, text};
+        /<id>/close → {delta, text} (the segment's final)."""
+        if VOX is None:
+            return self._json(404, {"error": "no streaming model loaded"})
+        parts = self.path.strip("/").split("/")
+        body = self._body()
+        if parts[-1] == "open":
+            req = json.loads(body or b"{}")
+            return self._json(200, {"id": on_vox(vox_open, req.get("delay_ms"))})
+        sid, action = parts[-2], parts[-1]
+        if sid not in VSESS:
+            return self._json(404, {"error": "unknown stream"})
+        t0 = time.time()
+        if action == "feed":
+            samples = np.frombuffer(body, dtype="<i2").astype(np.float32) / 32768.0
+            delta, text = on_vox(vox_feed, sid, samples)
+        elif action == "close":
+            delta, text = on_vox(vox_close, sid)
+            log("stt-stream final", f"{time.time()-t0:.3f}s", repr(text[:60]))
+        else:
+            return self._json(404, {"error": "unknown action"})
+        self._json(200, {"delta": delta, "text": text, "ms": round((time.time() - t0) * 1000)})
 
     def _proxy(self, body):
         conn = http.client.HTTPConnection("127.0.0.1", ARGS.llm_port, timeout=120)
@@ -287,7 +422,8 @@ def main():
     ap.add_argument("--port", type=int, default=8960)
     ap.add_argument("--llm-port", type=int, default=8961)
     ap.add_argument("--tts-model", default="mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16")
-    ap.add_argument("--stt-model", default="mlx-community/Qwen3-ASR-0.6B-8bit")
+    ap.add_argument("--stt-model", default="", help="a batch STT (e.g. mlx-community/Qwen3-ASR-0.6B-8bit); "
+                    "default none: Voxtral Realtime serves /v1/audio/transcriptions too")
     ap.add_argument("--llm-model", default="mlx-community/Qwen3.5-4B-MLX-8bit")
     ap.add_argument("--ref-audio", default=os.path.expanduser("~/agent-voice-spike/in/ref_24k.wav"))
     ap.add_argument("--ref-text", default="")
@@ -295,11 +431,16 @@ def main():
     ap.add_argument("--chunk-s", type=float, default=0.16)
     ap.add_argument("--idle-minutes", type=float, default=45)
     ap.add_argument("--no-llm", action="store_true")
+    ap.add_argument("--stream-stt-model", default=os.path.expanduser("~/relay-builds/agent-voice/models/voxtral-mini-4b-realtime-2602-4bit"),
+                    help="Voxtral Realtime (streaming transcription); empty to skip")
     ARGS = ap.parse_args()
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     if not ARGS.no_llm:
         threading.Thread(target=start_llm, daemon=True).start()
+    if ARGS.stream_stt_model and not os.path.isdir(ARGS.stream_stt_model):
+        log("no streaming model at", ARGS.stream_stt_model)
+        ARGS.stream_stt_model = ""
     load_models()
     threading.Thread(target=idle_watch, daemon=True).start()
     server = ThreadingHTTPServer((ARGS.host, ARGS.port), Handler)
