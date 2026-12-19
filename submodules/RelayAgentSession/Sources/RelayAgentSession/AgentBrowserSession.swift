@@ -140,6 +140,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
     public var stageWakeCap: TimeInterval = 0.5
     /// The last waits for a parked page to wake (debug state `stageWakes`).
     var stageWakes: [[String: Any]] = []
+    /// When a command last unparked the stage.
+    var stageUnparkedAt: Date?
     /// An agent page nobody drove for this long is closed (the chip goes).
     public var idlePageClose: TimeInterval = 300.0
     /// Another account is on screen (`suspendOffscreen`): commands are not claimed, so the bot hears
@@ -688,13 +690,25 @@ public final class AgentBrowserSession: AgentBrowserHost {
         task.cancelStoppedRun = false
         let wasParked = self.stage.isParked
         self.updateStageParking()
+        if wasParked {
+            self.stageUnparkedAt = Date()
+        }
+        // Another task's command just after the unpark wakes its page too: it was parked as long (review).
+        let wakes = wasParked || self.stageUnparkedAt.map { Date().timeIntervalSince($0) < self.stageWakeCap } ?? false
         task.lastActivity = Date()
         self.logCommand(task, command, "start")
         Task { @MainActor in
-            if wasParked {
+            var result: AgentBrowserResult
+            let epoch = task.epoch
+            if wakes {
                 await self.wakeStagedPage(task, command)
             }
-            var result = await self.run(task, command)
+            if epoch != task.epoch {
+                // Stopped or closed during the wait: answered as `execute` answers it (its own epoch is taken later).
+                result = self.endedBeforeRun(task, command)
+            } else {
+                result = await self.run(task, command)
+            }
             if self.cancelledIds.contains(command.id) {
                 if task.cancelStoppedRun, result.ok {
                     result = .failure("cancelled", "the bot cancelled this command; it stopped early (\(result.outcome))")
@@ -785,6 +799,17 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if self.stageWakes.count > 10 {
             self.stageWakes.removeFirst(self.stageWakes.count - 10)
         }
+    }
+
+    /// The answer for a command whose task was stopped or closed before it ran (as `execute` answers it).
+    func endedBeforeRun(_ task: AgentTask, _ command: AgentBrowserCommand) -> AgentBrowserResult {
+        task.runningOnOwnApp = false
+        if task.endedBy == "closed" {
+            var closed = AgentBrowserResult.failure("no_browser", "this task's page was closed before \(command.action) could run; open it again to go on")
+            closed.extra["task_closed"] = "closed"
+            return closed
+        }
+        return .failure("stopped", "the person stopped you before \(command.action) ran; you no longer have their browser. Ask in the chat before doing more.")
     }
 
     private func run(_ task: AgentTask, _ command: AgentBrowserCommand) async -> AgentBrowserResult {

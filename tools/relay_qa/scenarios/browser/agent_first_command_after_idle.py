@@ -24,23 +24,21 @@ def state(q):
     return q.setup("agent-browser", do="state").get("extra") or {}
 
 
-def after_pause(q, action, wakes_before):
+def after_pause(q, action):
     q.step("Idle 4 s (the stage parks after 2 s), then the bot's %s" % action)
     time.sleep(4.0)
     s = state(q)
-    staged = s.get("offscreen") and s.get("stage") == "offscreen"
-    if staged:
-        q.check(s.get("stageParked") is True, "the stage is parked after the pause (%s)" % s.get("stageParked"))
+    q.check(s.get("offscreen") and s.get("stage") == "offscreen",
+            "the agent's page is on the offscreen stage (offscreen=%s stage=%s)" % (s.get("offscreen"), s.get("stage")))
+    q.check(s.get("stageParked") is True, "the stage is parked after the pause (%s)" % s.get("stageParked"))
     cid = ask(q, url=None, action=action, task=TASK)
     expect_outcome(q, cid, "ok")
-    s = state(q)
-    wakes = s.get("stageWakes") or []
-    q.log("stageWakes %s" % wakes[-3:])
-    if staged:
-        q.check(len(wakes) > wakes_before and wakes[-1].get("action") == action,
-                "the %s waited for its parked page to wake (%s)" % (action, wakes[-1:] or "none"))
-        q.check((wakes[-1].get("ms") or 0) <= 500, "the wake wait is capped at 500 ms (%s ms)" % wakes[-1].get("ms"))
-    return len(wakes)
+    wakes = [w for w in (state(q).get("stageWakes") or []) if w.get("id") == cid]
+    q.log("stageWake %s" % wakes)
+    q.check(len(wakes) == 1, "the %s waited for its parked page to wake (%s)" % (action, wakes or "none"))
+    if wakes:
+        # The page answers at 500 ms, the native watchdog 150 ms later; scheduling adds a little.
+        q.check((wakes[0].get("ms") or 0) < 900, "the wake wait is capped (%s ms)" % wakes[0].get("ms"))
 
 
 def run(q):
@@ -54,9 +52,8 @@ def run(q):
     expect_outcome(q, cid, "ok")
     first = state(q)
     q.log("after open: offscreen=%s stage=%s parked=%s" % (first.get("offscreen"), first.get("stage"), first.get("stageParked")))
-    n = len(first.get("stageWakes") or [])
-    n = after_pause(q, "snapshot", n)
-    after_pause(q, "screenshot", n)
+    after_pause(q, "snapshot")
+    after_pause(q, "screenshot")
     q.shot("after-idle-commands")
     close = ask(q, url=None, action="close", task=TASK)
     expect_outcome(q, close, "ok")
