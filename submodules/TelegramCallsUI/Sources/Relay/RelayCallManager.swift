@@ -665,7 +665,10 @@ public final class RelayCallManager: PresentationCallManager {
 
     // MARK: Outgoing
 
-    public func requestCall(context: AccountContext, peerId: EnginePeer.Id, isVideo: Bool, endCurrentIfAny: Bool) -> RequestCallResult {
+    public func requestCall(context: AccountContext, peerId: EnginePeer.Id, isVideo requestedVideo: Bool, endCurrentIfAny: Bool) -> RequestCallResult {
+        // A voice bot (the calls plugin's `voice_bots`) is called by voice only, whatever asked for video (a video call
+        // bubble's call back).
+        let isVideo = requestedVideo && !MattermostSync.isRelayVoiceBot(accountId: context.account.id, peerId: peerId)
         if let alreadyInCallType = self.alreadyInCallType(), !endCurrentIfAny {
             return .alreadyInProgress(alreadyInCallType)
         }

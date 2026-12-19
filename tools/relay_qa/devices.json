@@ -364,6 +364,14 @@
       "size": "large",
       "person": "qa-rc3-full-android",
       "note": "rc-3 full-suite QA lane (Android), port 5690, AVD relay-api36; qa-rc3-full-android on mmdev (the UX re-check r2 uses it)"
+    },
+    "voice": {
+      "udid": "38AEBB2B-95F2-477C-B58B-ABAA0866F9B0",
+      "platform": "ios",
+      "model": "iPhone 17",
+      "size": "large",
+      "person": "voice-ios",
+      "note": "agent voice lane (relay/agent-voice, 2026-12-19); voice-ios on mmdev 8065"
     }
   },
   "matrix": {

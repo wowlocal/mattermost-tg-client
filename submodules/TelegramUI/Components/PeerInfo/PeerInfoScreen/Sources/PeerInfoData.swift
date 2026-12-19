@@ -2684,7 +2684,10 @@ func peerInfoHeaderButtons(peer: EnginePeer?, cachedData: CachedPeerData?, isOpe
         }
         var callsAvailable = false
         var videoCallsAvailable = false
-        if !user.isDeleted, user.botInfo == nil, !user.flags.contains(.isSupport) {
+        // MATTERMOST: a bot the calls plugin lists in `voice_bots` is called like a person (its agent answers), by voice
+        // only: MattermostSync sets its `voiceCallsAvailable` and never `videoCallsAvailable`.
+        let isRelayVoiceBot = user.botInfo != nil && MattermostBackend.isEnabled && (cachedData as? CachedUserData)?.voiceCallsAvailable == true
+        if !user.isDeleted, user.botInfo == nil || isRelayVoiceBot, !user.flags.contains(.isSupport) {
             if let cachedUserData = cachedData as? CachedUserData {
                 callsAvailable = cachedUserData.voiceCallsAvailable
                 videoCallsAvailable = cachedUserData.videoCallsAvailable

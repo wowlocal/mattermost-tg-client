@@ -762,6 +762,12 @@ enum RelayCallAudio {
                 self.isAudioDeviceDisabled = true
                 relayLog("audio: no audio device (RELAY_DEBUG_CALLS_NO_AUDIO_DEVICE)")
             }
+            // `RELAY_DEBUG_CALLS_MIC_FILE=<path>`: an audio file played into each call's microphone once it publishes
+            // (drives an agent call from a simulator with recorded speech).
+            if let path = ProcessInfo.processInfo.environment["RELAY_DEBUG_CALLS_MIC_FILE"], !path.isEmpty {
+                RelayRoomEngine.debugMicrophoneFile = URL(fileURLWithPath: path)
+                relayLog("audio: microphone file \(path) (RELAY_DEBUG_CALLS_MIC_FILE)")
+            }
             #endif
         } catch {
             relayLog("audio: prepare failed: \(error)")
