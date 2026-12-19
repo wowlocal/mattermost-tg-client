@@ -241,6 +241,18 @@ def run_case(bot, phone, case, bot_id, rounds):
                 r, v = bot.js(task, s["code"], ({} if "const marker" in s["code"] else {"marker": marker}))
                 cloud_out.append({"op": "js", "ok": r.get("ok") and v.get("ok", True) is not False, "runs_on": r.get("runs_on"),
                                   "error": r.get("error"), "detail": v.get("detail") or r.get("outcome"), "note": (r.get("note") or "")[:160]})
+                if v.get("expect"):
+                    marker = v["expect"]
+            elif s["op"] == "goto":
+                # the case's own navigation (a silent re-auth, a fresh load after a sign-in): skipping it read the old
+                # page's state (CLOU-001, CLOU-002 were this)
+                # a load even when the page is at that address already (navigate to the same URL keeps the document,
+                # and its scripts' state with it)
+                r, _ = bot.js(task, "setTimeout(() => location.assign(%s), 50); return {ok: true};" % json.dumps(s["url"]))
+                time.sleep(2.5)
+                cloud_out.append({"op": "goto", "ok": r.get("ok"), "runs_on": r.get("runs_on"), "error": r.get("error")})
+            elif s["op"] == "wait":
+                time.sleep(s.get("ms", 1000) / 1000.0)
         r, v = bot.js(task, case["probe"])
         cloud_out.append({"op": "probe", "ok": bool(v.get("signedIn")), "runs_on": r.get("runs_on"), "error": r.get("error"),
                           "detail": v.get("detail")})

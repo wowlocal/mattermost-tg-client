@@ -199,6 +199,7 @@ class Shadow:
         self.origins = {}          # origin -> {localStorage, sessionStorage, indexedDB, cacheStorage}
         self.pages = {}            # "bot/task" -> {url, pageState, phoneSignature, viewport, seq}
         self.hosts = set()
+        self.play_hosts = set()     # hosts in play outside the site (an identity provider): their cookies are carried
         self.last_sync = 0.0
         self.bytes_window = {}     # origin -> [(t, bytes)]
         self.over_budget = {}      # origin -> detail (only while the origin is over a budget)
@@ -207,9 +208,13 @@ class Shadow:
         if full:
             # a full sync carries every cookie of the page's hosts: the site's cookies are one jar on the phone
             self.cookies = {}
+        for h in d.get("hosts") or []:
+            h = (h or "").lower()
+            if h and not H.host_in_site(h, self.site) and len(self.play_hosts) < H.PLAY_HOSTS_LIMIT:
+                self.play_hosts.add(h)
         for c in d.get("cookies_up") or []:
             k = c.pop("key", None) or H.cookie_wire_key(c)
-            if H.in_site(c, self.site) or not self.site:
+            if not self.site or H.cookie_in_play(c, self.site, self.play_hosts):
                 self.cookies[k] = c
         for k in d.get("cookies_del") or []:
             self.cookies.pop(k, None)
@@ -243,7 +248,8 @@ class Shadow:
         self.last_sync = now()
 
     def bundle(self):
-        return {"cookies": list(self.cookies.values()), "origins": self.origins, "hosts": sorted(self.hosts)}
+        return {"cookies": list(self.cookies.values()), "origins": self.origins, "hosts": sorted(self.hosts),
+                "play_hosts": sorted(self.play_hosts)}
 
     def seed(self, final):
         """The phone's state as it will be after it takes a give-back's final state back (the cloud's cookies and
@@ -290,6 +296,7 @@ class Hold:
         self.pending_stops = set()     # page keys stopped while moving
         self.opening = []              # engine sessions a running takeover opened (closed if it is cut short)
         self.passkey = {}              # page key -> origin: the page asked for a passkey (WebAuthn), which is on the phone
+        self.play_hosts = set()        # hosts in play outside the site, from the bundle the takeover imported
         self.closed = {}               # page key -> {"state": export_state(...), "last"}: a task's page that ended in the
                                        # cloud (the bot's close, a Stop), for the give-back's mailbox
         # cloud-first (docs/relay-cloud-first.md)
@@ -492,7 +499,7 @@ class Cloud:
                     es = await self.engine.open(None, {"width": 402, "height": 874}, self.page_events(h, key), site=h.site)
                     h.opening.append(es)
                     t_ck = now()
-                    cookies = [c for c in bundle.get("cookies", []) if H.in_site(c, h.site)]
+                    cookies = [c for c in bundle.get("cookies", []) if H.cookie_in_play(c, h.site, bundle.get("play_hosts") or ())]
                     await es.set_cookies(cookies)
                 except Exception as e:
                     failed, why = "unavailable", f"{type(e).__name__}: {str(e)[:120]}"
@@ -505,7 +512,7 @@ class Cloud:
                 es = await self.engine.open(None, pg.get("viewport") or {"width": 402, "height": 874}, self.page_events(h, key),
                                             site=h.site)
                 h.opening.append(es)
-                imp = await H.import_state(es, bundle, url, pg.get("pageState"), site=h.site)
+                imp = await H.import_state(es, bundle, url, pg.get("pageState"), site=h.site, play_hosts=bundle.get("play_hosts") or ())
                 if imp.get("blocked"):
                     # the site's address is not one a cloud page may load: it will not continue here
                     failed, why = "refused", imp["blocked"]
@@ -530,7 +537,11 @@ class Cloud:
             h.state = "idle"
             self.note("kept_on_phone", user=h.user, site=h.site, failed=failed, detail=why or "nothing to open", ms=int((now() - t0) * 1000))
             return False
-        h.imported = {H.cookie_wire_key(c) for c in bundle.get("cookies", []) if H.in_site(c, h.site)}
+        h.imported = {H.cookie_wire_key(c) for c in bundle.get("cookies", []) if H.cookie_in_play(c, h.site, bundle.get("play_hosts") or ())}
+        h.play_hosts = set(bundle.get("play_hosts") or ())
+        if h.play_hosts:
+            self.note("play_hosts", user=h.user, site=h.site, hosts=len(h.play_hosts),
+                      cookies=sum(1 for c in bundle.get("cookies", []) if not H.in_site(c, h.site)))
         for key, es, imp in opened:
             h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": imp["partitions"], "fp": None, "last": now()}
         st, r = await self.plugin.route(h.user, h.site, h.epoch, "cloud", self.device_name, self.tier, reason)
@@ -547,7 +558,8 @@ class Cloud:
             await self.checkpoint(h, key)
         self.note("takeover", user=h.user, site=h.site, reason=reason, pages=len(h.pages), ms=int((now() - t0) * 1000),
                   since_hide_ms=int((now() - h.hide_at) * 1000) if h.hide_at else None,
-                  timings=[imp["timings"] for _, _, imp in opened])
+                  timings=[imp["timings"] for _, _, imp in opened],
+                  cookie_failed=[len(imp.get("cookie_failed") or []) for _, _, imp in opened])
         return True
 
     async def after_takeover(self, h):
@@ -605,7 +617,7 @@ class Cloud:
                 final["gen"] = int(now() * 1000)   # the jar's generation: the phone says which one it applied (the seed)
                 self.store.put_indexed("mail", h.user, h.site, final)
                 self.store.put("jar", h.user, h.site, {"cookies": final["cookies"], "origins": final["origins"], "t": now(),
-                                                       "gen": final["gen"]})
+                                                       "gen": final["gen"], "play_hosts": sorted(h.play_hosts)})
                 self.store.put_indexed("ckpt", h.user, h.site, self.ckpt_of(h, final))   # kept until the route is back
                 for key in list(h.pages):
                     await self.close_page(h, key)
@@ -658,7 +670,7 @@ class Cloud:
                 states.append((key, c["state"], True))
         for key, p in sorted(h.pages.items(), key=lambda kv: kv[1].get("last") or 0):
             try:
-                states.append((key, await H.export_state(p["es"], h.site, p.get("partitions")), False))
+                states.append((key, await H.export_state(p["es"], h.site, p.get("partitions"), getattr(h, "play_hosts", ())), False))
             except Exception as e:
                 self.note("export_failed", user=h.user, site=h.site, page=key, error=type(e).__name__)
         for key, st, ended in states:
@@ -724,7 +736,7 @@ class Cloud:
         if p:
             if keep:
                 try:
-                    st = await asyncio.wait_for(H.export_state(p["es"], h.site, p.get("partitions")), 15)
+                    st = await asyncio.wait_for(H.export_state(p["es"], h.site, p.get("partitions"), getattr(h, "play_hosts", ())), 15)
                     h.closed[key] = {"state": st, "last": p.get("last") or now()}
                 except (Exception, asyncio.TimeoutError) as e:
                     self.note("export_failed", user=h.user, site=h.site, page=key, error=type(e).__name__)
@@ -743,7 +755,7 @@ class Cloud:
         if not p:
             return
         try:
-            st = await H.export_state(p["es"], h.site, p.get("partitions"))
+            st = await H.export_state(p["es"], h.site, p.get("partitions"), getattr(h, "play_hosts", ()))
         except Exception:
             return
         fp = H.fingerprint(st)
@@ -1066,7 +1078,7 @@ class Cloud:
                 es = await self.engine.open(None, {"width": 402, "height": 874}, self.page_events(h, key), site=h.site)
                 sh = self.shadows.get((h.user, h.site))
                 bundle = sh.bundle() if sh and (sh.cookies or sh.origins) else (self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
-                cookies = [c for c in bundle.get("cookies", []) if H.in_site(c, h.site)]
+                cookies = [c for c in bundle.get("cookies", []) if H.cookie_in_play(c, h.site, bundle.get("play_hosts") or ())]
                 await es.set_cookies(cookies)
             except Exception as e:
                 if es is not None:

@@ -323,6 +323,16 @@ async def main():
     sh.bytes_window.clear()
     sh.merge("bot1/t1", {"origins": {"https://www.example.com": {"ls_del": ["k"]}}}, False, 10)
     t.check("the over-budget flag clears when the origin is back under", over and not sh.over_budget, sh.over_budget)
+    # 9b. hosts in play (an identity provider the page went through): its cookies are carried, a bare TLD never
+    sh = RC.Shadow("u1", SITE)
+    sh.merge("bot1/t1", {"hosts": ["www.example.com", "idp.login.test"],
+                         "cookies_up": [{"name": "sid", "value": "a", "domain": "www.example.com", "path": "/"},
+                                        {"name": "idp", "value": "b", "domain": ".login.test", "path": "/"},
+                                        {"name": "tld", "value": "c", "domain": ".test", "path": "/"},
+                                        {"name": "ads", "value": "d", "domain": "ads.other.test", "path": "/"}]}, True, 10)
+    names = sorted(c["name"] for c in sh.cookies.values())
+    t.check("the identity provider's cookie is carried, a TLD's and an unrelated host's are not", names == ["idp", "sid"], names)
+    t.check("the bundle names the hosts in play", sh.bundle()["play_hosts"] == ["idp.login.test"], sh.bundle()["play_hosts"])
     c = make_cloud()
     for i in range(RC.SHADOWS_PER_PERSON + 5):
         c.shadow("u1", f"s{i}.example")
