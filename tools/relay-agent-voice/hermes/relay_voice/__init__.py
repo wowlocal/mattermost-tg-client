@@ -81,6 +81,7 @@ class Request:
         self.created = time.time()
         self.cancelled = False
         self.done = False
+        self.finished = False  # a final answer reached the caller
         self.text: list[str] = []
 
     def put(self, **event) -> None:
@@ -97,6 +98,11 @@ class VoiceBridge:
         self.lock = threading.Lock()
         self.server: ThreadingHTTPServer | None = None
         self.names: dict[str, str] = {}
+        self.stopped = threading.Event()
+        # requests the call gave up on (cancel, timeout, hang-up): their turn is blocked if it has not started,
+        # and its tools are blocked if it has, so an abandoned «book it» never runs behind the person's back
+        self.abandoned: set[str] = set()
+        self.abandoned_sessions: set[str] = set()
 
     # --- config
     def settings(self) -> dict:
@@ -115,6 +121,9 @@ class VoiceBridge:
     def key(self) -> str:
         path = Path(os.path.expanduser(self.settings().get("key_file") or DEFAULT_KEY))
         try:
+            if path.stat().st_mode & 0o077:
+                logger.warning("relay_voice: %s must be mode 600; the bridge refuses requests", path)
+                return ""
             return path.read_text().strip()
         except OSError:
             return ""
@@ -124,9 +133,20 @@ class VoiceBridge:
 
     # --- lifecycle
     def start(self) -> None:
-        if not self.gateway_live():
+        """Listen once this process has a live gateway. On a cold gateway start plugins load before the gateway
+        publishes its message injector, so wait for it (up to 10 min) instead of deciding at load time; a CLI process
+        (``hermes chat``) never gets one and never listens."""
+        def wait_then_listen():
+            for _ in range(300):
+                if self.stopped.is_set():
+                    return
+                if self.gateway_live():
+                    return self._listen()
+                time.sleep(2)
             logger.info("relay_voice: no live gateway in this process, the bridge stays off")
-            return
+        threading.Thread(target=wait_then_listen, name="relay_voice-start", daemon=True).start()
+
+    def _listen(self) -> None:
         port = int(self.settings().get("port") or DEFAULT_PORT)
         bridge = self
 
@@ -169,6 +189,7 @@ class VoiceBridge:
         logger.info("relay_voice: voice bridge on 127.0.0.1:%s", port)
 
     def unload(self) -> None:
+        self.stopped.set()
         if self.server is not None:
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             self.server.server_close()
@@ -225,10 +246,56 @@ class VoiceBridge:
             pass
         return (values.get("MATTERMOST_URL") or "").rstrip("/"), values.get("MATTERMOST_TOKEN") or ""
 
+    def session_key_for(self, user: str, channel: str) -> str | None:
+        """The person's most recent session in this DM with the bot. With topic sessions (relay_browser) every
+        top-level DM post is its own session and the bare DM key usually holds none, so an origin injection would be
+        refused or land outside their conversation; the newest session is the conversation they are in."""
+        try:
+            owner = (getattr(self.ctx._manager, "_gateway_message_injector", None) or (None, None))[0]
+            store = getattr(owner, "session_store", None)
+            entries = store.list_sessions() if store is not None else []
+        except Exception:  # noqa: BLE001
+            return None
+        needle = f":mattermost:dm:{channel}"
+        for e in entries:  # newest first
+            key = str(getattr(e, "session_key", "") or "")
+            if needle not in key:
+                continue
+            origin = getattr(e, "origin", None)
+            uid = getattr(origin, "user_id", None) if origin is not None else None
+            if uid and uid != user:
+                continue
+            return key
+        return None
+
+    def dm_of(self, user: str, channel: str) -> bool:
+        """Defence in depth: the channel is the DM between this person and the bot (whoever holds the bridge key
+        cannot aim a turn at another chat)."""
+        try:
+            import urllib.request
+            base, token = self.credentials()
+            if not base or not token:
+                return True  # no credentials to check with: the gateway's own checks still apply
+            req = urllib.request.Request(f"{base}/api/v4/channels/{urllib.parse.quote(channel)}",
+                                         headers={"Authorization": f"Bearer {token}"})
+            with urllib.request.urlopen(req, timeout=5) as r:
+                ch = json.loads(r.read())
+            return ch.get("type") == "D" and user in str(ch.get("name") or "").split("__")
+        except Exception:  # noqa: BLE001
+            return False
+
+    def abandon(self, req: "Request") -> None:
+        with self.lock:
+            self.abandoned.add(req.rid)
+            if req.session_id:
+                self.abandoned_sessions.add(req.session_id)
+
     def ask(self, h, body: dict) -> None:
         user, channel, text = str(body.get("user_id") or ""), str(body.get("channel_id") or ""), str(body.get("text") or "")
         if not re.fullmatch(r"[a-z0-9]{26}", user) or not re.fullmatch(r"[a-z0-9]{26}", channel) or not text.strip():
             return self.reply(h, 400, {"code": "bad_request", "message": "user_id, channel_id and text are required"})
+        if not self.dm_of(user, channel):
+            return self.reply(h, 403, {"code": "unauthorized", "message": "not this person's DM with the bot"})
         language = "en" if str(body.get("language") or "ru").startswith("en") else "ru"
         rid = uuid.uuid4().hex[:12]
         req = Request(rid, str(body.get("call_id") or ""), language)
@@ -238,8 +305,12 @@ class VoiceBridge:
         content = f"{text.strip()} (voice-call {rid})"
         if context:
             req.context = context
+        key = self.session_key_for(user, channel)
         try:
-            ok = bool(self.ctx.inject_message(content, origin=self.origin(user, channel)))
+            if key:
+                ok = bool(self.ctx.inject_message(content, session_key=key))
+            else:
+                ok = bool(self.ctx.inject_message(content, origin=self.origin(user, channel)))
         except Exception as e:  # noqa: BLE001
             logger.warning("relay_voice: inject_message failed: %s", e)
             ok = False
@@ -285,11 +356,16 @@ class VoiceBridge:
                     ev = req.events.get(timeout=min(left, 15))
                 except queue.Empty:
                     if req.session_id is None and time.time() - req.created > 45:
-                        send({"type": "error", "code": "busy", "message": "the turn did not start (another turn may be running)"})
+                        # admitted but never started: another turn holds the chat, or the gateway refused it at
+                        # dispatch (authorization is rechecked there)
+                        send({"type": "error", "code": "not_started", "message": "the agent did not take the request "
+                              "(busy with another turn, or not allowed to answer this person)"})
                         break
                     send({"type": "keepalive"})
                     continue
                 send(ev)
+                if ev.get("type") == "final":
+                    req.finished = True
                 if ev.get("type") in ("final", "error"):
                     break
             h.wfile.write(b"0\r\n\r\n")
@@ -297,6 +373,8 @@ class VoiceBridge:
         except (BrokenPipeError, ConnectionResetError):
             req.cancelled = True
         finally:
+            if not req.finished:
+                self.abandon(req)
             req.done = True
             with self.lock:
                 self.requests.pop(rid, None)
@@ -311,8 +389,9 @@ class VoiceBridge:
             return self.reply(h, 404, {"code": "not_found"})
         req.put(type="error", code="cancelled", message="cancelled by the caller")
         req.cancelled = True
-        # The turn itself runs to its end (Hermes offers plugins no stop for a messaging turn); its reply still
-        # lands in the chat, the call no longer waits for it.
+        # Stop it through the hooks: a turn that has not started is blocked in pre_llm_call, and the tools of one
+        # that runs are blocked in pre_tool_call (its last words may still post in the chat).
+        self.abandon(req)
         self.reply(h, 200, {"ok": True})
 
     # --- hooks (run on the agent's threads)
@@ -327,6 +406,9 @@ class VoiceBridge:
         if not m:
             return None
         with self.lock:
+            if m.group(1) in self.abandoned:
+                self.abandoned_sessions.add(str(session_id))
+                return {"action": "block", "message": "Запрос из звонка отменён."}
             req = self.requests.get(m.group(1))
             if req is None:
                 return None
@@ -341,12 +423,25 @@ class VoiceBridge:
         return {"context": note}
 
     def pre_tool_call(self, tool_name=None, args=None, session_id=None, **_):
+        try:
+            return self._pre_tool_call(tool_name, args, session_id)
+        except Exception:  # noqa: BLE001 - a raising pre_tool_call blocks the tool: never let progress words do that
+            logger.debug("relay_voice: progress failed", exc_info=True)
+            return None
+
+    def _pre_tool_call(self, tool_name, args, session_id):
+        if session_id is not None and str(session_id) in self.abandoned_sessions:
+            return {"action": "block", "message": "The person cancelled this request in the voice call; stop and "
+                    "say in one line that it was not done."}
         req = self._req_for_session(session_id)
         if req is None:
             return None
         words = next((w for rx, w in PROGRESS if rx.search(str(tool_name or ""))), "работаю")
         if tool_name == "client_browser_open" and isinstance(args, dict) and args.get("url"):
-            host = urllib.parse.urlparse(str(args["url"])).hostname or ""
+            try:
+                host = urllib.parse.urlparse(str(args["url"])).hostname or ""
+            except ValueError:
+                host = ""
             if host:
                 words = f"открываю {host.removeprefix('www.')}"
         if req.language == "en":
@@ -375,6 +470,8 @@ class VoiceBridge:
             self.by_session.pop(str(session_id), None)
 
     def on_session_end(self, session_id=None, completed=None, failed=None, interrupted=None, **_):
+        with self.lock:
+            self.abandoned_sessions.discard(str(session_id))
         req = self._req_for_session(session_id)
         if req is None:
             return

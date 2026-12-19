@@ -163,9 +163,21 @@ class Caller:
                 asyncio.ensure_future(self.listen(track))
 
         await self.room.connect(body["url"], body["token"])
-        track = rtc.LocalAudioTrack.create_audio_track("microphone", self.source)
-        await self.room.local_participant.publish_track(track, rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE))
-        asyncio.ensure_future(self.pump())
+
+        async def publish():
+            # Relay publishes its microphone only after the answer; --mic-delay mimics a client that is late or has none
+            await asyncio.sleep(self.args.mic_delay)
+            track = rtc.LocalAudioTrack.create_audio_track("microphone", self.source)
+            await self.room.local_participant.publish_track(track, rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE))
+            emit("mic_published")
+            asyncio.ensure_future(self.pump())
+
+        if self.args.mic_delay < 0:
+            emit("mic_never")
+        elif self.args.mic_delay == 0:
+            await publish()
+        else:
+            asyncio.ensure_future(publish())
         await asyncio.wait_for(self.agent_joined.wait(), 30)
 
     async def pump(self):
@@ -363,10 +375,11 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--user", default="voice-peer")
     ap.add_argument("--bot", default="agent-browser")
-    ap.add_argument("--scenario", default="all", choices=["latency", "bargein", "backchannel", "task", "all"])
+    ap.add_argument("--scenario", default="all", choices=["latency", "bargein", "backchannel", "task", "greeting", "all"])
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--cache", default=os.path.expanduser("~/relay-builds/agent-voice/peer-clips"))
     ap.add_argument("--out")
+    ap.add_argument("--mic-delay", type=float, default=0.0, help="publish the microphone S seconds late (<0: never)")
     args = ap.parse_args()
     OUT = Path(args.out) if args.out else None
     clips = {k: synth(k, v, Path(args.cache)) for k, v in UTTERANCES.items()}
@@ -375,6 +388,9 @@ async def main():
     await c.ring()
     greet = await c.wait_audible(time.monotonic() - 0.01, timeout=15)
     emit("greeting", audible=bool(greet))
+    if args.scenario == "greeting":
+        await c.hangup()
+        return
     summary = {}
     try:
         if args.scenario in ("latency", "all"):

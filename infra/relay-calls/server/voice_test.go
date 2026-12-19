@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/mattermost/mattermost/server/public/model"
 )
@@ -97,5 +98,20 @@ func TestVoiceBotsSettingDropsDeactivatedBots(t *testing.T) {
 	h.setVoiceBots(t, "vitalik")
 	if len(h.p.voiceBotIDs()) != 0 {
 		t.Fatal("a deactivated bot stays listed")
+	}
+}
+
+func TestVoiceBotCreatedLaterBecomesCallable(t *testing.T) {
+	h := newHarness(t)
+	alice := h.user("alice")
+	h.setVoiceBots(t, "vitalik")
+	if len(h.p.voiceBotIDs()) != 0 {
+		t.Fatal("an unknown name resolved")
+	}
+	agent := h.bot("vitalik")
+	h.clock.Advance(2 * time.Minute)
+	call := decodeJoin(t, invoke(h.p, alice, "POST", ringPath(h.channel("D", alice, agent)), `{"device_id":"a1"}`)).Call
+	if call.Invitees[agent] != inviteeRinging {
+		t.Fatalf("the bot created after the setting does not ring: %+v", call.Invitees)
 	}
 }

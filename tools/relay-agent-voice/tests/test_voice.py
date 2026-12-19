@@ -155,12 +155,22 @@ class BridgeTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.key = Path(self.tmp.name) / "bridge.key"
         self.key.write_text("secret-key")
+        os.chmod(self.key, 0o600)
         self.port = 18962 + os.getpid() % 500
         self.ctx = FakeCtx()
         self.bridge = relay_voice.VoiceBridge(self.ctx, None)
         self.bridge.settings = lambda: {"port": self.port, "key_file": str(self.key), "timeout_s": 20}
         self.bridge.lookup_username = lambda user: "voice-ios"
+        self.dm_ok = True
+        self.bridge.dm_of = lambda user, channel: self.dm_ok  # never reaches a server
         self.bridge.start()
+        import socket
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", self.port), timeout=0.2).close()
+                break
+            except OSError:
+                threading.Event().wait(0.05)
 
     def tearDown(self):
         self.bridge.unload()
@@ -217,6 +227,49 @@ class BridgeTests(unittest.TestCase):
             self.post("/v1/ask", {"user_id": "a" * 26, "channel_id": "b" * 26, "text": "x"})
         self.assertEqual(e.exception.code, 403)
         self.assertEqual(json.loads(e.exception.read())["code"], "unauthorized")
+
+    def test_not_the_persons_dm_is_refused(self):
+        self.dm_ok = False
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.post("/v1/ask", {"user_id": "a" * 26, "channel_id": "b" * 26, "text": "x"})
+        self.assertEqual(e.exception.code, 403)
+        self.assertEqual(self.ctx.injected, [])
+
+    def test_a_readable_key_file_refuses_everything(self):
+        os.chmod(self.key, 0o644)
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.post("/v1/ask", {}, key="secret-key")
+        self.assertEqual(e.exception.code, 401)
+
+    def test_cancelled_requests_are_blocked(self):
+        out = []
+
+        def ask():
+            r = self.post("/v1/ask", {"user_id": "a" * 26, "channel_id": "b" * 26, "text": "Забронируй отель"})
+            for line in r:
+                out.append(json.loads(line))
+
+        t = threading.Thread(target=ask)
+        t.start()
+        for _ in range(100):
+            if out:
+                break
+            threading.Event().wait(0.02)
+        rid = out[0]["request_id"]
+        content = self.ctx.injected[0][0]
+        self.post("/v1/cancel", {"request_id": rid}).read()
+        t.join(10)
+        self.assertEqual(out[-1]["code"], "cancelled")
+        # the turn starts after the cancel: blocked before any model call
+        self.assertEqual(self.bridge.pre_llm_call(session_id="s7", user_message=content)["action"], "block")
+        # and its tools are blocked too
+        self.assertEqual(self.bridge.pre_tool_call(tool_name="client_browser_click", args={}, session_id="s7")["action"], "block")
+        self.bridge.on_session_end(session_id="s7", completed=True)
+        self.assertIsNone(self.bridge.pre_tool_call(tool_name="client_browser_click", args={}, session_id="s7"))
+
+    def test_bad_url_never_breaks_a_tool(self):
+        self.bridge.by_session["s5"] = self.mod.Request("r", "c", "ru")
+        self.assertIsNone(self.bridge.pre_tool_call(tool_name="client_browser_open", args={"url": "http://[::1/x"}, session_id="s5"))
 
     def test_other_sessions_are_ignored(self):
         self.assertIsNone(self.bridge.pre_llm_call(session_id="s9", user_message="обычное сообщение"))

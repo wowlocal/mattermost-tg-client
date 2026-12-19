@@ -91,8 +91,12 @@ type Plugin struct {
 
 	pending sync.WaitGroup
 
-	// voiceBots are the resolved user ids of configuration.VoiceBots (bots only), guarded by mu.
-	voiceBots map[string]bool
+	// voiceBots are the resolved user ids of configuration.VoiceBots (bots only), guarded by mu. When an entry did
+	// not resolve (a bot created after the setting, a failed lookup at activation), it is retried at most once a
+	// minute on the next call request.
+	voiceBots         map[string]bool
+	voiceBotsMissing  bool
+	voiceBotsResolved time.Time
 }
 
 func main() { plugin.ClientMain(&Plugin{}) }
@@ -170,8 +174,9 @@ func (p *Plugin) OnConfigurationChange() error {
 			return errors.New("LiveKitURL must be an HTTPS or WSS URL without credentials (HTTP or WS only for a loopback host)")
 		}
 	}
-	voiceBots := p.resolveVoiceBots(c.VoiceBots)
+	voiceBots, missing := p.resolveVoiceBots(c.VoiceBots)
 	p.mu.Lock()
+	p.voiceBotsMissing, p.voiceBotsResolved = missing, p.clock()
 	sender, voipErr := newAPNsSender(c, p.apnsClient)
 	p.config = c
 	p.voiceBots = voiceBots
@@ -216,6 +221,7 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 		fail(w, http.StatusServiceUnavailable, "Calling is not configured on this server.")
 		return
 	}
+	p.refreshVoiceBots()
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	switch parts[0] {
 	case "config":
@@ -299,8 +305,9 @@ func (p *Plugin) participantAllowed(channelID, identity string) bool {
 
 // resolveVoiceBots turns the VoiceBots setting into the ids of the active bots it names; anything else is
 // skipped with a warning (a person must never be callable "as a bot", and a typo must not open a human).
-func (p *Plugin) resolveVoiceBots(setting string) map[string]bool {
+func (p *Plugin) resolveVoiceBots(setting string) (map[string]bool, bool) {
 	bots := map[string]bool{}
+	missing := false
 	for _, entry := range strings.FieldsFunc(setting, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' || r == ';' }) {
 		entry = strings.TrimPrefix(strings.TrimSpace(entry), "@")
 		if entry == "" {
@@ -315,11 +322,21 @@ func (p *Plugin) resolveVoiceBots(setting string) map[string]bool {
 		}
 		if appErr != nil || user == nil || user.DeleteAt != 0 || !user.IsBot {
 			p.API.LogWarn("Relay Calls: a VoiceBots entry is not an active bot and stays uncallable", "entry", entry)
+			missing = true
 			continue
 		}
 		bots[user.Id] = true
 	}
-	return bots
+	return bots, missing
+}
+
+// refreshVoiceBots retries unresolved VoiceBots entries at most once a minute (caller holds mu).
+func (p *Plugin) refreshVoiceBots() {
+	if !p.voiceBotsMissing || p.clock().Sub(p.voiceBotsResolved) < time.Minute {
+		return
+	}
+	p.voiceBots, p.voiceBotsMissing = p.resolveVoiceBots(p.config.VoiceBots)
+	p.voiceBotsResolved = p.clock()
 }
 
 func (p *Plugin) isVoiceBot(userID string) bool { return p.voiceBots[userID] }

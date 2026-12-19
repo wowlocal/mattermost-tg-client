@@ -187,10 +187,10 @@ class LocalSpeechStream(stt.RecognizeStream):
         sid, self._sid = self._sid, None
         if final and self._text.strip():
             # The session's drain (~0.3 s) holds the last words (the model lags the audio by delay_ms); wait for it,
-            # but never longer than 0.8 s: then the running text is the final and the drain finishes in the background.
+            # but never longer than 1.5 s: then the running text is the final and the drain finishes in the background.
             running, self._text = self._text.strip(), ""
             task = asyncio.ensure_future(self._post(f"/{sid}/close"))
-            done, _ = await asyncio.wait([task], timeout=0.8)
+            done, _ = await asyncio.wait([task], timeout=1.5)
             text = running
             if task in done and not task.exception():
                 text = (task.result().get("text") or "").strip() or running

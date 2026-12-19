@@ -154,6 +154,8 @@ class SmartTurnStream:
                     fut.set_exception(e)
                 return
             self._d.last_probability = p
+            if fut.cancelled():
+                return  # the person resumed talking: no prediction, and no backchannel over them
             if not fut.done():
                 fut.set_result(TurnDetectionEvent(type="eot_prediction", end_of_turn_probability=p,
                                                   last_speaking_time=self._last_speaking or requested,

@@ -126,7 +126,24 @@ The turn's reply is also posted in the DM as usual, so what was done stays in th
 
 ## Measured (dev, 2026-12-19)
 
-See "Results" at the end (filled from `~/relay-builds/agent-voice/results/`).
+Scripted caller (`voice_peer.py --scenario all`, run 10: `~/relay-builds/agent-voice/results/run10.jsonl`), mmdev
+LiveKit on the mini, worker on the mini, every model a stand-in on Mojo (Voxtral Realtime 4B, Qwen3.5-4B, Qwen3-TTS
+0.6B). Russian utterances synthesised with the open TTS.
+
+| What | Result |
+| --- | --- |
+| Caller stops talking → first audible reply, as the caller receives it | median **1.72 s** (1.52–2.22, n=4) |
+| …of which, in the worker: VAD end of speech → agent speaking | ~1.0–1.6 s for a direct answer |
+| End of turn (VAD 0.25 s + endpointing 0.2 s + Voxtral drain ~0.3 s) | ~0.7 s |
+| Talker first token / TTS first audio | median 0.38 s / 0.14 s |
+| **Barge-in**: caller starts speaking over the agent → agent's audio paused (worker) | median **0.17 s** (0.15–0.20, n=6) |
+| Barge-in as the caller hears it (the agent's audio has ended) | within ≤0.02 s of the caller's speech reaching LiveKit in all 4 rounds (the pause lands in a phrase gap; this measure is an upper bound only to ±0.3 s) |
+| «Угу.» over the agent's speech | 3/3 resumed, the turn not taken |
+| Ring → agent in the room | ~2.8 s from the ring (0.8 s of it is the deliberate ring) |
+| ask_agent → Hermes (dev fallback, real model, web tools) | progress words in ~6 s, results in ~10–30 s; «стоп» cancels |
+
+Production (managed Stack M2) replaces three Mojo models with Mistral/Cerebras/DeepInfra; the research estimate is
+1.2–1.8 s (tech-research §0.10.3). The dev numbers include Mojo's shared GPU (all three models on one M4 Max).
 
 ## Production notes
 

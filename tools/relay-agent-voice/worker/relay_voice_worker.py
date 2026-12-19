@@ -27,6 +27,7 @@ import re
 import signal
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 import aiohttp
@@ -58,12 +59,15 @@ DEFAULT_CONFIG = {
     "bridge": {"url": "http://127.0.0.1:8962"},
     "smart_turn_model": "~/relay-builds/agent-voice/models/smart-turn-v3/smart-turn-v3.2-cpu.onnx",
     "turn": {"vad_silence_s": 0.25, "min_endpointing_s": 0.2, "max_endpointing_s": 2.0, "threshold": 0.5},
-    "interruption": {"min_duration_s": 0.2, "false_interruption_timeout_s": 1.0},
+    "interruption": {"min_duration_s": 0.2, "false_interruption_timeout_s": 0.8},
     "preemptive_generation": True,
     "backchannels": True,
     "answer_delay_s": 0.8,
     "max_call_minutes": 30,
     "log_dir": "~/relay-builds/agent-voice/calls",
+    "log_retention_days": 14,
+    # who may call (usernames or user ids); empty = anyone who has a DM with the bot. Production: the owner.
+    "allowed_callers": [],
 }
 
 # Words a listener says to show they follow; while the agent speaks they never take the turn.
@@ -71,7 +75,13 @@ USER_BACKCHANNELS = {
     "угу", "ага", "ага ага", "да", "да да", "да-да", "так", "ну", "ну да", "мм", "м", "хм", "ок", "окей",
     "понятно", "ясно", "конечно", "угу угу", "ну-ну", "uh-huh", "mhm", "mm", "yeah", "yes", "ok", "okay", "right", "sure",
 }
+# Of those, the ones that never answer a question: right after the agent finished (it may have asked something),
+# only these are dropped; «да», «ок», «конечно» then are answers.
+LISTENER_ONLY = {"угу", "ага", "ага ага", "угу угу", "мм", "м", "хм", "ну-ну", "uh-huh", "mhm", "mm"}
 AGENT_BACKCHANNELS = {"ru": ["Угу.", "Ага.", "Так.", "Да-да."], "en": ["Mhm.", "Uh-huh.", "Right.", "Yeah."]}
+# Played while a long ask_agent runs and the line is quiet (no model in the loop).
+AGENT_FILLERS = {"ru": ["Ещё смотрю, секунду.", "Так, почти готово.", "Секунду, ещё работаю."],
+                 "en": ["Still on it, one moment.", "Almost there.", "One more moment."]}
 
 INSTRUCTIONS_RU = """Ты — {name}, помощник человека в мессенджере Relay. Сейчас вы говорите по телефону: это живой голосовой звонок, \
 он тебя слышит, ты отвечаешь голосом.
@@ -105,35 +115,79 @@ def norm_words(text: str) -> str:
     return re.sub(r"[^\w\s-]", " ", (text or "").lower().replace("ё", "е")).strip()
 
 
-def is_backchannel(text: str) -> bool:
+def is_backchannel(text: str, words: set = USER_BACKCHANNELS) -> bool:
     t = " ".join(norm_words(text).split())
-    return bool(t) and (t in USER_BACKCHANNELS or (len(t.split()) <= 2 and all(w in USER_BACKCHANNELS for w in t.split())))
+    return bool(t) and (t in words or (len(t.split()) <= 2 and all(w in words for w in t.split())))
 
 
 def install_backchannel_rule() -> None:
-    """While the agent's speech is paused by overlapping speech, a turn that is only «угу»/«да» does not take
-    the floor: it is dropped like a too-short turn, and LiveKit's false-interruption timer resumes the speech."""
+    """A listener's «угу»/«да» over the agent's speech never takes the floor (LiveKit's own backchannel detection
+    is Cloud-only). Three patches on AgentActivity:
+
+    - the final «угу» does not interrupt the agent's speech (it pauses on the VAD, then resumes);
+    - a turn that is only a backchannel while the agent's reply is still playing or paused is dropped like a
+      too-short turn, and paused speech resumes at once;
+    - real words while the speech is paused («подожди», «стоп») cancel the resume timer, so the agent stays quiet
+      until the turn commits instead of resuming and being cut again.
+    """
     from livekit.agents.voice.agent_activity import AgentActivity
 
     if getattr(AgentActivity, "_relay_backchannel_rule", False):
         return
-    original = AgentActivity.on_end_of_turn
+    original_end = AgentActivity.on_end_of_turn
+    original_interrupt = AgentActivity._interrupt_by_audio_activity
+    original_interim = AgentActivity.on_interim_transcript
+    original_agent_end = AgentActivity._on_end_of_agent_speech
+
+    def _on_end_of_agent_speech(self, *a, **kw):
+        self._relay_agent_ended_at = time.time()
+        return original_agent_end(self, *a, **kw)
+
+    def live_speech(self):
+        sp = self._current_speech
+        return sp if (sp is not None and not sp.interrupted and sp.allow_interruptions and not sp.done()) else None
 
     def on_end_of_turn(self, info):
         try:
-            speech = self._current_speech
-            if (speech is not None and not speech.interrupted and speech.allow_interruptions
-                    and self._paused_speech is not None and is_backchannel(info.new_transcript)):
+            just_spoke = time.time() - getattr(self, "_relay_agent_ended_at", 0.0) < 3.0
+            if ((live_speech(self) is not None and is_backchannel(info.new_transcript))
+                    or (just_spoke and is_backchannel(info.new_transcript, LISTENER_ONLY))):
                 logger.info("user backchannel while the agent speaks, keeping the floor: %r", info.new_transcript)
+                self._refused_preemptive_info = None
                 self._cancel_preemptive_generation()
-                # resume now rather than after the false-interruption timeout: «угу» is not a pause for thought
-                self._start_false_interruption_timer(0.05)
+                if self._paused_speech is not None:
+                    self._start_false_interruption_timer(0.05)
                 return False
         except Exception:  # noqa: BLE001 - never break the session over the rule
             logger.exception("backchannel rule failed")
-        return original(self, info)
+        return original_end(self, info)
+
+    def _interrupt_by_audio_activity(self):
+        try:
+            rec = self._audio_recognition
+            text = rec._current_transcript if rec is not None else ""
+            if text and is_backchannel(text) and live_speech(self) is not None:
+                return None
+        except Exception:  # noqa: BLE001
+            logger.exception("backchannel rule failed")
+        return original_interrupt(self)
+
+    def on_interim_transcript(self, ev, *, speaking=None):
+        result = original_interim(self, ev, speaking=speaking)
+        try:
+            text = ev.alternatives[0].text if ev.alternatives else ""
+            words = norm_words(text)
+            if (self._paused_speech is not None and len(words) >= 5 and not is_backchannel(text)
+                    and not any(b.startswith(words) for b in USER_BACKCHANNELS)):
+                self._cancel_false_interruption_timer()
+        except Exception:  # noqa: BLE001
+            logger.exception("backchannel rule failed")
+        return result
 
     AgentActivity.on_end_of_turn = on_end_of_turn
+    AgentActivity._interrupt_by_audio_activity = _interrupt_by_audio_activity
+    AgentActivity.on_interim_transcript = on_interim_transcript
+    AgentActivity._on_end_of_agent_speech = _on_end_of_agent_speech
     AgentActivity._relay_backchannel_rule = True
 
 
@@ -191,7 +245,7 @@ class Mattermost:
                 raise RuntimeError(f"{method} {path}: HTTP {r.status} {str(data)[:200]}")
             return data
 
-    async def websocket(self, on_event) -> None:
+    async def websocket(self, on_event, on_connect=None) -> None:
         ws_url = self.url.replace("http", "ws", 1) + "/api/v4/websocket"
         backoff = 1
         while True:
@@ -201,6 +255,8 @@ class Mattermost:
                     await ws.send_json({"seq": 1, "action": "authentication_challenge", "data": {"token": self.token}})
                     logger.info("websocket connected as @%s", self.me.get("username"))
                     backoff = 1
+                    if on_connect is not None:
+                        asyncio.ensure_future(on_connect())
                     async for msg in ws:
                         if msg.type != aiohttp.WSMsgType.TEXT:
                             continue
@@ -238,19 +294,22 @@ class VoiceAgent(Agent):
     async def llm_node(self, chat_ctx, tools, model_settings):
         """Some open-model chat templates (Qwen3.5) refuse a system message after the first turn, which LiveKit adds
         for tool updates and deferred replies: those become a user-side note in place."""
-        ctx = chat_ctx.copy()
-        seen_other = False
-        for item in ctx.items:
-            role = getattr(item, "role", None)
-            if getattr(item, "type", "message") != "message" or role is None:
-                seen_other = True
-                continue
-            if role in ("system", "developer") and seen_other:
-                item.role = "user"
-                item.content = ["(служебная заметка, не слова человека) " + " ".join(
-                    c if isinstance(c, str) else "" for c in item.content)]
-            elif role not in ("system", "developer"):
-                seen_other = True
+        ctx = chat_ctx
+        if self.call.cfg["llm"].get("provider", "local") == "local":
+            ctx = chat_ctx.copy()
+            note = "(служебная заметка, не слова человека) " if self.call.lang.startswith("ru") else "(note, not the person's words) "
+            seen_other = False
+            for i, item in enumerate(ctx.items):
+                role = getattr(item, "role", None)
+                if getattr(item, "type", "message") != "message" or role is None:
+                    seen_other = True
+                    continue
+                if role in ("system", "developer") and seen_other:
+                    # the copy is shallow: replace the item, never edit the session's own
+                    ctx.items[i] = item.model_copy(update={"role": "user", "content": [note + " ".join(
+                        c if isinstance(c, str) else "" for c in item.content)]})
+                elif role not in ("system", "developer"):
+                    seen_other = True
         async for chunk in Agent.default.llm_node(self, ctx, tools, model_settings):
             yield chunk
 
@@ -273,7 +332,7 @@ class VoiceAgent(Agent):
     async def end_call(self, context: RunContext) -> str:
         """End the call, after you said goodbye, when the person says goodbye or asks to finish."""
         self.call.schedule_hangup(context)
-        return "the call ends after your goodbye"
+        return "Звонок завершается. Больше ничего не говори."
 
 
 class VoiceCall:
@@ -293,8 +352,11 @@ class VoiceCall:
         self.ended = asyncio.Event()
         self.answered_at: float | None = None
         self.task_request: str | None = None
+        self.request_ids: set = set()
         self.hangup_requested = False
         self.backchannel_clips: list[list[rtc.AudioFrame]] = []
+        self.filler_clips: list = []
+        self.fillers_played = 0
         self.user_stopped_at: float | None = None
         self.turn_stats: list[dict] = []
 
@@ -446,17 +508,38 @@ class VoiceCall:
                 await after.wait_for_playout()
             except Exception:  # noqa: BLE001
                 pass
-        words = AGENT_BACKCHANNELS["ru" if self.lang.startswith("ru") else "en"]
-        clips = []
-        for w in words:
-            try:
-                frames = [ev.frame async for ev in tts.synthesize(w)]
-                if frames:
-                    clips.append(frames)
-            except Exception as e:  # noqa: BLE001
-                logger.warning("backchannel clip %r failed: %s", w, e)
-        self.backchannel_clips = clips
-        self.log("backchannels_ready", count=len(clips))
+        lang = "ru" if self.lang.startswith("ru") else "en"
+
+        async def synth_all(words):
+            clips = []
+            for w in words:
+                try:
+                    frames = [ev.frame async for ev in tts.synthesize(w)]
+                    if frames:
+                        clips.append(frames)
+                except Exception as e:  # noqa: BLE001
+                    logger.warning("clip %r failed: %s", w, e)
+            return clips
+
+        self.backchannel_clips = await synth_all(AGENT_BACKCHANNELS[lang])
+        self.filler_clips = list(zip(AGENT_FILLERS[lang], await synth_all(AGENT_FILLERS[lang])))
+        self.log("backchannels_ready", count=len(self.backchannel_clips), fillers=len(self.filler_clips))
+
+    def play_filler(self) -> bool:
+        """A pre-synthesised «ещё смотрю» while a long task runs, only when nobody is talking."""
+        if not self.filler_clips or self.session is None or self.session.agent_state != "listening" \
+                or self.session.user_state == "speaking":
+            return False
+        text, clip = self.filler_clips[self.fillers_played % len(self.filler_clips)]
+        self.fillers_played += 1
+
+        async def frames():
+            for f in clip:
+                yield f
+
+        self.log("agent_filler", text=text)
+        self.session.say(text, audio=frames(), add_to_chat_ctx=False, allow_interruptions=True)
+        return True
 
     def play_backchannel(self, probability: float) -> None:
         if not self.backchannel_clips or self.session is None or self.session.agent_state != "listening":
@@ -477,51 +560,55 @@ class VoiceCall:
 
     async def run_agent_task(self, ctx: RunContext, request: str) -> str:
         self.task_request = request
+        request_id = None
         self.log("ask_agent", request=request)
         t0 = time.time()
         # The talker already said its one line before the call ("Секунду, открываю…"): release it silently, so it
         # keeps listening and talking while the agent works; the result comes back as a deferred reply.
         await ctx.update(f"Задача передана агенту: «{request}». Результат придёт позже.", silent=True)
         final, progress, request_id = "", [], None
-        spoken_progress = False
+        last_filler = 0.0
         async for ev in self.w.bridge.ask(call_id=self.call_id, user_id=self.caller_id, channel_id=self.channel_id,
                                           text=request, context=self.context_text(), language=self.lang):
             kind = ev.get("type")
             if kind == "accepted":
                 request_id = ev.get("request_id")
-                self.current_request_id = request_id
+                self.request_ids.add(request_id)
             elif kind == "progress":
                 progress.append(ev.get("text", ""))
                 self.log("agent_progress", text=ev.get("text"))
-                # one spoken progress line in a long task (a phone call goes quiet otherwise)
-                if (not spoken_progress and not ev.get("dev_fallback") and time.time() - t0 > 8
-                        and self.session is not None and self.session.agent_state == "listening"):
-                    spoken_progress = True
-                    await ctx.update(f"Пока идёт работа: {ev.get('text')}. Можно одной фразой сказать человеку, что "
-                                     "ещё занимаешься этим.")
             elif kind == "final":
                 final = ev.get("text", "")
             elif kind == "error":
                 self.log("agent_error", code=ev.get("code"), message=ev.get("message"))
                 self.task_request = None
+                self.request_ids.discard(request_id)
                 return {
                     "unauthorized": "Не получилось: этому собеседнику агент в чате сейчас недоступен (не в списке "
                                     "разрешённых). Скажи об этом честно и предложи написать в чат.",
                     "busy": "Агент занят другой задачей в этом чате. Предложи подождать.",
+                    "not_started": "Агент не взял задачу (занят другой или не может ответить этому собеседнику). "
+                                   "Скажи об этом и предложи написать в чат.",
+                    "cancelled": "Задача отменена.",
                     "timeout": "Задача заняла слишком долго и остановлена. Скажи об этом и предложи продолжить в чате.",
                 }.get(ev.get("code"), "Агент сейчас недоступен. Скажи об этом честно и предложи написать в чат.")
+            # a long task: a pre-synthesised filler every ~12 s of quiet (a phone call goes silent otherwise)
+            if kind in ("progress", "delta", "keepalive", "interim") and time.time() - last_filler > 12 \
+                    and time.time() - t0 > 8 and self.play_filler():
+                last_filler = time.time()
         self.task_request = None
+        self.request_ids.discard(request_id)
         self.log("ask_agent_done", seconds=round(time.time() - t0, 1), chars=len(final), steps=len(progress))
         if not final:
             return "Агент закончил без ответа. Скажи, что результата нет, и предложи посмотреть в чате."
         return f"Результат от агента (перескажи коротко, своими словами, голосом): {final}"
 
     async def cancel_agent_task(self) -> str:
-        rid = getattr(self, "current_request_id", None)
-        if not self.task_request or not rid:
+        if not self.request_ids:
             return "Сейчас никакая задача не выполняется."
-        await self.w.bridge.cancel(rid)
-        self.log("ask_agent_cancelled")
+        for rid in list(self.request_ids):
+            await self.w.bridge.cancel(rid)
+        self.log("ask_agent_cancelled", count=len(self.request_ids))
         return "Задача остановлена."
 
     def schedule_hangup(self, ctx: RunContext) -> None:
@@ -530,11 +617,14 @@ class VoiceCall:
         self.hangup_requested = True
 
         async def later():
-            try:
-                await ctx.wait_for_playout()
-            except Exception:  # noqa: BLE001
-                pass
-            await asyncio.sleep(1.2)
+            # wait until the goodbye has played: the agent quiet for 1.2 s (at most 10 s)
+            quiet_since, deadline = None, time.time() + 10
+            while time.time() < deadline:
+                speaking = self.session is not None and self.session.agent_state == "speaking"
+                quiet_since = None if speaking else (quiet_since or time.time())
+                if quiet_since and time.time() - quiet_since > 1.2:
+                    break
+                await asyncio.sleep(0.1)
             self.log("agent_hangup")
             self.ended.set()
 
@@ -605,10 +695,63 @@ class Worker:
         install_backchannel_rule()
         self.vad = silero.VAD.load(min_silence_duration=self.cfg["turn"]["vad_silence_s"], min_speech_duration=0.05,
                                    activation_threshold=0.5)
-        await self.mm.start()
+        delay = 2
+        while True:  # Mattermost may be down at boot: keep trying, never sit deaf
+            try:
+                await self.mm.start()
+                break
+            except Exception as e:  # noqa: BLE001
+                logger.warning("Mattermost not reachable (%s); retrying in %s s", e, delay)
+                if self.mm.session is not None:
+                    await self.mm.session.close()
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, 60)
+        self.prune_logs()
         logger.info("voice worker for @%s (%s); providers %s; bridge %s", self.mm.me["username"], self.mm.me["id"],
                     providers.describe(self.cfg), await self.bridge.health())
-        await self.mm.websocket(self.on_event)
+        await self.mm.websocket(self.on_event, on_connect=self.ring_missed_while_away)
+
+    async def shutdown(self) -> None:
+        """SIGTERM/SIGINT: hang up the calls in progress (their transcripts get posted), then exit."""
+        for vc in list(self.calls.values()):
+            vc.ended.set()
+        for _ in range(100):
+            if not self.calls:
+                break
+            await asyncio.sleep(0.1)
+
+    def caller_allowed(self, user_id: str | None, username: str | None) -> bool:
+        allowed = {str(a).lstrip("@").lower() for a in self.cfg.get("allowed_callers") or []}
+        return not allowed or (user_id or "").lower() in allowed or (username or "").lower() in allowed
+
+    async def ring_missed_while_away(self) -> None:
+        """After a (re)connect: calls that started ringing while the WebSocket was down still get answered."""
+        try:
+            active = await self.mm.request("GET", f"{PLUGIN}/calls/active")
+        except Exception as e:  # noqa: BLE001
+            logger.warning("could not list active calls: %s", e)
+            return
+        for call in active.get("calls", []):
+            if (call.get("invitees") or {}).get(self.mm.me["id"]) in ("ringing", "received"):
+                started_by = call.get("started_by")
+                try:
+                    user = await self.mm.request("GET", f"/api/v4/users/{started_by}")
+                except Exception:  # noqa: BLE001
+                    user = {}
+                await self.on_event("incoming", {"call": call, "caller": {"id": started_by,
+                                                                           "username": user.get("username")}})
+
+    def prune_logs(self) -> None:
+        days = float(self.cfg.get("log_retention_days") or 0)
+        if days <= 0:
+            return
+        cutoff = time.time() - days * 86400
+        for f in Path(os.path.expanduser(self.cfg["log_dir"])).glob("*.jsonl"):
+            try:
+                if f.stat().st_mtime < cutoff:
+                    f.unlink()
+            except OSError:
+                pass
 
     async def on_event(self, name: str, data: dict) -> None:
         call = data.get("call") if isinstance(data.get("call"), dict) else None
@@ -617,7 +760,16 @@ class Worker:
                 return
             if call.get("kind") != "direct" or call["id"] in self.calls:
                 return
-            vc = VoiceCall(self, call, data.get("caller") if isinstance(data.get("caller"), dict) else {})
+            caller = data.get("caller") if isinstance(data.get("caller"), dict) else {}
+            if not self.caller_allowed(call.get("started_by"), caller.get("username")):
+                logger.info("declining a call from @%s: not in allowed_callers", caller.get("username"))
+                try:
+                    await self.mm.request("POST", f"{PLUGIN}/calls/{call['id']}/decline",
+                                          {"device_id": DEVICE_ID, "reason": "declined"})
+                except Exception:  # noqa: BLE001
+                    pass
+                return
+            vc = VoiceCall(self, call, caller)
             self.calls[call["id"]] = vc
             asyncio.ensure_future(vc.run())
         elif name in ("call_ended", "call_state") and call and call.get("id") in self.calls:
@@ -634,16 +786,29 @@ def main() -> None:
                         format="%(asctime)s %(name)s %(levelname)s %(message)s")
     logging.getLogger("livekit").setLevel(logging.WARNING)
     cfg = load_config(args.config)
+    bridge = cfg.get("bridge") or {}
+    host = (urllib.parse.urlparse(cfg["mattermost_url"]).hostname or "")
+    if bridge.get("dev_fallback") and host not in ("127.0.0.1", "localhost", "::1"):
+        logger.warning("bridge.dev_fallback is for a local dev server only; ignored for %s", host)
+        bridge["dev_fallback"] = False
     worker = Worker(cfg)
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, loop.stop)
-    task = loop.create_task(worker.run())
-    try:
-        loop.run_forever()
-    finally:
+
+    async def run() -> int:
+        loop = asyncio.get_running_loop()
+        stop = asyncio.Event()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(sig, stop.set)
+        task = asyncio.ensure_future(worker.run())
+        stopper = asyncio.ensure_future(stop.wait())
+        await asyncio.wait([task, stopper], return_when=asyncio.FIRST_COMPLETED)
+        if task.done():  # the worker died: exit non-zero so launchd/tmux restarts it
+            logger.error("worker stopped: %r", task.exception() if not task.cancelled() else "cancelled")
+            return 1
+        await worker.shutdown()
         task.cancel()
+        return 0
+
+    sys.exit(asyncio.run(run()))
 
 
 if __name__ == "__main__":

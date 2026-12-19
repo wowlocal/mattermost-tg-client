@@ -89,10 +89,10 @@ class BridgeClient:
                     line = raw.decode("utf-8", "replace").strip()
                     if line:
                         yield json.loads(line)
+        except TimeoutError:  # before OSError: TimeoutError is one
+            yield {"type": "error", "code": "timeout", "message": "the agent took too long"}
         except (aiohttp.ClientError, OSError) as e:
             yield {"type": "error", "code": "unavailable", "message": type(e).__name__}
-        except TimeoutError:
-            yield {"type": "error", "code": "timeout", "message": "the agent took too long"}
 
     async def _ask_cli(self, text: str, context: str, language: str) -> AsyncIterator[dict]:
         import asyncio
