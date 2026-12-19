@@ -625,7 +625,8 @@ function st(){try{return JSON.parse(TW&&TW.publicData)||__DATA__}catch(x){return
 function ls(v){try{if(v===undefined)return localStorage.getItem('sent');localStorage.setItem('sent',v)}catch(x){}return null}
 function render(){var d=st(),c=d.c,mine=ls(),o=d.o||[],h=d.q?'<div class=q>'+e(d.q)+'</div>':'',shut=!!d.z||c!=null||!!mine;
 h+='<div class=chips>';for(var i=0;i<o.length;i++){var on=(c!=null?o[i][0]==c:mine==o[i][0]);
-h+='<button data-i="'+e(o[i][0])+'"'+(on?' class=on':(shut?' class=gone':''))+(shut?' disabled':'')+'>'+(on?'✓ ':'')+e(o[i][1])+'</button>'}h+='</div>';
+if(shut){h+='<span class="chip'+(on?' on':' gone')+'">'+(on?'✓ ':'')+e(o[i][1])+'</span>';continue}
+h+='<button data-i="'+e(o[i][0])+'">'+e(o[i][1])+'</button>'}h+='</div>';
 if(d.z)h+='<div class=cs>'+e(d.z)+'</div>';else if(busy)h+='<div class=cs>'+e(W.sending)+'</div>';
 else if(err)h+='<div class="cs'+(err>1?'':' bad')+'">'+e(err>1?W.not_here:W.failed_send)+'</div>';
 else if(!shut&&d.x!==0)h+='<div class=cs>'+e(d.x||W.other)+'</div>';

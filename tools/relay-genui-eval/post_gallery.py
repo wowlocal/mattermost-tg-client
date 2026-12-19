@@ -28,9 +28,14 @@ def main():
     _, bot, _ = R.http("GET", "/api/v4/users/me", bot_token)
     _, person, _ = R.http("GET", f"/api/v4/users/username/{a.person}", bot_token)
     _, ch, _ = R.http("POST", "/api/v4/channels/direct", bot_token, [bot["id"], person["id"]])
+    import tempfile
+    # A scratch Hermes home: the plugin writes its state (screen offers) under HERMES_HOME, which defaults to the live
+    # ~/.hermes outside a profile.
     os.environ.update({"RELAY_BROWSER_MM_URL": R.SERVER, "RELAY_BROWSER_MM_TOKEN": bot_token,
-                       "RELAY_BROWSER_USER_ID": person["id"], "RELAY_BROWSER_CHANNEL_ID": ch["id"]})
-    from relay_browser import widget_templates as W
+                       "RELAY_BROWSER_USER_ID": person["id"], "RELAY_BROWSER_CHANNEL_ID": ch["id"],
+                       "HERMES_HOME": tempfile.mkdtemp(prefix="relay-gallery-")})
+    from relay_browser import screen_offers, widget_templates as W
+    screen_offers.check = lambda subject: None  # a gallery shows every offer variant
     import shots
     only = set(x for x in a.only.split(",") if x)
     root = None

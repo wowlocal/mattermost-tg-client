@@ -104,7 +104,10 @@ COMPONENT_CSS = (
     ".chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}"
     f".chips button{{background:var(--fill);color:var(--acc);border-radius:{RADIUS['chip']}px;padding:10px 14px;"
     "font-weight:500}.chips button.on{background:var(--btn);color:var(--btnt)}"
-    ".chips .gone{opacity:.45}"
+    # an answered chip is not a button (the native renderer dims a disabled button): solid when chosen
+    ".chips .chip{display:inline-block;border-radius:" + str(RADIUS["chip"]) + "px;padding:10px 14px;font-weight:500;"
+    "line-height:24px}.chips .chip.on{background:var(--btn);color:var(--btnt);font-weight:600}"
+    ".chips .chip.gone{background:var(--fill);color:var(--fg);opacity:.5}"
     # timeline (status stages)
     ".tl{list-style:none;margin:8px 0 0;padding:0}.tl li{display:flex;gap:10px;position:relative;padding:0 0 10px}"
     ".tl li:last-child{padding-bottom:0}.tl i{width:12px;height:12px;border-radius:6px;border:2px solid var(--sep);"
@@ -120,6 +123,19 @@ COMPONENT_CSS = (
     "max-width:220px}.tile .tk{color:var(--hint);" + _font("meta") + "}.tile .tv{font-size:22px;font-weight:700;"
     "font-variant-numeric:tabular-nums;line-height:1.2}.tile .ts{color:var(--hint);" + _font("meta") + "}"
 )
+
+# Secondary text (labels, subtitles, meta lines): the text colour at 62%, not the theme's hint colour, which Relay
+# Android passes as #A1AAB3 (2.4:1 on white, measured on the emulator); 62% black on white is about 5:1, and it follows
+# the person's theme in dark mode too.
+SECONDARY_CSS = (
+    ".kv span,.hl,.meta,.kick,.para span,.li .lt small,.li .lv small,.cg small,.empty,.tl small,.tl .t span,"
+    ".tile .tk,.tile .ts,.sub,.note,.cs,.co .cb,.st.wait,.st.hint,.row span,th,.pm,.pu,.ch small,.op.sec small"
+    "{color:var(--fg);opacity:.62}"
+    ".st.wait i,.st.hint i{background:var(--fg)}"
+    ".note.warn,.cs.bad,.cs.ok,.co .cb.r{opacity:1}"
+)
+# Every template gets it (the older ones' labels and subtitles had the same contrast problem).
+BASE_CSS += SECONDARY_CSS
 
 # MARK: status marks
 
