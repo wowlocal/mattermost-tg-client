@@ -355,6 +355,15 @@
       "size": "large",
       "person": "dave",
       "note": "cloud-first lane (relay/cloud-first, 2026-12-19): the qa-1 simulator, dave on mmdev 8065 (dave lent exclusively to this lane); lab 8978 and beds 8982-8987/8991 shared to Mojo"
+    },
+    "cloud-first-android": {
+      "udid": "emulator-5700",
+      "platform": "android",
+      "avd": "relay-cloudfirst-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "dave",
+      "note": "cloud-first lane (relay-cloud-first, 2026-12-19), port 5700, its own AVD relay-cloudfirst-api36 (same image as relay-api36); dave on mmdev 8065, after the iOS lane"
     }
   },
   "matrix": {

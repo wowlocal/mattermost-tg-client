@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import sys
+import subprocess
 import time
 import uuid
 from pathlib import Path
@@ -185,6 +186,12 @@ def run_case(bot, phone, case, bot_id, rounds):
     phone.foreground()
     time.sleep(2)
     clean_phone(phone, bot_id)
+    forget = os.environ.get("RELAY_CLOUD_FORGET_REFUSED_CMD")
+    if forget:
+        # dev only: every lab and bed host shares one site (127.0.0.1.sslip.io), so a case the cloud refuses would
+        # keep every later case on the phone for 24 hours; each case starts without that memory
+        subprocess.run(forget, shell=True, capture_output=True, timeout=60)
+        phone.remote(do="cloud-forget-refused")
     RC.wait_online(bot, 30)
     t0 = RC.lab_phase("cloud-start")
     t_open = time.time()
@@ -211,7 +218,14 @@ def run_case(bot, phone, case, bot_id, rounds):
     res["cloud_signed_in_at_start"] = bool(v.get("signedIn"))
     for n in range(rounds):
         if not hand_over_round(bot, phone, case, task, key, site, n, res):
-            res["outcome"], res["detail"] = "fail", f"round {n + 1}: " + str(res["rounds"][-1])[:300]
+            rt = route_of(bot, site)
+            refused_here = site in (((phone.remote(do="cloud-state").get("extra") or {}).get("cloud") or {}).get("refused") or {})
+            if refused_here or (rt.get("failed") == "refused" and rt.get("state") == "phone"):
+                # the takeover found the site would not continue in the cloud: it stays on the phone (remembered per
+                # site), as designed for sites that refuse the cloud
+                res["outcome"], res["detail"] = "refused", f"round {n + 1}: the cloud refused the site; the page stays on the phone"
+            else:
+                res["outcome"], res["detail"] = "fail", f"round {n + 1}: " + str(res["rounds"][-1])[:300]
             bot.command("close", task)
             return res
         RC.lab_phase(f"cloud-after-{n + 1}")
@@ -261,7 +275,11 @@ def main():
     phone = MojoPhone(a.udid)
     if a.set != "lab":
         RC.LAB_PHASES = False
-    cases = [c for c in load_cases(a.set) if not a.only or c["id"] in a.only.split(",")]
+    cases = load_cases(a.set)
+    if a.only:
+        # in the order given (a case that refuses the cloud last: every lab host shares one site)
+        by_id = {c["id"]: c for c in cases}
+        cases = [by_id[i] for i in a.only.split(",") if i in by_id]
     st, me = bot.http("GET", "/api/v4/users/me")
     bot_id = me.get("id", "")
     out = Path(a.out)

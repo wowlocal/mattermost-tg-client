@@ -28,9 +28,23 @@ def command(q, action, task, wait=60.0, **kw):
 
 def start_in_cloud(q, task, title="Gitea"):
     q.step("The bot opens %s for its task" % SITE_URL)
-    result, view = command(q, "open", task, url=SITE_URL, title=title, wait=90)
-    q.log("open: runs_on %r ok %r error %r" % (result.get("runs_on"), result.get("ok"), result.get("error")))
-    q.check(result.get("runs_on") == "cloud", "the task started in the cloud (runs_on %r)" % result.get("runs_on"))
+    cmd = q.seed("agent_command", action="open", task=task, url=SITE_URL, title=title, timeout_ms=90000)
+    # A bot the person has not allowed yet asks first (the consent alert, on the phone): the person allows it, and the
+    # page goes to the cloud right after that command (docs/relay-cloud-first.md, "the first command after consent").
+    asked = False
+    for _ in range(4):
+        time.sleep(1.5)
+        r = q.setup("agent-browser", do="allow-always") or {}
+        if not r.get("error"):
+            asked = True
+            break
+    view = q.seed("agent_result", id=cmd["id"], wait=90)
+    result = view.get("result") or {}
+    q.log("open: runs_on %r ok %r error %r (consent asked: %s)" % (result.get("runs_on"), result.get("ok"), result.get("error"), asked))
+    if asked and result.get("runs_on") == "phone":
+        time.sleep(6)
+        result, _ = command(q, "snapshot", task, wait=90)
+    q.check(result.get("runs_on") == "cloud", "the task runs in the cloud (runs_on %r)" % result.get("runs_on"))
     return result
 
 

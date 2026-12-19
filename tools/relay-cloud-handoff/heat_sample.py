@@ -36,8 +36,12 @@ def main():
         if not m:
             continue
         pid, t, cmd = m.group(1), m.group(2), m.group(3)
-        exe = cmd.split(" ", 1)[0].rsplit("/", 1)[-1]
-        name = NAMES.get(exe)
+        # the runtime's path has spaces ("iOS 26.0.simruntime"): the executable is found by name, not by splitting
+        name = None
+        for exe, label in NAMES.items():
+            if re.search(r"/%s(\s|$)" % re.escape(exe), cmd):
+                name = label
+                break
         if not name:
             continue
         procs[name] = round(procs.get(name, 0.0) + cpu_seconds(t), 2)
