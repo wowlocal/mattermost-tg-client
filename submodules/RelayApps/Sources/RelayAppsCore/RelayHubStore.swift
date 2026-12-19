@@ -318,13 +318,25 @@ public final class RelayHubStore {
     /// muting the only bot (or hiding every card) used to make the whole Hub, that footer included, unreachable
     /// (QA 2026-12-14; Android's `RelayHub.reachable` already kept it).
     public var isAvailable: Bool {
-        let composed = self.compose()
+        return self.isAvailable(self.compose())
+    }
+
+    private func isAvailable(_ composed: RelayHubComposed) -> Bool {
         return !composed.isEmpty || !composed.hidden.isEmpty || (self.featureEnabled == true && !self.mutedBots.isEmpty)
     }
 
     /// A widget changed since the person last opened the Hub (the hint's dot).
     public var hasUnseenChanges: Bool {
         return self.isAvailable && self.rev > self.seenRev
+    }
+
+    /// `isAvailable`, `hintBotIds`, `hasUnseenChanges` and `hintLabel` from one composition: the chat list's title hint
+    /// reads all four at every layout of the list, and each of them composed the Hub again (relevance verdicts for
+    /// every card), several times per incoming message (PERF-001).
+    public var hintState: RelayHubHintState {
+        let composed = self.compose()
+        let available = self.isAvailable(composed)
+        return RelayHubHintState(isAvailable: available, botIds: composed.hintBots, hasUnseenChanges: available && self.rev > self.seenRev, label: composed.hintLabel)
     }
 
     /// Up to three bots for the title hint: the first three tiles' (with an engine), else the newest change first.

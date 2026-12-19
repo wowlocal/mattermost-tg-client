@@ -114,6 +114,9 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
         RelayHubBridge.hintBotIds = { [weak self] in
             return self?.store.hintBotIds ?? []
         }
+        RelayHubBridge.hintState = { [weak self] in
+            return self?.store.hintState ?? .none
+        }
         RelayHubBridge.open = { [weak self] source in
             self?.open(source: source)
         }
