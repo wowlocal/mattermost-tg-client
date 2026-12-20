@@ -267,6 +267,7 @@ var featureFor = map[string]string{
 	"phone_open":           featurePhone,
 	"phone_snapshot":       featurePhone,
 	"phone_click":          featurePhone,
+	"phone_hold":           featurePhone,
 	"phone_tap_at":         featurePhone,
 	"phone_type":           featurePhone,
 	"phone_scroll":         featurePhone,

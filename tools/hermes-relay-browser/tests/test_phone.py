@@ -63,9 +63,9 @@ class PhoneTests(unittest.TestCase):
         ctx = _Ctx()
         phone.register(ctx)
         expected = {"client_phone_apps", "client_phone_open", "client_phone_snapshot", "client_phone_screenshot",
-                    "client_phone_tap_at", "client_phone_click", "client_phone_type", "client_phone_scroll",
-                    "client_phone_back", "client_phone_home", "client_phone_recents", "client_phone_hand_over",
-                    "client_phone_close"}
+                    "client_phone_tap_at", "client_phone_click", "client_phone_hold", "client_phone_type",
+                    "client_phone_scroll", "client_phone_back", "client_phone_home", "client_phone_recents",
+                    "client_phone_hand_over", "client_phone_close"}
         self.assertEqual(set(ctx.tools), expected)
         for toolset, schema, _ in ctx.tools.values():
             self.assertEqual(toolset, "relay_phone")
