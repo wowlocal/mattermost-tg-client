@@ -33,6 +33,7 @@ final class RelayTabOverviewController: ViewController {
     /// The person's own browsers by card id.
     private var ownScreens: [String: WeakScreen] = [:]
     private var presentationData: PresentationData
+    private var presentationDataDisposable: Disposable?
 
     struct WeakScreen {
         weak var screen: BrowserScreen?
@@ -42,15 +43,26 @@ final class RelayTabOverviewController: ViewController {
         self.coordinator = coordinator
         self.openedFrom = openedFrom
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        // Telegram's theme for the overview (pipeline BROW-016).
-        let theme = context.sharedContext.currentPresentationData.with { $0 }.theme
-        RelayTabOverviewView.themeBackground = theme.list.blocksBackgroundColor
-        RelayTabOverviewView.themeCard = theme.list.itemBlocksBackgroundColor
         super.init(navigationBarPresentationData: nil)
         // VoiceOver reads the overview alone (pipeline BROW-014): Telegram's navigation hides the browser and the chats
         // under a controller that blocks the background (it resets any flag set by hand on its next layout).
         self.blocksBackgroundWhenInOverlay = true
-        self.statusBar.statusBarStyle = self.presentationData.theme.overallDarkAppearance ? .White : .Black
+        self.applyTheme()
+        // The theme follows every change while the overview is up, as Telegram's controllers follow presentationData
+        // (BROW-078: auto-night switches the theme at sunset with the browser open).
+        self.presentationDataDisposable = (context.sharedContext.presentationData
+        |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData in
+            MainActor.assumeIsolated {
+                guard let self else {
+                    return
+                }
+                let previousTheme = self.presentationData.theme
+                self.presentationData = presentationData
+                if previousTheme !== presentationData.theme {
+                    self.applyTheme()
+                }
+            }
+        })
     }
 
     required init(coder aDecoder: NSCoder) {
@@ -59,14 +71,20 @@ final class RelayTabOverviewController: ViewController {
 
     deinit {
         self.timer?.invalidate()
+        self.presentationDataDisposable?.dispose()
+    }
+
+    /// Telegram's theme for the overview (pipeline BROW-016): grouped background, cells, accent, and the status bar.
+    private func applyTheme() {
+        let theme = self.presentationData.theme
+        self.statusBar.statusBarStyle = theme.overallDarkAppearance ? .White : .Black
+        self.contentView.applyTheme(background: theme.list.blocksBackgroundColor, card: theme.list.itemBlocksBackgroundColor, accent: theme.list.itemAccentColor, isDark: theme.overallDarkAppearance)
     }
 
     override func loadDisplayNode() {
         self.displayNode = ASDisplayNode()
         self.displayNode.backgroundColor = .clear
         self.displayNodeDidLoad()
-        self.contentView.overrideUserInterfaceStyle = self.presentationData.theme.overallDarkAppearance ? .dark : .light
-        self.contentView.accentColor = self.presentationData.theme.list.itemAccentColor
 
         self.contentView.alpha = 0.0
         self.contentView.onDone = { [weak self] in

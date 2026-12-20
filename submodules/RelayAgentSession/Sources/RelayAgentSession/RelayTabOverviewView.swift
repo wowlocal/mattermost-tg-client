@@ -61,24 +61,15 @@ public final class RelayTabOverviewView: UIView {
         UIColor(red: 0.353, green: 0.784, blue: 0.980, alpha: 1.0)
     ]
 
-    /// The Telegram theme's accent (the person's colour), for «Готово» and the current card's outline; set by the app
-    /// (QA B22: hard-coded system blue).
-    public var accentColor: UIColor = .systemBlue {
-        didSet {
-            self.doneButton.setTitleColor(self.accentColor, for: .normal)
-            RelayTabOverviewView.currentAccent = self.accentColor
-        }
-    }
-
-    static var currentAccent: UIColor = .systemBlue
-
-    /// The Telegram theme's grouped background and cell colour (pipeline BROW-016); set by the app before it shows.
-    public static var themeBackground: UIColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.051, green: 0.055, blue: 0.071, alpha: 1.0) : UIColor(red: 0.949, green: 0.949, blue: 0.969, alpha: 1.0) }
-    public static var themeCard: UIColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.110, green: 0.110, blue: 0.118, alpha: 1.0) : .white }
+    /// The Telegram theme's accent (the person's colour), for «Готово» and the current card's outline (QA B22:
+    /// hard-coded system blue). Set by `applyTheme`.
+    public private(set) var accentColor: UIColor = .systemBlue
+    /// The Telegram theme's cell colour, the cards' background (pipeline BROW-016). Set by `applyTheme`.
+    private var cardColor: UIColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.110, green: 0.110, blue: 0.118, alpha: 1.0) : .white }
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
-        self.backgroundColor = RelayTabOverviewView.themeBackground
+        self.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.051, green: 0.055, blue: 0.071, alpha: 1.0) : UIColor(red: 0.949, green: 0.949, blue: 0.969, alpha: 1.0) }
         self.accessibilityIdentifier = "relay-tab-overview"
         self.scrollView.alwaysBounceVertical = true
         self.scrollView.showsVerticalScrollIndicator = false
@@ -114,6 +105,22 @@ public final class RelayTabOverviewView: UIView {
 
     required init?(coder: NSCoder) {
         preconditionFailure()
+    }
+
+    /// Telegram's theme (pipeline BROW-016): the grouped background, the cards' colour, the accent, and the style the
+    /// labels and «+» resolve in. The app applies it when the overview is made and on every theme change, as Telegram's
+    /// controllers follow `presentationData` (BROW-078: the colours were statics the app set after this view was made,
+    /// so it took the previous overview's background; and a switch with the browser open, auto-night at sunset, left
+    /// the old background under the new theme's text).
+    public func applyTheme(background: UIColor, card: UIColor, accent: UIColor, isDark: Bool) {
+        self.overrideUserInterfaceStyle = isDark ? .dark : .light
+        self.backgroundColor = background
+        self.cardColor = card
+        self.accentColor = accent
+        self.doneButton.setTitleColor(accent, for: .normal)
+        for view in self.cards.values {
+            view.applyTheme(background: card, accent: accent)
+        }
     }
 
     public func update(sections: [TabOverviewModel.Section], footer: String, strings: AgentStrings) {
@@ -167,6 +174,7 @@ public final class RelayTabOverviewView: UIView {
                     view = existing
                 } else {
                     view = RelayTabCardView()
+                    view.applyTheme(background: self.cardColor, accent: self.accentColor)
                     view.onOpen = { [weak self, weak view] in
                         guard let self, let card = view?.card else { return }
                         self.onOpen?(card)
@@ -350,10 +358,11 @@ final class RelayTabCardView: UIControl {
     private let whereView = UIImageView()
     private let closeButton = RelayTabCloseButton(type: .system)
     private let playButton = UIButton(type: .system)
+    /// The theme's accent for the current card's outline (`RelayTabOverviewView.applyTheme`).
+    private var accentColor: UIColor = .systemBlue
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        self.backgroundColor = RelayTabOverviewView.themeCard
         self.layer.cornerRadius = 18.0
         self.layer.cornerCurve = .continuous
         self.clipsToBounds = true
@@ -426,6 +435,15 @@ final class RelayTabCardView: UIControl {
         preconditionFailure()
     }
 
+    /// The theme's cell colour and accent (BROW-078: on every theme change too, the outline included).
+    func applyTheme(background: UIColor, accent: UIColor) {
+        self.backgroundColor = background
+        self.accentColor = accent
+        if self.card?.accent == .current {
+            self.layer.borderColor = accent.cgColor
+        }
+    }
+
     func update(_ card: TabOverviewModel.Card, strings: AgentStrings) {
         self.card = card
         let color = RelayTabOverviewView.tileColors[card.colorIndex % RelayTabOverviewView.tileColors.count]
@@ -454,7 +472,7 @@ final class RelayTabCardView: UIControl {
         switch card.accent {
         case .current:
             self.layer.borderWidth = 3.0
-            self.layer.borderColor = RelayTabOverviewView.currentAccent.cgColor
+            self.layer.borderColor = self.accentColor.cgColor
         case .needsYou:
             self.layer.borderWidth = 2.5
             self.layer.borderColor = RelayIslandView.needColor.cgColor
