@@ -720,6 +720,22 @@
    "scenario": "browser/bar-dark-theme-light-page",
    "bad": "e8b56c112d",
    "stage_should_have_caught": "4 (dark matrix only over dark pages)"
+  },
+  "BROW-078": {
+   "title": "Theme switched while the browser is open: the tab overview keeps the old theme's background with the new theme's text",
+   "found_by": "qa-rc3-recheck",
+   "platform": "ios",
+   "scenario": "browser/tab-overview-theme-switch",
+   "bad": "7619020b67",
+   "stage_should_have_caught": "3 (theme switch with the browser open covered only the bar and the start page)"
+  },
+  "BROW-079": {
+   "title": "Android: after «Стоп» with a tab of the person's minimized, the page left to the person is cut by the sheet's edge above the web-tabs strip",
+   "found_by": "qa-rc3-recheck",
+   "platform": "android",
+   "scenario": "browser/android-stop-page-clear-of-minimized-tab",
+   "bad": "785a8c2e9",
+   "stage_should_have_caught": "3 (BROW-076's scenario stops at watching; nothing checks the page after Stop)"
   }
  },
  "quarantine": {
