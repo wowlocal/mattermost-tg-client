@@ -704,6 +704,14 @@
    "scenario": "browser/android-agent-dock-over-minimized-tab",
    "bad": "6c64af8b5",
    "stage_should_have_caught": "3 (no flow with the person's own tab minimized)"
+  },
+  "OTTE-017": {
+   "title": "iOS browser: the otter at its default corner covers a web page's own bottom bar (checkout button)",
+   "found_by": "qa-rc3-final",
+   "platform": "ios",
+   "scenario": "browser/otter-clear-of-page-bottom-bar",
+   "bad": "e8b56c112d",
+   "stage_should_have_caught": "1 (decision 3 lists only Relay's own bottom controls)"
   }
  },
  "quarantine": {
