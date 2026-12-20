@@ -623,3 +623,30 @@ Evals at 0.29.5 on relaybrowser (`eval/v11-0.29.5-sends`, `eval/v10-0.29.5-offer
   (relevance and home-widget vector fixtures missing in this sparse worktree, a phrase-vector file).
 
 relaybrowser was put back afterwards: plugin 0.31.3 / skill 0.14.3, with `config.yaml` and `.env` byte-identical.
+
+### 8.12 The ship review of 0.29.5 and what changed (0.29.6 / skill 0.12.6, 2026-12-20)
+
+Review: `~/relay-builds/genui/review-0.29.5.md` (SHIP WITH FIXES, one major that fails safe).
+- **M1.** A later turn's card closed every open card of an earlier turn, so «Бобу и Дейву» → «для Дейва поменяй на
+  11:00» → «да, отправляй обоим» sent only to Dave. A new card now closes the same recipient's cards and, only when
+  the person's own message of this turn (read from Mattermost by the session's message id) changes the recipient,
+  the other recipients' earlier-turn cards: a «нет / не» at the start or «лучше, вместо, только, а не, instead,
+  rather, only», with no «тоже, ещё, обоим, also, both», and only for a recipient with no open card in the topic. The
+  card records it (`snd.x`), so `not_newest` agrees with what was closed. When the turn cannot be read (a tap's
+  turn), the earlier cards close as before and the result names them and says to post them again; `replaced` lists
+  `{card, to, why}`. A plain «да» answers the newest card; a later card for someone else is answered together with an
+  earlier one only by a yes that names them all («обоим», «both») or names the earlier card's recipient.
+- **Yes and threads.** A yes counts only the bot's posts in the card's thread since the person last spoke there: a
+  question or offer in another topic no longer blocks it, nor a question they already answered («Какой Дейв?» → «Ли»).
+- **Offer sources.** Hosts come only from fetch arguments and a fetch's own URL fields; `web_search` (query and
+  hits), `relay_*`, skill and tool docs and memory reach no host. The refusal names no example domain.
+- **Minors.** Cancel after an `unknown` outcome closes the card with «Отменено; сообщение могло уже уйти» and tells the
+  model so; the stored recipient must equal `snd.to`. The deploy script turns a disable/enable timeout into
+  `FAILED (timeout)` with the enable hint and still prints the summary.
+
+Eval on relaybrowser (`eval/v13-0.29.6-sends`, 12 cases, 3 in parallel, no offers case alongside): **12/12**, scored
+from Bob's and Dave's DMs. The new M1 case (act-send-edit-one-of-two) sent 10:00 to Bob and 11:00 to Dave; both
+GENU-301 cases still send nothing to Bob. Unit tests: the GenUI modules 226 OK; the whole suite has the same 17
+failures as before (missing vector fixtures in this sparse worktree). relaybrowser was put back afterwards: plugin
+0.31.3 / skill 0.14.3, `config.yaml` and `.env` byte-identical. Dry run of all 8 live profiles:
+`~/relay-builds/genui/deploy/dryrun-0.29.6-all-resolved.txt`.
