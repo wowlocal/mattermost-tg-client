@@ -504,3 +504,43 @@ Notes on the 36-case run:
   - guide-ssh and act-memory: a card where the judge wants text;
   - lookup-apps: the caption's count against a collapsed row;
   - offer-countdown: the oracle's view of screen offers (8.4).
+
+### 8.10 The third review and what changed (0.29.4 / 0.31.3, 2026-12-20)
+
+Review: `~/relay-builds/genui/ux-review-r3.md`. Fixed on both lines:
+
+- **GENU-201: the confirm card shows the whole message.** It used to cut at 60 characters.
+  - The message is drawn as a wrapping quote block that keeps line breaks.
+  - The height budget only picks the layout. A message the card cannot hold goes whole, as a Markdown quote, into
+    the post's own text next to the card, and stays there after it is sent. The card then shows the start of the
+    message and «Текст целиком — ниже».
+  - Only a message over Mattermost's limit is refused.
+- **GENU-202: sending fails closed and happens once.**
+  - Nothing is sent when the chat cannot be read, or when the card is not in it.
+  - Each card is claimed in the profile's `relay_browser/send_cards.json` and on the card (`if_update_at`) before
+    the message is posted.
+- **GENU-203.** The text lives in that store, not in the 1024-byte state, so a 1500-character card still closes
+  and settles.
+- **GENU-204.** A new card replaces only the open card for the same recipient in the same topic. «Бобу и Дейву»
+  gives two cards, and one «да, отправляй обоим» answers both.
+- **GENU-205: a yes in words is strict.**
+  - It must start with a real yes. Fillers count only after it, a question never counts, and names must match whole.
+  - It must be the person's next message in the card's topic, with no other card or bot question in between.
+- **GENU-206.** Only the person who asked can confirm, and the message is signed with their name.
+- **GENU-207.** A list hides either three or more rows or none, and the result names the hidden rows.
+- **GENU-208.** A screen offer's caption is always its question.
+- **GENU-209.** A screen offer's source must be live (a site, an API or an app), and must not say that it isn't.
+- **GENU-211.** The examples use gender-neutral wording.
+- **GENU-212.** A declined offer keeps its subject, and the sent caption says what happened.
+- **GENU-210 («изменено» under edited captions).** This is client rendering:
+  - iOS: `submodules/MattermostSync/Sources/Converters/PostConverter.swift:108-110` adds
+    `EditedMessageAttribute(..., isHidden: false)` for every edited post.
+  - Android: `TMessagesProj/src/main/java/org/telegram/relay/bridge/RelayConvert.java:230` sets `m.edit_date`.
+  - The fix: hide the mark (`isHidden: true` / `edit_hide`) for bot posts with `props.relay_widget`.
+
+Evals at 0.29.4 (`eval/v9-0.29.4-*`, sends re-run as `v10-0.29.4-sends` on the long layout):
+- **Offer memory:** 12/12 turns.
+- **12-case spot (including lookup-apps, compare-vps and act-memory):** flow 12/12.
+- **Sends (v10):** 8/8. A yes sends; a change sends nothing; a tap on the replaced card sends nothing; «да» after the new card sends the new text; a 220-character message changed only at the end sends the new one; the multi-line message keeps its line breaks; Bob and Dave each get one; a 1522-character message is sent whole.
+
+offer-delivery now expects no offer, because a delivery the person typed has no live source.
