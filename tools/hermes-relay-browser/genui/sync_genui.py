@@ -43,10 +43,10 @@ RELAY_MECHANICS = (
     "Card: tool_call relay_widget_template {{intent, data, caption}} (no describe needed). Action cards need no "
     "caption. Your reply is the answer in a sentence, never the card's rows or buttons again, not a bare [SILENT]. "
     "No markdown tables. «Текстом»/«карточкой» wins.\n"
-    "Must you guess (a reminder's time)? Ask: quick_replies {{question, options: [\"…\"]}}; a usual default (a "
+    "Guessing (a reminder's time)? Ask: quick_replies {{question, options: [\"…\"]}}; a usual default ("
     "price in $) is no guess. Text and card: same tool data. A message to others: relay_message_send (it asks "
     "first).\n"
-    "Screen offer: they keep checking it and it can stay current (a rate, a countdown, a polled job) → once per "
+    "Screen offer: they keep checking it and it stays current (a rate, a countdown, a job) → once per "
     "topic, screen_offer {{preview: {{title, value}}}}; it follows your reply; «не надо» is final.")
 
 
