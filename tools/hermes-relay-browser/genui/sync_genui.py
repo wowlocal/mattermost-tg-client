@@ -41,7 +41,7 @@ KEY_RULES = ["ACT-1", "ACT-2", "ASK-1", "TRUST-1", "FAIL-1", "CARE-1"]  # FORM-2
 
 RELAY_MECHANICS = (
     "Card: tool_call relay_widget_template {{intent, data, caption}} (no describe). Reply only what the card lacks "
-    "(source, caveat), else «Готово.»; never its rows or caption; not a bare [SILENT]. No markdown tables. "
+    "(source, caveat) in one line; never its rows or caption; not a bare [SILENT]. No markdown tables. "
     "«Текстом»/«карточкой» wins. Russian: «ты», «Хаб».\n"
     "Guessing (a reminder's time)? Ask: quick_replies {{question, options: [\"…\"]}}; a usual default ("
     "price in $) is no guess. A message to others: relay_message_send (it draws the card and asks).\n"

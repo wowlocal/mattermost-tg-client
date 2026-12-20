@@ -172,6 +172,12 @@ class TemplateTests(unittest.TestCase):
 class SettleTests(unittest.TestCase):
     """GENU-102: a tap settles the card and its caption; a cancel, undo, decline or replacement collapses it."""
 
+    def setUp(self):  # a tap on an offer records the answer: never in the real ~/.hermes
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        screen_offers.set_home(tmp.name)
+        self.addCleanup(screen_offers.set_home, None)
+
     def test_undo_on_a_receipt_changes_the_caption_and_collapses(self):
         out = build("receipt")
         state = json.loads(out["public_data"])
@@ -256,6 +262,11 @@ class ScreenOfferTests(unittest.TestCase):
         data.setdefault("source", "cbr.ru, раз в день")
         with mock.patch.object(widgets, "relay_widget_post", side_effect=AssertionError("posted at once")):
             return json.loads(T.relay_widget_template({"intent": "screen-offer", "data": data}))
+
+    def test_a_source_given_as_an_object_is_accepted(self):
+        out = T.build("screen_offer", {"preview": {"title": "До отпуска", "value": "26 дней"},
+                                       "source": {"kind": "countdown", "date": "2027-01-15"}})
+        self.assertTrue(out["ok"], out)
 
     def test_only_what_can_stay_current_is_offered(self):
         # GENU-107: a delivery date the person typed has no source; a countdown counts itself.
