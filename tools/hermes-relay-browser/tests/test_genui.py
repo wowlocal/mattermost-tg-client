@@ -472,8 +472,18 @@ class SendTests(unittest.TestCase):
         self.assertIn(D.esc(b), html_b)
         multi = self.ask("Список на завтра:\n1. отчёт\n2. звонок в 11:00\n3. счёт клиенту")["confirm_post_id"]
         self.assertIn("1. отчёт\n2. звонок", self.chan[multi]["props"]["relay_widget"]["html"])
-        too_long = self.ask("Очень длинное сообщение. " * 60)
-        self.assertEqual(too_long["error"], "too_long")
+        # A message longer than the card: the post's own text has it whole (quoted), the card its start.
+        long_text = "\n".join(f"{i}. Пункт про отчёт, цифры по продажам и расходы за декабрь." for i in range(1, 26))
+        card = self.ask(long_text)["confirm_post_id"]
+        self.assertGreater(len(long_text), 1400)
+        self.assertIn("> 25. Пункт про отчёт", self.chan[card]["message"])
+        self.assertTrue(self.chan[card]["message"].startswith("Отправить сообщение @bob?\n\n> 1. "))
+        self.assertIn("Текст целиком — ниже", self.chan[card]["props"]["relay_widget"]["html"])
+        self.tap(card)
+        self.assertTrue(self.send(card)["sent"])
+        self.assertEqual(self.dms[-1]["message"], long_text + "\n\n— от @carol")
+        self.assertIn("> 25. Пункт", self.chan[card]["message"])  # still readable after the send
+        self.assertEqual(self.ask("x" * 16001)["error"], "too_long")
         built = T.build("confirm", {"title": "Удалить?", "message": "x" * 300, "confirm_label": "Удалить"})
         self.assertIn("x" * 300, built["text_fallback"])
 
@@ -509,8 +519,8 @@ class SendTests(unittest.TestCase):
         self.assertEqual([m["message"].split("\n")[0] for m in self.dms], ["Встреча в 15:00", "Встреча в 17:00"])
 
     def test_an_old_card_with_a_long_message_still_closes(self):
-        # GENU-203: ~400 Cyrillic characters; the text lives outside the 1024-byte state.
-        text = ("Привет! Напоминаю про отчёт: " + "проверь цифры по продажам и расходам, " * 10)[:400]
+        # GENU-203: 1500 Cyrillic characters; the text lives outside the 1024-byte state.
+        text = ("Привет! Напоминаю про отчёт: " + "проверь цифры по продажам и расходам, " * 60)[:1500]
         old = self.ask(text)["confirm_post_id"]
         self.assertLess(len(self.chan[old]["props"]["relay_widget"]["public_data"].encode()), 600)
         self.ask(text + " Спасибо!")
