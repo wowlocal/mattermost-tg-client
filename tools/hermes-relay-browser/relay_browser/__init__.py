@@ -1130,4 +1130,7 @@ def register(ctx) -> None:
     # relay.agent (docs/relay-agent-browser.md, "relay.agent"): the app-call worker and the ask task.
     from . import agent_bridge
     home = getattr(getattr(ctx, "_manager", None), "home_path", None) or _profile_home()
+    # Screen offers remember answers that taps bring on the widget worker's thread: give them this profile's home.
+    from . import screen_offers
+    screen_offers.set_home(home)
     agent_bridge.register(ctx, Path(home) if home is not None else None, _request, _credentials, _env_file_credentials)

@@ -121,9 +121,19 @@ def tile_key(tile: dict) -> str:
 # MARK: memory
 
 
+_HOME: Path | None = None  # the profile's home, set when the plugin registers (set_home)
+
+
+def set_home(home) -> None:
+    """The profile's Hermes home, captured at registration: taps are answered on the widget worker's thread, where the
+    session's home is not set and get_hermes_home() would name the default profile's (a live bot's) home."""
+    global _HOME
+    _HOME = Path(home) if home else None
+
+
 def _file() -> Path | None:
     from . import _profile_home
-    home = _profile_home()
+    home = _HOME or _profile_home()
     return home / "relay_browser" / "screen_offers.json" if home is not None else None
 
 
