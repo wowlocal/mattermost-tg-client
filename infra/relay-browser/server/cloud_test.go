@@ -1119,7 +1119,7 @@ func TestCloudAllowedBots(t *testing.T) {
 	if r := routeOf(t, p, site); r.State != routePhone {
 		t.Fatalf("route %+v", r)
 	}
-	if v := decode(do(p, personID, "GET", "/v2/cloud/allowed-bots", "")); v.raw != "{\"bots\":[],\"tasks\":[]}\n" {
+	if v := decode(do(p, personID, "GET", "/v2/cloud/allowed-bots", "")); v.raw != "{\"bots\":[],\"tasks\":[],\"trusted\":[]}\n" {
 		t.Fatalf("the commit changed the lists: %s", v.raw)
 	}
 
@@ -1492,7 +1492,8 @@ func TestCloudBringBackIsNotPendingTakeback(t *testing.T) {
 // A task that joins a held route takes the eval grant of another task of the same bot (the grant is the bot's), so
 // later committed and need bodies carry it.
 func TestCloudJoinedTaskTakesTheBotsEvalGrant(t *testing.T) {
-	_, p, svc := cloudSetup(t)
+	api, p, svc := cloudSetup(t)
+	api.config.EvalAllowedSites = "*" // the trusted grant only stands on an allowed site
 	site := "example.com"
 	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
 	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "hide_at": time.Now().UnixMilli(), "allowed_bots": []string{botID},
@@ -1734,7 +1735,8 @@ func TestCloudMissedAckCommitsAway(t *testing.T) {
 // The bot's last eval grant from a phone commit rides a commit the plugin makes itself (a missed ack, an away
 // commit, a task joining a held route) while the bot is in allowed_bots; it goes when the bot leaves the list.
 func TestCloudStoredGrantRidesPluginCommits(t *testing.T) {
-	_, p, svc := cloudSetup(t)
+	api, p, svc := cloudSetup(t)
+	api.config.EvalAllowedSites = "*" // the trusted grant only stands on an allowed site
 	site, other := "example.com", "other.example"
 	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
 	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "hide_at": time.Now().UnixMilli(), "allowed_bots": []string{botID},
@@ -1765,7 +1767,7 @@ func TestCloudStoredGrantRidesPluginCommits(t *testing.T) {
 	}
 	// The bot leaves allowed_bots: its stored grant goes.
 	allowBots(t, p)
-	if p.botGrant(personID, botID) != nil || len(p.readAllowed(personID).Grants) != 0 {
+	if p.botGrant(personID, botID, site, "https://www.example.com/") != nil || len(p.readAllowed(personID).Grants) != 0 {
 		t.Fatal("grant kept after the bot left the list")
 	}
 }

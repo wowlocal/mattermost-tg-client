@@ -28,8 +28,9 @@ const (
 )
 
 type cloudAllowed struct {
-	Bots  []string `json:"bots"`
-	Tasks []string `json:"tasks,omitempty"`
+	Bots    []string `json:"bots"`
+	Tasks   []string `json:"tasks,omitempty"`
+	Trusted []string `json:"trusted,omitempty"`
 	// Grants: the last eval grant the phone committed for each bot (newest wins). A task the plugin puts in the cloud
 	// without a phone commit (an away or missed-ack commit, a task joining a held route) uses it while its bot is in
 	// Bots; a bot that leaves Bots loses it.
@@ -120,6 +121,13 @@ func (p *Plugin) setConsent(user, device string, bots, tasks *[]string) (cloudAl
 				delete(a.Grants, b) // forgotten or reset: its grant goes with it
 			}
 		}
+		kept := []string{}
+		for _, b := range a.Trusted {
+			if keep[b] {
+				kept = append(kept, b)
+			}
+		}
+		a.Trusted = kept
 	}
 	if tasks != nil {
 		a.Tasks = cleanContinueTasks(*tasks)
@@ -133,6 +141,31 @@ func (p *Plugin) setConsent(user, device string, bots, tasks *[]string) (cloudAl
 		return a, appErr
 	}
 	p.dropUnadmittedTasks(user, p.consent(user))
+	return a, nil
+}
+
+// setTrusted stores the bots the phone Always Allows (the trusted eval grant while the bot is also in Bots): a task
+// the plugin puts in the cloud without a phone commit (a killed app: away/missed-ack) then gets the bot's trusted
+// eval grant, not an empty one that asks the person who is away.
+func (p *Plugin) setTrusted(user string, trusted *[]string) (cloudAllowed, error) {
+	a := p.readAllowed(user)
+	if trusted != nil {
+		allowed := map[string]bool{}
+		for _, b := range a.Bots {
+			allowed[b] = true
+		}
+		kept := []string{}
+		for _, b := range cleanAllowedBots(*trusted) {
+			if allowed[b] {
+				kept = append(kept, b)
+			}
+		}
+		a.Trusted = kept
+		value, _ := json.Marshal(a)
+		if _, appErr := p.API.KVSetWithOptions(cloudAllowedKey(user), value, model.PluginKVSetOptions{}); appErr != nil {
+			return a, appErr
+		}
+	}
 	return a, nil
 }
 
@@ -152,19 +185,34 @@ func (p *Plugin) rememberGrants(user string, grants map[string]routeEval) {
 	_, _ = p.API.KVSetWithOptions(cloudAllowedKey(user), value, model.PluginKVSetOptions{})
 }
 
-// botGrant: the bot's stored eval grant, only while the bot may start tasks (nil otherwise).
-func (p *Plugin) botGrant(user, bot string) *routeEval {
+// botGrant: the bot's stored eval grant, only while the bot may start tasks (nil otherwise). A trusted bot's
+// (Always Allow) grant stands only on a site EvalAllowedSites allows: the server's allowlist stays the boundary.
+func (p *Plugin) botGrant(user, bot, site, pageURL string) *routeEval {
 	a := p.readAllowed(user)
+	allowed := false
+	for _, b := range a.Bots {
+		if b == bot {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return nil
+	}
+	sites := parseSites(p.config().EvalAllowedSites)
+	for _, b := range a.Trusted {
+		if b == bot {
+			if !evalSiteAllowed(sites, site, pageURL) {
+				return nil
+			}
+			return &routeEval{Trusted: true, Origins: []string{}}
+		}
+	}
 	g, ok := a.Grants[bot]
 	if !ok {
 		return nil
 	}
-	for _, b := range a.Bots {
-		if b == bot {
-			return &routeEval{Trusted: g.Trusted, Origins: append([]string{}, g.Origins...)}
-		}
-	}
-	return nil
+	return &routeEval{Trusted: g.Trusted && evalSiteAllowed(sites, site, pageURL), Origins: append([]string{}, g.Origins...)}
 }
 
 // forgetContinueTask: a task that ended (Stop) no longer carries on by its key.
@@ -202,14 +250,17 @@ func (p *Plugin) dropUnadmittedTasks(user string, c cloudConsent) {
 // GET|PUT /v2/cloud/allowed-bots {device_id, bots?, tasks?}: the phone's consent lists (an absent field is kept).
 func (p *Plugin) handleCloudAllowedBots(w http.ResponseWriter, r *http.Request, actor string) {
 	view := func(a cloudAllowed) map[string]any {
-		bots, tasks := a.Bots, a.Tasks
+		bots, tasks, trusted := a.Bots, a.Tasks, a.Trusted
 		if bots == nil {
 			bots = []string{}
 		}
 		if tasks == nil {
 			tasks = []string{}
 		}
-		return map[string]any{"bots": bots, "tasks": tasks}
+		if trusted == nil {
+			trusted = []string{}
+		}
+		return map[string]any{"bots": bots, "tasks": tasks, "trusted": trusted}
 	}
 	if r.Method == http.MethodGet {
 		writeJSON(w, http.StatusOK, view(p.readAllowed(actor)))
@@ -219,6 +270,7 @@ func (p *Plugin) handleCloudAllowedBots(w http.ResponseWriter, r *http.Request, 
 		DeviceID string    `json:"device_id"`
 		Bots     *[]string `json:"bots"`
 		Tasks    *[]string `json:"tasks"`
+		Trusted  *[]string `json:"trusted"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil || !validID(in.DeviceID) {
 		fail(w, http.StatusBadRequest, "bad_request", "device_id is required")
@@ -233,6 +285,14 @@ func (p *Plugin) handleCloudAllowedBots(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the lists could not be stored")
 		return
+	}
+	if in.Bots != nil {
+		p.clearAskNext(actor, cleanAllowedBots(*in.Bots))
+	}
+	if in.Trusted != nil {
+		if updated, err := p.setTrusted(actor, in.Trusted); err == nil {
+			a = updated
+		}
 	}
 	writeJSON(w, http.StatusOK, view(a))
 }
