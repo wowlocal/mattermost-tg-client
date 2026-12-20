@@ -465,7 +465,7 @@ class GuidanceTests(unittest.TestCase):
                       "«На экран «Домой»»", "Add Widget", "2048 bytes", "≤ 600 characters", "0.18.0"):
             self.assertIn(" ".join(words.split()), " ".join(ref.split()), words)
         main = (skill / "SKILL.md").read_text()
-        self.assertRegex(main, r"(?m)^version: 0\.14\.1$")
+        self.assertRegex(main, r"(?m)^version: 0\.14\.2$")
         self.assertIn("references/home-widgets.md", main)
         for name in ("relay_home_widget_post", "relay_home_widget_update", "relay_home_widget_remove", "relay_home_widget_list"):
             self.assertIn(name, main)

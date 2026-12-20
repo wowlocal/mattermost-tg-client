@@ -784,7 +784,7 @@ class GuidanceTests(unittest.TestCase):
                       "once the topic is done and the person knows"):
             self.assertIn(words, ref)
         main = (skill / "SKILL.md").read_text()
-        self.assertRegex(main, r"(?m)^version: 0\.14\.1$")
+        self.assertRegex(main, r"(?m)^version: 0\.14\.2$")
         self.assertIn("compact card", main)
         # One budget wording everywhere (the skill, its reference, the post tool); option B (2026-12-07): no strict
         # 12-character rule, a long value takes the whole row.
