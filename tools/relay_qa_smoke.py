@@ -388,9 +388,11 @@ class Smoke:
     def go(self, address):
         self.bar_button("Адрес")
         time.sleep(0.8)
-        self.d.run([self.d.axe_bin, "key-sequence", "--keycodes", ",".join(["76"] * 40 + ["42"] * 40), "--delay", "0.01", "--udid", self.d.udid])
+        # The field over the start page is empty; over a page it opens with the address selected, so typing replaces it.
+        # (An 80-key clear left AXe unable to open its automation session for a minute on rc-3: N1..T4 read nothing.)
         self.d.type(address)
         self.d.key(40)
+        time.sleep(1.5)
 
     # The flows
 
@@ -401,6 +403,10 @@ class Smoke:
         if not d.wait_id("relay-tabbar-accessory", timeout=40):
             self.check("S1", "Relay is up on the chats", False, "no Apps button")
             return
+        # Keep the simulator drawing (debug builds): a headless simulator answers AXe and screenshots on a display
+        # refresh, and since the otter rests when idle (rc-3 PERF-003) nothing moved on a still page; after the
+        # address's long key sequence AXe timed out creating its automation session (N1..T4 read nothing).
+        d.debug("agent-browser", do="frames", on="1")
         time.sleep(2.0)
 
         # S1: the start page from the Apps tab.
@@ -629,6 +635,7 @@ def main():
     try:
         s.run()
     finally:
+        s.d.debug("agent-browser", do="frames", on="0")
         ok = s.report()
     sys.exit(0 if ok else 1)
 
