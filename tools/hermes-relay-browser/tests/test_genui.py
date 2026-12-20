@@ -234,6 +234,19 @@ class ScreenOfferTests(unittest.TestCase):
         source = Path(T.__file__).read_text()
         self.assertIn("Closing an offer (closed) records nothing", source)
 
+    def test_a_tap_on_the_worker_thread_writes_to_this_profile(self):
+        # The widget worker answers taps outside the session: the home captured at registration is used, never the
+        # default profile's (a live bot's) home.
+        other = tempfile.TemporaryDirectory()
+        self.addCleanup(other.cleanup)
+        screen_offers.set_home(other.name)
+        self.addCleanup(screen_offers.set_home, None)
+        T.answer_tap("act:no", {"id": "person1"}, json.dumps({"tpl": "actions", "a": ["add", "no"], "done": None,
+                                                             "so": "fx:GBP-RUB"}), None)
+        self.assertTrue((Path(other.name) / "relay_browser" / "screen_offers.json").exists())
+        self.assertFalse((Path(self.tmp.name) / "relay_browser" / "screen_offers.json").exists())
+        self.assertIn("screen_offers.set_home(home)", (ROOT / "relay_browser" / "__init__.py").read_text())
+
     def test_a_broken_file_fails_open(self):
         (Path(self.tmp.name) / "relay_browser").mkdir()
         (Path(self.tmp.name) / "relay_browser" / "screen_offers.json").write_text("{not json")
