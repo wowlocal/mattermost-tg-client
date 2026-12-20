@@ -377,6 +377,11 @@ class CssTests(unittest.TestCase):
             self.assertNotIn("color:var(--hint)", html, name)
         self.assertIn(".st.wait i{background:var(--sec);color:var(--tg-theme-bg-color,#fff)}", D.COMPONENT_CSS)
         self.assertNotIn("opacity:.62", D.BASE_CSS + D.COMPONENT_CSS)
+        # V4-01: in dark the coloured marks carry the bubble's dark colour, appended last so it wins.
+        self.assertIn("@media(prefers-color-scheme:dark){.st.ok i,.st.warn i,.st.acc i,.st.bad i"
+                      "{color:var(--tg-theme-bg-color,#1c1c1e)}}", D.SECONDARY_CSS)
+        html = build("receipt")["html"]
+        self.assertGreater(html.rindex(".st.ok i,.st.warn i"), html.rindex(".st.ok i{background"))
 
 
 class GuideTests(unittest.TestCase):
