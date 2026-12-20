@@ -627,6 +627,16 @@ def page_labels(result: Any) -> tuple[dict[int, str], str] | None:
         except ValueError:
             return None
     page = data.get("page") if isinstance(data, dict) else None
+    if isinstance(page, dict):
+        labels = {}
+        for element in page.get("elements") or ():
+            if not isinstance(element, dict) or type(element.get("index")) is not int:
+                continue
+            label = element.get("label") or element.get("placeholder")
+            if isinstance(label, str) and label.strip():
+                labels[element["index"]] = label.strip()
+        title = page.get("title")
+        return labels, title.strip() if isinstance(title, str) else ""
     if not isinstance(page, str):
         return None
     labels: dict[int, str] = {}

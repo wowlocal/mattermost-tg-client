@@ -47,6 +47,17 @@ belongs to: read it with that section.
 
 ## 2. Driving their browser
 
+When `page` is an object, read `visible_text` and the numbered `elements`. When a button has `context`, use its title
+and text to distinguish it from other buttons with the same label. If Relay says the context changed, choose again
+from the fresh observation. `full: true` still reads beyond the viewport.
+
+When `client_browser_run` is available, use it for routine multi-step work with a clear result.
+Give it the goal, the search terms from the request, and the URL path or phrases that prove success.
+For a cart, give it the cart URL path, exact product names with desired quantities, and the user's subtotal limit if any.
+Open the relevant catalogue with the normal tools first if you need to identify the products or the cart link.
+On `needs_agent`, continue from the returned page in the same task and verify any uncertain action before repeating it.
+If the page needs the person, apply the hand-over rules below. The multi-step tool stops at a verified cart.
+
 1. **Baseline.** On a page that is already open, `client_browser_snapshot` first and continue there if it is the right
    page (reopening can lose sign-in or in-progress state). A fresh `client_browser_open` result is itself a snapshot.
 2. **Indexes.** Only from the latest result. An action's result (click, type, open, scroll, back) is already the page

@@ -7,6 +7,7 @@ platforms:
   - linux
   - macos
 provides_tools:
+  - client_browser_run
   - client_browser_open
   - client_browser_snapshot
   - client_browser_click
