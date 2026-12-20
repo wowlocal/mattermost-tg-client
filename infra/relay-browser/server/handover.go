@@ -130,6 +130,10 @@ func (p *Plugin) startHandOverFromResult(rec *commandRecord, result map[string]a
 	switch {
 	case rec.Action == "hand_over" && ok && id == rec.ID:
 		kind = kindHandOver
+	case rec.Action == "phone_hand_over" && ok && id == rec.ID:
+		// Phone control (docs/relay-agent-phone.md, plugin 0.22.0): the person acts in another app, the Done on the
+		// notification ends it like Done on a page.
+		kind = kindHandOver
 	case code == "person_in_control":
 		if kind != kindHandOver {
 			kind = kindTakeOver
