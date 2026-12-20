@@ -359,3 +359,100 @@ def post_after_reply(post_args: dict, key: str, wait_s: float = AFTER_REPLY_WAIT
             logger.warning("relay_browser: posting the offer after the reply failed: %s", e)
 
     threading.Thread(target=lambda: ctx.run(run), name="relay-screen-offer", daemon=True).start()
+
+
+# MARK: live sources (GENU-209/306)
+
+# What this conversation's tools reached: the hosts of the pages and APIs they read (in their arguments or results),
+# the apps they touched and the other tools they used. A screen offer's source must be one of them: a place the bot
+# read the value from in this conversation and can read again. Prose is not parsed for keywords: «трек-номер»,
+# «приложение Ozon» or «ozon.ru» name no place the bot read.
+_TOUCHED: dict[str, dict] = {}
+_TOUCHED_LOCK = threading.Lock()
+TOUCH_TTL_S = 6 * 3600
+HOST_RE = re.compile(r"(?<![@\w.-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24})(?![\w-])", re.I)
+FILE_TLDS = {"md", "py", "js", "mjs", "ts", "json", "yaml", "yml", "txt", "html", "htm", "css", "png", "jpg", "jpeg",
+             "gif", "svg", "sh", "log", "db", "csv", "xml", "pdf", "zip", "lock", "toml", "ini", "cfg", "env", "swift",
+             "go", "rs", "java", "kt", "plist", "jsonl", "tmp", "bak", "sqlite", "local"}
+GENERIC_TOOLS = {"terminal", "execute_code", "web_search", "web_extract", "web_fetch", "read_file", "write_file",
+                 "patch", "search_files", "skill_view", "skill_manage", "skills_list", "tool_describe", "tool_search",
+                 "tool_call", "memory", "todo", "clarify", "session_search", "delegate_task", "process", "cronjob",
+                 "send_message", "vision_analyze", "image_generate", "text_to_speech"}
+
+
+def _hosts(text: str) -> set[str]:
+    return {h.lower() for h in HOST_RE.findall(text or "") if h.rsplit(".", 1)[-1].lower() not in FILE_TLDS}
+
+
+def _touch_keys(session_id: str = "") -> set[str]:
+    from . import _session
+    try:
+        topic = _where()[1]
+    except Exception:
+        topic = ""
+    return {k for k in (_session("HERMES_SESSION_KEY"), str(session_id or ""), topic) if k}
+
+
+def note_tool(tool_name: str, args, result, session_id: str = "") -> None:
+    """Records what one tool call reached (the transform_tool_result hook: every tool, this plugin's or not)."""
+    keys = _touch_keys(session_id)
+    if not keys or not tool_name:
+        return
+    try:
+        arg_text = json.dumps(args, ensure_ascii=False, default=str)[:20000] if args is not None else ""
+    except (TypeError, ValueError):
+        arg_text = str(args)[:20000]
+    hosts = _hosts(arg_text) | _hosts(str(result or "")[:20000])
+    tools = set() if tool_name in GENERIC_TOOLS or tool_name.startswith(("relay_", "client_browser_")) else {tool_name}
+    apps = {str(args.get("app"))} if isinstance(args, dict) and args.get("app") else set()
+    now = time.time()
+    with _TOUCHED_LOCK:
+        for k in [k for k, v in _TOUCHED.items() if now - v["at"] > TOUCH_TTL_S]:
+            _TOUCHED.pop(k, None)
+        for key in keys:
+            entry = _TOUCHED.setdefault(key, {"at": now, "hosts": set(), "tools": set(), "apps": set()})
+            entry["at"] = now
+            entry["hosts"] |= hosts
+            entry["tools"] |= tools
+            entry["apps"] |= apps
+
+
+def touched() -> dict:
+    """What this conversation's tools reached (merged over the turn's keys)."""
+    out = {"hosts": set(), "tools": set(), "apps": set()}
+    now = time.time()
+    with _TOUCHED_LOCK:
+        for key in _touch_keys():
+            entry = _TOUCHED.get(key)
+            if entry and now - entry["at"] <= TOUCH_TTL_S:
+                for k in out:
+                    out[k] |= entry[k]
+    return out
+
+
+def live_source(source) -> str | None:
+    """The place in ``source`` that this conversation's tools read (a host, an app id, a tool), or None."""
+    if isinstance(source, dict):
+        source = " ".join(str(v) for v in source.values() if v not in (None, ""))
+    text = str(source or "")
+    seen = touched()
+    for host in sorted(_hosts(text)):
+        for h in seen["hosts"]:
+            if host == h or host.endswith("." + h) or h.endswith("." + host):
+                return host
+    words = set(re.findall(r"[a-z0-9][a-z0-9_.-]{2,63}", text.lower()))
+    for name in sorted(words & {t.lower() for t in seen["tools"] | seen["apps"]}):
+        return name
+    return None
+
+
+def on_tool_result(tool_name: str = "", args=None, result=None, session_id: str = "", **_kw):
+    try:
+        note_tool(tool_name, args, result, session_id)
+    except Exception as e:  # never break a tool result
+        logger.info("relay_browser: noting a tool's sources failed: %s", e)
+    return None
+
+
+def register(ctx) -> None:
+    ctx.register_hook("transform_tool_result", on_tool_result)

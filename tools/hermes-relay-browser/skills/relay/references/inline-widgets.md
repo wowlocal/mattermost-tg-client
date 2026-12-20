@@ -52,7 +52,8 @@ unless they ask to see it. If they ask for text, give text. One widget per reply
   caption or buttons again. Not a bare `[SILENT]`: on a person's message Hermes posts a "returned only a silence
   marker" error instead. `[SILENT]` is only for injected turns (a widget tap, an app event).
 - **Messages to other people** go only through `relay_message_send(to, text)`: it shows the person a confirm card
-  and sends on their tap (call it again with `confirm_post_id`); scripts with the bot's token are refused.
+  and sends on their tap or yes (call it again with `confirm_post_id`; after a no in words add `cancel=true`). The
+  card then shows the outcome and is the receipt. Scripts with the bot's token are refused.
 
 ## 3. Which template
 
@@ -168,8 +169,10 @@ the content, put the gist in the caption.
 
 When the conversation shows they will keep checking something that can stay current on the screen (a rate or a
 price you can re-read, a countdown, a job you poll, a delivery with a tracking source), answer, then offer once with
-`screen_offer {preview: {title, value, sub?}, where?, why?, source?}`. Your reply is the answer itself (the value,
-the fact); the card goes out right after it, with the question «Показывать «…» на экране?» made from the preview.
+`screen_offer {preview: {title, value, sub?}, where?, why?, source}` (`source`: the address you read the value from
+in this conversation, or the app or tool that keeps it; a countdown needs none). Your reply is the answer itself
+(the value, the fact); the card goes out right after it, with the question «Показывать «…» на экране?» made from the
+preview.
 Not for one-off answers, not for a value that would never change on the tile (a delivery you know only from their
 words: offer a reminder on the day instead), not twice in a topic.
 

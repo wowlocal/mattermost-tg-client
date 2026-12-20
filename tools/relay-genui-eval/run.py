@@ -304,7 +304,7 @@ def run_case(env, case, out_dir):
             began_wait = time.time()
             row_id = None
             tapped = target["post_id"]
-            while time.time() - began_wait < 120:
+            while time.time() - began_wait < float(turn.get("wait", 120)):  # a dead tap (closed card): no turn
                 row_id = any_user_row_after(session, last_row)
                 if row_id:
                     break
@@ -341,6 +341,7 @@ def run_case(env, case, out_dir):
             last_row = end_id
     record["seconds"] = round(time.time() - began, 1)
     record["root"] = root
+    record["started_ms"], record["ended_ms"] = int(began * 1000), int(time.time() * 1000)
     usage = db_rows("select input_tokens, output_tokens, cache_read_tokens, estimated_cost_usd, model from sessions "
                     "where id = ?", (session,)) if session else []
     if usage:

@@ -1133,4 +1133,5 @@ def register(ctx) -> None:
     # Screen offers remember answers that taps bring on the widget worker's thread: give them this profile's home.
     from . import screen_offers
     screen_offers.set_home(home)
+    screen_offers.register(ctx)  # GENU-306: what this conversation's tools read (a screen offer's live source)
     agent_bridge.register(ctx, Path(home) if home is not None else None, _request, _credentials, _env_file_credentials)

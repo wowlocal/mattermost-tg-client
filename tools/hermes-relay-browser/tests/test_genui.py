@@ -33,6 +33,23 @@ ROOT = Path(__file__).resolve().parent.parent
 GENUI = ("receipt", "confirm", "error", "status", "list", "compare", "quick_replies", "proactive", "screen_offer")
 
 
+REAL_UPDATE, REAL_POST = widgets.relay_widget_update, widgets.relay_widget_post
+
+# GENU-306: a screen offer needs a source this conversation's tools read. The examples' sources, as if fetched.
+_TOUCH = mock.patch.object(screen_offers, "_touch_keys", return_value={"unit-test"})
+
+
+def setUpModule():
+    _TOUCH.start()
+    screen_offers.note_tool("terminal", {"command": "curl -s https://www.cbr.ru/scripts/XML_daily.asp; "
+                                                    "curl https://api.ozon.ru/v1/tracking"}, "")
+
+
+def tearDownModule():
+    _TOUCH.stop()
+    screen_offers._TOUCHED.clear()
+
+
 def build(name, data=None, caption=None):
     tpl = T.TEMPLATES[name]
     out = T.build(name, tpl.example if data is None else data, caption if caption is not None else
@@ -279,6 +296,28 @@ class ScreenOfferTests(unittest.TestCase):
         self.assertEqual(screen_offers.offer_key({"preview": {"title": "До отпуска", "value": "26 дней"}}),
                          screen_offers.offer_key({"preview": {"title": f"До {target}", "value": "26 дней"}}))
 
+    def test_a_source_is_a_place_this_conversation_read(self):
+        # GENU-209/306: no keyword list. A name in prose is no source; an address a tool of this conversation read is.
+        delivery = {"preview": {"title": "Ozon · 0123456-0001", "value": "В пути"}}
+        with mock.patch.object(screen_offers, "_touch_keys", return_value={"source-test"}):
+            screen_offers._TOUCHED.pop("source-test", None)
+            for source in ("трек-номер 0123456-0001", "ozon.ru", "приложение Ozon",
+                           "статус из твоего сообщения, проверю в приложении Ozon", "cbr.ru, раз в день"):
+                self.assertFalse(T.build("screen_offer", dict(delivery, source=source))["ok"], source)
+            screen_offers.on_tool_result("terminal", {"command": "curl -s https://www.cbr.ru/scripts/XML_daily.asp"},
+                                         "<ValCurs>…</ValCurs>")
+            screen_offers.on_tool_result("web_search", {"query": "трек Почты России"},
+                                         '{"results": [{"url": "https://www.pochta.ru/tracking"}]}')
+            screen_offers.on_tool_result("coingecko_price", {"ids": "bitcoin"}, '{"bitcoin": {"usd": 47000}}')
+            screen_offers.on_tool_result("relay_app_pull", {"app": "fx-rates"}, "{}")
+            usd = {"preview": {"title": "Доллар · ЦБ", "value": "90 ₽"}}
+            for source in ("cbr.ru, раз в день", "https://www.cbr.ru/scripts/XML_daily.asp", "Банк России (cbr.ru)",
+                           "pochta.ru tracking", "coingecko_price, раз в 5 минут", "приложение fx-rates"):
+                self.assertTrue(T.build("screen_offer", dict(usd, source=source))["ok"], source)
+            for source in ("ozon.ru", "Банк России", "cbr.ru: не проверял, по твоим словам", "SKILL.md"):
+                self.assertFalse(T.build("screen_offer", dict(usd, source=source))["ok"], source)
+            screen_offers._TOUCHED.pop("source-test", None)
+
     def test_keys_are_made_in_code(self):
         key = screen_offers.offer_key
         for d in ({"preview": {"title": "USD → RUB", "value": "90"}}, {"preview": {"title": "Доллар · ЦБ", "value": "90 ₽"}},
@@ -368,7 +407,11 @@ class SendTests(unittest.TestCase):
         self.clock = [int(__import__("time").time() * 1000)]
         self.chan = {}  # post id -> post in chan1
         self.dms = []  # messages that went to someone
+        self.dm_posts = {}  # dm channel -> [posts]
         self.list_fails = False
+        self.post_fails = []  # statuses the next POST /posts answer with (0: a timeout), before it works
+        self.post_lands = False  # a failing POST still creates the post (a timeout after the server took it)
+        self.turn = ["t" * 26]
         users = {"bob": {"id": self.BOB, "username": "bob", "first_name": "Bob"},
                  "dave": {"id": self.DAVE, "username": "dave", "first_name": "Dave"}}
 
@@ -394,6 +437,12 @@ class SendTests(unittest.TestCase):
                     return 500, {}
                 order = sorted(self.chan, key=lambda i: -self.chan[i]["create_at"])
                 return 200, {"order": order, "posts": dict(self.chan)}
+            m = re.fullmatch(r"/channels/(dm\w+)/posts.*", path)
+            if m:
+                if self.list_fails:
+                    return 500, {}
+                got = {p["id"]: p for p in self.dm_posts.get(m.group(1), [])}
+                return 200, {"order": sorted(got, key=lambda i: -got[i]["create_at"]), "posts": got}
             m = re.fullmatch(r"/posts/(\w+)/patch", path)
             if m:
                 self.chan[m.group(1)]["message"] = body["message"]
@@ -402,8 +451,20 @@ class SendTests(unittest.TestCase):
             if m:
                 return (200, self.chan[m.group(1)]) if m.group(1) in self.chan else (404, {})
             if path == "/posts":
-                self.dms.append(body)
-                return 201, {"id": "n" * 26}
+                pending = [p for ps in self.dm_posts.values() for p in ps
+                           if body.get("pending_post_id") and p.get("pending_post_id") == body["pending_post_id"]]
+                if pending:  # Mattermost dedupes a pending post id: the same post again
+                    return 201, pending[0]
+                fail = self.post_fails.pop(0) if self.post_fails else None
+                if fail is None or self.post_lands:
+                    post = {"id": "n%025d" % len(self.dms), "create_at": tick(), "user_id": self.BOT,
+                            "message": body["message"], "props": body.get("props") or {},
+                            "pending_post_id": body.get("pending_post_id")}
+                    self.dms.append(body)
+                    self.dm_posts.setdefault(body["channel_id"], []).append(post)
+                    if fail is None:
+                        return 201, post
+                return fail, {}
             return 404, {}
 
         def post_card(args, **_kw):
@@ -435,6 +496,8 @@ class SendTests(unittest.TestCase):
                   mock.patch.object(relay_browser, "_credentials", return_value=("http://mm", "tok")),
                   mock.patch.object(relay_browser, "_target", return_value=(self.ME, "chan1", "")),
                   mock.patch.object(screen_offers, "_where", return_value=(self.ME, "topic-1")),
+                  mock.patch.object(relay_browser, "_session",
+                                    side_effect=lambda n: self.turn[0] if n == "HERMES_SESSION_MESSAGE_ID" else ""),
                   mock.patch.object(widgets, "relay_widget_post", side_effect=post_card),
                   mock.patch.object(widgets, "relay_widget_update", side_effect=update_card),
                   mock.patch.object(widgets, "_read_state", side_effect=read_state)):
@@ -450,14 +513,19 @@ class SendTests(unittest.TestCase):
     def state(self, card):
         return json.loads(self.chan[card]["props"]["relay_widget"]["public_data"])
 
-    def tap(self, card, who=None):
-        _, changes = T.answer_tap("act:confirm", {"id": who or self.ME}, self.chan[card]["props"]["relay_widget"]
-                                  ["public_data"], None) or (None, {})
+    def tap(self, card, who=None, act="confirm"):
+        _, changes = T.answer_tap("act:" + act, {"id": who or self.ME}, self.chan[card]["props"]["relay_widget"]
+                                  ["public_data"], None, post_id=card) or (None, {})
         if changes.get("public_data"):
             self.chan[card]["props"]["relay_widget"]["public_data"] = changes["public_data"]
             self.chan[card]["update_at"] = self.tick()
+        if changes.get("message"):
+            self.chan[card]["message"] = changes["message"]
+        return changes
 
-    def say(self, words):
+    def say(self, words, new_turn=True):
+        if new_turn:
+            self.turn[0] = "t%025d" % len(self.chan)  # the person's message starts a new turn
         pid = "u%025d" % len(self.chan)
         self.chan[pid] = {"id": pid, "user_id": self.ME, "channel_id": "chan1", "create_at": self.tick(),
                           "root_id": "", "message": words, "props": {}}
@@ -494,7 +562,7 @@ class SendTests(unittest.TestCase):
         out = self.send(card)
         self.assertTrue(out["sent"])
         self.assertEqual(self.dms[0]["message"], "Созвон в 16:00\n\n— от @carol")
-        self.assertEqual(self.chan[card]["message"], "Сообщение для @bob отправлено")
+        self.assertEqual(self.chan[card]["message"], "Сообщение для @bob отправлено.")
         self.assertEqual(self.send(card)["error"], "already_sent")  # GENU-202: one send per card
         self.assertEqual(len(self.dms), 1)
         wrong = json.loads(self.S.relay_message_send({"to": "bob", "text": "Другой текст", "confirm_post_id": card}))
@@ -507,7 +575,7 @@ class SendTests(unittest.TestCase):
         new = self.ask("Встреча в 17:00")
         self.assertEqual(new["replaced"], [old])
         self.assertEqual(self.state(old)["closed"], "Заменено новым сообщением")
-        self.assertEqual(self.chan[old]["message"], "Заменено новым сообщением")
+        self.assertEqual(self.chan[old]["message"], "Этот вариант не отправлен.")  # GENU-309: not the card's line
         self.assertFalse(self.state(dave).get("closed"))
         self.tap(old)  # a tap on the replaced card changes nothing
         self.assertIsNone(self.state(old).get("done"))
@@ -550,9 +618,150 @@ class SendTests(unittest.TestCase):
         self.say("да")
         self.assertEqual(self.send(card)["error"], "not_confirmed")
         self.assertEqual(self.dms, [])
+        self.say("напиши Бобу, что созвон в 17:00")
         card2 = self.ask("Созвон в 17:00")["confirm_post_id"]
         self.say("да, отправь Бобу")
         self.assertTrue(self.send(card2)["sent"])
+
+    def test_a_change_of_recipient_closes_the_old_card(self):
+        # GENU-301: «Бобу…» → «нет, лучше Дейву»: Bob's card closes, a tap on it sends nothing, «да» sends to Dave.
+        bob = self.ask("Встреча в 15:00")["confirm_post_id"]
+        self.say("нет, лучше Дейву напиши")
+        dave = self.ask("Встреча в 15:00", to="dave")
+        self.assertEqual(dave["replaced"], [bob])
+        self.assertEqual(self.state(bob)["closed"], "Заменено новым сообщением")
+        self.assertEqual(self.tap(bob), {"_quiet": True})  # GENU-215: the closed card's tap wakes no one
+        self.assertEqual(self.send(bob)["error"], "replaced")
+        self.say("да")
+        self.assertEqual(self.send(bob)["error"], "replaced")
+        self.assertTrue(self.send(dave["confirm_post_id"])["sent"])
+        self.assertEqual([m["channel_id"] for m in self.dms], ["dm" + self.DAVE[:24]])
+
+    def test_the_cards_of_one_turn_stay_open_together(self):
+        # «Бобу и Дейву»: two cards in one turn; one yes answers both. A card of an earlier turn is no sibling.
+        bob = self.ask("Планёрка в 10:00")["confirm_post_id"]
+        dave = self.ask("Планёрка в 10:00", to="dave")["confirm_post_id"]
+        self.assertFalse(self.state(bob).get("closed"))
+        self.say("да, отправляй обоим")
+        self.assertTrue(self.send(bob)["sent"])
+        self.assertTrue(self.send(dave)["sent"])
+        self.assertEqual(len(self.dms), 2)
+
+    def test_the_model_cannot_confirm_a_card(self):
+        # GENU-302: done=confirm written into the card's state (or a hand-made card with snd) is not a tap.
+        card = self.ask("Созвон в 16:00")["confirm_post_id"]
+        forged = dict(self.state(card), done="confirm")
+        self.chan[card]["props"]["relay_widget"]["public_data"] = json.dumps(forged)  # as if written by the model
+        self.assertEqual(self.send(card)["error"], "not_confirmed")
+        self.assertEqual(self.dms, [])
+        self.say("да")  # the person's own answer still counts
+        self.assertTrue(self.send(card)["sent"])
+
+    def test_another_topics_card_does_not_stop_a_yes(self):
+        # The bot's posts are flat in the DM: a card from a parallel topic between this card and «да» is not in
+        # this conversation (v11 sends, parallel cases). A card of this topic from an earlier turn still is.
+        card = self.ask("Созвон в 16:00")["confirm_post_id"]
+        with mock.patch.object(screen_offers, "_where", return_value=(self.ME, "topic-2")):
+            self.ask("Обед в 13:00")
+        self.say("да")
+        self.assertTrue(self.send(card)["sent"])
+
+    def test_widget_tools_refuse_to_write_a_message_card(self):
+        card = self.ask("Созвон в 16:00")["confirm_post_id"]
+        state = json.dumps(dict(self.state(card), done="confirm"))
+        calls = []  # the real tools (as imported, before setUp's patches), over a fake server
+
+        def request(method, url, token, body=None, timeout_s=30):
+            calls.append((method, url))
+            if method == "GET" and url.endswith(f"/posts/{card}"):
+                return 200, self.chan[card]
+            return 200, {"update_at": 1, "post_id": "z" * 26}
+        with mock.patch.object(widgets, "_request", side_effect=request), \
+                mock.patch.object(widgets, "_context", return_value=(("http://mm", "tok", self.ME, "chan1"), None)):
+            upd = json.loads(REAL_UPDATE({"post_id": card, "public_data": state}))
+            bare = json.loads(REAL_UPDATE({"post_id": card, "public_data": '{"tpl":"actions"}'}))
+            new = json.loads(REAL_POST({"html": "<b>x</b>", "caption": "Отправить?", "public_data": state}))
+        self.assertEqual((upd["error"], bare["error"], new["error"]), ("send_card",) * 3)
+        self.assertFalse([c for c in calls if c[0] == "POST"])
+        self.assertEqual(self.S.pre_tool_call("terminal", {"command": "echo {} > ~/.hermes/relay_browser/send_cards.json"})
+                         ["action"], "block")
+        self.assertEqual(self.S.pre_tool_call("write_file", {"path": "/x/relay_browser/send_cards.json",
+                                                             "content": "{}"})["action"], "block")
+
+    def test_a_tap_keeps_the_long_text_until_it_is_sent(self):
+        # GENU-307: the tap does not rewrite the caption; a refused or failed send keeps the whole text.
+        long_text = "\n".join(f"{i}. Пункт про отчёт, цифры по продажам и расходы за декабрь." for i in range(1, 26))
+        card = self.ask(long_text)["confirm_post_id"]
+        changes = self.tap(card)
+        self.assertNotIn("message", changes)
+        self.assertIn("> 25. Пункт", self.chan[card]["message"])
+        self.list_fails = True  # refused: cannot verify
+        self.assertEqual(self.send(card)["error"], "cannot_verify")
+        self.assertIn("> 25. Пункт", self.chan[card]["message"])
+        self.list_fails = False
+        self.post_fails = [500]
+        out = self.send(card)
+        self.assertEqual(out["error"], "send_failed")
+        self.assertTrue(self.chan[card]["message"].startswith("Сообщение для @bob не отправлено:\n\n> 1. "))
+        self.assertIn("> 25. Пункт", self.chan[card]["message"])
+
+    def test_a_failed_send_can_be_retried_and_a_timeout_never_doubles(self):
+        # GENU-304: a refused post can be tried again from the same card; a timeout after the server took it is
+        # found in the DM, so the retry sends nothing twice.
+        card = self.ask("Созвон в 16:00")["confirm_post_id"]
+        self.tap(card)
+        self.post_fails = [500]
+        self.assertEqual(self.send(card)["error"], "send_failed")
+        self.assertEqual(self.state(card)["res"], "✕ Не отправлено")
+        out = self.send(card)
+        self.assertTrue(out["sent"], out)
+        self.assertEqual(len(self.dms), 1)
+        self.assertEqual(self.dms[0]["props"], {"relay_send_card": card})
+        # A timeout (status 0) after the server created the post: found in the DM, reported as sent, never again.
+        card2 = self.ask("Созвон в 17:00")["confirm_post_id"]
+        self.tap(card2)
+        self.post_fails, self.post_lands = [0], True
+        out = self.send(card2)
+        self.assertTrue(out["sent"], out)
+        self.assertEqual(self.send(card2)["error"], "already_sent")
+        self.assertEqual(len(self.dms), 2)
+        # A timeout when the DM cannot be read either: «unknown», and a retry that still cannot look sends nothing.
+        self.post_lands = False
+        card3 = self.ask("Созвон в 18:00")["confirm_post_id"]
+        self.tap(card3)
+        self.post_fails = [0]
+        orig = self.S._find_sent
+        with mock.patch.object(self.S, "_find_sent", return_value=None):
+            self.assertEqual(self.send(card3)["error"], "send_unknown")
+            self.assertEqual(self.send(card3)["error"], "send_unknown")
+        self.assertEqual(len(self.dms), 2)
+        self.assertIs(self.S._find_sent, orig)
+        self.assertTrue(self.send(card3)["sent"])
+        self.assertEqual(len(self.dms), 3)
+
+    def test_only_the_cards_text_goes(self):
+        # GENU-305: a text argument must be the card's own, exactly; the stored text is what goes.
+        card = self.ask("Список:\n1. отчёт\n2. звонок")["confirm_post_id"]
+        self.tap(card)
+        flat = json.loads(self.S.relay_message_send({"confirm_post_id": card, "text": "Список: 1. отчёт 2. звонок"}))
+        self.assertEqual(flat["error"], "not_what_was_confirmed")
+        self.assertTrue(self.send(card)["sent"])
+        self.assertEqual(self.dms[0]["message"], "Список:\n1. отчёт\n2. звонок\n\n— от @carol")
+
+    def test_a_no_in_words_closes_the_card(self):
+        # GENU-308
+        card = self.ask("Созвон в 16:00")["confirm_post_id"]
+        self.say("нет, не надо")
+        out = json.loads(self.S.relay_message_send({"confirm_post_id": card, "cancel": True}))
+        self.assertTrue(out["cancelled"])
+        self.assertEqual(self.state(card)["closed"], "Отменено, не отправлено")
+        self.say("да")
+        self.assertEqual(self.send(card)["error"], "replaced")
+        self.assertEqual(self.dms, [])
+
+    def test_the_card_names_the_signature(self):
+        card = self.ask("Созвон в 16:00")["confirm_post_id"]
+        self.assertIn("с подписью «— от @carol»", self.chan[card]["props"]["relay_widget"]["html"])
 
     def test_yes_words(self):
         names = ("bob", "Bob", "")
@@ -694,6 +903,71 @@ class CardTapTests(unittest.TestCase):
         self.assertFalse(agent_bridge._card_state(json.dumps({"tpl": "choice", "m": "poll"})))
         self.assertFalse(agent_bridge._card_state(None))
         self.assertIn("act:confirm = do exactly what the card showed", agent_bridge.CARD_TAP_GUIDANCE)
+
+    def test_a_message_cards_tap_says_to_send_and_post_nothing_else(self):
+        # GENU-309: the message card is its own receipt; the tap text agrees with relay_message_send.
+        state = json.dumps({"tpl": "actions", "a": ["cancel", "confirm"], "snd": {"to": "b" * 26}})
+        self.assertTrue(agent_bridge._send_card(state))
+        self.assertFalse(agent_bridge._send_card(build("confirm")["public_data"]))
+        text = agent_bridge.SEND_TAP_GUIDANCE.format(post="c" * 26)
+        self.assertIn(f'relay_message_send(confirm_post_id="{"c" * 26}")', text)
+        self.assertIn("post no other card", text)
+
+
+class ConfirmFitTests(unittest.TestCase):
+    """GENU-303: the confirm card's quote is estimated by width, so unusual texts (capitals, long words, emoji) at the
+    longest accepted length still fit 600 px with their buttons. Rendered with the Mac renderer at 300 px."""
+
+    SAMPLES = {"caps": "ШИРОКИЕ БУКВЫ ЖЮЩМЫ ВСЕ ЗАГЛАВНЫЕ ПОТОМУ ЧТО КРИЧУ ",
+               "longwords": "Высококвалифицированные специалисты достопримечательностей переосвидетельствование ",
+               "emoji": "🎉🎉 Поздравляем команду с релизом! 🚀🚀 Спасибо всем 🙏 за работу 💪💪 и терпение ❤️❤️ "}
+
+    @staticmethod
+    def data(text):
+        return {"title": "Отправить сообщение @bob?", "rows": [{"label": "Кому", "value": "Bob (@bob)"}],
+                "message": text, "effect": "Придёт от бота в личные сообщения, с подписью «— от @carol».",
+                "confirm_label": "Отправить", "lang": "ru"}
+
+    def longest(self, unit):
+        G._SENDING.on = True
+        try:
+            text, lo, hi = unit * 40, 1, len(unit) * 40
+            while lo < hi:
+                mid = (lo + hi + 1) // 2
+                if T.build("confirm", self.data(text[:mid].strip()))["ok"]:
+                    lo = mid
+                else:
+                    hi = mid - 1
+            return text[:lo].strip()
+        finally:
+            G._SENDING.on = False
+
+    def test_wide_texts_take_more_lines(self):
+        self.assertGreater(G._quote_lines("Ж" * 40), G._quote_lines("а" * 40))
+        self.assertEqual(G._quote_lines("а\nб\nв"), 3)
+        self.assertGreater(len(self.longest("а " * 10)), len(self.longest(self.SAMPLES["caps"])))
+
+    def test_the_longest_unusual_texts_fit_at_300_px(self):
+        render = ROOT / "mac-render" / "render.mjs"
+        if not (ROOT / "mac-render" / "node_modules" / "playwright-core").is_dir():
+            self.skipTest("mac-render has no node_modules (npm ci)")
+        for name, unit in self.SAMPLES.items():
+            text = self.longest(unit)
+            G._SENDING.on = True
+            try:
+                built = T.build("confirm", self.data(text))
+            finally:
+                G._SENDING.on = False
+            self.assertTrue(built["ok"], built)
+            with tempfile.TemporaryDirectory() as tmp:
+                job = {"kind": "tg_widget", "themes": ["light"], "out": f"{tmp}/x.png",
+                       "tg": {"html": built["html"], "public_data": built["public_data"], "chat_data": None,
+                              "width": 300}}
+                p = subprocess.run(["node", str(render)], input=json.dumps(job), capture_output=True, text=True,
+                                   timeout=180)
+            item = (json.loads(p.stdout).get("items") or [{}])[0]
+            self.assertFalse(item.get("clipped"), (name, item))
+            self.assertLessEqual(item.get("content_height") or 999, 600, name)
 
 
 if __name__ == "__main__":

@@ -128,6 +128,21 @@ CARD_TAP_GUIDANCE = (" This is your card's answer: act:confirm = do exactly what
                      "card already shows the tap; do not update it.")
 
 
+# A message card (relay_message_send): the tap is the person's answer, the card is its own receipt (GENU-309).
+SEND_TAP_GUIDANCE = (" This is the person's answer to your message card: act:confirm = call "
+                     "relay_message_send(confirm_post_id=\"{post}\") once, now; the card then shows the outcome and is the "
+                     "receipt: post no other card, reply in a few words («Отправил Бобу») or [SILENT], never a bare "
+                     "«Готово»; act:cancel = send nothing, one short line or [SILENT]. Do not update the card.")
+
+
+def _send_card(public_data) -> bool:
+    try:
+        state = json.loads(public_data) if isinstance(public_data, str) else public_data
+    except (TypeError, ValueError):
+        return False
+    return isinstance(state, dict) and bool(state.get("snd"))
+
+
 def _card_state(public_data) -> bool:
     """Whether a tapped widget is one of the template cards with buttons that answer you (choice, actions)."""
     try:
@@ -753,8 +768,12 @@ class Bridge:
             if call.get("post_id"):
                 # A template's choice or button: marked chosen on the card before the tap comes into the chat.
                 widget = call.get("widget") or {}
-                self._template_tap(call, {"public_data": widget.get("public_data"), "chat_data": widget.get("chat_data"),
-                                          "update_at": widget.get("update_at")}, call["_deadline"])
+                decided = self._template_tap(call, {"public_data": widget.get("public_data"),
+                                                    "chat_data": widget.get("chat_data"),
+                                                    "update_at": widget.get("update_at")}, call["_deadline"])
+                if decided is not None and decided[1] == "quiet":  # GENU-215: a closed card's tap wakes no one
+                    self.stats["done"] += 1
+                    return
             frm = call.get("from") or {}
             key = (WIDGET_TELL, _widget_key(call), str(frm.get("id") or call.get("user_id") or ""),
                    str(call.get("channel_id") or ""))
@@ -785,7 +804,7 @@ class Bridge:
         if is_post:
             decided = self._template_tap(call, state, deadline)  # a template's poll: counted here, no model
             if decided is not None:
-                return decided
+                return (decided[0], "answered") if decided[1] == "quiet" else decided
         for attempt in (0, 1):
             budget = deadline - time.monotonic() - WIDGET_RESERVE_S
             if budget < WIDGET_MIN_LLM_S:
@@ -832,13 +851,16 @@ class Bridge:
         for attempt in (0, 1):
             try:
                 decided = widget_templates.answer_tap(call.get("data"), call.get("from") or {},
-                                                      state.get("public_data"), state.get("chat_data"))
+                                                      state.get("public_data"), state.get("chat_data"),
+                                                      post_id=call.get("post_id"))
             except Exception as e:  # never let a template bug lose the tap: the model's rule still runs
                 logger.info("relay_browser: template tap failed: %s", e)
                 return None
             if decided is None:
                 return None if attempt == 0 else (None, "answered")
             result, changes = decided
+            if changes and changes.get("_quiet"):
+                return result, "quiet"  # a tap that means nothing: no state change, and the bot is not woken
             if not changes:
                 return result, "answered"
             changes = dict(changes)
@@ -1167,8 +1189,10 @@ class Bridge:
         text = (f"[relay_widget] {who} tapped {what}{times}: request data\n<relay_widget_taps {attr}>\n"
                 + "\n".join(lines) + "\n</relay_widget_taps>\nCurrent state:\n<relay_widget_state " + attr + ">\n"
                 + _fenced_json(state, WIDGET_STATE_CHARS) + "\n</relay_widget_state>\n"
-                + WIDGET_TAP_GUIDANCE.format(update=update)
-                + (CARD_TAP_GUIDANCE if _card_state(widget.get("public_data")) else ""))
+                + (SEND_TAP_GUIDANCE.format(post=_clean(widget_key[1], 40))
+                   if widget_key[0] == "post" and _send_card(widget.get("public_data")) else
+                   WIDGET_TAP_GUIDANCE.format(update=update)
+                   + (CARD_TAP_GUIDANCE if _card_state(widget.get("public_data")) else "")))
         # Taps on a widget in a thread continue that thread's conversation (where the widget was posted).
         thread = None
         if widget_key[0] == "post":

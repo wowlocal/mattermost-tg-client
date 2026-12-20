@@ -23,9 +23,11 @@ into this chat, after which the bot calls ``relay_widget_update``). ``TG_WIDGET_
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
+import threading
 import uuid
 import zlib
 from pathlib import Path
@@ -407,12 +409,60 @@ def _thread_root(base: str, token: str, args: dict) -> tuple[str | None, str | N
     return str(post.get("root_id") or candidate), None
 
 
+# GENU-302: a message card's state (``snd``: whom, which text, who asked) is written only by the plugin's own code
+# (relay_send, the tap bridge), never by the model's relay_widget_post / relay_widget_update: a model that wrote
+# ``done: "confirm"`` there would stand in for the person's tap.
+_PLUGIN_WRITE = threading.local()
+
+
+@contextlib.contextmanager
+def plugin_write():
+    """The plugin's own write of a message card's state (relay_send): the send-card guard lets it through."""
+    before = getattr(_PLUGIN_WRITE, "on", False)
+    _PLUGIN_WRITE.on = True
+    try:
+        yield
+    finally:
+        _PLUGIN_WRITE.on = before
+
+
+SEND_CARD_REFUSAL = {"ok": False, "error": "send_card",
+                     "detail": "A message card (relay_message_send) changes only by the person's tap or their yes, "
+                               "never by a widget tool. After their answer call relay_message_send(confirm_post_id=…); "
+                               "to drop the card, relay_message_send(confirm_post_id=…, cancel=true)."}
+
+
+def _has_snd(public_data) -> bool:
+    if isinstance(public_data, dict):
+        return "snd" in public_data
+    try:
+        state = json.loads(public_data) if isinstance(public_data, (str, bytes)) else None
+    except ValueError:
+        return '"snd"' in str(public_data)
+    return isinstance(state, dict) and "snd" in state
+
+
+def _send_card_write(base: str, token: str, post_id: str | None, public_data) -> bool:
+    """Whether a model's widget write would create or change a message card (refused: GENU-302)."""
+    if getattr(_PLUGIN_WRITE, "on", False):
+        return False
+    if public_data is not None and _has_snd(public_data):
+        return True
+    if post_id and public_data is not None:
+        status, post = _request("GET", f"{base}/api/v4/posts/{post_id}", token, None, timeout_s=10)
+        widget = (post.get("props") or {}).get("relay_widget") if status == 200 and isinstance(post, dict) else None
+        return isinstance(widget, dict) and _has_snd(widget.get("public_data"))
+    return False
+
+
 def relay_widget_post(args: dict, **_kw):
     ctx, error = _context()
     if error:
         return json.dumps(error)
     base, token, user, channel = ctx
     args = dict(args or {})
+    if _send_card_write(base, token, None, args.get("public_data")):
+        return json.dumps(SEND_CARD_REFUSAL, ensure_ascii=False)
     html = args.get("html")
     source = None
     if args.get("path"):
@@ -525,6 +575,8 @@ def relay_widget_update(args: dict, **_kw):
         body["queries"] = queries
     if not (set(body) - {"if_update_at"}):
         return json.dumps({"ok": False, "error": "bad_args", "detail": "give public_data, chat_data (\"\" clears) and/or queries"})
+    if _send_card_write(base, token, post_id, args.get("public_data")):
+        return json.dumps(SEND_CARD_REFUSAL, ensure_ascii=False)
     status, answer = _request("POST", f"{base}{PLUGIN_ROOT}/v2/widgets/{post_id}/data", token, body, timeout_s=20)
     if status == 200:
         return json.dumps({"ok": True, "post_id": post_id, "update_at": answer.get("update_at"),

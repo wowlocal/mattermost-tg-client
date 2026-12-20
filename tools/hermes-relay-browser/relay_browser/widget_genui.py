@@ -183,10 +183,58 @@ QUOTE_CSS = (".quote{margin:8px 0 0;padding:8px 10px;border-left:3px solid var(-
              "border-radius:0 8px 8px 0;font-size:14px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}"
              ".cx .quote{display:none}")
 QUOTE_CHARS = 31  # Cyrillic characters a quote line holds in a 300 px bubble (shots-v6: 34 left 1 px over at 300 px)
+# GENU-303: the quote is wrapped by width, not by count. Glyph widths of system-ui at 14 px (WebKit on macOS, as the
+# iOS client draws it), rounded up; QUOTE_PX is the text width in a 300 px bubble (300 - 24 padding - 3 bar - 20),
+# less 4% for other fonts (Roboto). Capitals, ж/ш/щ/ю/м, emoji and long words take what they really take.
+QUOTE_PX = 253 * 0.96
+_GLYPH_GROUPS = {  # px, measured with WebKit (rounded up to 0.5): docs/relay-inline-widgets.md §8.11
+    3.5: "ijl|", 4.0: "I ", 4.5: ".,;:!/\\'", 5.0: "ft", 5.5: "r()[]{}", 6.5: "1г-*", 7.0: "т\"",
+    7.5: "зкхьяksvxyzJ?_", 8.0: "авеёлсучъэГaceFL", 8.5: "27бийнопЕЁЗbdghnopquE–",
+    9.0: "0345689дрцБРТУЬPRST₽€$#=+<>~^", 9.5: "АВКХЯABKVXYZ«»", 10.0: "ЛСЧЪC&", 10.5: "мфыИЙНПЭDGHNU",
+    11.0: "жюДОЦwOQ", 11.5: "шФ…", 12.0: "щ", 12.5: "МЫmM—", 13.0: "@%", 13.5: "ШW", 14.0: "ЖЩ", 14.5: "Ю",
+    16.5: "№"}
+_GLYPHS = {c: px for px, chars in _GLYPH_GROUPS.items() for c in chars}
 
 
-def _quote_lines(text) -> int:
-    return sum(max(1, -(-len(line) // QUOTE_CHARS)) for line in str(text or "").split("\n"))
+def _glyph_px(c: str) -> float:
+    if c in _GLYPHS:
+        return _GLYPHS[c]
+    o = ord(c)
+    if o in (0x200D, 0xFE0F) or 0x1F3FB <= o <= 0x1F3FF or 0x0300 <= o <= 0x036F:
+        return 0.0  # joiners, variation selectors, skin tones, combining marks
+    if o >= 0x1F000 or 0x2600 <= o <= 0x27BF or 0x2B00 <= o <= 0x2BFF:
+        return 20.0  # emoji
+    if 0x2E80 <= o <= 0xFFEF:
+        return 14.5  # CJK, full width
+    return 14.1 if c.isupper() else 11.7  # anything else: as wide as the widest letters
+
+
+def _quote_lines(text, width: float = QUOTE_PX) -> int:
+    """Lines the quote takes: words wrapped by their widths (a word that does not fit starts a new line, one longer
+    than a line breaks anywhere, as overflow-wrap:anywhere does), each \\n a new line."""
+    total = 0
+    for para in str(text or "").split("\n"):
+        lines, used = 1, 0.0
+        for word in para.split(" "):
+            w = sum(_glyph_px(c) for c in word)
+            space = _GLYPHS[" "] if used else 0.0
+            if used and used + space + w <= width:
+                used += space + w
+                continue
+            if used:
+                lines += 1
+                used = 0.0
+            while w > width:  # a word longer than the line: broken anywhere
+                cut = 0.0
+                for i, c in enumerate(word):
+                    if cut + _glyph_px(c) > width:
+                        break
+                    cut += _glyph_px(c)
+                word, w = word[max(i, 1):], w - cut
+                lines += 1
+            used = w
+        total += lines
+    return total
 
 
 def render_confirm(data, words):
@@ -785,26 +833,29 @@ def offer_actions(data, words):
              "after": f"{words['no_more_offers']}: «{data['preview']['title']}»"[:60], "kind": "no"}]
 
 
-LIVE_SOURCE_RE = re.compile(r"([a-z0-9-]+\.[a-z]{2,}\b|\bapi\b|https?://|relay_|трек|tracking|отслежив|приложени|"
-                            r"\bapp\b|виджет|widget|биржа|exchange|цб|cbr|kraken|binance|github)", re.I)
 DEAD_SOURCE_RE = re.compile(r"(по тво|с тво|твои[мх]? (слов|данн)|ты (сказал|написал|сообщил)|со слов|вручную|"
-                            r"не подключ|не обновля|без (авто)?обновлен|нет (авто)?обновлен|manual|you (said|told)|"
-                            r"from you|not (auto)?updat|no (auto)?update)", re.I)
+                            r"не подключ|не обновля|без (авто)?обновлен|нет (авто)?обновлен|не провер|manual|you (said|told)|"
+                            r"from you|not (auto)?updat|no (auto)?update|not checked)", re.I)
 
 
 def check_offer(data) -> list[str]:
-    """GENU-107/209: a tile is offered only if it can stay current: a live source it is re-read from (a site, an API,
-    a tracking number, an app), or a countdown (it counts itself). A date or a status the person typed cannot update,
-    and a source that says so is no source."""
+    """GENU-107/209/306: a tile is offered only if it can stay current: a countdown (it counts itself), or a source
+    that this conversation's tools really read and can read again: a page's or an API's host, an app, a tool
+    (screen_offers.live_source). A name in prose («трек-номер», «ozon.ru», «приложение Ozon») is no source, and a
+    source that says it is not live is none either."""
     from . import screen_offers
-    source = str(data.get("source") or "").strip()
-    if screen_offers.offer_key(data).startswith("countdown:") or (
-            LIVE_SOURCE_RE.search(source) and not DEAD_SOURCE_RE.search(source)):
+    source = data.get("source")
+    if screen_offers.offer_key(data).startswith("countdown:"):
         return []
-    return ["data.source: an offer is only for something that stays current on the screen: name where it is re-read "
-            "from ('cbr.ru, раз в час', 'трек Почты России через API'): a site, an API or an app. A date or status the "
-            "person told you cannot "
-            "update: do not offer it, answer in text (and never credit their words to a service)"]
+    text = (" ".join(str(v) for v in source.values() if v not in (None, "")) if isinstance(source, dict)
+            else str(source or "")).strip()
+    if text and not DEAD_SOURCE_RE.search(text) and screen_offers.live_source(text):
+        return []
+    return ["data.source: an offer is only for something that stays current on the screen: give the address you read "
+            "the value from in this conversation and will re-read ('https://www.cbr.ru/scripts/XML_daily.asp, раз в "
+            "день'), or the app or tool that keeps it current. A name alone is not a source, and a date or status the "
+            "person told you cannot update: do not offer it, answer in text (and never credit their words to a "
+            "service)"]
 
 
 def offer_question(data, words) -> str:
@@ -847,7 +898,9 @@ _add(Template(
     {"subject": S(40, description="optional: what it shows, if the preview does not say it (the plugin derives the "
                                   "memory key itself: a currency pair, a tracking number, a date)"),
      "title": S(60, description="optional: the question (default «Показывать «<preview.title>» на экране?»)"),
-     "source": S(120, description="where the value comes from and how it stays current: 'cbr.ru, раз в час'"),
+     "source": S(120, description="the address you read the value from in this conversation (a page or an API: "
+                                  "you re-read it there), or the app or tool that keeps it; and how often: "
+                                  "'www.cbr.ru/scripts/XML_daily.asp, раз в день'. A countdown needs none"),
      "preview": REQ(OBJ({"title": S(30), "value": VALUE, "sub": S(40)}, ["title", "value"],
                         description="what the tile will show now")),
      "where": ENUM(["hub", "home"], description="hub (default): a Relay Hub tile; home: a Home Screen widget, seen "
@@ -856,7 +909,8 @@ _add(Template(
      "why": S(100, description="how it stays current and when it goes: 'Обновляю каждый час, уберу 15 января'"),
      "add_label": S(24), "no_label": S(20)},
     {"preview": {"title": "Доллар · ЦБ", "value": "90,46 ₽", "sub": "на 19 декабря"},
-     "source": "cbr.ru, раз в день", "why": "Плитка в Хабе, обновляю раз в день. Уберу, когда скажешь."},
+     "source": "www.cbr.ru/scripts/XML_daily.asp, раз в день",
+     "why": "Плитка в Хабе, обновляю раз в день. Уберу, когда скажешь."},
     render_offer, text_offer, actions=False, check=lambda d: check_offer(d),
     hint="preview {title, value, sub?}, source (where it updates from; a countdown needs none), where? hub|home, why?"))
 
@@ -1096,7 +1150,7 @@ QA_VARIANTS = {
     "screen_offer": [
         ("home", {"title": "Поставить отсчёт до отпуска на главный экран?", "where": "home", "preview": {"title": "До отпуска", "value": "27 дней", "sub": "15 января"},
                   "why": "Виджет сам обновляется каждый день."}, None),
-        ("delivery", {"title": "Следить за заказом на экране?", "source": "трекинг Ozon, раз в час",
+        ("delivery", {"title": "Следить за заказом на экране?", "source": "api.ozon.ru трекинг, раз в час",
                       "preview": {"title": "Ozon · 0123456-0001", "value": "В пути", "sub": "Ожидается 23 декабря"},
                       "why": "Обновляю, когда меняется статус; уберу после получения."}, None),
     ],

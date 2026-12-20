@@ -424,12 +424,13 @@ class ToolTests(unittest.TestCase):
             nothing = json.loads(widgets.relay_widget_update({"post_id": POST}))
             too_big = json.loads(widgets.relay_widget_update({"post_id": POST, "public_data": "x" * 1025}))
         self.assertEqual((first["ok"], first["update_at"]), (True, 9))
-        self.assertEqual(http.calls[0][2], {"public_data": '{"v":[1]}', "chat_data": ""})
+        posts = [c for c in http.calls if c[0] == "POST"]  # (a GET first: is it a message card? GENU-302)
+        self.assertEqual(posts[0][2], {"public_data": '{"v":[1]}', "chat_data": ""})
         self.assertTrue(same["ok"] and same["unchanged"])
         self.assertEqual(other["error"], "not_author")
         self.assertEqual(nothing["error"], "bad_args")
         self.assertEqual(too_big["error"], "data_too_large")
-        self.assertEqual(len(http.calls), 3)
+        self.assertEqual(len(http.matching("POST", "/data")), 3)
 
     def test_register_and_guidance(self):
         ctx = FakeCtx(FakeLLM([{}]))
@@ -449,7 +450,7 @@ class ToolTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(widgets.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.29.4", text)
+        self.assertIn("version: 0.29.5", text)
         self.assertIn("  - relay_widget_post\n", text)
         self.assertIn("  - relay_widget_update\n", text)
 

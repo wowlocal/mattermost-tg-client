@@ -22,6 +22,21 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from relay_browser import agent_bridge, snapshots, widget_template_html as H, widget_templates as T, widgets  # noqa: E402
+from relay_browser import screen_offers  # noqa: E402
+
+# GENU-306: a screen offer needs a source this conversation's tools read. The examples' sources, as if fetched.
+_TOUCH = mock.patch.object(screen_offers, "_touch_keys", return_value={"unit-test"})
+
+
+def setUpModule():
+    _TOUCH.start()
+    screen_offers.note_tool("terminal", {"command": "curl -s https://www.cbr.ru/scripts/XML_daily.asp; "
+                                                    "curl https://api.ozon.ru/v1/tracking"}, "")
+
+
+def tearDownModule():
+    _TOUCH.stop()
+    screen_offers._TOUCHED.clear()
 
 POST = "p" * 26
 PLUGIN_DIR = Path(__file__).resolve().parent.parent / "relay_browser"
@@ -686,7 +701,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(ctx.tools["relay_widget_template"].schema["parameters"]["properties"]["name"]["enum"],
                          list(T.TEMPLATES))
         manifest = (PLUGIN_DIR / "plugin.yaml").read_text()
-        self.assertIn("version: 0.29.4", manifest)
+        self.assertIn("version: 0.29.5", manifest)
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())

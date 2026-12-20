@@ -998,10 +998,12 @@ def _json(text):
     return value if isinstance(value, dict) else None
 
 
-def answer_tap(data: str, from_: dict, public_data: str | None, chat_data: str | None):
+def answer_tap(data: str, from_: dict, public_data: str | None, chat_data: str | None, post_id: str | None = None):
     """A tap on a template's widget, decided without a model: (result, {state changes}) or None when the widget is
     not a template's or the data is not one of its taps. Polls: the tapper's ballot replaces their last, counts come
-    from the ballots. Choices and action buttons: the first tap is recorded as the answer (later ones change nothing)."""
+    from the ballots. Choices and action buttons: the first tap is recorded as the answer (later ones change nothing).
+    ``{"_quiet": True}`` in the changes: a tap that means nothing (a closed message card, someone else's), so the bot
+    is not woken for it (GENU-215)."""
     state = _json(public_data)
     if not state or state.get("tpl") not in ("choice", "actions", "progress"):
         return None
@@ -1034,10 +1036,10 @@ def answer_tap(data: str, from_: dict, public_data: str | None, chat_data: str |
         state["c"] = m.group(1)
         return None, {"public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":"))}
     m = re.fullmatch(r"act:([A-Za-z0-9_-]{1,12})", data)
-    if m and state.get("closed") and state.get("snd"):
-        return None, {}  # a replaced confirm card (GENU-101): its tap changes nothing (the bot is told it was closed)
+    if m and state.get("snd") and (state.get("closed") or state.get("res")):
+        return None, {"_quiet": True}  # a replaced or settled message card (GENU-101/215): its tap changes nothing
     if m and (state.get("snd") or {}).get("by") and str((from_ or {}).get("id") or "") != state["snd"]["by"]:
-        return None, {}  # GENU-206: only the person who asked can confirm a message to others
+        return None, {"_quiet": True}  # GENU-206: only the person who asked can confirm a message to others
     if not m or state.get("done") is not None or state.get("closed"):
         return None
     if state["tpl"] == "actions" and m.group(1) not in (state.get("a") or []):
@@ -1050,9 +1052,14 @@ def answer_tap(data: str, from_: dict, public_data: str | None, chat_data: str |
         from . import screen_offers
         screen_offers.record_answer(state["so"], str((from_ or {}).get("id") or ""),
                                     "added" if m.group(1) == "add" else "declined")
+    if state.get("snd"):  # GENU-302: the person's own answer to a message card, where only the plugin writes
+        from . import relay_send
+        relay_send.note_tap(str(post_id or ""), str((from_ or {}).get("id") or ""), m.group(1))
     changes = {"public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":"))}
-    if (state.get("cap") or {}).get(m.group(1)):
-        changes["message"] = state["cap"][m.group(1)]  # the caption settles with the card (agent_bridge edits it)
+    if (state.get("cap") or {}).get(m.group(1)) and not (state.get("snd") and m.group(1) == "confirm"):
+        # The caption settles with the card (agent_bridge edits it). Not a message card's on confirm (GENU-307): its
+        # caption keeps a long message's whole text until the send says what happened.
+        changes["message"] = state["cap"][m.group(1)]
     return None, changes
 
 
@@ -1388,6 +1395,8 @@ def _update(tpl: Template, post_id: str, data) -> str:
     if not isinstance(data, dict):
         return json.dumps({"ok": False, "error": "bad_data", "errors": ["data must be an object"]})
     update = {"post_id": post_id, "if_update_at": current.get("update_at")}
+    if old.get("snd"):  # GENU-302: a message card changes only by the person's answer (relay_message_send)
+        return json.dumps(widgets.SEND_CARD_REFUSAL, ensure_ascii=False)
     if not tpl.live:
         if old.get("tpl") != "actions" or not set(data) <= {"closed", "done"} or not data:
             return json.dumps({"ok": False, "error": "not_live", "template": tpl.name,
