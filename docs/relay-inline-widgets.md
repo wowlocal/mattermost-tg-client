@@ -456,3 +456,51 @@ the rows that fit and counts the rest in «Ещё N» instead of being refused (
   act-memory and status-reminder answered in text, and clarify-widget, where the bot pointed to the «Курсы валют»
   app an earlier run left in carol's Apps tab. offer-countdown and offer-delivery fail FORM-2/DLG-1: the oracle reads
   any screen offer as an unasked extra (8.4); offer-delivery also said «по данным Ozon» about a date the person gave.
+
+### 8.9 The second review (FAIL on GENU-101) and what changed (0.29.3 / 0.31.2, 2026-12-20)
+
+Review: `~/relay-builds/genui/ux-review-r2.md`. Fixed on both lines:
+
+- **GENU-101 (stale confirm card).**
+  - `relay_message_send(to, text)` closes every open confirm card for a message to others in the chat. The old card
+    and its caption read «Заменено новым сообщением».
+  - A send goes only from the newest card. A tap on a replaced card does nothing.
+  - A yes in words binds to the newest card.
+  - The confirm template refuses a hand-made card for a message to a person. In v7 the bot drew its own and then
+    could not send.
+  - Posts are read newest-first. Mattermost's `?since=` returned nothing for the last hour of a busy DM, so the
+    first v7 run did not find the replaced card and a tap on it sent the old text: that is what the eval caught.
+- **GENU-102 (after-tap states).**
+  - A cancel, undo, decline or replacement collapses the card to a grey «–» line and its first row.
+  - Settled states are past tense: «Добавлено на экран», «Подтверждено», «Выбрано: …».
+  - The post's message follows. The state keeps each action's caption, and the tap bridge, in-words answers and
+    sends edit it.
+- **GENU-105.** A caption that the turn's reply repeats becomes the card's title (`post_llm_call`). The guide says
+  the reply carries only what the card lacks.
+- **GENU-106.** Russian copy uses «ты», which is what the live bots use with their people, and «Хаб» everywhere.
+  The send card reads «Отправить сообщение @bob?».
+- **GENU-107.** A screen offer needs a source, unless it is a countdown.
+- **GENU-108.** «До отпуска · 26 дней» and «до 15.01» share one countdown key.
+- **GENU-109.** No receipt when nothing was done.
+- **GENU-112.** An offer waits for this turn's own reply, named at the turn's end, not for any bot text in the DM.
+- **GENU-113.** «да, отправь Бобу», «да, всё верно» and 👍 count as a yes.
+- **GENU-104.** The delayed timeline no longer colours the finished rows.
+- **Not changed:** GENU-103 and GENU-116 (iOS runtime), GENU-110 (choice caption), GENU-111 (latency of accepting in
+  words), GENU-114 (button order), GENU-115 (question under the buttons), GENU-117 (polish), GENU-118 (night theme
+  vs. system theme).
+
+Eval at 0.29.3 (`eval/v8-0.29.3-*`):
+
+| run | result |
+| --- | --- |
+| 36 cases | flow 32/36; hit 18/22; wrong 1/22; over-widget 0/14; offers 5/6; false offers 0/30; custom HTML 0; median 28.9 s |
+| offer memory | 12/12 turns |
+| sends | 4/4. A yes sends the confirmed text; a change sends nothing; a tap on the replaced card sends nothing; «да» after the new card sends the new text |
+
+Notes on the 36-case run:
+- The missed offer is offer-accept. The euro was already on the Hub, so the tool refused, and the bot answered
+  without making a duplicate.
+- The flow fails are:
+  - guide-ssh and act-memory: a card where the judge wants text;
+  - lookup-apps: the caption's count against a collapsed row;
+  - offer-countdown: the oracle's view of screen offers (8.4).
