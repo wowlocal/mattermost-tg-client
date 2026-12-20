@@ -159,6 +159,17 @@ class TemplateTests(unittest.TestCase):
         self.assertIn("<span class=cnt>5</span>", build("list")["html"])
 
 
+class ListFitTests(unittest.TestCase):
+    def test_a_long_list_keeps_what_fits_and_counts_the_rest(self):
+        items = [{"title": f"Приложение {i}", "subtitle": "Описание приложения в одну строку"} for i in range(14)]
+        out = T.build("list", {"title": "Ваши приложения", "items": items}, "У вас 14 приложений.")
+        self.assertTrue(out["ok"], out)
+        self.assertLessEqual(out["estimated_height"], T.MAX_HEIGHT_PX)
+        self.assertIn("kept the first", out["fitted"])
+        self.assertIn("<span class=cnt>14</span>", out["html"])  # the count still says all of them
+        self.assertIn("Ещё ", out["html"])
+
+
 class ScreenOfferTests(unittest.TestCase):
     """GENU-003: one key per thing made in code, the screen checked, answers in words, closing is not a decline."""
 
