@@ -179,14 +179,27 @@ def confirm_actions(data, words):
              "kind": "dst" if data.get("destructive") else "main"}]
 
 
+QUOTE_CSS = (".quote{margin:8px 0 0;padding:8px 10px;border-left:3px solid var(--acc);background:var(--fill);"
+             "border-radius:0 8px 8px 0;font-size:14px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}"
+             ".cx .quote{display:none}")
+QUOTE_CHARS = 34  # Cyrillic characters a quote line holds in a 347 px bubble (counted narrow on purpose)
+
+
+def _quote_lines(text) -> int:
+    return sum(max(1, -(-len(line) // QUOTE_CHARS)) for line in str(text or "").split("\n"))
+
+
 def render_confirm(data, words):
     body = _title(data) + _subtitle(data) + _value_html(data) + D.kv(data.get("rows"), _fmt)
+    if data.get("message"):  # GENU-201: the exact words, whole, never cut
+        body += f"<div class=quote>{D.esc(data['message'])}</div>"
     if data.get("effect"):
         body += f"<div class=para>{D.esc(data['effect'])}</div>"
     if data.get("irreversible"):
         body += D.status_line("warn", words["irreversible"]).replace("class=\"st", "style=\"margin:10px 0 0\" class=\"st", 1)
     body += D.meta(data.get("expires")) + H.footer(data)
-    return H.with_actions(body, D.COMPONENT_CSS, None, dict(data, actions=confirm_actions(data, words)), words)
+    return H.with_actions(body, D.COMPONENT_CSS + QUOTE_CSS, None, dict(data, actions=confirm_actions(data, words)),
+                          words)
 
 
 def text_confirm(data, words):
@@ -194,6 +207,8 @@ def text_confirm(data, words):
     if data.get("value") is not None:
         lines.append(H.fmt_num(data["value"], data.get("unit") or ""))
     lines += _kv_text(data.get("rows"))
+    if data.get("message"):
+        lines.append("«" + data["message"] + "»")
     lines += [x for x in (data.get("effect"), words["irreversible"] if data.get("irreversible") else None) if x]
     lines.append(f"[{data['confirm_label']}] [{data.get('cancel_label') or words['cancel']}]")
     return "\n".join(lines)
@@ -201,6 +216,7 @@ def text_confirm(data, words):
 
 def height_confirm(data):
     return _base_height(dict(data, actions=[1])) + _value_height(data) + _kv_height(data.get("rows")) + \
+        (24 + 19 * _quote_lines(data["message"]) if data.get("message") else 0) + \
         (10 + 19 * _lines(data.get("effect"), 38) if data.get("effect") else 0) + (26 if data.get("irreversible") else 0)
 
 
@@ -216,7 +232,7 @@ def _check_confirm(data):
     if not getattr(_SENDING, "on", False) and SEND_RE.search(said) and MESSAGE_RE.search(said):
         errors.append("a message to another person goes through relay_message_send(to, text): it draws this card "
                       "itself and sends only on the person's yes. A hand-made confirm card cannot send")
-    if not data.get("rows") and data.get("value") is None and not data.get("effect"):
+    if not data.get("rows") and data.get("value") is None and not data.get("effect") and not data.get("message"):
         errors.append("data: give the exact parameters (rows, value) or the effect: a confirmation shows what will "
                       "happen")
     if str(data.get("confirm_label", "")).strip().lower() in ("ok", "да", "yes", "подтвердить", "confirm"):
@@ -236,6 +252,8 @@ _add(Template(
     "(hand them over)",
     {"title": REQ(S(80, description="the question with its verb: 'Отправить Бобу сообщение?'")), "subtitle": S(120),
      "value": VALUE, "unit": S(12), "value_label": S(60), "rows": KV_ROWS(6),
+     "message": S(1200, description="the exact text that will go (a message, a post): shown whole as a quote, "
+                                   "never cut; too long for the card → ask to shorten or split it"),
      "effect": S(160, description="what will happen and who will see it"),
      "irreversible": dict(BOOL, description="true: says it cannot be undone"),
      "destructive": dict(BOOL, description="true: the button is red (delete, remove)"),
@@ -326,7 +344,7 @@ _add(Template(
      "rows": KV_ROWS(4), "actions": ACTIONS},
     {"title": "Не удалось включить тёмную тему", "not_done": "Тема в Relay осталась прежней.",
      "reason": "Твой телефон сейчас не на связи с Relay, а тема меняется прямо в приложении.",
-     "next": "Откройте Relay на телефоне, и я переключу тему, или сделайте это сами: Настройки → Оформление.",
+     "next": "Открой Relay на телефоне, и я переключу тему. Или: Настройки → Оформление.",
      "actions": [{"id": "retry", "label": "Попробовать снова"}]},
     render_error, text_error, check=_check_error,
     hint="title, status? failed|partial|unknown, not_done?, reason?, next?, items? [{label, status}]"))
@@ -748,7 +766,7 @@ _add(Template(
      "delta_tone": ENUM(["ok", "bad", "hint"]), "text": S(200),
      "basis": S(100, description="what it is based on: 'По данным ЦБ на 19 декабря'"), "actions": ACTIONS},
     {"kicker": "Курс доллара", "title": "Доллар опустился ниже 90 ₽", "value": "89,40 ₽", "delta": "−1,2% за день",
-     "delta_tone": "hint", "basis": "Курс ЦБ на 20 декабря · ты просил сообщить, если ниже 90",
+     "delta_tone": "hint", "basis": "Курс ЦБ на 20 декабря · сообщу, если ниже 90",
      "actions": [{"id": "stop", "label": "Больше не следить"}]},
     render_proactive, text_proactive, check=_check_proactive,
     hint="kicker, title, value?, delta?, text?, basis, actions? (one)"))
@@ -758,18 +776,29 @@ _add(Template(
 
 def offer_actions(data, words):
     return [{"id": "add", "label": data.get("add_label") or words["add_screen"], "after": words["adding"]},
-            {"id": "no", "label": data.get("no_label") or words["not_now"], "after": words["no_more_offers"],
-             "kind": "no"}]
+            {"id": "no", "label": data.get("no_label") or words["not_now"],
+             "after": f"{words['no_more_offers']}: «{data['preview']['title']}»"[:60], "kind": "no"}]
+
+
+LIVE_SOURCE_RE = re.compile(r"([a-z0-9-]+\.[a-z]{2,}\b|\bapi\b|https?://|relay_|трек|tracking|отслежив|приложени|"
+                            r"\bapp\b|виджет|widget|биржа|exchange|цб|cbr|kraken|binance|github)", re.I)
+DEAD_SOURCE_RE = re.compile(r"(по тво|с тво|твои[мх]? (слов|данн)|ты (сказал|написал|сообщил)|со слов|вручную|"
+                            r"не подключ|не обновля|без (авто)?обновлен|нет (авто)?обновлен|manual|you (said|told)|"
+                            r"from you|not (auto)?updat|no (auto)?update)", re.I)
 
 
 def check_offer(data) -> list[str]:
-    """GENU-107: a tile is offered only if it can stay current: a source it is re-read from, or a countdown (it counts
-    itself). A date or a status the person typed cannot update."""
+    """GENU-107/209: a tile is offered only if it can stay current: a live source it is re-read from (a site, an API,
+    a tracking number, an app), or a countdown (it counts itself). A date or a status the person typed cannot update,
+    and a source that says so is no source."""
     from . import screen_offers
-    if screen_offers.offer_key(data).startswith("countdown:") or str(data.get("source") or "").strip():
+    source = str(data.get("source") or "").strip()
+    if screen_offers.offer_key(data).startswith("countdown:") or (
+            LIVE_SOURCE_RE.search(source) and not DEAD_SOURCE_RE.search(source)):
         return []
     return ["data.source: an offer is only for something that stays current on the screen: name where it is re-read "
-            "from ('cbr.ru, раз в час', 'трек Почты России через API'). A date or status the person told you cannot "
+            "from ('cbr.ru, раз в час', 'трек Почты России через API'): a site, an API or an app. A date or status the "
+            "person told you cannot "
             "update: do not offer it, answer in text (and never credit their words to a service)"]
 
 
@@ -1056,8 +1085,8 @@ QA_VARIANTS = {
             {"id": "all", "label": "Все три"}], "chosen": "eur"}, None),
     ],
     "proactive": [
-        ("reminder", {"kicker": "Напоминание", "title": "Выпить таблетку", "text": "Ты просил напомнить в 23:30.",
-                      "actions": [{"id": "done", "label": "Выпил"}, {"id": "snooze", "label": "Через 15 минут"}]}, None),
+        ("reminder", {"kicker": "Напоминание", "title": "Выпить таблетку", "text": "Напоминание на 23:30.",
+                      "actions": [{"id": "done", "label": "Готово", "after": "Отмечено"}, {"id": "snooze", "label": "Через 15 минут", "after": "Напомню в 23:45"}]}, None),
     ],
     "screen_offer": [
         ("home", {"title": "Поставить отсчёт до отпуска на главный экран?", "where": "home", "preview": {"title": "До отпуска", "value": "27 дней", "sub": "15 января"},

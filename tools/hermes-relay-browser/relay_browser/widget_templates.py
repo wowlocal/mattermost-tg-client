@@ -1035,7 +1035,9 @@ def answer_tap(data: str, from_: dict, public_data: str | None, chat_data: str |
         return None, {"public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":"))}
     m = re.fullmatch(r"act:([A-Za-z0-9_-]{1,12})", data)
     if m and state.get("closed") and state.get("snd"):
-        return None, {}  # a replaced confirm card (GENU-101): its tap does nothing and wakes no one
+        return None, {}  # a replaced confirm card (GENU-101): its tap changes nothing (the bot is told it was closed)
+    if m and (state.get("snd") or {}).get("by") and str((from_ or {}).get("id") or "") != state["snd"]["by"]:
+        return None, {}  # GENU-206: only the person who asked can confirm a message to others
     if not m or state.get("done") is not None or state.get("closed"):
         return None
     if state["tpl"] == "actions" and m.group(1) not in (state.get("a") or []):
@@ -1162,8 +1164,10 @@ def build(name: str, data, caption: str | None = None) -> dict:
                 "schema": compact_schema(tpl.schema), "example": tpl.example}
     data = copy.deepcopy(data)
     data, accepted = G.normalize(tpl.name, data)  # common field-name variants and shapes (widget_genui.normalize)
-    if tpl.name == "list" and isinstance(data.get("items"), list) and len(data["items"]) > 8:
+    hidden_rows: list[str] = []
+    if tpl.name == "list" and isinstance(data.get("items"), list) and len(data["items"]) > 10:
         extra = len(data["items"]) - 8  # past the 8 rows a list draws: counted in «Ещё N», not refused
+        hidden_rows += [str(i.get("title")) for i in data["items"][8:] if isinstance(i, dict)]
         data["items"] = data["items"][:8]
         data["more"] = (data["more"] if isinstance(data.get("more"), int) else 0) + extra
         accepted = list(accepted or []) + [f"items: the first 8 kept, {extra} more counted in more"]
@@ -1194,11 +1198,14 @@ def build(name: str, data, caption: str | None = None) -> dict:
     if height > MAX_HEIGHT_PX and tpl.name == "list" and len(data.get("items") or []) > 1:
         # A long list keeps the rows that fit and counts the rest in «Ещё N» (a refusal cost a model round, ~10 s):
         # the count pill still shows them all, so the card and a number in the text agree.
+        # GENU-207: never for fewer than 3 hidden rows (the row the caption talks about went under «Ещё 1»: shorter
+        # subtitles fit them), and the result names the hidden rows.
         items, more = data["items"], int(data.get("more") or 0)
-        for k in range(len(items) - 1, 0, -1):
+        for k in range(len(items) - 3, 0, -1):
             probe = dict(data, items=items[:k], more=more + len(items) - k)
             if estimate_height(tpl.name, probe) <= MAX_HEIGHT_PX:
                 data, height = probe, estimate_height(tpl.name, probe)
+                hidden_rows += [str(i.get("title")) for i in items[k:] if isinstance(i, dict)]
                 fitted = (f"kept the first {k} of {len(items)} rows (the rest are counted in «more»): put the rows "
                           "that matter first")
                 break
@@ -1215,6 +1222,10 @@ def build(name: str, data, caption: str | None = None) -> dict:
     out: dict = {"ok": True, "template": tpl.name, "estimated_height": height}
     if fitted:
         out["fitted"] = fitted
+    if hidden_rows:
+        out["hidden"] = hidden_rows[:20]
+        out["hidden_note"] = ("These rows are not on the card (only «Ещё N»): your caption and reply speak only of the "
+                              "rows shown, or say how many more there are.")
     if accepted:
         out["accepted"] = accepted
     # An action card's caption is its headline (title or question) unless you write one that adds something: then the
@@ -1222,7 +1233,8 @@ def build(name: str, data, caption: str | None = None) -> dict:
     final_caption = str(caption or "").strip()
     if tpl.default_caption is not None:
         headline = tpl.default_caption(data, words).strip()
-        if not final_caption or _same_text(final_caption, headline) or _caption_repeats(tpl.name, data, final_caption):
+        if (not final_caption or tpl.name == "screen_offer" or _same_text(final_caption, headline)
+                or _caption_repeats(tpl.name, data, final_caption)):  # an offer is a question until answered (GENU-208)
             final_caption = headline[:300]
             data["_hide_title"] = True
     state = None
@@ -1497,6 +1509,9 @@ def _relay_widget_template(args: dict, **kw):
     result = widgets.relay_widget_post(post_args, **kw)
     _remember_caption(result, built["caption"], args)
     extra = {"template": name, "text_fallback": built["text_fallback"], "note": TEMPLATE_NOTES.get(name, TEMPLATE_NOTE)}
+    if built.get("hidden"):
+        extra["hidden"] = built["hidden"]
+        extra["note"] = built["hidden_note"] + " " + extra["note"]
     if name == "list":
         extra["count"] = G.list_count(args["data"])
         extra["note"] = (f"The list stands for {extra['count']} records (its rows and more): if your text gives a "

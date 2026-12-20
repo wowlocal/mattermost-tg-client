@@ -18,6 +18,8 @@ import hashlib
 import json
 import logging
 import re
+import threading
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -25,43 +27,60 @@ TOOLSET = "relay_widgets"
 TOKEN_RE = re.compile(r"(MATTERMOST_TOKEN|RELAY_BROWSER_MM_TOKEN|/api/v4/(posts|channels/direct|users/[^\s\"']*/"
                       r"(posts|channels))|mmctl\s+post|/hooks/[a-z0-9]{20,})", re.I)
 # A yes in words to the confirm card, read by code from the person's own latest message after the card (the model's
-# word is never enough): the whole message is a plain yes ("да", "да, отправляй", "ok send it"), nothing else.
-_YES = (r"(да|ага|угу|ок|окей|давай|го|отправляй|отправь|отсылай|шли|подтверждаю|верно|всё|все|так|пожалуйста|"
-        r"конечно|можно|yes|yep|yeah|ok|okay|sure|send|it|go|ahead|confirm|please|right|👍)")
-YES_RE = re.compile(rf"^\W*{_YES}(\W+{_YES})*\W*$", re.I)
+# word is never enough). GENU-205: it starts with a core yes; fillers only after it; never a question.
+_CORE = (r"(да|ага|угу|ок|окей|давай|го|отправляй|отправь|отсылай|шли|подтверждаю|конечно|yes|yep|yeah|ok|okay|sure|"
+         r"send|go|confirm|👍)")
+_FILL = (r"(да|ага|ок|давай|отправляй|отправь|шли|всё|все|так|верно|точно|пожалуйста|конечно|можно|yes|ok|okay|"
+         r"sure|send|it|go|ahead|please|right|now|сейчас)")
+YES_RE = re.compile(rf"^{_CORE}( {_FILL})*$", re.I)
 THUMBS_RE = re.compile(r"^\s*👍[\U0001F3FB-\U0001F3FF]?\s*$")
 _TRANSLIT = str.maketrans({"a": "а", "b": "б", "v": "в", "g": "г", "d": "д", "e": "е", "z": "з", "i": "и", "k": "к",
                            "l": "л", "m": "м", "n": "н", "o": "о", "p": "п", "r": "р", "s": "с", "t": "т", "u": "у",
                            "f": "ф", "h": "х", "c": "к", "y": "й", "j": "дж", "w": "в", "x": "кс", "q": "к"})
 
 
+def _is_name(word: str, names) -> bool:
+    """A whole name, or the name with a short case ending («Бобу» for Bob), never just a shared stem."""
+    for n in names:
+        if not n or len(n) < 3:
+            continue
+        for form in {n.lower(), n.lower().translate(_TRANSLIT) if n.isascii() else n.lower()}:
+            if word == form or (word.startswith(form) and len(word) - len(form) <= 2 and not form.isascii()):
+                return True
+    return False
+
+
 def is_yes(words: str, names=()) -> bool:
-    """A plain yes, optionally with the recipient's name («да, отправь Бобу»); nothing else (GENU-113)."""
+    """A plain yes, optionally with the recipient's name («да, отправь Бобу»); nothing else, never a question."""
     words = " ".join(str(words or "").split())
-    if len(words) > 60:
+    if not words or len(words) > 60 or "?" in words:
         return False
-    if THUMBS_RE.match(words) or YES_RE.match(words):
+    if THUMBS_RE.match(words):
         return True
-    stems = {n.lower()[:3] for n in names if n and len(n) >= 3}
-    stems |= {n.lower().translate(_TRANSLIT)[:3] for n in names if n and len(n) >= 3 and n.isascii()}
-    rest = [w for w in re.findall(r"[\w👍]+", words.lower()) if not any(w.startswith(st) for st in stems)]
-    return bool(rest) and len(rest) < len(re.findall(r"[\w👍]+", words.lower())) and bool(
-        YES_RE.match(" ".join(rest)))
+    tokens = re.findall(r"[\wё]+|👍", words.lower())
+    rest = [w for w in tokens if not _is_name(w, names)]
+    return bool(rest) and bool(YES_RE.match(" ".join(rest)))
 
 
-def _said_yes(base, token, post_id: str, person_id: str, names=()) -> bool:
-    """The person's own latest message after the confirm card is a short yes (they answered the card in words)."""
-    from . import _request
-    status, card = _request("GET", f"{base}/api/v4/posts/{post_id}", token, None, timeout_s=10)
-    if status != 200 or not isinstance(card, dict) or not card.get("channel_id"):
+def _said_yes(base, token, card: dict, person_id: str, names=(), topic_root: str | None = None) -> bool:
+    """The person's own latest message after the card is a plain yes in the card's topic, with no other card or bot
+    question between them (GENU-205: the yes answers this card). Fails closed when the chat cannot be read."""
+    posts = recent_posts(base, token, card["channel_id"], int(card["create_at"]) + 1)
+    if posts is None:
         return False
-    posts = [p for p in recent_posts(base, token, card["channel_id"], int(card["create_at"]) + 1)
-             if isinstance(p, dict) and p.get("user_id") == person_id and not p.get("type")]
-    if not posts:
+    mine = [p for p in posts if p.get("user_id") == person_id and not p.get("type")]
+    if not mine:
         return False
-    last = max(posts, key=lambda p: p["create_at"])
-    words = " ".join(str(last.get("message") or "").split())
-    return is_yes(words, names)
+    last = max(mine, key=lambda p: p["create_at"])
+    if topic_root is not None and (last.get("root_id") or "") != topic_root:
+        return False
+    between = [p for p in posts if p.get("user_id") == card.get("user_id") and card["create_at"] < p["create_at"]
+               < last["create_at"] and p.get("id") != card.get("id")]
+    for p in between:
+        w = (p.get("props") or {}).get("relay_widget")
+        if (isinstance(w, dict) and w.get("allow_queries")) or str(p.get("message") or "").rstrip().endswith("?"):
+            return False
+    return is_yes(last.get("message"), names)
 
 
 GUARD_MESSAGE = ("Refused: messages to people are not sent with scripts or the bot's token. To send a message to "
@@ -96,16 +115,16 @@ REPLACED = {"ru": "Заменено новым сообщением", "en": "Rep
 SEND_CARDS_WINDOW_MS = 7 * 24 * 3600 * 1000
 
 
-def recent_posts(base, token, channel: str, since_ms: int, pages: int = 2) -> list[dict]:
-    """The chat's posts created since ``since_ms``, newest first. Paged newest-first: Mattermost's ``?since=`` gave 0
-    posts for the last hour of a busy DM and the oldest 1000 for a week (v7 sends: a replaced card was not found)."""
+def recent_posts(base, token, channel: str, since_ms: int, pages: int = 2) -> list[dict] | None:
+    """The chat's posts created since ``since_ms``, newest first; None when the chat cannot be read (callers fail
+    closed). Paged newest-first: Mattermost's ``?since=`` gave 0 posts for the last hour of a busy DM (v7 sends)."""
     from . import _request
-    out = []
+    out: list[dict] = []
     for page in range(pages):
         status, got = _request("GET", f"{base}/api/v4/channels/{channel}/posts?page={page}&per_page=200", token, None,
                                timeout_s=10)
         if status != 200 or not isinstance(got, dict):
-            break
+            return None if page == 0 else out
         found = got.get("posts") or {}
         posts = ([found[i] for i in got["order"] if i in found] if got.get("order") else
                  sorted(found.values(), key=lambda p: -int(p.get("create_at") or 0)))
@@ -116,11 +135,15 @@ def recent_posts(base, token, channel: str, since_ms: int, pages: int = 2) -> li
     return out
 
 
-def _send_cards(base, token, channel: str, bot_id: str) -> list[dict]:
-    """The bot's confirm cards for messages to others in this chat (newest last): {id, create_at, state, update_at}."""
-    since = int(__import__("time").time() * 1000) - SEND_CARDS_WINDOW_MS
+def _send_cards(base, token, channel: str, bot_id: str) -> list[dict] | None:
+    """The bot's confirm cards for messages to others in this chat (newest last); None when it cannot be read."""
+    if not bot_id:
+        return None
+    posts = recent_posts(base, token, channel, int(time.time() * 1000) - SEND_CARDS_WINDOW_MS)
+    if posts is None:
+        return None
     out = []
-    for p in recent_posts(base, token, channel, since):
+    for p in posts:
         w = (p.get("props") or {}).get("relay_widget") if isinstance(p, dict) else None
         if p.get("user_id") != bot_id or not isinstance(w, dict) or '"snd"' not in str(w.get("public_data") or ""):
             continue
@@ -130,12 +153,17 @@ def _send_cards(base, token, channel: str, bot_id: str) -> list[dict]:
             continue
         if isinstance(state, dict) and state.get("snd"):
             out.append({"id": p["id"], "create_at": int(p.get("create_at") or 0), "state": state,
-                        "update_at": p.get("update_at")})
+                        "update_at": p.get("update_at"), "channel_id": p.get("channel_id"), "user_id": bot_id})
     return sorted(out, key=lambda c: c["create_at"])
 
 
 def _is_open(state: dict) -> bool:
     return state.get("done") is None and not state.get("closed") and not state.get("res")
+
+
+def _same_scope(a: dict, b: dict) -> bool:
+    """GENU-204: one recipient in one topic. «Бобу и Алисе» are two cards; another topic's card stays open."""
+    return a.get("to") == b.get("to") and (a.get("tr") or "") == (b.get("tr") or "")
 
 
 def set_caption(post_id: str, message: str) -> bool:
@@ -149,12 +177,12 @@ def set_caption(post_id: str, message: str) -> bool:
     return status == 200
 
 
-def _supersede(base, token, channel: str, bot_id: str, lang: str) -> list[str]:
-    """Closes every open confirm card for a message to others in this chat (a new one replaces them, GENU-101)."""
+def _supersede(base, token, channel: str, bot_id: str, lang: str, scope: dict) -> list[str]:
+    """Closes the open confirm cards for the same recipient in the same topic (a new one replaces them, GENU-101)."""
     from . import widgets
     closed = []
-    for card in _send_cards(base, token, channel, bot_id):
-        if not _is_open(card["state"]):
+    for card in _send_cards(base, token, channel, bot_id) or []:
+        if not _is_open(card["state"]) or not _same_scope(card["state"]["snd"], scope):
             continue
         state = dict(card["state"], closed=REPLACED[lang])
         answer = json.loads(widgets.relay_widget_update({"post_id": card["id"], "if_update_at": card["update_at"],
@@ -163,6 +191,8 @@ def _supersede(base, token, channel: str, bot_id: str, lang: str) -> list[str]:
         if answer.get("ok"):
             set_caption(card["id"], REPLACED[lang])
             closed.append(card["id"])
+        else:
+            logger.warning("relay_browser: a replaced confirm card could not be closed: %s", str(answer)[:200])
     return closed
 
 
@@ -174,6 +204,57 @@ def _json_state(current) -> dict:
     return state if isinstance(state, dict) else {}
 
 
+# The texts of the confirm cards, kept in the profile (the card's state is 1024 bytes: GENU-203), and which were sent.
+_STORE_LOCK = threading.Lock()
+
+
+def _store_path():
+    from pathlib import Path
+    from . import _profile_home, screen_offers
+    home = screen_offers._HOME or _profile_home()
+    return (Path(home) / "relay_browser" / "send_cards.json") if home else None
+
+
+def _store_get(post_id: str) -> dict:
+    path = _store_path()
+    try:
+        return (json.loads(path.read_text()) if path and path.exists() else {}).get(post_id) or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _store_update(post_id: str, **values) -> dict:
+    """Updates one card's record and returns it as it was before (under a lock: GENU-202's single send)."""
+    path = _store_path()
+    if path is None:
+        return {}
+    with _STORE_LOCK:
+        try:
+            data = json.loads(path.read_text()) if path.exists() else {}
+        except (OSError, ValueError):
+            data = {}
+        before = dict(data.get(post_id) or {})
+        data[post_id] = dict(before, **values)
+        cutoff = time.time() - 30 * 86400
+        data = {k: v for k, v in data.items() if float(v.get("at") or 0) >= cutoff}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False))
+        tmp.replace(path)
+        return before
+
+
+def _topic() -> tuple[str, str]:
+    """(a short key of this turn's topic, the topic's thread root as Mattermost writes it in a reply's root_id)."""
+    from . import _session, screen_offers
+    topic = screen_offers._where()[1] or ""
+    return hashlib.sha1(topic.encode()).hexdigest()[:10], _session("HERMES_SESSION_THREAD_ID") or ""
+
+
+def _refuse(error: str, detail: str, **extra) -> str:
+    return json.dumps(dict({"ok": False, "error": error, "sent": False, "detail": detail}, **extra), ensure_ascii=False)
+
+
 def _send(args: dict) -> str:
     from . import _credentials, _request, _target
     from . import widget_templates as T, widgets
@@ -182,112 +263,139 @@ def _send(args: dict) -> str:
     person_id, channel, problem = _target()
     if problem or not (base and token):
         return json.dumps({"ok": False, "error": "no_chat", "detail": problem or "no Mattermost credentials"})
-    if str(args.get("confirm_post_id") or "").strip() and not (to and text):
-        # After the tap only the card's id is needed: the card keeps whom and (when it fits) what it confirmed.
-        current, problem = widgets._read_state(base, token, str(args["confirm_post_id"]).strip())
-        snd = (_json_state(current) if not problem else {}).get("snd") or {}
-        to, text = to or str(snd.get("to") or ""), text or str(snd.get("t") or "")
-    if not to or not text:
-        return json.dumps({"ok": False, "error": "bad_args", "detail": "to (a username) and text are required"})
-    user = _user(base, token, to)
-    if user is None:
-        return json.dumps({"ok": False, "error": "unknown_person", "detail": f"no user {to!r} on this server",
-                           "sent": False})
-    shown = user.get("first_name") or user.get("nickname") or user["username"]
     post_id = str(args.get("confirm_post_id") or "").strip()
-    if not post_id:  # the confirmation first: nothing is sent now
-        lang = "ru" if re.search(r"[а-яё]", text, re.I) else "en"
-        data = {"title": (f"Отправить сообщение @{user['username']}?" if lang == "ru" else
-                          f"Send @{user['username']} a message?"),
-                "rows": [{"label": "Кому" if lang == "ru" else "To", "value": f"{shown} (@{user['username']})"},
-                         {"label": "Текст" if lang == "ru" else "Text", "value": text[:60]}],
-                "effect": (f"Придёт от бота в личные сообщения, с подписью «от тебя»." if lang == "ru" else
-                           "It arrives as a DM from the bot, signed as from you."),
-                "confirm_label": "Отправить" if lang == "ru" else "Send", "lang": lang,
-                "done_label": "Подтверждено" if lang == "ru" else "Confirmed"}
-        from . import widget_genui as G
-        G._SENDING.on = True
-        try:
-            built = T.build("confirm", data)
-        finally:
-            G._SENDING.on = False
-        if not built["ok"]:
-            return json.dumps(built, ensure_ascii=False)
-        status, me = _request("GET", f"{base}/api/v4/users/me", token, None, timeout_s=10)
-        replaced = _supersede(base, token, channel, (me or {}).get("id") or "", lang) if status == 200 else []
-        state = json.loads(built["public_data"])
-        state["snd"] = {"to": user["id"], "h": _text_hash(text)}
-        full = dict(state, snd=dict(state["snd"], t=text))  # the text too when it fits: the tap's turn needs only the id
-        if len(json.dumps(full, ensure_ascii=False, separators=(",", ":")).encode()) <= 1000:
-            state = full
-        post = {"html": built["html"], "caption": built["caption"], "allow_queries": True, "queries": built["queries"],
-                "public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":")), "snapshot": False,
-                "_report": False}
-        result = json.loads(widgets.relay_widget_post(post))
-        if not result.get("ok"):
-            return json.dumps(dict(result, sent=False), ensure_ascii=False)
-        return json.dumps({"ok": True, "sent": False, "confirm_post_id": result["post_id"],
-                           **({"replaced": replaced} if replaced else {}),
-                           "next": "Nothing is sent yet. End your turn in a few words; when the tap comes as "
-                                   "[relay_widget] … act:confirm, or they answer yes in words, call "
-                                   f"relay_message_send(confirm_post_id='{result['post_id']}') (the card keeps whom "
-                                   "and what; the tool checks their answer). On act:cancel or a no send nothing."}, ensure_ascii=False)
-    # Sending: only on the person's confirm tap for exactly this recipient and text.
+    if not post_id:
+        return _ask(base, token, person_id, channel, to, text)
+    # Sending: only from the newest card of this recipient and topic, on its requester's yes, once (GENU-201..206).
     current, problem = widgets._read_state(base, token, post_id)
     if problem:
         return json.dumps(dict(problem, sent=False), ensure_ascii=False)
-    try:
-        state = json.loads(current.get("public_data") or "{}")
-    except ValueError:
-        state = {}
+    state = _json_state(current)
     snd = state.get("snd") or {}
+    if not snd:
+        return _refuse("not_a_send_card", "That post is not a relay_message_send card: post one with "
+                                          "relay_message_send(to, text).")
+    status, card_post = _request("GET", f"{base}/api/v4/posts/{post_id}", token, None, timeout_s=10)
+    if status != 200 or not isinstance(card_post, dict):
+        return _refuse("cannot_verify", "The card could not be read: nothing was sent. Try again in a moment.")
+    if card_post.get("channel_id") != channel or (snd.get("by") and snd["by"] != person_id):
+        return _refuse("not_this_chat", "That card belongs to another chat or person: nothing was sent.")
+    record = _store_get(post_id)
+    to = to or str(snd.get("to") or "")
+    text = text or str(record.get("text") or "")
+    if not to or not text:
+        return _refuse("bad_args", "Give to and text as on the card (the card's text was not found here).")
+    user = _user(base, token, to)
+    if user is None:
+        return _refuse("unknown_person", f"no user {to!r} on this server")
     if state.get("closed"):
-        return json.dumps({"ok": False, "error": "replaced", "sent": False,
-                           "detail": "That card was replaced by a newer one (or closed): nothing is sent from it. "
-                                     "Use the newest card's id, or post a new confirmation."}, ensure_ascii=False)
+        return _refuse("replaced", "That card was replaced by a newer one (or closed): nothing is sent from it. Use "
+                                   "the newest card's id, or post a new confirmation.")
     status, me = _request("GET", f"{base}/api/v4/users/me", token, None, timeout_s=10)
-    cards = _send_cards(base, token, channel, (me or {}).get("id") or "")
-    newer = [c for c in cards if c["id"] != post_id and c["create_at"] > next(
-        (c2["create_at"] for c2 in cards if c2["id"] == post_id), 0)]
-    if newer:
-        return json.dumps({"ok": False, "error": "not_newest", "sent": False,
-                           "detail": "A newer confirm card exists in this chat: only the newest one can send. Nothing "
-                                     "was sent."}, ensure_ascii=False)
-    if state.get("done") is None and not state.get("closed") and _said_yes(base, token, post_id, person_id,
-                                                                            (user.get("username"), user.get("first_name"),
-                                                                             user.get("nickname"))):
+    cards = _send_cards(base, token, channel, (me or {}).get("id") if status == 200 else "")
+    mine = next((c for c in cards or [] if c["id"] == post_id), None)
+    if cards is None or mine is None:  # GENU-202: fail closed
+        return _refuse("cannot_verify", "The chat could not be read to check that this is the newest card: nothing "
+                                        "was sent. Try again in a moment, or post a new confirmation.")
+    if any(c["create_at"] > mine["create_at"] and _same_scope(c["state"]["snd"], snd) for c in cards):
+        return _refuse("not_newest", "A newer confirm card for this person exists here: only the newest one can "
+                                     "send. Nothing was sent.")
+    if state.get("done") is None and _said_yes(base, token, dict(card_post, user_id=mine["user_id"]), person_id,
+                                               (user.get("username"), user.get("first_name"), user.get("nickname")),
+                                               snd.get("r")):
         state["done"] = "confirm"  # a yes in words to this card, read from the person's own message
     if state.get("done") != "confirm":
-        return json.dumps({"ok": False, "error": "not_confirmed", "sent": False,
-                           "detail": "The person has not confirmed that card (a tap on Send, or a plain yes in "
-                                     "their last message) or they cancelled. Send nothing; wait for their answer."})
+        return _refuse("not_confirmed", "The person has not confirmed that card (a tap on Send, or a plain yes as "
+                                        "their next message) or they cancelled. Send nothing; wait for their answer.")
     if snd.get("to") != user["id"] or snd.get("h") != _text_hash(text):
-        return json.dumps({"ok": False, "error": "not_what_was_confirmed", "sent": False,
-                           "detail": "The recipient or the text differ from the confirmed card: post a new "
-                                     "confirmation with relay_message_send(to, text)."})
-    if state.get("res"):
-        return json.dumps({"ok": False, "error": "already_sent", "sent": False, "detail": state["res"]},
-                          ensure_ascii=False)
-    status, bot = _request("GET", f"{base}/api/v4/users/me", token, None, timeout_s=10)
-    status, person = _request("GET", f"{base}/api/v4/users/{person_id}", token, None, timeout_s=10)
-    who = (person or {}).get("username") or "person"
-    status, dm = _request("POST", f"{base}/api/v4/channels/direct", token, [bot["id"], user["id"]], timeout_s=10)
+        return _refuse("not_what_was_confirmed", "The recipient or the text differ from the confirmed card: post a "
+                                                 "new confirmation with relay_message_send(to, text).")
+    if state.get("res") or record.get("claimed"):
+        return _refuse("already_sent", str(state.get("res") or "this card already sent its message"))
+    # Claim the card before sending (GENU-202): the store (one process) and the card's state (if_update_at) both.
+    if _store_update(post_id, claimed=time.time(), at=record.get("at") or time.time()).get("claimed"):
+        return _refuse("already_sent", "this card already sent its message")
+    lang = "ru" if re.search(r"[а-яё]", text, re.I) else "en"
+    state["res"] = "Отправляю…" if lang == "ru" else "Sending…"
+    claim = json.loads(widgets.relay_widget_update({"post_id": post_id, "if_update_at": current.get("update_at"),
+                                                    "public_data": json.dumps(state, ensure_ascii=False,
+                                                                              separators=(",", ":"))}))
+    if not claim.get("ok"):
+        _store_update(post_id, claimed=None)
+        return _refuse("cannot_verify", "The card changed while sending (another tap or answer): nothing was sent. "
+                                        "Check the card.")
+    status, requester = _request("GET", f"{base}/api/v4/users/{snd.get('by') or person_id}", token, None, timeout_s=10)
+    who = (requester or {}).get("username") or "person"
+    status, dm = _request("POST", f"{base}/api/v4/channels/direct", token, [me["id"], user["id"]], timeout_s=10)
     sent = False
     if status in (200, 201) and isinstance(dm, dict) and dm.get("id"):
         status, post = _request("POST", f"{base}/api/v4/posts", token,
                                 {"channel_id": dm["id"], "message": f"{text}\n\n— от @{who}"}, timeout_s=15)
         sent = status in (200, 201)
-    lang = "ru" if re.search(r"[а-яё]", text, re.I) else "en"
+    _store_update(post_id, sent=sent, **({} if sent else {"claimed": None}))
     res = (f"✓ Отправлено @{user['username']}" if lang == "ru" else f"✓ Sent to @{user['username']}") if sent \
         else ("✕ Не отправлено" if lang == "ru" else "✕ Not sent")
     state["res"] = res
-    widgets.relay_widget_update({"post_id": post_id, "if_update_at": current.get("update_at"),
-                                 "public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":"))})
-    set_caption(post_id, res.lstrip("✓✕ ").strip())
+    widgets.relay_widget_update({"post_id": post_id, "public_data": json.dumps(state, ensure_ascii=False,
+                                                                               separators=(",", ":"))})
+    if sent:  # GENU-212: the caption says what happened, not the card's own line again
+        set_caption(post_id, f"Сообщение для @{user['username']} отправлено" if lang == "ru" else
+                    f"Message to @{user['username']} sent")
     return json.dumps({"ok": sent, "sent": sent, "to": user["username"], "card": res,
                        **({"next": "The confirm card now shows the outcome: that is the receipt, post no other card. "
                                    "Say it in a few words."} if sent else {}),
                        **({} if sent else {"error": "send_failed", "detail": "the server did not take the message"})},
+                      ensure_ascii=False)
+
+
+def _ask(base, token, person_id: str, channel: str, to: str, text: str) -> str:
+    """The confirmation first: a card with the recipient and the whole text (GENU-201); nothing is sent now."""
+    from . import _request
+    from . import widget_genui as G, widget_templates as T, widgets
+    if not to or not text:
+        return _refuse("bad_args", "to (a username) and text are required")
+    user = _user(base, token, to)
+    if user is None:
+        return _refuse("unknown_person", f"no user {to!r} on this server")
+    shown = user.get("first_name") or user.get("nickname") or user["username"]
+    lang = "ru" if re.search(r"[а-яё]", text, re.I) else "en"
+    data = {"title": (f"Отправить сообщение @{user['username']}?" if lang == "ru" else
+                      f"Send @{user['username']} a message?"),
+            "rows": [{"label": "Кому" if lang == "ru" else "To", "value": f"{shown} (@{user['username']})"}],
+            "message": text,
+            "effect": ("Придёт от бота в личные сообщения, с подписью «от тебя»." if lang == "ru" else
+                       "It arrives as a DM from the bot, signed as from you."),
+            "confirm_label": "Отправить" if lang == "ru" else "Send", "lang": lang,
+            "done_label": "Подтверждено" if lang == "ru" else "Confirmed"}
+    G._SENDING.on = True
+    try:
+        built = T.build("confirm", data)
+    finally:
+        G._SENDING.on = False
+    if not built["ok"]:
+        if any("px tall" in e or "characters" in e for e in built.get("errors") or []):
+            return _refuse("too_long", "The card shows the whole message and this one does not fit: ask them to "
+                                       "shorten it or to send it in two parts. Nothing was sent.")
+        return json.dumps(built, ensure_ascii=False)
+    status, me = _request("GET", f"{base}/api/v4/users/me", token, None, timeout_s=10)
+    tr, root = _topic()
+    scope = {"to": user["id"], "tr": tr}
+    replaced = _supersede(base, token, channel, (me or {}).get("id") or "", lang, scope) if status == 200 else []
+    state = json.loads(built["public_data"])
+    state["snd"] = {"to": user["id"], "h": _text_hash(text), "by": person_id, "tr": tr, "r": root}
+    post = {"html": built["html"], "caption": built["caption"], "allow_queries": True, "queries": built["queries"],
+            "public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":")), "snapshot": False,
+            "_report": False}
+    result = json.loads(widgets.relay_widget_post(post))
+    if not result.get("ok"):
+        return json.dumps(dict(result, sent=False), ensure_ascii=False)
+    _store_update(result["post_id"], text=text, to=user["id"], by=person_id, ch=channel, at=time.time())
+    return json.dumps({"ok": True, "sent": False, "confirm_post_id": result["post_id"],
+                       **({"replaced": replaced} if replaced else {}),
+                       "next": "Nothing is sent yet. End your turn in a few words; when the tap comes as "
+                               "[relay_widget] … act:confirm, or they answer yes in words, call "
+                               f"relay_message_send(confirm_post_id='{result['post_id']}') (the card keeps whom and "
+                               "what; the tool checks their answer). On act:cancel or a no send nothing."},
                       ensure_ascii=False)
 
 
