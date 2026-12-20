@@ -379,7 +379,7 @@ class GuideTests(unittest.TestCase):
         for words in ("act-done → receipt", "act-high → confirm", "clarify → choice | quick_replies",
                       "failure → error", "[ACT-1]", "[ASK-1]", "[TRUST-1]", "[CARE-1]", "screen_offer",
                       "not a bare [SILENT]", "No markdown tables", "quick_replies {question", "same tool data",
-                      "relay_message_send", "it follows your reply", "can stay current"):
+                      "relay_message_send", "it follows your reply", "stays current", "is no guess"):
             self.assertIn(words, text)
         oracle = Path(os.path.expanduser("~/Developer/genui-principles"))
         if not (oracle / "oracle" / "taxonomy.yaml").exists():
