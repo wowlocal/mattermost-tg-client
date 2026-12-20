@@ -528,6 +528,14 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
         self.webView.addObserver(self, forKeyPath: #keyPath(WKWebView.canGoBack), options: [], context: nil)
         self.webView.addObserver(self, forKeyPath: #keyPath(WKWebView.canGoForward), options: [], context: nil)
         self.webView.addObserver(self, forKeyPath: #keyPath(WKWebView.hasOnlySecureContent), options: [], context: nil)
+        if #available(iOS 15.0, *) {
+            // Relay (BROW-080): the page's colour past its edge, under Relay's bar.
+            self.relayUnderPageObservation = self.webView.observe(\.underPageBackgroundColor, options: []) { [weak self] _, _ in
+                DispatchQueue.main.async {
+                    self?.relayUpdateEdgeColor()
+                }
+            }
+        }
         if #available(iOS 16.4, *) {
             self.webView.isInspectable = true
         }
@@ -727,7 +735,7 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
     func updatePresentationData(_ presentationData: PresentationData) {
         self.presentationData = presentationData
         if #available(iOS 15.0, *) {
-            self.backgroundColor = presentationData.theme.list.plainBackgroundColor
+            self.relayUpdateEdgeColor()
         }
         if let (size, insets, fullInsets, safeInsets) = self.validLayout {
             self.updateLayout(size: size, insets: insets, fullInsets: fullInsets, safeInsets: safeInsets, transition: .immediate)
@@ -944,6 +952,32 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
     private var validLayout: (CGSize, UIEdgeInsets, UIEdgeInsets, UIEdgeInsets)?
     /// Relay: the height of the bottom accessory under the page (docs/relay-browser-v2.md, D3), set before each layout.
     var relayAccessoryHeight: CGFloat = 0.0
+    /// Relay: Relay's glass bottom bar is over the page (set before each layout).
+    var relayBottomChrome = false {
+        didSet {
+            if self.relayBottomChrome != oldValue {
+                self.relayUpdateEdgeColor()
+            }
+        }
+    }
+    private var relayUnderPageObservation: NSKeyValueObservation?
+
+    /// Relay (BROW-080): under Relay's glass bar the page draws on past the web view (its scroll view does not clip),
+    /// but not down to the screen's edge, and this view's theme colour showed below it: a black strip under a light
+    /// page at night, a white one under a dark page by day. With Relay's bar this view takes the colour WebKit shows
+    /// past the page's edge, once the page is on screen (the theme's while a page loads: no flash).
+    func relayUpdateEdgeColor() {
+        var color = self.presentationData.theme.list.plainBackgroundColor
+        if self.relayBottomChrome, !self.webView.alpha.isZero, let url = self.webView.url?.absoluteString, !url.isEmpty, url != "about:blank" {
+            if #available(iOS 15.0, *), let page = self.webView.underPageBackgroundColor {
+                color = page
+            }
+        }
+        if self.backgroundColor != color {
+            self.backgroundColor = color
+        }
+    }
+
     func updateLayout(size: CGSize, insets: UIEdgeInsets, fullInsets: UIEdgeInsets, safeInsets: UIEdgeInsets, transition: ComponentTransition) {
         self.validLayout = (size, insets, fullInsets, safeInsets)
         
@@ -1016,6 +1050,7 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
             if self.webView.estimatedProgress >= 0.1 && self.webView.alpha.isZero {
                 self.webView.alpha = 1.0
                 self.webView.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
+                self.relayUpdateEdgeColor()
             }
             self.updateState { $0.withUpdatedEstimatedProgress(self.webView.estimatedProgress) }
         } else if keyPath == "canGoBack" {

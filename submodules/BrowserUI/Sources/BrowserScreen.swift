@@ -3082,6 +3082,7 @@ private final class BrowserContentComponent: Component {
             let insets = UIEdgeInsets(top: topInset, left: component.insets.left, bottom: bottom.insets, right: component.insets.right)
             let fullInsets = UIEdgeInsets(top: fullTopInset, left: component.insets.left, bottom: bottom.full, right: component.insets.right)
             (component.content as? BrowserWebContent)?.relayAccessoryHeight = component.accessoryHeight
+            (component.content as? BrowserWebContent)?.relayBottomChrome = component.relayBottomChrome
                         
             component.content.updateLayout(size: availableSize, insets: insets, fullInsets: fullInsets, safeInsets: component.insets, transition: transition)
             transition.setFrame(view: component.content, frame: CGRect(origin: .zero, size: availableSize))
