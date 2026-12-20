@@ -262,6 +262,8 @@ class SendTests(unittest.TestCase):
         self.posts, self.state = [], {}
         user = {"id": "b" * 26, "username": "bob", "first_name": "Боб"}
 
+        self.said = []
+
         def request(method, url, token, body=None, timeout_s=30):
             if url.endswith("/users/username/bob"):
                 return 200, user
@@ -271,6 +273,10 @@ class SendTests(unittest.TestCase):
                 return 200, {"id": "p" * 26, "username": "carol"}
             if url.endswith("/channels/direct"):
                 return 201, {"id": "d" * 26}
+            if url.endswith("/api/v4/posts/" + "c" * 26):
+                return 200, {"id": "c" * 26, "channel_id": "chan1", "create_at": 1000}
+            if "/channels/chan1/posts" in url:
+                return 200, {"posts": {str(i): p for i, p in enumerate(self.said)}}
             if url.endswith("/api/v4/posts"):
                 self.posts.append(body)
                 return 201, {"id": "n" * 26}
@@ -280,6 +286,27 @@ class SendTests(unittest.TestCase):
                   mock.patch.object(relay_browser, "_target", return_value=("p" * 26, "chan1", ""))):
             p.start()
             self.addCleanup(p.stop)
+
+    def test_a_yes_in_words_is_read_from_the_persons_own_message(self):
+        base = {"tpl": "actions", "a": ["cancel", "confirm"], "done": None,
+                "snd": {"to": "b" * 26, "h": self.S._text_hash("Созвон в 16:00")}}
+        read = mock.patch.object(widgets, "_read_state", return_value=({"public_data": json.dumps(base),
+                                                                         "update_at": 1}, None))
+        call = {"to": "bob", "text": "Созвон в 16:00", "confirm_post_id": "c" * 26}
+        for words in ("нет, подожди", "да, но поменяй время", "отправь лучше Алисе"):
+            self.said = [{"user_id": "p" * 26, "create_at": 2000, "message": words}]
+            with read:
+                self.assertEqual(json.loads(self.S.relay_message_send(call))["error"], "not_confirmed", words)
+        self.said = [{"user_id": "m" * 26, "create_at": 2000, "message": "да"}]  # the bot's own words never count
+        with read:
+            self.assertEqual(json.loads(self.S.relay_message_send(call))["error"], "not_confirmed")
+        self.assertEqual(self.posts, [])
+        self.said = [{"user_id": "p" * 26, "create_at": 2000, "message": "да, отправляй"}]
+        with read, mock.patch.object(widgets, "relay_widget_update", return_value=json.dumps({"ok": True})) as upd:
+            out = json.loads(self.S.relay_message_send(call))
+        self.assertTrue(out["sent"])
+        state = json.loads(upd.call_args[0][0]["public_data"])
+        self.assertEqual(state["done"], "confirm")
 
     def test_first_a_card_and_nothing_sent(self):
         with mock.patch.object(widgets, "relay_widget_post", return_value=json.dumps({"ok": True, "post_id": "c" * 26})) as post:

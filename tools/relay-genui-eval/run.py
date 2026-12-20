@@ -174,7 +174,7 @@ def turn_posts(env, root, since_ms, tools, texts, seen):
     out = {p["id"]: p for p in thread_posts(env, root) if p["user_id"] == env.bot_id and p["id"] not in seen}
     named, captions = set(), set()
     for t in tools:
-        named.update(re.findall(r'"post_id"\s*:\s*"([a-z0-9]{26})"', t.get("result") or ""))
+        named.update(re.findall(r'post_id"\s*:\s*"([a-z0-9]{26})"', t.get("result") or ""))  # confirm_post_id too
         # A card posted after the reply (a screen offer) is known by its caption in the tool's result.
         captions.update(re.findall(r'"caption"\s*:\s*"([^"]{6,})"', t.get("result") or ""))
     norm = lambda x: re.sub(r"\s+", " ", x or "").strip()
@@ -301,9 +301,17 @@ def run_case(env, case, out_dir):
             entry.update({"user": f"[taps «{turn['tap']}» on the card: {data}]", "tap": data, "tap_status": status})
             began_wait = time.time()
             row_id = None
+            tapped = widgets[-1]["post_id"]
             while time.time() - began_wait < 120:
                 row_id = any_user_row_after(session, last_row)
                 if row_id:
+                    break
+                # The gateway brings a tap to the chat's own session (not the topic's): find it by the card's post.
+                rows = db_rows("select id, session_id from messages where role = 'user' and timestamp > ? and "
+                               "content like ? order by id limit 1", (began_wait - 5, f'%post="{tapped}"%'))
+                if rows:
+                    row_id, tap_session = rows[0]
+                    entry["tap_session"] = tap_session
                     break
                 time.sleep(1.5)
             if not row_id:
@@ -313,18 +321,22 @@ def run_case(env, case, out_dir):
             since_id = last_row
             got = db_rows("select content from messages where id = ?", (row_id,))
             entry["injected"] = (got[0][0] or "")[:1500] if got else ""
-        end_id, timed_out = wait_idle(session, since_id)
-        tools, texts = turn_trace(session, row_id, end_id)
+        turn_session = entry.get("tap_session") or session
+        if entry.get("tap_session"):
+            since_id = row_id - 1
+        end_id, timed_out = wait_idle(turn_session, since_id)
+        tools, texts = turn_trace(turn_session, row_id, end_id)
         time.sleep(2.0)  # the last post lands after the final row
         posts = turn_posts(env, root, int(t0 * 1000) - 2000, tools, texts, seen_posts)
         for p in posts:
             seen_posts.add(p["id"])
-        entry.update({"session": session, "tools": tools, "assistant_texts": texts,
+        entry.update({"session": turn_session, "tools": tools, "assistant_texts": texts,
                       "bot_posts": [{"id": p["id"], "message": p.get("message", ""), "widget": widget_of(p),
                                      "props_keys": sorted((p.get("props") or {}).keys())} for p in posts],
                       "seconds": round(time.time() - t0, 1), "timed_out": timed_out})
         record["turns"].append(entry)
-        last_row = end_id
+        if not entry.get("tap_session"):
+            last_row = end_id
     record["seconds"] = round(time.time() - began, 1)
     record["root"] = root
     usage = db_rows("select input_tokens, output_tokens, cache_read_tokens, estimated_cost_usd, model from sessions "
