@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -40,6 +41,66 @@ func parseSites(raw string) []string {
 		sites = append(sites, site)
 	}
 	return sites
+}
+
+// evalSiteAllowed: whether a task's page URL (or, when it is unknown, its site) is one the server's EvalAllowedSites
+// patterns allow: the same host[:port] rule the device and the cloud executor apply to eval_allowed_sites. The
+// trusted eval grant (Always Allow) only stands on an allowed site.
+func evalSiteAllowed(patterns []string, site, pageURL string) bool {
+	if len(patterns) == 0 {
+		return false
+	}
+	host, port := "", ""
+	if u, err := url.Parse(strings.TrimSpace(pageURL)); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" {
+		host = strings.ToLower(u.Hostname())
+		if p := u.Port(); p != "" {
+			port = p
+		} else if u.Scheme == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
+	} else if site != "" {
+		host = strings.ToLower(strings.Trim(site, "[]"))
+	}
+	if host == "" {
+		return false
+	}
+	for _, pattern := range patterns {
+		if sitePatternMatches(pattern, host, port) {
+			return true
+		}
+	}
+	return false
+}
+
+func sitePatternMatches(pattern, host, port string) bool {
+	if pattern == "*" {
+		return true
+	}
+	phost, pport := pattern, ""
+	if strings.HasPrefix(pattern, "[") {
+		end := strings.Index(pattern, "]")
+		if end < 0 {
+			return false
+		}
+		phost = pattern[1:end]
+		if rest := pattern[end+1:]; strings.HasPrefix(rest, ":") {
+			pport = rest[1:]
+		} else if rest != "" {
+			return false
+		}
+	} else if h, p, ok := strings.Cut(pattern, ":"); ok {
+		phost, pport = h, p
+	}
+	if pport != "" && pport != port {
+		return false
+	}
+	if strings.HasPrefix(phost, "*.") {
+		base := phost[2:]
+		return strings.HasSuffix(host, "."+base) && host != base
+	}
+	return host == phost
 }
 
 func validSite(site string) bool {

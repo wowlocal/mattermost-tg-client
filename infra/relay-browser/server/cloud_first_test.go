@@ -496,7 +496,8 @@ func TestCloudFirstHandOverViewSaysWhere(t *testing.T) {
 }
 
 func TestCloudFirstStartCarriesTheReportedGrant(t *testing.T) {
-	_, p, svc := cloudFirstSetup(t)
+	api, p, svc := cloudFirstSetup(t)
+	api.config.EvalAllowedSites = "*" // the trusted grant only stands on an allowed site
 	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "features": []string{"cloud_first"},
 		"grants": map[string]any{botID: map[string]any{"trusted": true, "origins": []string{}}}})
 	if v := decode(do(p, personID, "PUT", "/v2/cloud/allowed-bots", string(b))); v.code != 200 {

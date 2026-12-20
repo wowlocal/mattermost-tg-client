@@ -545,7 +545,13 @@ func (p *Plugin) joinRoute(rec *commandRecord) {
 	now := p.clock().UnixMilli()
 	allowedBot := p.botAllowed(rec.User, rec.Bot) // only a bot that may start tasks lends its grant to a new one
 	onPhone := p.taskOnPhone(rec.User, rec.Bot, rec.Task)
-	storedGrant := p.botGrant(rec.User, rec.Bot)
+	pageURL := rec.openURL
+	if pageURL == "" {
+		if t := p.readCloudTask(rec.User, rec.Bot, rec.Task); t != nil {
+			pageURL = t.URL
+		}
+	}
+	storedGrant := p.botGrant(rec.User, rec.Bot, rec.Site, pageURL)
 	_, cur, changed, err := p.updateRoute(rec.User, rec.Site, func(rt *cloudRoute) bool {
 		if !rt.held() {
 			return false
@@ -561,6 +567,7 @@ func (p *Plugin) joinRoute(rec *commandRecord) {
 			for _, t := range rt.Tasks {
 				if allowedBot && t.Bot == rec.Bot && t.Eval != nil {
 					ev := *t.Eval
+					ev.Trusted = ev.Trusted && evalSiteAllowed(parseSites(p.config().EvalAllowedSites), rec.Site, pageURL)
 					ev.Origins = append([]string{}, t.Eval.Origins...)
 					entry.Eval = &ev
 					break
@@ -594,7 +601,8 @@ func (p *Plugin) awayCommit(rec *commandRecord) {
 	}
 	entry := p.routeTaskFor(rec.User, rec.Bot, rec.Task, rec.TaskTitle, rec.openURL)
 	entry.LastCommandAt = now
-	entry.Eval = p.botGrant(rec.User, rec.Bot) // the bot's last grant from a phone commit, while it may start tasks
+	// the bot's last grant from a phone commit, while it may start tasks (trusted only on an EvalAllowedSites site)
+	entry.Eval = p.botGrant(rec.User, rec.Bot, rec.Site, entry.URL)
 	old, cur, changed, err := p.updateRoute(rec.User, rec.Site, func(rt *cloudRoute) bool {
 		if rt.State != routePhone {
 			return false
@@ -627,7 +635,7 @@ func (p *Plugin) startCommit(rec *commandRecord) bool {
 	online := p.seedWanted(rec.User)
 	entry := p.routeTaskFor(rec.User, rec.Bot, rec.Task, rec.TaskTitle, rec.openURL)
 	entry.LastCommandAt = now
-	entry.Eval = p.botGrant(rec.User, rec.Bot)
+	entry.Eval = p.botGrant(rec.User, rec.Bot, rec.Site, entry.URL) // trusted only on an EvalAllowedSites site
 	key := rec.Bot + "/" + rec.Task
 	old, cur, changed, err := p.updateRoute(rec.User, rec.Site, func(rt *cloudRoute) bool {
 		if rt.State != routePhone || rt.handOverPending() {
