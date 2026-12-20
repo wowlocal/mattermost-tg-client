@@ -274,6 +274,7 @@ var featureFor = map[string]string{
 	"phone_hand_over":      featurePhone,
 	"phone_status":         featurePhone,
 	"phone_close":          featurePhone,
+	"phone_do":             featurePhone,
 	"widget_snapshot":      "widget_snapshot",
 	"chat_widget_snapshot": "chat_widget_snapshot",
 	"app_snapshot":         "app_snapshot",
