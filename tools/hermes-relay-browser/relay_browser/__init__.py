@@ -466,7 +466,7 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
     scope = _scope(caller_task_id)
     if scope:
         named = _named_tasks(scope, task_title if name else None)
-        if not name and named and action not in ("app_report", "app_open", "page_text") + SNAPSHOT_ACTIONS:
+        if not name and named and action not in ("app_report", "app_open", "page_text") + SNAPSHOT_ACTIONS and not action.startswith("phone_"):
             return {"ok": False, "error": "task_required", "detail": (
                 "you named your browser jobs in this conversation (" + ", ".join(named) + "): pass task with the "
                 "name of the job this call is for")}
@@ -530,7 +530,7 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
     # Cloud-first: a command refused because the person has not opened the request yet (needs_person +
     # handover_pending) is told "a message comes when they are done": that needs a watch too, also when the hand_over
     # call itself timed out here.
-    if handover_id and (action == "hand_over" and result.get("ok") or result.get("error") == "person_in_control"
+    if handover_id and (action in ("hand_over", "phone_hand_over") and result.get("ok") or result.get("error") == "person_in_control"
                         or result.get("taken_over")
                         or (result.get("error") == "needs_person" and result.get("handover_pending"))):
         result["waiting_for_person"] = _watch_hand_over(handover_id, base, token,
@@ -1145,6 +1145,9 @@ def register(ctx) -> None:
     # The Apps tab's arrangement (toolset relay_apps): docs/relay-apps-layout.md.
     from . import layout
     layout.register(ctx)
+    # Phone control (toolset relay_phone): the other apps on the phone, docs/relay-agent-phone.md.
+    from . import phone
+    phone.register(ctx)
     # The Hub's small glanceable widgets (toolset relay_apps): docs/relay-nav-activity-hub.md §5.6.
     from . import hub
     hub.register(ctx)

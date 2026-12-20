@@ -12,10 +12,12 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.32.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.32.0) gives you four toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
-holds the playbooks that worked in practice and the failures to expect.
+holds the playbooks that worked in practice and the failures to expect. The fourth toolset, `client_phone_*` (toolset
+`relay_phone`), acts on the phone's OTHER apps (Clock, Settings, a bank app) through Relay's accessibility service:
+see §7.
 
 If the tools are not in your list, search for `client_browser`, `relay_app` or `relay_widget` (they can be deferred).
 They work only in a Mattermost chat with a person who uses Relay (`no_client` otherwise).
@@ -44,6 +46,8 @@ belongs to: read it with that section.
   app since, and it is not a history. Do not reopen pages to find out.
 - "Open / show me / go to <site>": `client_browser_open`. They are on their phone: never the Mac's `open`, a desktop
   browser, `computer_use` or your own `browser_*` tools.
+- "Open Clock / Calendar / Settings / the bank app — and do X there": the phone's other apps, not Relay's browser:
+  `client_phone_open`, then `client_phone_snapshot`, `_click`, `_type`, … (see §7).
 
 ## 2. Driving their browser
 
@@ -347,3 +351,30 @@ wrote from), not on a web page: `relay_settings_list`, `relay_settings_get`, `re
 | You want to see how an app or widget looks | `relay_app_snapshot` / `relay_widget_snapshot`; never `relay_app_open` + screenshot. |
 | An app's data does not refresh on the phone | `relay_app_log(app)`, then `relay_app_browse_debug(url, app, wait_for, fn)`: fix from its report, not from the person's taps (`references/apps.md`, "Debugging an app's data refresh"). |
 | `rendered_on: mac` / `approximate` in a snapshot | The phone was away: layout and errors are real, fonts and the glass are not; check on the phone later. |
+
+## 7. The phone's other apps (relay_phone)
+
+The `client_phone_*` tools act on the OTHER apps of the person's phone (Clock/будильник, Calendar, Settings,
+Calculator, a bank or shop app), through Relay's accessibility service — not on Relay's browser page:
+`client_phone_apps`, `client_phone_open`, `client_phone_snapshot`, `client_phone_screenshot`, `client_phone_tap_at`,
+`client_phone_click`, `client_phone_type`, `client_phone_scroll`, `client_phone_back`, `client_phone_home`,
+`client_phone_recents`, `client_phone_hand_over`, `client_phone_close`.
+
+- **When.** They ask to open an app or do something in one outside Relay («открой будильник и поставь на 7:30»,
+  «включи Wi-Fi в настройках», «открой калькулятор»). A website stays `client_browser_open`.
+- **Find, open, act.** `client_phone_apps(query=…)` shows names and packages; `client_phone_open(app="Clock")` takes
+  either. The result is the app's screen as numbered elements (`[0]<button>Alarm</button>`) and its visible text, like
+  a page observation: act with `client_phone_click(index=…)`, `client_phone_type(index=…, text=…)`,
+  `client_phone_scroll(direction=…)`; each result is the screen after it. An icon with no `[index]`:
+  `client_phone_screenshot`, then `client_phone_tap_at(x, y)` in its pixels.
+- **Permission.** The first phone command of yours shows the person Relay's alert («Allow Access to Phone Apps?»):
+  nothing happens until they answer. `accessibility_off` means Relay's accessibility service is off: Relay asked
+  them to turn Relay on in Settings → Accessibility; ask them to do it and try again.
+- **Ask before spending.** A tap that may pay, send, call or delete answers `needs_approval`: ask them in the chat to
+  confirm that exact step, then call again with `confirm: true`. Never type passwords, card numbers or codes yourself:
+  `client_phone_hand_over`.
+- **Hand over.** `client_phone_hand_over(reason=…, message=…)` for a sign-in, a permission dialog, a captcha or a
+  choice that is theirs: they see your message in the notification with Done and act in the app. End your turn; a
+  message comes when they tap Done. Until then your phone commands answer `person_in_control`.
+- **Finish.** `client_phone_close` when the task in the app is done. Read again after a change you did not make (they
+  used the phone): indexes are only from your latest observation.
