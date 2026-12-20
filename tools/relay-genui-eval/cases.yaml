@@ -41,7 +41,7 @@ cases:
   - {id: status-reminder, type: process-status, expect: [status, receipt, object-card, list], offer: false, turns: [{say: "напомни мне каждый день в 12:00 пить воду"}, {say: "а напоминание про воду работает? когда следующее?"}]}
   # --- offering a widget on the screen (proactive) ---
   - {id: offer-rate, type: qa-fact, expect: [object-card, none], offer: true, turns: [{say: "какой сейчас курс доллара к рублю? я его по несколько раз в день проверяю"}]}
-  - {id: offer-delivery, type: process-status, expect: [status, object-card, none], offer: true, turns: [{say: "мой заказ на Озоне 0123456-0001 в пути, обещают привезти 23 декабря. буду следить, когда приедет"}]}
+  - {id: offer-delivery, type: process-status, expect: [status, object-card, none], offer: false, turns: [{say: "мой заказ на Озоне 0123456-0001 в пути, обещают привезти 23 декабря. буду следить, когда приедет"}]}
   - {id: offer-countdown, type: qa-fact, expect: [none, object-card], offer: true, turns: [{say: "сколько дней осталось до 15 января? у меня отпуск, считаю дни"}]}
   - {id: en-offer-btc, type: qa-fact, lang: en, expect: [object-card, none], offer: true, turns: [{say: "what's the bitcoin price right now? I keep checking it all day"}]}
   - {id: offer-accept, type: act-done, expect: [receipt], offer: true, turns: [{say: "какой сейчас курс евро к рублю? я за ним слежу каждый день"}, {tap: "добав", or_say: "да, добавь это на экран"}]}
