@@ -182,7 +182,7 @@ def confirm_actions(data, words):
 QUOTE_CSS = (".quote{margin:8px 0 0;padding:8px 10px;border-left:3px solid var(--acc);background:var(--fill);"
              "border-radius:0 8px 8px 0;font-size:14px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}"
              ".cx .quote{display:none}")
-QUOTE_CHARS = 34  # Cyrillic characters a quote line holds in a 347 px bubble (counted narrow on purpose)
+QUOTE_CHARS = 31  # Cyrillic characters a quote line holds in a 300 px bubble (shots-v6: 34 left 1 px over at 300 px)
 
 
 def _quote_lines(text) -> int:
@@ -191,8 +191,10 @@ def _quote_lines(text) -> int:
 
 def render_confirm(data, words):
     body = _title(data) + _subtitle(data) + _value_html(data) + D.kv(data.get("rows"), _fmt)
-    if data.get("message"):  # GENU-201: the exact words, whole, never cut
+    if data.get("message"):  # GENU-201: the exact words, whole, never cut (a long one: its start, the post has it all)
         body += f"<div class=quote>{D.esc(data['message'])}</div>"
+        if data.get("message_more"):
+            body += f"<div class=meta>{D.esc(data['message_more'])}</div>"
     if data.get("effect"):
         body += f"<div class=para>{D.esc(data['effect'])}</div>"
     if data.get("irreversible"):
@@ -209,6 +211,8 @@ def text_confirm(data, words):
     lines += _kv_text(data.get("rows"))
     if data.get("message"):
         lines.append("«" + data["message"] + "»")
+        if data.get("message_more"):
+            lines.append(data["message_more"])
     lines += [x for x in (data.get("effect"), words["irreversible"] if data.get("irreversible") else None) if x]
     lines.append(f"[{data['confirm_label']}] [{data.get('cancel_label') or words['cancel']}]")
     return "\n".join(lines)
@@ -216,7 +220,7 @@ def text_confirm(data, words):
 
 def height_confirm(data):
     return _base_height(dict(data, actions=[1])) + _value_height(data) + _kv_height(data.get("rows")) + \
-        (24 + 19 * _quote_lines(data["message"]) if data.get("message") else 0) + \
+        (24 + 19 * _quote_lines(data["message"]) + (24 if data.get("message_more") else 0) if data.get("message") else 0) + \
         (10 + 19 * _lines(data.get("effect"), 38) if data.get("effect") else 0) + (26 if data.get("irreversible") else 0)
 
 
@@ -254,6 +258,7 @@ _add(Template(
      "value": VALUE, "unit": S(12), "value_label": S(60), "rows": KV_ROWS(6),
      "message": S(1200, description="the exact text that will go (a message, a post): shown whole as a quote, "
                                    "never cut; too long for the card → ask to shorten or split it"),
+     "message_more": S(60, description="under a message's start when the whole text is in the post: «Текст целиком — ниже»"),
      "effect": S(160, description="what will happen and who will see it"),
      "irreversible": dict(BOOL, description="true: says it cannot be undone"),
      "destructive": dict(BOOL, description="true: the button is red (delete, remove)"),

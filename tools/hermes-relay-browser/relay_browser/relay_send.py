@@ -115,6 +115,26 @@ def relay_message_send(args: dict, **_kw) -> str:
 
 
 REPLACED = {"ru": "Заменено новым сообщением", "en": "Replaced by a new message"}
+POST_LIMIT = 16000  # Mattermost's post (16383 characters), with room for the card's title above the quote
+PREVIEW_CHARS = 160  # a long message's start on the card; the post itself carries all of it
+
+
+def quoted(text: str) -> str:
+    """The message as a Markdown quote, line by line (empty lines kept), as the post body shows it."""
+    return "\n".join("> " + line if line.strip() else ">" for line in str(text).split("\n"))
+
+
+def preview(text: str) -> str:
+    """The start of a long message for the card: whole lines up to ~160 characters, cut at a word, with «…»."""
+    out = ""
+    for line in str(text).split("\n"):
+        candidate = (out + "\n" + line) if out else line
+        if len(candidate) > PREVIEW_CHARS or candidate.count("\n") >= 4:
+            if not out:
+                out = line[:PREVIEW_CHARS].rsplit(" ", 1)[0]
+            break
+        out = candidate
+    return out.rstrip() + "…"
 SEND_CARDS_WINDOW_MS = 7 * 24 * 3600 * 1000
 
 
@@ -175,8 +195,8 @@ def set_caption(post_id: str, message: str) -> bool:
     base, token = _credentials()
     if not (base and token and post_id and str(message or "").strip()):
         return False
-    status, _ = _request("PUT", f"{base}/api/v4/posts/{post_id}/patch", token, {"message": str(message)[:300]},
-                         timeout_s=10)
+    status, _ = _request("PUT", f"{base}/api/v4/posts/{post_id}/patch", token,
+                         {"message": str(message)[:POST_LIMIT]}, timeout_s=10)
     return status == 200
 
 
@@ -341,9 +361,10 @@ def _send(args: dict) -> str:
     state["res"] = res
     widgets.relay_widget_update({"post_id": post_id, "public_data": json.dumps(state, ensure_ascii=False,
                                                                                separators=(",", ":"))})
-    if sent:  # GENU-212: the caption says what happened, not the card's own line again
-        set_caption(post_id, f"Сообщение для @{user['username']} отправлено" if lang == "ru" else
-                    f"Message to @{user['username']} sent")
+    if sent:  # GENU-212: the caption says what happened (a long message keeps its whole text under it)
+        done = (f"Сообщение для @{user['username']} отправлено" if lang == "ru" else
+                f"Message to @{user['username']} sent")
+        set_caption(post_id, done + (":\n\n" + quoted(text) if snd.get("L") else ""))
     return json.dumps({"ok": sent, "sent": sent, "to": user["username"], "card": res,
                        **({"next": "The confirm card now shows the outcome: that is the receipt, post no other card. "
                                    "Say it in a few words."} if sent else {}),
@@ -370,23 +391,34 @@ def _ask(base, token, person_id: str, channel: str, to: str, text: str) -> str:
                        "It arrives as a DM from the bot, signed as from you."),
             "confirm_label": "Отправить" if lang == "ru" else "Send", "lang": lang,
             "done_label": "Подтверждено" if lang == "ru" else "Confirmed"}
-    G._SENDING.on = True
-    try:
-        built = T.build("confirm", data)
-    finally:
-        G._SENDING.on = False
+    if len(text) > POST_LIMIT:
+        return _refuse("too_long", f"Longer than a Mattermost message ({len(text)} characters, at most {POST_LIMIT}): "
+                                   "send it in two parts. Nothing was sent.")
+
+    def draw(d):
+        G._SENDING.on = True
+        try:
+            return T.build("confirm", d)
+        finally:
+            G._SENDING.on = False
+    built, long_text = draw(data), False
+    if not built["ok"] and any("px tall" in e or "characters" in e for e in built.get("errors") or []):
+        # A message longer than the card can show (the budget only picks the layout): the post's own text carries
+        # it whole, quoted, next to the card; the card shows its start and says where the rest is.
+        long_text = True
+        built = draw(dict(data, message=preview(text),
+                          message_more="Текст целиком — ниже" if lang == "ru" else "The whole text is below"))
     if not built["ok"]:
-        if any("px tall" in e or "characters" in e for e in built.get("errors") or []):
-            return _refuse("too_long", "The card shows the whole message and this one does not fit: ask them to "
-                                       "shorten it or to send it in two parts. Nothing was sent.")
         return json.dumps(built, ensure_ascii=False)
+    caption = (built["caption"] + "\n\n" + quoted(text)) if long_text else built["caption"]
     status, me = _request("GET", f"{base}/api/v4/users/me", token, None, timeout_s=10)
     tr, root = _topic()
     scope = {"to": user["id"], "tr": tr}
     replaced = _supersede(base, token, channel, (me or {}).get("id") or "", lang, scope) if status == 200 else []
     state = json.loads(built["public_data"])
-    state["snd"] = {"to": user["id"], "h": _text_hash(text), "by": person_id, "tr": tr, "r": root}
-    post = {"html": built["html"], "caption": built["caption"], "allow_queries": True, "queries": built["queries"],
+    state["snd"] = {"to": user["id"], "h": _text_hash(text), "by": person_id, "tr": tr, "r": root,
+                    **({"L": 1} if long_text else {})}
+    post = {"html": built["html"], "caption": caption, "allow_queries": True, "queries": built["queries"],
             "public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":")), "snapshot": False,
             "_report": False}
     result = json.loads(widgets.relay_widget_post(post))
