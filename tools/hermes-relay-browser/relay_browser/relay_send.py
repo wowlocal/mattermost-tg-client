@@ -4,7 +4,8 @@ owner's rule and genui-principles ACT-2: sending something to other people is co
 - ``relay_message_send(to, text)`` posts a confirm card (who, the exact text) and sends nothing. The card's state
   keeps the recipient and a hash of the text.
 - ``relay_message_send(to, text, confirm_post_id)`` sends only when that card was confirmed by the person's tap
-  (``done == "confirm"``, set by the widget worker, not by the model) for exactly that recipient and text. It sends a
+  (``done == "confirm"``, set by the widget worker, not by the model) or by a plain yes in their own latest message
+  after the card (read here from Mattermost, never taken from the model), for exactly that recipient and text. It sends a
   DM from the bot, signed with the person's name, and writes the outcome on the card (sent / not sent), so the card
   never says "sending" forever.
 - ``pre_tool_call`` refuses terminal, code and script calls that reach the Mattermost API with the bot's token (the
@@ -23,6 +24,31 @@ logger = logging.getLogger(__name__)
 TOOLSET = "relay_widgets"
 TOKEN_RE = re.compile(r"(MATTERMOST_TOKEN|RELAY_BROWSER_MM_TOKEN|/api/v4/(posts|channels/direct|users/[^\s\"']*/"
                       r"(posts|channels))|mmctl\s+post|/hooks/[a-z0-9]{20,})", re.I)
+# A yes in words to the confirm card, read by code from the person's own latest message after the card (the model's
+# word is never enough): the whole message is a plain yes ("да", "да, отправляй", "ok send it"), nothing else.
+_YES = (r"(да|ага|угу|ок|окей|давай|го|отправляй|отправь|отсылай|шли|подтверждаю|верно|пожалуйста|конечно|можно|"
+        r"yes|yep|yeah|ok|okay|sure|send|it|go|ahead|confirm|please)")
+YES_RE = re.compile(rf"^\W*{_YES}(\W+{_YES})*\W*$", re.I)
+
+
+def _said_yes(base, token, post_id: str, person_id: str) -> bool:
+    """The person's own latest message after the confirm card is a short yes (they answered the card in words)."""
+    from . import _request
+    status, card = _request("GET", f"{base}/api/v4/posts/{post_id}", token, None, timeout_s=10)
+    if status != 200 or not isinstance(card, dict) or not card.get("channel_id"):
+        return False
+    status, got = _request("GET", f"{base}/api/v4/channels/{card['channel_id']}/posts?since={int(card['create_at'])}",
+                           token, None, timeout_s=10)
+    posts = [p for p in ((got or {}).get("posts") or {}).values()
+             if isinstance(p, dict) and p.get("user_id") == person_id and p.get("create_at", 0) > card["create_at"]
+             and not p.get("type")]
+    if not posts:
+        return False
+    last = max(posts, key=lambda p: p["create_at"])
+    words = " ".join(str(last.get("message") or "").split())
+    return len(words) <= 60 and bool(YES_RE.match(words))
+
+
 GUARD_MESSAGE = ("Refused: messages to people are not sent with scripts or the bot's token. To send a message to "
                  "another person use relay_message_send(to, text): it shows the person a confirm card first and "
                  "sends on their tap.")
@@ -89,9 +115,9 @@ def _send(args: dict) -> str:
             return json.dumps(dict(result, sent=False), ensure_ascii=False)
         return json.dumps({"ok": True, "sent": False, "confirm_post_id": result["post_id"],
                            "next": "Nothing is sent yet. End your turn in a few words; when the tap comes as "
-                                   "[relay_widget] … act:confirm, call relay_message_send(to, text, "
-                                   f"confirm_post_id='{result['post_id']}') with the same to and text. On act:cancel "
-                                   "send nothing."}, ensure_ascii=False)
+                                   "[relay_widget] … act:confirm, or they answer yes in words, call "
+                                   f"relay_message_send(to, text, confirm_post_id='{result['post_id']}') with the same "
+                                   "to and text (the tool checks their answer). On act:cancel or a no send nothing."}, ensure_ascii=False)
     # Sending: only on the person's confirm tap for exactly this recipient and text.
     current, problem = widgets._read_state(base, token, post_id)
     if problem:
@@ -101,10 +127,12 @@ def _send(args: dict) -> str:
     except ValueError:
         state = {}
     snd = state.get("snd") or {}
+    if state.get("done") is None and not state.get("closed") and _said_yes(base, token, post_id, person_id):
+        state["done"] = "confirm"  # a yes in words to this card, read from the person's own message
     if state.get("done") != "confirm":
         return json.dumps({"ok": False, "error": "not_confirmed", "sent": False,
-                           "detail": "The person has not tapped Send on that card (or tapped Cancel). Send nothing; "
-                                     "wait for their tap."})
+                           "detail": "The person has not confirmed that card (a tap on Send, or a plain yes in "
+                                     "their last message) or they cancelled. Send nothing; wait for their answer."})
     if snd.get("to") != user["id"] or snd.get("h") != _text_hash(text):
         return json.dumps({"ok": False, "error": "not_what_was_confirmed", "sent": False,
                            "detail": "The recipient or the text differ from the confirmed card: post a new "
@@ -134,7 +162,7 @@ def _send(args: dict) -> str:
 
 SCHEMA_DESC = ("Send a message to another person (a Mattermost user) for the person you talk to. The only way to "
                "message others: first call it with to and text, which shows them a confirm card and sends nothing; "
-               "after their act:confirm tap call it again with confirm_post_id. Never send with scripts or the bot's "
+               "after their act:confirm tap or a yes in words call it again with confirm_post_id (it checks). Never send with scripts or the bot's "
                "token.")
 
 

@@ -87,6 +87,8 @@ def widgets_of_turn(turn):
         pid = res.get("post_id") if isinstance(res, dict) else None
         if t["name"] in ("relay_widget_template", "relay_widget_post") and pid:
             by_post[pid] = (t, res)
+        if t["name"] == "relay_message_send" and isinstance(res, dict) and res.get("confirm_post_id"):
+            by_post[res["confirm_post_id"]] = (t, {"template": "confirm"})
     out = []
     for p in turn.get("bot_posts", []):
         w = p.get("widget")
@@ -95,7 +97,8 @@ def widgets_of_turn(turn):
         t, res = by_post.get(p["id"], (None, {}))
         args = (t or {}).get("args") or {}
         template = (args.get("intent") or args.get("name")) if t and t["name"] == "relay_widget_template" else None
-        name = res.get("template") or template or "custom HTML"
+        so = '"so":' in str(w.get("public_data") or "")  # a screen offer: posted after the reply, no post id
+        name = res.get("template") or template or ("screen_offer" if so else "custom HTML")
         summary = res.get("text_fallback") or strip_html(w.get("html"))[:700]
         entry = {"type": PATTERN.get(name, "object-card"), "name": name,
                  "title": (args.get("data") or {}).get("title") or (args.get("data") or {}).get("question") or "",
