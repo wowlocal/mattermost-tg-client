@@ -44,14 +44,14 @@ def run(q):
         q.shot("chat")
         # Not a message that is only a link (saved-messages-info leaves «https://example.com/savedNNN»): a hold on it
         # opens the link's menu, not the message's (final3).
-        mine = [e for e in q.find("Ваше сообщение") if not (e.value or "").strip().startswith("http")]
+        mine = [e for e in q.find("Ваше сообщение") if "http" not in (e.value or "")]
         if not mine:
             q.tap_text("Сообщение", exact=True)
             q.paste("Привет, это проверка меню")
             time.sleep(0.8)
             q.tap("Отправить", exact=True)
             time.sleep(2.0)
-            mine = [e for e in q.find("Ваше сообщение") if not (e.value or "").strip().startswith("http")]
+            mine = [e for e in q.find("Ваше сообщение") if "http" not in (e.value or "")]
         q.check(bool(mine), "a message of the person's is on screen")
         # Near the bubble's left edge, not its centre: the newest message may hold a link there (saved-messages-info
         # sends «savedNNN https://…»), and a hold on a link opens the link's menu instead of the message's.

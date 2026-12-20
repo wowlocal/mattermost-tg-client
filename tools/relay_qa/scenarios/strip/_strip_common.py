@@ -100,7 +100,10 @@ def nav_not_covered(q, texts=(), ids=(), what=""):
         q.check(bool(found), "%s is on screen" % ident)
         q.check(_overlap(found[0], ind) <= 4.0, "%s %r is clear of the indicator %r" % (ident, found[0], ind))
     for text in texts:
-        seen = q.see(text, ocr="only", exact=True, timeout=4, above=band)
+        # Exact first; the Hub hint's dot after «Чаты» (a card was posted for the hint) is read into the title by OCR
+        # («Чаты •», final run), so then the title as a part of the line.
+        exact = q.find(text, ocr="only", exact=True, above=band)
+        seen = exact[0] if exact else q.see(text, ocr="only", timeout=4, above=band)
         # OCR boxes are a couple of points loose: a 1–2 pt brush at the strip's edge is not a covered title.
         vertical = min(seen.y + seen.h, ind.y + ind.h) - max(seen.y, ind.y)
         q.check(_overlap(seen, ind) <= 4.0 or vertical <= 2.0, "«%s» %r is clear of the indicator %r" % (
