@@ -91,7 +91,7 @@ class TemplateTests(unittest.TestCase):
         out = build("receipt")
         self.assertEqual(out["caption"], "Напоминание создано")
         self.assertNotIn("<h1>Напоминание создано</h1>", out["html"])
-        self.assertEqual(build("confirm")["caption"], "Отправить сообщение Бобу?")
+        self.assertEqual(build("confirm")["caption"], "Удалить 3 файла из «Загрузок»?")
         self.assertEqual(build("status")["caption"], "Заказ 0123456-0001")
         self.assertEqual(build("error")["caption"], "Не удалось включить тёмную тему")
         out = build("receipt", caption="Напомню в 23:30.")
@@ -113,7 +113,7 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(state, {"tpl": "actions", "a": ["cancel", "confirm"], "done": None,  # Cancel first
                                  "cap": {"cancel": "Отменено", "confirm": "Подтверждено"}})
         self.assertEqual(out["queries"]["accept"], ["act:cancel", "act:confirm"])
-        self.assertIn('"label":"Отправить"', out["html"])
+        self.assertIn('"label":"Удалить 3 файла"', out["html"])
         self.assertIn('"after":"Подтверждено"', out["html"])  # GENU-102: settled, not «отправляю»
         result, changes = T.answer_tap("act:confirm", {"id": "u1"}, out["public_data"], None)
         self.assertEqual(json.loads(changes["public_data"])["done"], "confirm")
@@ -123,6 +123,14 @@ class TemplateTests(unittest.TestCase):
         self.assertIn("name the action", errors[0])
         errors = T.build("confirm", {"title": "Удалить?", "confirm_label": "Удалить"})["errors"]
         self.assertIn("exact parameters", errors[0])
+
+    def test_a_hand_made_card_for_a_message_is_refused(self):
+        # v7 sends: the bot drew its own «Отправить сообщение Бобу?» card, which can never send.
+        out = T.build("confirm", {"title": "Отправить сообщение Бобу?", "rows": [{"label": "Текст", "value": "Привет"}],
+                                  "confirm_label": "Отправить"})
+        self.assertIn("relay_message_send", out["errors"][0])
+        self.assertTrue(T.build("confirm", {"title": "Перевести маме?", "value": "5 000 ₽",
+                                            "confirm_label": "Перевести 5 000 ₽"})["ok"])
 
     def test_error_refuses_a_blind_retry_and_a_partial_called_failed(self):
         data = {"title": "Не знаю, ушло ли", "status": "unknown", "next": "Проверю статус",
@@ -393,6 +401,7 @@ class SendTests(unittest.TestCase):
     def _card(self, pid, at, **state):
         st = dict({"tpl": "actions", "a": ["cancel", "confirm"], "done": None,
                    "snd": {"to": "b" * 26, "h": self.S._text_hash("Встреча в 15:00")}}, **state)
+        at = int(__import__("time").time() * 1000) - 600000 + at  # minutes ago, inside the window
         return {"id": pid, "user_id": "m" * 26, "create_at": at, "update_at": at,
                 "props": {"relay_widget": {"public_data": json.dumps(st)}}}
 
@@ -497,7 +506,7 @@ class GuideTests(unittest.TestCase):
         text = data["text"]
         for words in ("act-done → receipt", "act-high → confirm", "clarify → choice | quick_replies",
                       "failure → error", "[ACT-1]", "[ASK-1]", "[TRUST-1]", "[CARE-1]", "screen_offer",
-                      "not a bare [SILENT]", "No markdown tables", "quick_replies {question", "same tool data",
+                      "not a bare [SILENT]", "No markdown tables", "quick_replies {question", "draws the card and asks", "«ты», «Хаб»",
                       "relay_message_send", "it follows your reply", "can stay current", "is no guess"):
             self.assertIn(words, text)
         oracle = Path(os.path.expanduser("~/Developer/genui-principles"))

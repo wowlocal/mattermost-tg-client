@@ -304,13 +304,12 @@ def _reply_seen(since_ms: int, reply: str | None = None) -> bool:
     _, channel, _ = _target()
     if not (base and token and channel):
         return True
+    from .relay_send import recent_posts
     status, me = _request("GET", f"{base}/api/v4/users/me", token, None, timeout_s=5)
-    status2, posts = _request("GET", f"{base}/api/v4/channels/{channel}/posts?"
-                                     + urllib.parse.urlencode({"since": since_ms}), token, None, timeout_s=5)
-    if status != 200 or status2 != 200 or not isinstance(posts, dict):
+    if status != 200:
         return False
     bot = (me or {}).get("id")
-    for p in (posts.get("posts") or {}).values():
+    for p in recent_posts(base, token, channel, since_ms, pages=1):
         props = p.get("props") or {}
         if (p.get("user_id") == bot and int(p.get("create_at") or 0) >= since_ms and (p.get("message") or "").strip()
                 and "relay_widget" not in props and "relay_progress" not in props and not p.get("type")):
