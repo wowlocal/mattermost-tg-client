@@ -31,7 +31,7 @@ TOKEN_RE = re.compile(r"(MATTERMOST_TOKEN|RELAY_BROWSER_MM_TOKEN|/api/v4/(posts|
 _CORE = (r"(да|ага|угу|ок|окей|давай|го|отправляй|отправь|отсылай|шли|подтверждаю|конечно|yes|yep|yeah|ok|okay|sure|"
          r"send|go|confirm|👍)")
 _FILL = (r"(да|ага|ок|давай|отправляй|отправь|шли|всё|все|так|верно|точно|пожалуйста|конечно|можно|yes|ok|okay|"
-         r"sure|send|it|go|ahead|please|right|now|сейчас)")
+         r"sure|send|it|go|ahead|please|right|now|сейчас|обоим|обеим|оба|обе|всем|both|all|them)")
 YES_RE = re.compile(rf"^{_CORE}( {_FILL})*$", re.I)
 THUMBS_RE = re.compile(r"^\s*👍[\U0001F3FB-\U0001F3FF]?\s*$")
 _TRANSLIT = str.maketrans({"a": "а", "b": "б", "v": "в", "g": "г", "d": "д", "e": "е", "z": "з", "i": "и", "k": "к",
@@ -78,7 +78,10 @@ def _said_yes(base, token, card: dict, person_id: str, names=(), topic_root: str
                < last["create_at"] and p.get("id") != card.get("id")]
     for p in between:
         w = (p.get("props") or {}).get("relay_widget")
-        if (isinstance(w, dict) and w.get("allow_queries")) or str(p.get("message") or "").rstrip().endswith("?"):
+        sibling = isinstance(w, dict) and '"snd"' in str(w.get("public_data") or "") and \
+            p["create_at"] - card["create_at"] < 60000  # «Бобу и Дейву»: the cards of one request, answered together
+        if not sibling and ((isinstance(w, dict) and w.get("allow_queries"))
+                            or str(p.get("message") or "").rstrip().endswith("?")):
             return False
     return is_yes(last.get("message"), names)
 

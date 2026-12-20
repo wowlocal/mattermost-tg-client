@@ -502,7 +502,7 @@ class SendTests(unittest.TestCase):
         self.tap(old)  # a tap on the replaced card changes nothing
         self.assertIsNone(self.state(old).get("done"))
         self.assertEqual(self.send(old)["error"], "replaced")
-        self.tap(dave)
+        self.say("да, отправляй обоим")  # one yes for the two cards of one request
         self.assertTrue(self.send(dave)["sent"])
         self.say("да")
         self.assertTrue(self.send(new["confirm_post_id"])["sent"])
