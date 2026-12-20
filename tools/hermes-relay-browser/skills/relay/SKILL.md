@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.30.0) gives you four toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.31.0) gives you four toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect. The fourth toolset, `client_phone_*` (toolset
@@ -339,6 +339,32 @@ Calculator, a bank or shop app), through Relay's accessibility service — not o
   a page observation: act with `client_phone_click(index=…)`, `client_phone_type(index=…, text=…)`,
   `client_phone_scroll(direction=…)`; each result is the screen after it. An icon with no `[index]`:
   `client_phone_screenshot`, then `client_phone_tap_at(x, y)` in its pixels.
+- **Do it in one call (fast).** When you know the next few steps, don't spend a round trip on each:
+  `client_phone_do(steps=[{"action":"open","app":"Clock"},{"action":"click","label":"Add alarm"},…])` runs them all
+  in one command. A step names its element by `label` from the screen right before it (add `kind`: `button`, `item`,
+  `field`, `switch`, `icon`, `tab` when a word repeats) or by `index` from your latest observation; actions: `open`,
+  `click`, `hold`, `type`, `scroll`, `back`, `home`, `recents`, `wait`, `snapshot`. If a step fails the batch stops:
+  `failed_step` (1-based), `steps_done` and `did` say how far it got and `page` is the screen it stopped on — fix
+  that step and call `client_phone_do` again with only the steps from `failed_step` on (after a `needs_approval`
+  yes: with `confirm: true`). Use single tools for exploring a screen you have not seen yet.
+- **Don't re-check by hand (saves minutes).** Every phone tool's result `page` is the screen right after the step.
+  When it already shows what the task was for (the alarm in the list with `switch checked ON`, the note with its text,
+  the result on the calculator) — answer the person in a sentence or two and stop: no extra `client_phone_snapshot`,
+  no `client_phone_screenshot`, no leaving and reopening the app «to make sure», and never do the same step twice.
+  Screenshots are for finding a control the elements do not name; their images cost reasoning, so prefer `page`.
+- **Playbooks that worked** (relay-lab QA, docs/relay-agent-phone.md):
+  - Clock alarm: `client_phone_do(steps=[{"action":"open","app":"Clock"},{"action":"click","label":"Add alarm"},
+    {"action":"click","label":"Switch to text input mode"},{"action":"type","label":"hour","text":"6"},
+    {"action":"type","label":"minute","text":"45"},{"action":"click","label":"AM","kind":"item"},
+    {"action":"click","label":"OK"}])`; adjust the labels to what the observation shows.
+  - Fossify Notes: «Create a new note» → the dialog «Add a new note» has the `Label` field and the radio «Text note»
+    (checked): type the text into `Label`, click «OK», then type it into the focused field «Insert text here» (the
+    new note's body). After «OK» the note is already in the list: its label shows as plain `VISIBLE TEXT` with the
+    focused field «Insert text here» beneath it — it is not an `<item>`. The note is saved as you type, so the page
+    showing the text is the proof: answer the person, do not press Back and reopen the app to double-check (Back in
+    the editor only closes the keyboard; another Back exits to Relay).
+  - Fossify Calculator: click `C` to clear, then the digits, `×`, `=`; the display text in `page` shows the result.
+  - Settings: open Settings and tap the item by its name («Display»/«Экран», then the «Dark theme» switch).
 - **Permission.** The first phone command of yours shows the person Relay's alert («Allow Access to Phone Apps?»):
   nothing happens until they answer. `accessibility_off` means Relay's accessibility service is off: Relay asked
   them to turn Relay on in Settings → Accessibility; ask them to do it and try again.

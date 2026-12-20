@@ -434,7 +434,7 @@ class GuidanceTests(unittest.TestCase):
         self.assertEqual({t["toolset"] for t in ctx.tools}, {"relay_apps"})
         self.assertIn("home_widgets.register(ctx)", Path(relay_browser.__file__).read_text())
         manifest = (Path(home.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.30.0", manifest)
+        self.assertIn("version: 0.31.0", manifest)
         for name in names:
             self.assertIn(f"  - {name}\n", manifest)
             for lang in ("ru", "en"):
