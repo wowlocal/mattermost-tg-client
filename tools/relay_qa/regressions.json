@@ -696,6 +696,14 @@
    "scenario": "browser/sheet-drag-agent-scrolled",
    "bad": "65186349fa",
    "stage_should_have_caught": "1 (the bottom-chrome spec kept the swipe down «at the top of the sheet», which had become the page; no flow dragged the sheet with the page scrolled)"
+  },
+  "BROW-076": {
+   "title": "Android: the agent's dock under its watched page is covered by the person's minimized web-tabs strip",
+   "found_by": "qa-rc3-final",
+   "platform": "android",
+   "scenario": "browser/android-agent-dock-over-minimized-tab",
+   "bad": "6c64af8b5",
+   "stage_should_have_caught": "3 (no flow with the person's own tab minimized)"
   }
  },
  "quarantine": {
