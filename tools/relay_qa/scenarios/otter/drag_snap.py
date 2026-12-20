@@ -1,6 +1,6 @@
 """OTTER-F2: the person drags the otter to the lower left and lets go → it springs into the bottom-left corner above the
-tab bar → in a chat it goes to the top left under the header (OTTE-014, Telegram's PiP; the saved corner stays) → after a
-relaunch it is still bottom left."""
+tab bar → in a chat it goes to the top left under the header (OTTE-014, Telegram's PiP; the saved corner stays; on the
+iPad it stays bottom left over the chat list) → after a relaunch it is still bottom left."""
 import os
 import sys
 import time
@@ -26,9 +26,15 @@ def run(q):
     open_chat(q, "Town Square")
     time.sleep(1.0)
     o = otter(q)
-    expect(q, o.x < 20 and o.y < q.screen_h / 3, "in the chat the otter is not in the top-left corner (%.0f, %.0f)" % (o.x, o.y))
-    expect_above(q, o, composer(q), "composer")
-    q.shot("top-left-chat")
+    if q.screen_w > 700:
+        # iPad: the chat opens in the detail column and a bottom-left otter is over the chat list, not the chat, so it
+        # stays where it is (OTTE-014 visits only over the chat's column; ux-review r3 of rc-3).
+        expect(q, o.x < 20 and o.y > q.screen_h / 2, "on the iPad the bottom-left otter over the chat list moved (%.0f, %.0f)" % (o.x, o.y))
+        q.shot("bottom-left-ipad-chat")
+    else:
+        expect(q, o.x < 20 and o.y < q.screen_h / 3, "in the chat the otter is not in the top-left corner (%.0f, %.0f)" % (o.x, o.y))
+        expect_above(q, o, composer(q), "composer")
+        q.shot("top-left-chat")
     q.launch()
     time.sleep(4.0)
     to_root(q, "chats")

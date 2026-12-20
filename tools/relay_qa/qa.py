@@ -360,6 +360,34 @@ def apply_variant(d, variant, current):
     return relaunch
 
 
+# Per run and device: the Telegram language and night mode last set by sync_telegram_settings.
+_TELEGRAM_SYNCED = {}
+
+
+def sync_telegram_settings(q, variant, dc):
+    """A variant that names `telegram_lang` (the UX matrices) also sets Telegram's own language and night mode, which
+    do not follow iOS's: `appearance`/`lang` alone switch only the system's, so a dark EN run read Russian in day colours
+    (ux-review r3 of rc-3). Through agent control (SEED), once per device and run while the values hold; night is
+    auto-night «system» in light (the lanes' default) and a fixed night mode in dark."""
+    if "telegram_lang" not in variant or q.seeder is None or (dc or {}).get("platform", "ios") != "ios":
+        return
+    want = (variant["telegram_lang"], variant.get("appearance", "light"))
+    key = variant.get("device", "?")
+    if _TELEGRAM_SYNCED.get(key) == want:
+        return
+    def ui(sid, value):
+        q.seed("ui", action="ui_settings_set", args={"id": sid, "value": value}, timeout=25)
+    ui("language.app", want[0])
+    if want[1] == "dark":
+        ui("appearance.auto_night", "off")
+        ui("appearance.night_mode", True)
+    else:
+        ui("appearance.auto_night", "system")
+        ui("appearance.night_mode", False)
+    time.sleep(4.0)  # the settings toast goes before the scenario's first look
+    _TELEGRAM_SYNCED[key] = want
+
+
 def now_on_agent():
     return Device("-").op("health").get("time") or time.time()
 
@@ -378,6 +406,7 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
             q.seed(**step)
         if meta.get("relaunch", True):
             q.launch(args=meta.get("launch_args"))
+        sync_telegram_settings(q, variant, dc)
         mod.run(q)
         if q.real_inputs == 0:
             status, error = "fail", "the scenario did no real input (taps, typing, swipes): it tests nothing a person does"
