@@ -36,6 +36,12 @@ def main():
                        "HERMES_HOME": tempfile.mkdtemp(prefix="relay-gallery-")})
     from relay_browser import screen_offers, widget_templates as W
     screen_offers.check = lambda subject: None  # a gallery shows every offer variant
+    from relay_browser import widgets
+    posted_offer = {}
+
+    def post_now(post_args, key, wait_s=0):  # a turn posts the offer after its reply on a thread; here, at once
+        posted_offer["id"] = json.loads(widgets.relay_widget_post(dict(post_args))).get("post_id")
+    screen_offers.post_after_reply = post_now
     import shots
     only = set(x for x in a.only.split(",") if x)
     root = None
@@ -54,6 +60,8 @@ def main():
             args["thread"] = False
         res = W.relay_widget_template(args)
         res = json.loads(res if isinstance(res, str) else res.get("text_summary") or "{}")
+        if name == "screen_offer" and posted_offer.get("id"):
+            res["post_id"] = posted_offer.pop("id")
         out.append({"template": name, "variant": variant, "post_id": res.get("post_id"), "ok": res.get("ok"),
                     "error": res.get("error"), "errors": res.get("errors")})
         print(f"{name}/{variant}: {res.get('post_id') or res.get('error')}", file=sys.stderr, flush=True)
