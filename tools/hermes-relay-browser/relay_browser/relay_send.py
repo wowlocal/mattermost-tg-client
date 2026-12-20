@@ -55,11 +55,8 @@ def _said_yes(base, token, post_id: str, person_id: str, names=()) -> bool:
     status, card = _request("GET", f"{base}/api/v4/posts/{post_id}", token, None, timeout_s=10)
     if status != 200 or not isinstance(card, dict) or not card.get("channel_id"):
         return False
-    status, got = _request("GET", f"{base}/api/v4/channels/{card['channel_id']}/posts?since={int(card['create_at'])}",
-                           token, None, timeout_s=10)
-    posts = [p for p in ((got or {}).get("posts") or {}).values()
-             if isinstance(p, dict) and p.get("user_id") == person_id and p.get("create_at", 0) > card["create_at"]
-             and not p.get("type")]
+    posts = [p for p in recent_posts(base, token, card["channel_id"], int(card["create_at"]) + 1)
+             if isinstance(p, dict) and p.get("user_id") == person_id and not p.get("type")]
     if not posts:
         return False
     last = max(posts, key=lambda p: p["create_at"])
@@ -99,13 +96,31 @@ REPLACED = {"ru": "Заменено новым сообщением", "en": "Rep
 SEND_CARDS_WINDOW_MS = 7 * 24 * 3600 * 1000
 
 
+def recent_posts(base, token, channel: str, since_ms: int, pages: int = 2) -> list[dict]:
+    """The chat's posts created since ``since_ms``, newest first. Paged newest-first: Mattermost's ``?since=`` gave 0
+    posts for the last hour of a busy DM and the oldest 1000 for a week (v7 sends: a replaced card was not found)."""
+    from . import _request
+    out = []
+    for page in range(pages):
+        status, got = _request("GET", f"{base}/api/v4/channels/{channel}/posts?page={page}&per_page=200", token, None,
+                               timeout_s=10)
+        if status != 200 or not isinstance(got, dict):
+            break
+        found = got.get("posts") or {}
+        posts = ([found[i] for i in got["order"] if i in found] if got.get("order") else
+                 sorted(found.values(), key=lambda p: -int(p.get("create_at") or 0)))
+        seen = {p.get("id") for p in out}
+        out += [p for p in posts if int(p.get("create_at") or 0) >= since_ms and p.get("id") not in seen]
+        if not posts or int(posts[-1].get("create_at") or 0) < since_ms:
+            break
+    return out
+
+
 def _send_cards(base, token, channel: str, bot_id: str) -> list[dict]:
     """The bot's confirm cards for messages to others in this chat (newest last): {id, create_at, state, update_at}."""
-    from . import _request
     since = int(__import__("time").time() * 1000) - SEND_CARDS_WINDOW_MS
-    status, got = _request("GET", f"{base}/api/v4/channels/{channel}/posts?since={since}", token, None, timeout_s=10)
     out = []
-    for p in ((got or {}).get("posts") or {}).values() if status == 200 else []:
+    for p in recent_posts(base, token, channel, since):
         w = (p.get("props") or {}).get("relay_widget") if isinstance(p, dict) else None
         if p.get("user_id") != bot_id or not isinstance(w, dict) or '"snd"' not in str(w.get("public_data") or ""):
             continue
@@ -190,7 +205,12 @@ def _send(args: dict) -> str:
                            "It arrives as a DM from the bot, signed as from you."),
                 "confirm_label": "Отправить" if lang == "ru" else "Send", "lang": lang,
                 "done_label": "Подтверждено" if lang == "ru" else "Confirmed"}
-        built = T.build("confirm", data)
+        from . import widget_genui as G
+        G._SENDING.on = True
+        try:
+            built = T.build("confirm", data)
+        finally:
+            G._SENDING.on = False
         if not built["ok"]:
             return json.dumps(built, ensure_ascii=False)
         status, me = _request("GET", f"{base}/api/v4/users/me", token, None, timeout_s=10)

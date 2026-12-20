@@ -44,7 +44,7 @@ RELAY_MECHANICS = (
     "(source, caveat), else «Готово.»; never its rows or caption; not a bare [SILENT]. No markdown tables. "
     "«Текстом»/«карточкой» wins. Russian: «ты», «Хаб».\n"
     "Guessing (a reminder's time)? Ask: quick_replies {{question, options: [\"…\"]}}; a usual default ("
-    "price in $) is no guess. Text and card: same tool data. Messages to others: relay_message_send.\n"
+    "price in $) is no guess. A message to others: relay_message_send (it draws the card and asks).\n"
     "Screen offer: they keep checking it and it can stay current (a rate, a countdown, a polled job) → once per "
     "topic, screen_offer {{preview: {{title, value}}, source}}; it follows your reply; «не надо» is final.")
 

@@ -24,6 +24,9 @@ and go through the same gate as the other templates (schema, height, state size,
 
 from __future__ import annotations
 
+import re
+import threading
+
 from . import widget_design as D
 from . import widget_template_html as H
 from . import widget_templates as W
@@ -201,8 +204,18 @@ def height_confirm(data):
         (10 + 19 * _lines(data.get("effect"), 38) if data.get("effect") else 0) + (26 if data.get("irreversible") else 0)
 
 
+_SENDING = threading.local()  # relay_message_send draws its own confirm card (relay_send.py)
+SEND_RE = re.compile(r"(отправ|напис|переслать|send|write|forward|message)", re.I)
+MESSAGE_RE = re.compile(r"(сообщени|личк|личные|в лс|message|\bdm\b|@[a-z0-9._-]{2,})", re.I)
+
+
 def _check_confirm(data):
     errors = []
+    said = " ".join(str(x) for x in [data.get("title"), data.get("confirm_label"), data.get("effect")] +
+                    [f"{r.get('label')} {r.get('value')}" for r in data.get("rows") or [] if isinstance(r, dict)])
+    if not getattr(_SENDING, "on", False) and SEND_RE.search(said) and MESSAGE_RE.search(said):
+        errors.append("a message to another person goes through relay_message_send(to, text): it draws this card "
+                      "itself and sends only on the person's yes. A hand-made confirm card cannot send")
     if not data.get("rows") and data.get("value") is None and not data.get("effect"):
         errors.append("data: give the exact parameters (rows, value) or the effect: a confirmation shows what will "
                       "happen")
@@ -215,7 +228,8 @@ def _check_confirm(data):
 _add(Template(
     "confirm", "a confirmation before a consequential action: the exact parameters and consequences, a button named by "
                "the action and Cancel; act only on the tap",
-    "before money, sending something to other people (a message, an invitation, a post), deleting or anything that "
+    "before money, sending something to other people (an invitation, a post; a message: relay_message_send draws "
+    "its own card), deleting or anything that "
     "cannot be undone: the turn type act-high. Post it, end your turn, act only on act:confirm; on act:cancel do "
     "nothing and say so",
     "small reversible things the person asked for (just do them and post a receipt); payments and sign-ins in a page "
@@ -228,10 +242,10 @@ _add(Template(
      "confirm_label": REQ(S(28, description="the button: the action and its object, 'Отправить', 'Удалить 3 файла'")),
      "cancel_label": S(20), "done_label": S(40, description="shown after the confirm tap (default 'Подтверждено')"),
      "expires": S(40, description="if it stops being valid: 'Действует до 20:30'")},
-    {"title": "Отправить сообщение Бобу?", "rows": [{"label": "Кому", "value": "Боб (@bob), личные сообщения"},
-                                                    {"label": "Текст", "value": "Созвон переносится на 16:00"}],
-     "effect": "Боб увидит сообщение сразу, от твоего имени отправлю я.", "confirm_label": "Отправить",
-     "done_label": "Подтверждено"},
+    {"title": "Удалить 3 файла из «Загрузок»?", "rows": [{"label": "Файлы", "value": "отчёт.pdf, фото.jpg, скан.png"},
+                                                         {"label": "Размер", "value": "48 МБ"}],
+     "effect": "Файлы удалятся с Mac без корзины.", "irreversible": True, "destructive": True,
+     "confirm_label": "Удалить 3 файла"},
     render_confirm, text_confirm, check=_check_confirm, actions=False,
     hint="title, rows [{label, value}], effect?, irreversible?, confirm_label, cancel_label?"))
 
