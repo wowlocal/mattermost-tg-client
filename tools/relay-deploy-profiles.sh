@@ -17,6 +17,9 @@
 #   --force-reload   disable/enable even when nothing changed
 #   --no-reload      never run `hermes plugins disable/enable`
 #   --hermes-root DIR   default ~/.hermes (a different root never reloads: hermes -p would hit the live profile)
+#   --reload-scratch    with a --hermes-root outside ~/.hermes (a scratch copy): reload there too, running hermes with
+#                 HERMES_HOME=<root> (to test the reload and the config.yaml restore without a live profile)
+#   --allow-downgrade   deploy an older version over a newer one (the dev bot runs another line between evals)
 #   --backup-root DIR   default ~/relay-builds/vitalik-backups
 #
 # Per profile: back up (plugins/relay_browser, the skill dir, config.yaml, .env) to <backup-root>/<TS>/<profile>/;
@@ -24,7 +27,10 @@
 # cross-checked against the git commit that shipped it; ours = installed; theirs = <src>'s skills/relay) with
 # `git merge-file`, a conflict stops that profile untouched; rsync the plugin (--delete, no __pycache__); check the
 # merged skill with the plugin's own skill_guard (shipped text present); `hermes [-p profile] plugins disable` +
-# `enable relay_browser`; compare config.yaml before/after (sha1 and parsed YAML); say whether `/new` is needed.
+# `enable relay_browser`; then put config.yaml back byte for byte as it was before the reload (hermes rewrites it:
+# enable adds the plugin's toolset to every platform's saved list and reorders them), check that it is identical and
+# that the reload changed nothing else watched (.env, profile.yaml, SOUL.md, the plugin and skill trees, the plugins
+# dir's manifests), and fail loudly if it did; say whether `/new` is needed. A deploy never changes config.yaml.
 #
 # Never restarts the gateway and never runs `hermes gateway`.
 set -euo pipefail
@@ -160,6 +166,12 @@ def yaml_cmd():
     return _yaml_cmd
 
 
+def load_yaml_bytes(data: bytes):
+    d = Path(tempfile.mkdtemp(dir=TMP))
+    (d / "c.yaml").write_bytes(data)
+    return load_yaml(d / "c.yaml")
+
+
 def load_yaml(path: Path):
     cmd = yaml_cmd()
     if not cmd:
@@ -190,6 +202,51 @@ def git(src: Path, *args):
 def git_show(src: Path, rev: str, path: str):
     p = git(src, "show", f"{rev}:{path}")
     return p.stdout if p.returncode == 0 else None
+
+
+# MARK: the reload must not change the profile (config.yaml is put back byte for byte)
+
+WATCHED_FILES = (".env", "profile.yaml", "SOUL.md")
+
+
+def tree_digest(d: Path, prefix: str) -> dict:
+    """{prefix/relative path: sha1} for every file under d (symlinks followed; __pycache__ and node_modules skipped)."""
+    out = {}
+    if d.is_dir():
+        for p in sorted(d.rglob("*")):
+            if "__pycache__" in p.parts or "node_modules" in p.parts or not p.is_file():
+                continue
+            try:
+                out[f"{prefix}/{p.relative_to(d).as_posix()}"] = hashlib.sha1(p.read_bytes()).hexdigest()
+            except OSError:
+                out[f"{prefix}/{p.relative_to(d).as_posix()}"] = "(unreadable)"
+    return out
+
+
+def profile_snapshot(home: Path, plugin_real: str, skill_dir: Path) -> dict:
+    """What a plugin reload must leave as it was, besides config.yaml (which is restored): the watched files, the
+    plugin's and the skill's trees, and the manifests of every plugin in the profile."""
+    snap = {f: sha1(home / f) for f in WATCHED_FILES}
+    snap.update(tree_digest(Path(plugin_real), "plugin"))
+    snap.update(tree_digest(skill_dir, "skill"))
+    plugins = home / "plugins"
+    if plugins.is_dir():
+        for p in sorted(plugins.iterdir()):
+            if p.is_file():
+                snap[f"plugins/{p.name}"] = sha1(p)
+            elif p.is_dir():
+                for m in ("plugin.yaml", "plugin.json", "manifest.json"):
+                    if (p / m).is_file():
+                        snap[f"plugins/{p.name}/{m}"] = sha1(p / m)
+    return snap
+
+
+def restore_bytes(path: Path, data: bytes, mode: int) -> None:
+    """Writes data back atomically (a temp file in the same dir, then rename), with the file's old mode."""
+    tmp = path.with_name(f".{path.name}.relay-deploy-restore")
+    tmp.write_bytes(data)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
 
 
 def env_without_home(extra=None):
@@ -390,6 +447,8 @@ def main() -> int:
     ap.add_argument("--force-reload", action="store_true")
     ap.add_argument("--no-reload", action="store_true")
     ap.add_argument("--hermes-root", type=Path, default=Path.home() / ".hermes")
+    ap.add_argument("--reload-scratch", action="store_true")
+    ap.add_argument("--allow-downgrade", action="store_true")
     ap.add_argument("--backup-root", type=Path, default=Path.home() / "relay-builds" / "vitalik-backups")
     a = ap.parse_args(sys.argv[1:])
 
@@ -404,7 +463,12 @@ def main() -> int:
         name, _, d = spec.partition("=")
         skill_from[name] = Path(d).expanduser().resolve()
     hermes = shutil.which("hermes") or str(Path.home() / ".local/bin/hermes")
-    no_reload = a.no_reload or not live_root
+    live_home = (Path.home() / ".hermes").resolve()
+    scratch_reload = a.reload_scratch and not live_root and live_home not in (root, *root.parents)
+    if a.reload_scratch and not scratch_reload:
+        print("FATAL: --reload-scratch needs a --hermes-root outside ~/.hermes")
+        return 2
+    no_reload = a.no_reload or not (live_root or scratch_reload)
 
     head(f"relay_browser deploy — {'APPLY' if apply else 'DRY RUN (nothing is written)'} — {ts}")
     print(f"src: {src}\nhermes root: {root}{'' if live_root else ' (not the live root: no reload)'}\n"
@@ -479,9 +543,13 @@ def main() -> int:
             pl["no_rsync"] = f"the plugin dir is inside the git checkout {top}: update the checkout, not with rsync"
             print("  NOTE: " + pl["no_rsync"])
         if vtuple(old_info["version"]) > vtuple(new_info["version"]):
-            pl["ok"] = False
-            pl["problems"].append(f"downgrade {old_info['version']} → {new_info['version']}")
-            print("  ERROR: that is a downgrade")
+            if a.allow_downgrade:
+                pl["notes"].append(f"downgrade {old_info['version']} → {new_info['version']} (--allow-downgrade)")
+                print("  NOTE: that is a downgrade (--allow-downgrade)")
+            else:
+                pl["ok"] = False
+                pl["problems"].append(f"downgrade {old_info['version']} → {new_info['version']}")
+                print("  ERROR: that is a downgrade")
 
         # Config (read-only).
         cfg_path = home / "config.yaml"
@@ -534,8 +602,16 @@ def main() -> int:
             print(f"  tool schemas changed (parameters): {changed_params or '-'}")
             print(f"  tool schemas changed (descriptions only): {len(changed_desc)} {changed_desc[:12]}"
                   + (" …" if len(changed_desc) > 12 else ""))
+        # A tool whose schema only one side has statically (registered in code): its parameters cannot be compared.
+        blind = sorted(t for t in set(old_info["provides_tools"]) & set(new_info["provides_tools"])
+                       if old_schemas is not None and new_schemas is not None
+                       and (t in old_schemas) != (t in new_schemas))
+        if blind:
+            print(f"  tool schemas not comparable (static on one side only): {blind}: /new recommended at least")
         if added_tools or removed_tools or changed_params:
             pl["new"] = "required"
+        elif blind:
+            pl["new"] = "recommended"
         elif changed_desc:
             pl["new"] = "recommended"
         else:
@@ -777,39 +853,63 @@ def main() -> int:
             step(f"reload skipped ({reload_reason})")
             pl["reload"] = "skipped: " + reload_reason
         else:
-            step(" ".join(hcmd + ["disable", PLUGIN]) + "  &&  " + " ".join(hcmd + ["enable", PLUGIN]))
+            step(" ".join(hcmd + ["disable", PLUGIN]) + "  &&  " + " ".join(hcmd + ["enable", PLUGIN])
+                 + (f"  (HERMES_HOME={root})" if scratch_reload else ""))
             if apply:
-                before_sha, before_text = sha1(cfg_path), cfg_path.read_bytes()
+                before_text = cfg_path.read_bytes()
+                before_sha, before_mode = hashlib.sha1(before_text).hexdigest(), cfg_path.stat().st_mode & 0o777
                 before = load_yaml(cfg_path)
-                env = env_without_home()
-                d = run(hcmd + ["disable", PLUGIN], env=env, timeout=180)
-                print("    disable (exit %d):\n%s" % (d.returncode, indent(out(d), 8)))
-                e = run(hcmd + ["enable", PLUGIN], env=env, timeout=180)
-                print("    enable (exit %d):\n%s" % (e.returncode, indent(out(e), 8)))
+                before_snap = profile_snapshot(home, real, skill_dir)
+                env = env_without_home({"HERMES_HOME": str(root)} if scratch_reload else None)
+                try:
+                    d = run(hcmd + ["disable", PLUGIN], env=env, timeout=180)
+                    print("    disable (exit %d):\n%s" % (d.returncode, indent(out(d), 8)))
+                    e = run(hcmd + ["enable", PLUGIN], env=env, timeout=180)
+                    print("    enable (exit %d):\n%s" % (e.returncode, indent(out(e), 8)))
+                finally:
+                    # A deploy never changes config.yaml: whatever hermes wrote, the file goes back byte for byte.
+                    rewritten = cfg_path.read_bytes() if cfg_path.is_file() else None
+                    if rewritten != before_text:
+                        restore_bytes(cfg_path, before_text, before_mode)
                 if e.returncode != 0:
-                    print(f"  ERROR: enable failed: relay_browser may be DISABLED now; run: {' '.join(hcmd + ['enable', PLUGIN])}")
+                    print(f"  ERROR: enable failed: relay_browser may be unloaded in the gateway (config.yaml is put back "
+                          f"as it was); run: {' '.join(hcmd + ['enable', PLUGIN])}")
                     pl["result"] = "FAILED (enable)"
                 after_sha = sha1(cfg_path)
-                after = load_yaml(cfg_path)
-                same = before == after
-                print(f"    config.yaml sha1 {before_sha} → {after_sha} ({'identical' if before_sha == after_sha else 'CHANGED'}); "
-                      f"parsed YAML {'equal' if same else 'DIFFERS'}")
-                if not same:
-                    for path, x, y in yaml_diffs(before, after):
-                        print(f"      {path}: {x!r} → {y!r}")
-                elif before_sha != after_sha:
-                    lines = difflib.unified_diff(before_text.decode("utf-8", "replace").splitlines(),
-                                                 cfg_path.read_text(encoding="utf-8").splitlines(), "before", "after",
-                                                 lineterm="", n=0)
-                    for line in lines:
-                        print("      " + ("<masked line>" if SECRETY.search(line) else line))
-                pl["config"] = "identical" if before_sha == after_sha else ("equal (reformatted)" if same else "CHANGED")
+                if rewritten != before_text:
+                    print(f"    config.yaml: the reload rewrote it (sha1 {before_sha} → "
+                          f"{hashlib.sha1(rewritten or b'').hexdigest() if rewritten is not None else '(deleted)'}); "
+                          "put back byte for byte")
+                    try:
+                        after_reload = load_yaml_bytes(rewritten) if rewritten is not None else None
+                        for path, x, y in (yaml_diffs(before, after_reload) if after_reload is not None else []):
+                            print(f"      what it had changed: {path}: {x!r} → {y!r}")
+                    except Exception as ex:
+                        print(f"      (the rewritten file was not parsed: {ex})")
+                restored_ok = after_sha == before_sha and cfg_path.read_bytes() == before_text
+                print(f"    config.yaml sha1 {before_sha} → {after_sha} "
+                      f"({'identical' if restored_ok else 'DIFFERENT AFTER RESTORE'})")
+                after_snap = profile_snapshot(home, real, skill_dir)
+                changed = sorted(k for k in set(before_snap) | set(after_snap) if before_snap.get(k) != after_snap.get(k))
+                if not restored_ok or changed:
+                    print("  " + "!" * 96)
+                    if not restored_ok:
+                        print(f"  ERROR: config.yaml is not byte-identical to the pre-deploy file after the restore. "
+                              f"The pre-deploy copy: {bdir / 'config.yaml'}")
+                    for k in changed:
+                        print(f"  ERROR: the reload changed {k} ({before_snap.get(k, '(absent)')} → "
+                              f"{after_snap.get(k, '(absent)')}); backup in {bdir}")
+                    print("  " + "!" * 96)
+                    pl["result"] = "FAILED (reload changed the profile)"
+                pl["config"] = ("identical" if restored_ok and rewritten == before_text else
+                                "restored" if restored_ok else "CHANGED")
                 pl["reload"] = f"disable {d.returncode} / enable {e.returncode}"
                 if d.returncode != 0 and pl["result"] == "planned":
                     pl["result"] = "FAILED (disable)"
             else:
                 pl["reload"] = "would run"
-                step("then compare config.yaml (sha1 and parsed YAML) before/after")
+                step("then put config.yaml back byte for byte as before the reload (hermes rewrites it), and fail if it "
+                     "or anything else watched (.env, profile.yaml, SOUL.md, plugin and skill trees) changed")
         step(f"/new in open sessions: {pl['new']}")
         if pl["result"] == "planned":
             pl["result"] = "DONE" if apply else "WOULD DO"
