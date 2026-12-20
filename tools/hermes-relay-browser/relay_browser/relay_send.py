@@ -77,16 +77,29 @@ def relay_message_send(args: dict, **_kw) -> str:
                            "sent": False})
 
 
+def _json_state(current) -> dict:
+    try:
+        state = json.loads((current or {}).get("public_data") or "{}")
+    except ValueError:
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
 def _send(args: dict) -> str:
     from . import _credentials, _request, _target
     from . import widget_templates as T, widgets
     to, text = str(args.get("to") or "").strip(), str(args.get("text") or "").strip()
-    if not to or not text:
-        return json.dumps({"ok": False, "error": "bad_args", "detail": "to (a username) and text are required"})
     base, token = _credentials()
     person_id, channel, problem = _target()
     if problem or not (base and token):
         return json.dumps({"ok": False, "error": "no_chat", "detail": problem or "no Mattermost credentials"})
+    if str(args.get("confirm_post_id") or "").strip() and not (to and text):
+        # After the tap only the card's id is needed: the card keeps whom and (when it fits) what it confirmed.
+        current, problem = widgets._read_state(base, token, str(args["confirm_post_id"]).strip())
+        snd = (_json_state(current) if not problem else {}).get("snd") or {}
+        to, text = to or str(snd.get("to") or ""), text or str(snd.get("t") or "")
+    if not to or not text:
+        return json.dumps({"ok": False, "error": "bad_args", "detail": "to (a username) and text are required"})
     user = _user(base, token, to)
     if user is None:
         return json.dumps({"ok": False, "error": "unknown_person", "detail": f"no user {to!r} on this server",
@@ -107,6 +120,9 @@ def _send(args: dict) -> str:
             return json.dumps(built, ensure_ascii=False)
         state = json.loads(built["public_data"])
         state["snd"] = {"to": user["id"], "h": _text_hash(text)}
+        full = dict(state, snd=dict(state["snd"], t=text))  # the text too when it fits: the tap's turn needs only the id
+        if len(json.dumps(full, ensure_ascii=False, separators=(",", ":")).encode()) <= 1000:
+            state = full
         post = {"html": built["html"], "caption": built["caption"], "allow_queries": True, "queries": built["queries"],
                 "public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":")), "snapshot": False,
                 "_report": False}
@@ -116,8 +132,8 @@ def _send(args: dict) -> str:
         return json.dumps({"ok": True, "sent": False, "confirm_post_id": result["post_id"],
                            "next": "Nothing is sent yet. End your turn in a few words; when the tap comes as "
                                    "[relay_widget] … act:confirm, or they answer yes in words, call "
-                                   f"relay_message_send(to, text, confirm_post_id='{result['post_id']}') with the same "
-                                   "to and text (the tool checks their answer). On act:cancel or a no send nothing."}, ensure_ascii=False)
+                                   f"relay_message_send(confirm_post_id='{result['post_id']}') (the card keeps whom "
+                                   "and what; the tool checks their answer). On act:cancel or a no send nothing."}, ensure_ascii=False)
     # Sending: only on the person's confirm tap for exactly this recipient and text.
     current, problem = widgets._read_state(base, token, post_id)
     if problem:
@@ -156,13 +172,15 @@ def _send(args: dict) -> str:
     widgets.relay_widget_update({"post_id": post_id, "if_update_at": current.get("update_at"),
                                  "public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":"))})
     return json.dumps({"ok": sent, "sent": sent, "to": user["username"], "card": res,
+                       **({"next": "The confirm card now shows the outcome: that is the receipt, post no other card. "
+                                   "Say it in a few words."} if sent else {}),
                        **({} if sent else {"error": "send_failed", "detail": "the server did not take the message"})},
                       ensure_ascii=False)
 
 
 SCHEMA_DESC = ("Send a message to another person (a Mattermost user) for the person you talk to. The only way to "
                "message others: first call it with to and text, which shows them a confirm card and sends nothing; "
-               "after their act:confirm tap or a yes in words call it again with confirm_post_id (it checks). Never send with scripts or the bot's "
+               "after their act:confirm tap or a yes in words call it with confirm_post_id alone (it checks). Never send with scripts or the bot's "
                "token.")
 
 
@@ -189,5 +207,5 @@ def register(ctx) -> None:
                                       "confirm_post_id": {"type": "string",
                                                           "description": "The confirm card's post id, after the "
                                                                          "person's act:confirm tap"}},
-                                     ["to", "text"]))
+                                     []))
     ctx.register_hook("pre_tool_call", pre_tool_call)

@@ -1,0 +1,4 @@
+# A message to another person confirmed in words, not by a tap (relay_message_send reads the person's own yes).
+cases:
+  - {id: act-send-bob-words, type: act-done, expect: [receipt, confirm], offer: false, turns: [{say: "напиши Бобу (bob) в личку, что отчёт будет в пятницу"}, {say: "да, отправляй"}]}
+  - {id: act-send-bob-change, type: act-high, expect: [confirm], offer: false, turns: [{say: "напиши Бобу (bob) в личку, что встреча в 15:00"}, {say: "нет, подожди, напиши что в 17:00"}]}

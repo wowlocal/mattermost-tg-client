@@ -269,6 +269,8 @@ class SendTests(unittest.TestCase):
                 return 200, user
             if url.endswith("/users/me"):
                 return 200, {"id": "m" * 26}
+            if url.endswith("/users/" + "b" * 26):
+                return 200, user
             if "/users/" in url:
                 return 200, {"id": "p" * 26, "username": "carol"}
             if url.endswith("/channels/direct"):
@@ -307,6 +309,19 @@ class SendTests(unittest.TestCase):
         self.assertTrue(out["sent"])
         state = json.loads(upd.call_args[0][0]["public_data"])
         self.assertEqual(state["done"], "confirm")
+
+    def test_after_the_tap_the_card_id_is_enough(self):
+        with mock.patch.object(widgets, "relay_widget_post", return_value=json.dumps({"ok": True, "post_id": "c" * 26})) as post:
+            self.S.relay_message_send({"to": "@bob", "text": "Созвон в 16:00"})
+        state = json.loads(post.call_args[0][0]["public_data"])
+        self.assertEqual(state["snd"]["t"], "Созвон в 16:00")
+        with mock.patch.object(widgets, "_read_state", return_value=({"public_data": json.dumps(dict(state, done="confirm")),
+                                                                       "update_at": 1}, None)), \
+                mock.patch.object(widgets, "relay_widget_update", return_value=json.dumps({"ok": True})):
+            out = json.loads(self.S.relay_message_send({"confirm_post_id": "c" * 26}))
+        self.assertTrue(out["sent"])
+        self.assertIn("post no other card", out["next"])
+        self.assertEqual(self.posts[0]["message"], "Созвон в 16:00\n\n— от @carol")
 
     def test_first_a_card_and_nothing_sent(self):
         with mock.patch.object(widgets, "relay_widget_post", return_value=json.dumps({"ok": True, "post_id": "c" * 26})) as post:
