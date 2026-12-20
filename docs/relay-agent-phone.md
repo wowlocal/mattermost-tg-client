@@ -118,6 +118,11 @@ Root causes found:
    step», no extra snapshot/screenshot; repeated call / two observations / two Backs / 8 calls in a task add a
    directive line), the Notes playbook in SKILL.md §7 and a clean Notes state brought the simple note task to
    54.5 s.
+6. **Final R8 build (phone_do + settle)** on the emulator, real Hermes turns recorded for the Telegram demo (trimmed of
+   the thinking pauses; wall times): alarm 6:50 26.0 s / 2 calls / 1 `phone_do`; dark theme off (Settings → Display)
+   33.2 s / 3 calls; Calculator 27 × 43 18.4 s / 2 calls / 1 `phone_do`; Fossify Calendar «Спортзал» 18:00 84.2 s /
+   12 calls; browser menu → Calculator 450×2+149 58.1 s / 5 calls; browser recipe → Notes «Оладьи на кефире»
+   25 мин 184.1 s / 9 calls (a Text note; the model still took a screenshot once).
 5. **Phone-side settle:** the 500 ms fixed beat before the quiet window ended as soon as the screen reacted
    (a tap on a digit changes the display in tens of ms), so fast-changing screens settle in about `quiet` ms
    instead of beat + quiet (about 0.1 s per action; all phone JVM tests green).
