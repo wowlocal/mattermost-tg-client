@@ -1123,6 +1123,10 @@ def register(ctx) -> None:
     # for records, beside the tool result that shows the turn type.
     from . import genui_hints
     genui_hints.register(ctx)
+    # Messages to other people only through the person's confirm card, in code (relay_send.py): the tool, and a guard
+    # on scripts that reach the Mattermost API with the bot's token.
+    from . import relay_send
+    relay_send.register(ctx)
     # relay.agent (docs/relay-agent-browser.md, "relay.agent"): the app-call worker and the ask task.
     from . import agent_bridge
     home = getattr(getattr(ctx, "_manager", None), "home_path", None) or _profile_home()

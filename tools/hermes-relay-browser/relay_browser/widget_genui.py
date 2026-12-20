@@ -35,20 +35,22 @@ H.WORDS["en"].update({
     "st_failed": "Did not work", "st_partial": "Partly done", "st_unknown": "Status unknown, checking",
     "not_done": "What did not happen", "reason": "Why", "next": "What next", "confirmed": "Confirmed",
     "cancel": "Cancel", "cancelled_by_you": "Cancelled", "irreversible": "This cannot be undone",
-    "empty": "Nothing here yet", "more": "more", "eta_label": "Expected", "updated_at": "Updated",
+    "empty": "Nothing here yet", "more": "more", "more_rows": "{n} more: ask to see them all", "eta_label": "Expected", "updated_at": "Updated",
     "add_screen": "Add to screen", "not_now": "No thanks", "adding": "Adding to your screen",
     "no_more_offers": "I won't offer this again", "where_hub": "On your screen · Hub",
-    "where_home": "On your screen · Home Screen", "recommended": "Recommended",
+    "where_home": "On your Home Screen", "recommended": "Recommended", "offer_q": "Keep «{t}» on your screen?",
+    "value": "Value", "sent_to": "Sent", "not_sent": "Not sent",
 })
 H.WORDS["ru"].update({
     "st_done": "Готово", "st_scheduled": "Запланировано", "st_processing": "В обработке", "st_cancelled": "Отменено",
     "st_failed": "Не получилось", "st_partial": "Сделано частично", "st_unknown": "Статус неизвестен, проверяю",
     "not_done": "Что не произошло", "reason": "Почему", "next": "Что дальше", "confirmed": "Подтверждено",
     "cancel": "Отмена", "cancelled_by_you": "Отменено", "irreversible": "Отменить будет нельзя",
-    "empty": "Пока ничего нет", "more": "ещё", "eta_label": "Ожидается", "updated_at": "Обновлено",
+    "empty": "Пока ничего нет", "more": "ещё", "more_rows": "Ещё {n}: попросите показать все", "eta_label": "Ожидается", "updated_at": "Обновлено",
     "add_screen": "Добавить на экран", "not_now": "Не надо", "adding": "Добавляю на экран",
-    "no_more_offers": "Больше не предложу", "where_hub": "На экран · Hub", "where_home": "На экран «Домой»",
-    "recommended": "Рекомендую",
+    "no_more_offers": "Больше не предложу", "where_hub": "На экран · Хаб", "where_home": "На главный экран",
+    "recommended": "Рекомендую", "offer_q": "Показывать «{t}» на экране?", "value": "Значение",
+    "sent_to": "Отправлено", "not_sent": "Не отправлено",
 })
 
 KV_ROWS = lambda hi: ARR(OBJ({"label": S(32), "value": VALUE, "tone": TONE}, ["label", "value"]), 0, hi,  # noqa: E731
@@ -102,7 +104,11 @@ def _subtitle(data) -> str:
 
 
 def _title(data) -> str:
-    return f"<h1>{D.esc(data['title'])}</h1>" if data.get("title") else ""
+    """The card's title, unless the caption carries it (an action card's default caption is its title: shown once,
+    under the card, as the chat list's preview)."""
+    if data.get("_hide_title") or not data.get("title"):
+        return ""
+    return f"<h1>{D.esc(data['title'])}</h1>"
 
 
 def _kv_text(rows) -> list[str]:
@@ -118,7 +124,7 @@ def render_receipt(data, words):
     status = data.get("status") or "done"
     body = D.status_line(status, data.get("status_text") or words["st_" + status])
     body += _title(data) + _subtitle(data) + _value_html(data) + D.kv(data.get("rows"), _fmt)
-    body += D.meta(data.get("time"), data.get("ref")) + H.footer(data)
+    body += D.meta(data.get("time")) + H.footer(data)  # ref stays in the text fallback: an id means nothing on the card
     return H.with_actions(body, D.COMPONENT_CSS, None, data, words, plain_first=True)
 
 
@@ -153,7 +159,7 @@ _add(Template(
     {"title": "Напоминание создано", "value": "23:30", "value_label": "сегодня, 19 декабря",
      "rows": [{"label": "Текст", "value": "Выпить таблетку"}, {"label": "Повтор", "value": "Один раз"},
               {"label": "Куда", "value": "В этот чат"}],
-     "ref": "ID 4f2a91", "actions": [{"id": "edit", "label": "Изменить"}, {"id": "undo", "label": "Отменить",
+     "actions": [{"id": "edit", "label": "Изменить"}, {"id": "undo", "label": "Отменить",
                                                                         "after": "Напоминание отменено"}]},
     render_receipt, text_receipt, hint="title, status?, value?, rows [{label, value}], time?, ref?, actions?"))
 
@@ -161,10 +167,12 @@ _add(Template(
 # MARK: confirm (ACT-2, ACT-3)
 
 def confirm_actions(data, words):
-    return [{"id": "confirm", "label": data["confirm_label"], "after": data.get("done_label") or words["confirmed"],
-             **({"kind": "dst"} if data.get("destructive") else {})},
-            {"id": "cancel", "label": data.get("cancel_label") or words["cancel"], "after": words["cancelled_by_you"],
-             "kind": "no"}]
+    """Cancel first, the action second (Telegram's and iOS's alerts); the action is the filled button (red when
+    destructive)."""
+    return [{"id": "cancel", "label": data.get("cancel_label") or words["cancel"], "after": words["cancelled_by_you"],
+             "kind": "no"},
+            {"id": "confirm", "label": data["confirm_label"], "after": data.get("done_label") or words["confirmed"],
+             "kind": "dst" if data.get("destructive") else "main"}]
 
 
 def render_confirm(data, words):
@@ -172,7 +180,7 @@ def render_confirm(data, words):
     if data.get("effect"):
         body += f"<div class=para>{D.esc(data['effect'])}</div>"
     if data.get("irreversible"):
-        body += f"<div class=\"note warn\">! {D.esc(words['irreversible'])}</div>"
+        body += D.status_line("warn", words["irreversible"]).replace("class=\"st", "style=\"margin:10px 0 0\" class=\"st", 1)
     body += D.meta(data.get("expires")) + H.footer(data)
     return H.with_actions(body, D.COMPONENT_CSS, None, dict(data, actions=confirm_actions(data, words)), words)
 
@@ -327,7 +335,7 @@ def render_status(data, words):
             code = STAGE_CODE.get(s.get("status") or "todo", "t")
             t = f"<small>{D.esc(s['time'])}</small>" if s.get("time") else ""
             items.append(f"<li class={code}><i></i><span>{D.esc(s['label'])}</span>{t}</li>")
-        body += "<ul class=tl>" + "".join(items) + "</ul>"
+        body += f"<ul class=\"tl {tone if tone in ('warn', 'bad') else ''}\">" + "".join(items) + "</ul>"
     body += D.kv(data.get("rows"), _fmt)
     updated = f"{words['updated_at']} {data['updated']}" if data.get("updated") else None
     body += D.meta(updated, data.get("ref")) + H.footer(data)
@@ -399,7 +407,7 @@ def render_list(data, words):
     count = list_count(data)
     title = _title(data)
     if title and count > 1:  # the count comes from the rows, so the card and a number in the text agree
-        title = title.replace("</h1>", f" <span class=hint style=\"font-weight:500\">{count}</span></h1>")
+        title = title.replace("</h1>", f"<span class=cnt>{count}</span></h1>")
     body = title + _subtitle(data)
     items = data.get("items") or []
     avatars = data.get("avatars")
@@ -422,7 +430,7 @@ def render_list(data, words):
     else:
         body += f"<div class=empty>{D.esc(data.get('empty') or words['empty'])}</div>"
     if data.get("more"):
-        body += f"<div class=meta>+ {D.esc(words['more'])} {int(data['more'])}</div>"
+        body += f"<div class=meta>{D.esc(words['more_rows'].format(n=int(data['more'])))}</div>"
     if data.get("total"):
         body += (f"<div class=tot><span>{D.esc(data['total']['label'])}</span>"
                  f"<span>{D.esc(H.fmt_num(data['total']['value']))}</span></div>")
@@ -469,7 +477,7 @@ _add(Template(
      "actions": ACTIONS},
     {"title": "Ваши приложения в Relay", "items": [
         {"title": "Трекер воды", "subtitle": "Виджет на экране «Домой»", "status": {"text": "Обновлено", "tone": "ok"}},
-        {"title": "Курс валют", "subtitle": "Hub · обновляется каждый час"},
+        {"title": "Курс валют", "subtitle": "Хаб · обновляется каждый час"},
         {"title": "Список покупок", "subtitle": "12 пунктов"}], "more": 2},
     render_list, text_list, hint="title, items [{title, subtitle?, value?, status?}], more?, total?, empty?"))
 
@@ -507,17 +515,17 @@ def _recommended(data):
 
 CMP_CSS = (
     ".ct{width:100%;border-collapse:collapse;font-size:14px}"
-    ".ct th{font-weight:600;text-align:left;padding:0 6px 6px;vertical-align:bottom;font-size:14px}"
+    ".ct th{font-weight:600;text-align:left;padding:0 6px 6px;vertical-align:top;font-size:14px}"
     ".ct th small{display:block;font-weight:600;font-size:12px}"
     ".ct td{padding:7px 6px;border-top:1px solid var(--sep);vertical-align:top;overflow-wrap:break-word;"
-    "font-variant-numeric:tabular-nums}.ct td:first-child{color:var(--hint);padding-left:0}"
+    "font-variant-numeric:tabular-nums}.ct td:first-child{color:var(--sec);padding-left:0}"
     ".ct th:first-child{padding-left:0}.ct th.r,.ct td.r{font-weight:600}"
     ".co{padding:10px 0 8px;border-top:1px solid var(--sep)}.co:first-of-type{border-top:0;padding-top:2px}"
     ".co .cn{display:flex;align-items:baseline;justify-content:space-between;gap:10px}"
     ".co .cn>div{min-width:0}.co .cn b{font-size:15px;font-weight:600;margin-right:6px}"
-    ".co .cb{font-size:12px;font-weight:600;color:var(--hint);white-space:nowrap}.co .cb.r{color:var(--acc)}"
+    ".co .cb{font-size:12px;font-weight:600;color:var(--sec);white-space:nowrap}.co .cb.r{color:var(--acc)}"
     ".co .cv{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}"
-    ".cg{display:grid;gap:6px 10px;margin-top:6px}.cg small{display:block;color:var(--hint);font-size:12px}"
+    ".cg{display:grid;gap:6px 10px;margin-top:6px}.cg small{display:block;color:var(--sec);font-size:12px}"
     ".cg b{display:block;font-weight:500;font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:break-word}"
 )
 
@@ -529,8 +537,8 @@ def render_compare(data, words):
     if _compare_fits_table(data):
         head = "<tr><th></th>" + "".join(
             f"<th{' class=r' if i == rec else ''}>{D.esc(o['name'])}"
-            + (f"<small class=\"{'ok' if False else ''}\" style=\"color:var(--acc)\">✓ {D.esc(words['recommended'])}</small>"
-               if i == rec else (f"<small class=hint>{D.esc(o['badge'])}</small>" if o.get("badge") else ""))
+            + (f"<small style=\"color:var(--acc)\">\u2713 {D.esc(words['recommended'])}</small>" if i == rec else "")
+            + (f"<small style=\"color:var(--sec)\">{D.esc(o['badge'])}</small>" if o.get("badge") else "")
             + "</th>" for i, o in enumerate(opts)) + "</tr>"
         rows = []
         if any(o.get("value") is not None for o in opts):
@@ -539,15 +547,15 @@ def render_compare(data, words):
                 for o in opts) + "</tr>")
         for k, key in enumerate(data["keys"]):
             rows.append(f"<tr><td>{D.esc(key)}</td>" + "".join(
-                f"<td{' class=r' if i == rec else ''}>{D.esc(H.fmt_num(o['cells'][k]))}</td>" for i, o in enumerate(opts))
+                f"<td>{D.esc(H.fmt_num(o['cells'][k]))}</td>" for i, o in enumerate(opts))
                 + "</tr>")
         body += f"<table class=ct>{head}{''.join(rows)}</table>"
     else:
         blocks = []
         cols = 2 if len(data["keys"]) in (2, 4) else 3
         for i, o in enumerate(opts):
-            badge = (f"<span class=\"cb r\">\u2713 {D.esc(words['recommended'])}</span>" if i == rec else
-                     f"<span class=cb>{D.esc(o['badge'])}</span>" if o.get("badge") else "")
+            badge = ((f"<span class=\"cb r\">\u2713 {D.esc(words['recommended'])}</span> " if i == rec else "")
+                     + (f"<span class=cb>{D.esc(o['badge'])}</span>" if o.get("badge") else ""))
             val = f"<span class=cv>{D.esc(H.fmt_num(o['value']))}</span>" if o.get("value") is not None else ""
             cells = "".join(f"<div><small>{D.esc(key)}</small><b>{D.esc(H.fmt_num(o['cells'][k]))}</b></div>"
                             for k, key in enumerate(data["keys"]))
@@ -621,7 +629,8 @@ _add(Template(
 
 def quick_choice(data) -> dict:
     """quick_replies data as the choice template's data (style chips)."""
-    out = {"question": data.get("question") or "", "options": [{k: o[k] for k in ("id", "label") if o.get(k)}
+    question = "" if data.get("_hide_title") else data.get("question") or ""  # the caption carries it
+    out = {"question": question, "options": [{k: o[k] for k in ("id", "label") if o.get(k)}
                                                                for o in data["options"]], "style": "chips"}
     for key in ("chosen", "closed", "lang"):
         if data.get(key) is not None:
@@ -650,7 +659,7 @@ if(TW){TW.onEvent('publicDataChanged',render)}render();TW&&TW.ready()"""
 
 def render_quick(state, words, data):
     keys = ("other", "sending", "failed_send", "not_here")
-    css = D.COMPONENT_CSS + ".q{font-size:15px;font-weight:600;margin:0 0 6px}.cs{font-size:13px;color:var(--hint);" \
+    css = D.COMPONENT_CSS + ".q{font-size:15px;font-weight:600;margin:0 0 6px}.cs{font-size:13px;color:var(--sec);" \
                             "margin-top:8px}.cs.bad{color:var(--bad)}"
     return "<div id=o></div>", css, H.live_script(QR_JS, state, {k: words[k] for k in keys})
 
@@ -671,7 +680,8 @@ _add(Template(
     "утром'); a next step that is not obvious. The tap comes to you as choice:<id>",
     "options that need a detail line or a recommendation (choice); open questions (ask in text); offers after every "
     "answer (offer-tail)",
-    {"question": S(100, description="one short line above the chips (optional)"),
+    {"question": REQ(S(100, description="the question the chips answer; it becomes the caption under the chips (the "
+                                        "chips are never repeated as text)")),
      "options": REQ(ARR(OBJ({"id": ID, "label": S(24)}, ["label"]), 2, 4)),
      "chosen": S(12), "closed": S(60), "other": dict(BOOL, description="show 'Or answer in the chat' (default true)")},
     {"question": "Когда напомнить полить цветы?", "options": [
@@ -689,7 +699,8 @@ def render_proactive(data, words):
     if data.get("text"):
         body += f"<div class=para>{D.esc(data['text'])}</div>"
     body += D.meta(data.get("basis")) + H.footer(data)
-    return H.with_actions(body, D.COMPONENT_CSS + ".kd{font-size:13px;font-weight:600}", None, data, words)
+    return H.with_actions(body, D.COMPONENT_CSS + ".kd{font-size:13px;font-weight:600}", None, data, words,
+                          plain_first=True)
 
 
 def text_proactive(data, words):
@@ -721,7 +732,7 @@ _add(Template(
      "title": REQ(S(80)), "value": VALUE, "unit": S(12), "value_label": S(60), "delta": S(24),
      "delta_tone": ENUM(["ok", "bad", "hint"]), "text": S(200),
      "basis": S(100, description="what it is based on: 'По данным ЦБ на 19 декабря'"), "actions": ACTIONS},
-    {"kicker": "Курс доллара", "title": "Доллар подешевел ниже 90 ₽", "value": "89,40 ₽", "delta": "−1,2% за день",
+    {"kicker": "Курс доллара", "title": "Доллар опустился ниже 90 ₽", "value": "89,40 ₽", "delta": "−1,2% за день",
      "delta_tone": "hint", "basis": "Курс ЦБ на 20 декабря · вы просили сообщить, если ниже 90",
      "actions": [{"id": "stop", "label": "Больше не следить"}]},
     render_proactive, text_proactive, check=_check_proactive,
@@ -736,10 +747,14 @@ def offer_actions(data, words):
              "kind": "no"}]
 
 
+def offer_question(data, words) -> str:
+    return data.get("title") or words["offer_q"].format(t=data["preview"]["title"])
+
+
 def render_offer(data, words):
     where = words["where_home"] if data.get("where") == "home" else words["where_hub"]
     p = data["preview"]
-    body = f"<div class=kick>{D.esc(where)}</div>" + _title(data)
+    body = f"<div class=kick>{D.esc(where)}</div>" + _title(dict(data, title=offer_question(data, words)))
     body += (f"<div class=tile><div class=tk>{D.esc(p['title'])}</div><div class=tv>{D.esc(H.fmt_num(p['value']))}</div>"
              + (f"<div class=ts>{D.esc(p['sub'])}</div>" if p.get("sub") else "") + "</div>")
     if data.get("why"):
@@ -749,27 +764,30 @@ def render_offer(data, words):
 
 def text_offer(data, words):
     p = data["preview"]
-    return "\n".join(x for x in (data["title"], f"{p['title']}: {H.fmt_num(p['value'])}", data.get("why"),
+    return "\n".join(x for x in (offer_question(data, words), f"{p['title']}: {H.fmt_num(p['value'])}", data.get("why"),
                                  f"[{data.get('add_label') or words['add_screen']}] [{data.get('no_label') or words['not_now']}]")
                      if x)
 
 
 def height_offer(data):
-    return 22 + 20 + 21 * _lines(data["title"], 30) + 6 + 84 + (22 if data["preview"].get("sub") else 0) + \
+    return 22 + 20 + 21 * _lines(data.get("title") or data["preview"]["title"] + "x" * 30, 30) + 6 + 84 + (22 if data["preview"].get("sub") else 0) + \
         (8 + 17 * _lines(data.get("why"), 42) if data.get("why") else 0) + 58
 
 
 _add(Template(
     "screen_offer", "a one-tap offer to put something the person keeps checking on their screen (a Hub tile or a Home "
                     "Screen widget): a preview of the tile, «Добавить на экран», «Не надо»",
-    "after you answered about something they will keep checking (a price or rate, a delivery, a countdown, a running "
-    "job, a score): at most once per topic and only when it is really useful. On act:add post it with relay_hub_post "
-    "(or relay_home_widget_post) and confirm with a receipt; on act:no say nothing more about it",
+    "after you answered about something they will keep checking and that can stay current on the screen (a rate or "
+    "price you can re-read, a countdown, a job you poll, a delivery with a tracking source): at most once per topic. "
+    "Write your answer as your reply: the card follows it. On act:add (or a yes in words: data {answer: 'add'}) post "
+    "it with relay_hub_post (or relay_home_widget_post) and confirm with a receipt; on act:no (or a no in words: data "
+    "{answer: 'no'}) nothing more about it",
     "one-off answers; anything they did not show they follow; a second offer in the same topic; a subject they "
     "declined (the tool refuses those)",
-    {"subject": REQ(S(40, description="a stable key for what it shows, e.g. 'usd-rub', 'ozon-0123456': a declined "
-                                      "subject is not offered again")),
-     "title": REQ(S(60, description="the offer as a question: 'Показывать курс доллара на экране?'")),
+    {"subject": S(40, description="optional: what it shows, if the preview does not say it (the plugin derives the "
+                                  "memory key itself: a currency pair, a tracking number, a date)"),
+     "title": S(60, description="optional: the question (default «Показывать «<preview.title>» на экране?»)"),
+     "source": S(120, description="where the value comes from and how it stays current: 'cbr.ru, раз в час'"),
      "preview": REQ(OBJ({"title": S(30), "value": VALUE, "sub": S(40)}, ["title", "value"],
                         description="what the tile will show now")),
      "where": ENUM(["hub", "home"], description="hub (default): a Relay Hub tile; home: a Home Screen widget, seen "
@@ -777,10 +795,9 @@ _add(Template(
                                                 "there (MOD-3)"),
      "why": S(100, description="how it stays current and when it goes: 'Обновляю каждый час, уберу 15 января'"),
      "add_label": S(24), "no_label": S(20)},
-    {"subject": "usd-rub", "title": "Показывать курс доллара на экране?",
-     "preview": {"title": "USD → RUB", "value": "90,46 ₽", "sub": "ЦБ, 19 декабря"},
-     "why": "Плитка в Hub, обновляю раз в час. Уберу, когда скажете."},
-    render_offer, text_offer, actions=False, hint="subject, title, preview {title, value, sub?}, where? hub|home, why?"))
+    {"preview": {"title": "Доллар · ЦБ", "value": "90,46 ₽", "sub": "на 19 декабря"},
+     "source": "cbr.ru, раз в день", "why": "Плитка в Хабе, обновляю раз в день. Уберу, когда скажете."},
+    render_offer, text_offer, actions=False, hint="preview {title, value, sub?}, where? hub|home, why?, source?"))
 
 
 # The object card (details) under its taxonomy name: same template.
@@ -792,15 +809,14 @@ for _name, _fn in HEIGHTS.items():
 
 # Captions: an action card's caption defaults to a line made from its data (it shows in the chat list and in clients
 # without widgets); the person still gets your one-line reply.
-DEFAULT_CAPTION = {
-    "receipt": lambda d, w: f"{d.get('status_text') or w['st_' + (d.get('status') or 'done')]}: {d['title']}"
-                            + (f" — {H.fmt_num(d['value'], d.get('unit') or '')}" if d.get("value") is not None else ""),
+DEFAULT_CAPTION = {  # the card's headline, which the card then leaves out (widget_templates.build)
+    "receipt": lambda d, w: d["title"],
     "confirm": lambda d, w: d["title"],
-    "error": lambda d, w: f"{d.get('status_text') or w['st_' + (d.get('status') or 'failed')]}: {d['title']}",
-    "status": lambda d, w: f"{d['title']}: {d['state']}" + (f", {d['eta']}" if d.get("eta") else ""),
-    "proactive": lambda d, w: f"{d['kicker']}: {d['title']}",
-    "screen_offer": lambda d, w: d["title"],
-    "quick_replies": lambda d, w: (d.get("question") or "") + " " + " · ".join(o["label"] for o in d["options"]),
+    "error": lambda d, w: d["title"],
+    "status": lambda d, w: d["title"],
+    "proactive": lambda d, w: d["title"],
+    "screen_offer": lambda d, w: offer_question(d, w),
+    "quick_replies": lambda d, w: d["question"],
 }
 for _name, _fn in DEFAULT_CAPTION.items():
     W.TEMPLATES[_name].default_caption = _fn
@@ -830,12 +846,116 @@ INTENTS = {
     "protocol": "sequence", "sequence": "sequence", "where": "annotated", "code": "code",
 }
 
+# MARK: field-name variants (GENU-006): the shapes models send on a first call, mapped before validation, so the card
+# posts instead of coming back with a schema error. Each mapping is listed in the result's "accepted".
+
+_ID_OK = __import__("re").compile(r"^[A-Za-z0-9_-]{1,12}$")
+
+
+def _slug_id(text, taken) -> str:
+    import re as _re
+    base = _re.sub(r"[^a-z0-9]+", "-", str(text or "").lower()).strip("-")[:12] or "o"
+    out, n = base, 2
+    while out in taken:
+        out, n = f"{base[:10]}{n}", n + 1
+    taken.add(out)
+    return out
+
+
+def _options(items, accepted, path, label_keys=("label", "text", "title", "name", "value")):
+    """Options as strings or with another label key become {id, label}; ids that are missing or too long are made."""
+    if not isinstance(items, list):
+        return items
+    out, taken = [], set()
+    for i, o in enumerate(items):
+        if isinstance(o, (str, int, float)):
+            o = {"label": str(o)}
+            accepted.append(f"{path}[{i}]: a string became {{label}}")
+        elif isinstance(o, dict) and "label" not in o:
+            for k in label_keys[1:]:
+                if k in o:
+                    o = dict(o, label=o.pop(k))
+                    accepted.append(f"{path}[{i}].{k} → label")
+                    break
+        if isinstance(o, dict):
+            oid = o.get("id")
+            if oid is not None and not _ID_OK.match(str(oid)):
+                o = dict(o, id=_slug_id(oid, taken))
+                accepted.append(f"{path}[{i}].id shortened to {o['id']}")
+            elif oid is None and isinstance(items[i], (str, int, float)):  # made from a string: give it an id
+                o = dict(o, id=_slug_id(o.get("label"), taken))
+            elif oid is not None:
+                taken.add(str(oid))
+        out.append(o)
+    return out
+
+
+ALIASES = {  # template -> {variant: canonical}
+    "screen_offer": {"description": "why", "body": "why", "text": "why", "reason": "why", "target": "where",
+                     "destination": "where", "place": "where", "question": "title", "key": "subject"},
+    "receipt": {"details": "rows", "fields": "rows", "summary": "subtitle", "id": "ref", "when": "time"},
+    "error": {"message": "reason", "why": "reason", "next_step": "next", "what_next": "next", "nothing_changed": "not_done"},
+    "status": {"status": "state", "eta_text": "eta", "steps": "stages", "updated_at": "updated"},
+    "list": {"rows": "items", "records": "items", "header": "title"},
+    "compare": {"attributes": "keys", "columns": "keys", "items": "options", "recommend": "recommended"},
+    "confirm": {"question": "title", "button": "confirm_label", "action": "confirm_label", "details": "rows"},
+    "proactive": {"label": "kicker", "topic": "kicker", "based_on": "basis", "source": "basis"},
+    "quick_replies": {"title": "question", "choices": "options", "replies": "options"},
+    "choice": {"title": "question", "choices": "options"},
+}
+WHERE = {"hub": "hub", "хаб": "hub", "home": "home", "home_screen": "home", "home screen": "home", "домой": "home",
+         "главный экран": "home", "homescreen": "home"}
+
+
+def normalize(name: str, data: dict) -> tuple[dict, list[str]]:
+    accepted: list[str] = []
+    for variant, canon in ALIASES.get(name, {}).items():
+        if variant in data and canon not in data and not (name == "status" and variant == "status"
+                                                           and isinstance(data[variant], dict)):
+            data[canon] = data.pop(variant)
+            accepted.append(f"{variant} → {canon}")
+    if name == "screen_offer":
+        if "preview" not in data and ("value" in data or "label" in data):
+            data["preview"] = {"title": str(data.pop("label", "") or data.get("title") or "")[:30],
+                               "value": data.pop("value", "")}
+            accepted.append("value/label → preview")
+        if isinstance(data.get("where"), str):
+            data["where"] = WHERE.get(data["where"].strip().lower(), data["where"])
+    if name in ("receipt", "error", "status", "confirm") and isinstance(data.get("rows"), dict):
+        data["rows"] = [{"label": str(k), "value": v} for k, v in data["rows"].items()]
+        accepted.append("rows {label: value} → [{label, value}]")
+    if name in ("choice", "quick_replies"):
+        data["options"] = _options(data.get("options"), accepted, "options")
+    if name == "list" and isinstance(data.get("items"), list):
+        data["items"] = [({"title": str(x)} if isinstance(x, (str, int, float)) else
+                          (dict(x, title=x.pop("name")) if isinstance(x, dict) and "title" not in x and "name" in x
+                           else x)) for x in data["items"]]
+    if name == "compare" and isinstance(data.get("options"), list):
+        taken = set()
+        for i, o in enumerate(data["options"]):
+            if not isinstance(o, dict):
+                continue
+            if "name" not in o and ("label" in o or "title" in o):
+                o["name"] = o.pop("label", None) or o.pop("title")
+                accepted.append(f"options[{i}].label → name")
+            if "cells" not in o and "values" in o:
+                o["cells"] = o.pop("values")
+                accepted.append(f"options[{i}].values → cells")
+            if o.get("id") is not None and not _ID_OK.match(str(o["id"])):
+                old = o["id"]
+                o["id"] = _slug_id(old, taken)
+                if data.get("recommended") == old:
+                    data["recommended"] = o["id"]
+                accepted.append(f"options[{i}].id shortened to {o['id']}")
+    return data, accepted
+
+
 # QA variants (tools/relay-genui-eval/shots.py): minimal data, empty states, long Russian text, long numbers.
 LONG_RU = "Очень длинное название, которое не помещается в одну строку на узком телефоне и должно переноситься"
 QA_VARIANTS = {
     "receipt": [
         ("minimal", {"title": "Записал в память"}, None),
-        ("long", {"title": LONG_RU[:80], "value": 12345678.9, "unit": "₽", "status": "processing",
+        ("long", {"title": LONG_RU[:80], "value": "12 345 678,90", "unit": "₽", "status": "processing",
                   "rows": [{"label": "Получатель с длинным именем", "value": "Константинопольская Александра Вячеславовна"},
                            {"label": "Счёт", "value": "40817810099910004312"}], "time": "19 декабря 2026, 23:59:59",
                   "ref": "OP-2026-12-19-000123456"}, None),
@@ -854,7 +974,8 @@ QA_VARIANTS = {
         ("partial", {"title": "Добавил 2 из 3 товаров в корзину", "status": "partial", "items": [
             {"label": "Молоко 3,2%", "status": "done"}, {"label": "Хлеб бородинский", "status": "done"},
             {"label": "Сыр «Российский» 200 г", "status": "failed"}],
-            "reason": "Сыра нет в наличии в вашем магазине.", "next": "Предложить замену?"}, None),
+            "reason": "Сыра нет в наличии в вашем магазине.", "next": "Могу подобрать похожий сыр.",
+            "actions": [{"id": "swap", "label": "Подобрать замену"}]}, None),
         ("unknown", {"title": "Не знаю, ушло ли сообщение", "status": "unknown",
                      "not_done": "Повторно отправлять не стал, чтобы не продублировать.",
                      "next": "Проверю статус через минуту и напишу."}, None),
@@ -876,12 +997,12 @@ QA_VARIANTS = {
             {"title": "Такси", "subtitle": "6 поездок", "value": "4 320 ₽"},
             {"title": "Кафе и рестораны", "subtitle": "4 чека", "value": "3 180 ₽"},
             {"title": "Супермаркеты", "subtitle": "Перекрёсток, ВкусВилл", "value": "12 840,50 ₽"}],
-            "total": {"label": "Итого", "value": "20 340,50 ₽"}}, "За неделю 20 340 ₽, больше всего ушло на продукты."),
-        ("eight", {"title": "Мои плитки в Hub", "items": [
+            "total": {"label": "Итого", "value": "20 340,50 ₽"}}, "За неделю 20 340,50 ₽, больше всего — на супермаркеты."),
+        ("eight", {"title": "Мои плитки в Хабе", "items": [
             {"title": t, "status": {"text": s, **({"tone": tn} if tn else {})}} for t, s, tn in (
                 ("Курс доллара", "Обновлено", "ok"), ("Погода в Москве", "Обновлено", "ok"),
                 ("Посылка с Ozon", "Задерживается", "warn"), ("Сборка Relay", "Ошибка", "bad"),
-                ("Шаги за день", "Обновлено", "ok"), ("Отпуск через", "Обновлено", "ok"),
+                ("Шаги за день", "Обновлено", "ok"), ("До отпуска", "Обновлено", "ok"),
                 ("Биткоин", "Нет данных", None), ("Сервер бота", "Работает", "ok"))]},
          "8 плиток: посылка задерживается, сборка Relay упала."),
     ],
@@ -898,7 +1019,8 @@ QA_VARIANTS = {
             {"name": "Dropbox Plus", "cells": ["$11,99/мес", "нет"]}]}, "Дешевле всего Яндекс 360, но семья только до 3 человек."),
     ],
     "quick_replies": [
-        ("two", {"options": [{"id": "y", "label": "Да, добавь"}, {"id": "n", "label": "Нет"}]}, None),
+        ("two", {"question": "Удалить напоминание?", "options": [{"id": "y", "label": "Да, удалить"},
+                                                                 {"id": "n", "label": "Оставить"}]}, None),
         ("chosen", {"question": "Какую валюту показывать?", "options": [
             {"id": "usd", "label": "Доллар"}, {"id": "eur", "label": "Евро"}, {"id": "cny", "label": "Юань"},
             {"id": "all", "label": "Все три"}], "chosen": "eur"}, None),
@@ -908,17 +1030,16 @@ QA_VARIANTS = {
                       "actions": [{"id": "done", "label": "Выпил"}, {"id": "snooze", "label": "Через 15 минут"}]}, None),
     ],
     "screen_offer": [
-        ("home", {"subject": "vacation-countdown", "title": "Поставить отсчёт до отпуска на экран «Домой»?",
-                  "where": "home", "preview": {"title": "До отпуска", "value": "27 дней", "sub": "15 января"},
+        ("home", {"title": "Поставить отсчёт до отпуска на главный экран?", "where": "home", "preview": {"title": "До отпуска", "value": "27 дней", "sub": "15 января"},
                   "why": "Виджет сам обновляется каждый день."}, None),
-        ("delivery", {"subject": "ozon-0123456-0001", "title": "Следить за заказом на экране?",
+        ("delivery", {"title": "Следить за заказом на экране?", "source": "трекинг Ozon, раз в час",
                       "preview": {"title": "Ozon · 0123456-0001", "value": "В пути", "sub": "Ожидается 23 декабря"},
                       "why": "Обновляю, когда меняется статус; уберу после получения."}, None),
     ],
     "details": [
         ("rate", {"title": "Курс доллара", "value": "90,46", "unit": "₽", "value_label": "ЦБ РФ на 19 декабря",
                   "trend": [92.1, 91.8, 91.2, 90.9, 91.0, 90.6, 90.46], "delta": "−0,15 ₽ за день", "delta_tone": "hint"},
-         "Доллар по ЦБ — 90,46 ₽, за неделю подешевел на 1,6 ₽."),
+         "Доллар по ЦБ — 90,46 ₽, за день −0,15 ₽."),
     ],
 }
 W.QA_VARIANTS = QA_VARIANTS

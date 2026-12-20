@@ -1,27 +1,33 @@
-"""Offers to put something on the person's screen (the ``screen_offer`` template, docs/relay-inline-widgets.md,
-"GenUI integration"): the owner's rule is «своевременно предлагать добавить виджеты на экран, если это реально полезно»,
-never silently, at most once per topic, and a «не надо» is remembered.
+"""Offers to put something on the person's screen (the ``screen_offer`` template, docs/relay-inline-widgets.md §8):
+the owner's rule is «своевременно предлагать добавить виджеты на экран, если это реально полезно», never silently, at
+most once per topic, and a «не надо» is final.
 
-Kept per profile in ``relay_browser/screen_offers.json`` (at most 2000 entries, oldest dropped):
+- **One key per thing, made here** (``offer_key``), never the model's name for it: a currency pair from the currency
+  names or codes in the preview (``fx:USD-RUB``), a tracking or order number (``track:0123456-0001``), a countdown's
+  date (``countdown:01-15``), else the preview's title normalised. The same function keys the tiles already on the
+  Hub and the Home Screen, so "already there" is checked against what is really on the screen.
+- **Memory** in ``relay_browser/screen_offers.json`` (at most 2000 topics, oldest dropped): ``topics`` (topic → the
+  offer posted there: key, post, when) and ``answers`` (person → key → added | declined, when). Refused before
+  posting: a second offer in a topic; a key declined in the last ``DECLINE_DAYS``; a key added in the last
+  ``ADDED_DAYS``; a key whose tile is on the Hub or the Home Screen now.
+- **Answers**: a tap (``act:add`` / ``act:no``, recorded by widget_templates.answer_tap without a model) or words
+  (the model calls ``relay_widget_template(name='screen_offer', data={answer: 'add' | 'no'})``, which marks the card
+  and records it). Closing a card (``closed``) records nothing: it is not a decline.
+- **The answer first, the offer after it**: the card is posted by a background thread once the bot's reply to the
+  turn is in the chat (or after ``AFTER_REPLY_WAIT_S``), so the person reads the answer before the offer.
 
-- ``topics``: topic (the Hermes session key, one per Relay topic) → when an offer was posted there and its subject;
-  a second offer in the same topic is refused;
-- ``answers``: person → subject → {answer: added | declined, at}; a declined subject is not offered again for
-  ``DECLINE_DAYS``, an added one not while it is on the screen (the agent removes the tile; a new offer after
-  ``ADDED_DAYS`` is allowed).
-
-``check`` runs before the tool posts an offer; ``record_offer`` after; ``record_answer`` when the person taps «Не
-надо» (widget_templates.answer_tap, no model) or «Добавить на экран», or when the agent closes an offer they declined
-in words. Everything fails open: a broken file never stops a reply, it only stops remembering.
+Everything fails open: a broken file or an unreachable server never stops a reply; it only stops remembering.
 """
 
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import re
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -29,7 +35,90 @@ logger = logging.getLogger(__name__)
 DECLINE_DAYS = 30
 ADDED_DAYS = 30
 MAX_ENTRIES = 2000
+AFTER_REPLY_WAIT_S = 60.0
 _lock = threading.Lock()
+
+# MARK: the key
+
+CURRENCIES = [  # code, words that name it (lower case, stems for Russian)
+    ("USD", ("usd", "доллар", "dollar", "$")), ("EUR", ("eur", "евро", "euro", "€")),
+    ("CNY", ("cny", "юан", "yuan", "rmb", "¥")), ("GBP", ("gbp", "фунт", "pound", "£")),
+    ("JPY", ("jpy", "иен", "йен", "yen")), ("KZT", ("kzt", "тенге", "tenge", "₸")),
+    ("TRY", ("try", "лир", "lira", "₺")), ("GEL", ("gel", "лари", "lari", "₾")),
+    ("AMD", ("amd", "драм", "dram", "֏")), ("BYN", ("byn", "белорусск",)),
+    ("BTC", ("btc", "биткоин", "биткойн", "bitcoin", "₿")), ("ETH", ("eth", "эфириум", "ethereum")),
+    ("USDT", ("usdt", "tether")), ("RUB", ("rub", "рубл", "ruble", "rouble", "₽")),
+]
+MONTHS = {"январ": 1, "феврал": 2, "март": 3, "апрел": 4, "ма": 5, "июн": 6, "июл": 7, "август": 8, "сентябр": 9,
+          "октябр": 10, "ноябр": 11, "декабр": 12, "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+          "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
+TRACK_RE = re.compile(r"\b([A-Z]{2}\d{9}[A-Z]{2}|\d{5,}(?:-\d{2,})*|[A-Z0-9]{10,})\b")
+
+
+def _currencies(text: str) -> list[str]:
+    found = []
+    for code, words in CURRENCIES:
+        pos = min((i for i in (text.find(w) for w in words) if i >= 0), default=-1)
+        if pos >= 0:
+            found.append((pos, code))
+    codes = [c for _, c in sorted(found)]
+    # The rouble is the quote, not the thing, whenever another currency is named («курс доллара … 90 ₽»).
+    return [c for c in codes if c != "RUB"] + (["RUB"] if "RUB" in codes else [])
+
+
+def _date(text: str) -> str | None:
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", text)
+    if m:
+        return f"{m.group(2)}-{m.group(3)}"
+    m = re.search(r"\b(\d{1,2})[./](\d{1,2})\b", text)
+    if m:
+        return f"{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+    m = re.search(r"\b(\d{1,2})\s+([a-zа-яё]+)", text)
+    if m:
+        for stem, month in MONTHS.items():
+            if m.group(2).startswith(stem) and (len(stem) > 2 or m.group(2) in ("мая", "май")):
+                return f"{month:02d}-{int(m.group(1)):02d}"
+    return None
+
+
+def norm_subject(subject: str) -> str:
+    return re.sub(r"[^a-z0-9а-яё]+", "-", str(subject or "").lower()).strip("-")[:40]
+
+
+def offer_key(data: dict) -> str:
+    """The canonical key of what an offer (or a tile) shows, from its preview and words: the same thing gets the same
+    key however the model names it."""
+    data = data or {}
+    p = data.get("preview") if isinstance(data.get("preview"), dict) else {}
+    raw = " ".join(str(x) for x in (p.get("title"), p.get("sub"), p.get("value"), data.get("title"),
+                                    data.get("subject"), data.get("source")) if x)
+    text = raw.lower()
+    codes = _currencies(text)
+    if codes and not re.search(r"(отпуск|до |countdown|осталось|заказ|order|посылк|parcel)", text):
+        base = codes[0]
+        quote = codes[1] if len(codes) > 1 else ("USD" if base in ("BTC", "ETH", "USDT") and "₽" not in text
+                                                 else "RUB" if base != "RUB" else "USD")
+        return f"fx:{base}-{quote}"
+    track = TRACK_RE.search(raw)
+    if track and re.search(r"(заказ|посылк|order|parcel|трек|track|доставк|delivery|ozon|wildberries|почта|dhl|cdek|"
+                           r"сдэк|ups|fedex)", text):
+        return "track:" + track.group(1).lower()
+    if re.search(r"(до |осталось|отсч|countdown|days? (left|until)|дней|days)", text):
+        date = _date(text)
+        if date:
+            return f"countdown:{date}"
+    return "t:" + norm_subject(p.get("title") or data.get("subject") or data.get("title") or raw)
+
+
+def tile_key(tile: dict) -> str:
+    """The key of a tile already on the screen (a Hub widget or a Home Screen card), from its title and values."""
+    fields = tile.get("fields") if isinstance(tile.get("fields"), dict) else {}
+    return offer_key({"preview": {"title": tile.get("title") or "", "value": tile.get("line") or fields.get("value"),
+                                  "sub": " ".join(str(v) for v in fields.values() if isinstance(v, (str, int, float)))},
+                      "subject": tile.get("slug")})
+
+
+# MARK: memory
 
 
 def _file() -> Path | None:
@@ -67,10 +156,6 @@ def _save(state: dict) -> None:
         logger.info("relay_browser: screen_offers.json not written: %s", e)
 
 
-def norm_subject(subject: str) -> str:
-    return re.sub(r"[^a-z0-9а-яё]+", "-", str(subject or "").lower()).strip("-")[:40]
-
-
 def _where() -> tuple[str, str]:
     """(person, topic) of the current turn: the Mattermost person and the session key (one per topic)."""
     from . import _session, _target
@@ -80,57 +165,93 @@ def _where() -> tuple[str, str]:
     return person, topic
 
 
-def check(subject: str) -> dict | None:
+def on_screen() -> list[dict]:
+    """The person's Hub tiles and Home Screen cards now, each with its key (best effort: [] when unreachable)."""
+    out = []
+    try:
+        from . import hub
+        for w in json.loads(hub.relay_hub_list({})).get("widgets") or []:
+            out.append({"where": "hub", "title": w.get("title"), "key": tile_key(w)})
+    except Exception as e:
+        logger.info("relay_browser: Hub list for an offer failed: %s", e)
+    try:
+        from . import home_widgets
+        for c in json.loads(home_widgets.relay_home_widget_list({})).get("cards") or []:
+            out.append({"where": "home", "title": c.get("title"), "key": tile_key(c)})
+    except Exception as e:
+        logger.info("relay_browser: Home Screen list for an offer failed: %s", e)
+    return out
+
+
+def check(data: dict, live: bool = True) -> dict | None:
     """None when an offer may be posted now, else a refusal for the tool's result."""
     try:
         person, topic = _where()
-        key = norm_subject(subject)
+        key = offer_key(data)
         with _lock:
             state = _load()
         seen = state["topics"].get(topic) if topic else None
         if seen:
-            return {"ok": False, "error": "already_offered",
-                    "detail": f"You already offered to put something on the screen in this topic ({seen.get('subject')}). "
-                              "One offer per topic: answer in text and do not offer again here."}
+            return {"ok": False, "error": "already_offered", "key": key,
+                    "detail": "You already offered to put something on the screen in this topic. One offer per "
+                              "topic: answer in text and do not offer again here."}
         answer = (state["answers"].get(person) or {}).get(key) if person else None
         if answer:
             age_days = (time.time() - float(answer.get("at") or 0)) / 86400
             if answer.get("answer") == "declined" and age_days < DECLINE_DAYS:
-                return {"ok": False, "error": "declined_before",
-                        "detail": f"They said «не надо» to {key!r} {int(age_days)} day(s) ago: do not offer it again "
-                                  "and do not mention it."}
+                return {"ok": False, "error": "declined_before", "key": key,
+                        "detail": f"They said «не надо» to this ({key}) {int(age_days)} day(s) ago: do not offer it "
+                                  "again and do not mention it."}
             if answer.get("answer") == "added" and age_days < ADDED_DAYS:
-                return {"ok": False, "error": "already_on_screen",
-                        "detail": f"{key!r} is already on their screen (added {int(age_days)} day(s) ago): update that "
-                                  "tile or widget instead of offering it again."}
+                return {"ok": False, "error": "already_on_screen", "key": key,
+                        "detail": f"This ({key}) is already on their screen: update that tile instead of offering it."}
+        if live:
+            for tile in on_screen():
+                if tile["key"] == key:
+                    return {"ok": False, "error": "already_on_screen", "key": key, "tile": tile,
+                            "detail": f"«{tile['title']}» is already on their {'Hub' if tile['where'] == 'hub' else 'Home Screen'}: "
+                                      "do not offer it; update that tile if it needs it."}
         return None
     except Exception as e:  # never stop a reply over the memory
         logger.info("relay_browser: screen offer check failed: %s", e)
         return None
 
 
-def record_offer(subject: str, post_id: str = "") -> None:
+def record_offer(key: str, post_id: str = "", topic: str | None = None, person: str | None = None) -> None:
     try:
-        person, topic = _where()
+        if topic is None or person is None:
+            person, topic = _where()
         if not topic:
             return
         with _lock:
             state = _load()
-            state["topics"][topic] = {"at": time.time(), "subject": norm_subject(subject), "post": post_id,
-                                      "person": person}
+            entry = dict(state["topics"].get(topic) or {}, at=time.time(), key=key, person=person)
+            if post_id:
+                entry["post"] = post_id
+            state["topics"][topic] = entry
             _save(state)
     except Exception as e:
         logger.info("relay_browser: screen offer not recorded: %s", e)
 
 
-def record_answer(subject: str, person: str, answer: str) -> None:
+def topic_offer() -> dict | None:
+    """The offer posted in the current topic: {key, post?, at}."""
+    try:
+        _, topic = _where()
+        with _lock:
+            return (_load()["topics"].get(topic) or None) if topic else None
+    except Exception:
+        return None
+
+
+def record_answer(key: str, person: str, answer: str) -> None:
     """answer: added | declined."""
     try:
-        if not person or answer not in ("added", "declined"):
+        if not person or answer not in ("added", "declined") or not key:
             return
         with _lock:
             state = _load()
-            state["answers"].setdefault(person, {})[norm_subject(subject)] = {"answer": answer, "at": time.time()}
+            state["answers"].setdefault(person, {})[key] = {"answer": answer, "at": time.time()}
             _save(state)
     except Exception as e:
         logger.info("relay_browser: screen offer answer not recorded: %s", e)
@@ -139,3 +260,60 @@ def record_answer(subject: str, person: str, answer: str) -> None:
 def answers_of(person: str) -> dict:
     with _lock:
         return dict(_load()["answers"].get(person) or {})
+
+
+# MARK: the answer first, the offer after it
+
+
+def _reply_seen(since_ms: int) -> bool:
+    """Whether the bot posted a text reply (not a card, not a progress line) in this chat since ``since_ms``."""
+    from . import PLUGIN_ROOT, _credentials, _request, _target  # noqa: F401
+    base, token = _credentials()
+    _, channel, _ = _target()
+    if not (base and token and channel):
+        return True
+    status, me = _request("GET", f"{base}/api/v4/users/me", token, None, timeout_s=5)
+    status2, posts = _request("GET", f"{base}/api/v4/channels/{channel}/posts?"
+                                     + urllib.parse.urlencode({"since": since_ms}), token, None, timeout_s=5)
+    if status != 200 or status2 != 200 or not isinstance(posts, dict):
+        return False
+    bot = (me or {}).get("id")
+    for p in (posts.get("posts") or {}).values():
+        props = p.get("props") or {}
+        if (p.get("user_id") == bot and int(p.get("create_at") or 0) >= since_ms and (p.get("message") or "").strip()
+                and "relay_widget" not in props and "relay_progress" not in props and not p.get("type")):
+            return True
+    return False
+
+
+def post_after_reply(post_args: dict, key: str, wait_s: float = AFTER_REPLY_WAIT_S) -> None:
+    """Posts the offer card once the turn's reply is in the chat (or after ``wait_s``), on a thread that keeps this
+    turn's session (contextvars), and records the post on the topic's offer."""
+    since_ms = int(time.time() * 1000) - 500
+    person, topic = _where()
+    ctx = contextvars.copy_context()
+
+    def run():
+        try:
+            deadline = time.time() + wait_s
+            time.sleep(1.0)
+            while time.time() < deadline:
+                try:
+                    if _reply_seen(since_ms):
+                        break
+                except Exception as e:
+                    logger.info("relay_browser: waiting for the reply failed: %s", e)
+                    break
+                time.sleep(1.0)
+            time.sleep(0.6)  # after the reply, not beside it
+            from . import widgets
+            result = widgets.relay_widget_post(dict(post_args, snapshot=False, _report=False))
+            parsed = json.loads(result) if isinstance(result, str) else {}
+            if parsed.get("post_id"):
+                record_offer(key, parsed["post_id"], topic, person)
+            else:
+                logger.info("relay_browser: the offer card was not posted: %s", str(result)[:200])
+        except Exception as e:
+            logger.warning("relay_browser: posting the offer after the reply failed: %s", e)
+
+    threading.Thread(target=lambda: ctx.run(run), name="relay-screen-offer", daemon=True).start()

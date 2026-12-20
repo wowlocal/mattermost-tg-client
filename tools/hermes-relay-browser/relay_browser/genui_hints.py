@@ -58,9 +58,8 @@ HINTS = {
                 "with a receipt card: relay_widget_template intent act-done, data {title: what was done in the past "
                 "tense, value?: the key value, rows: [{label, value}] with the values from this result, time?, ref?, "
                 "actions: [{id: 'edit', label: 'Изменить'}, {id: 'undo', label: 'Отменить'}] whenever it can be "
-                "changed or undone (a reminder, a setting, a tile)}; leave the caption out (the card makes it); then "
-                "at most one short line with what the card does not say. A bare «Готово» or a text-only summary is "
-                "not a receipt (ACT-1)."),
+                "changed or undone (a reminder, a setting, a tile)}; no caption. Your reply is the answer in a "
+                "sentence, not the rows again. A bare «Готово» or a text-only summary is not a receipt (ACT-1)."),
     "error": ("This failed. If you cannot fix it now, tell the person plainly with an error card: relay_widget_template "
               "intent failure, data {title: what did not work, not_done: what did NOT happen, reason: why in plain "
               "words, next: what they or you can do}; status unknown (and no retry button) when the outcome is "

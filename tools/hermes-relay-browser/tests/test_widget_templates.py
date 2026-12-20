@@ -547,12 +547,13 @@ class NoSilenceAfterWidgetTests(unittest.TestCase):
         with mock.patch.object(widgets, "relay_widget_post", lambda a, **k: json.dumps({"ok": True, "post_id": POST})):
             out = json.loads(T.relay_widget_template({"name": "steps", "data": T.TEMPLATES["steps"].example,
                                                       "caption": "Four taps add the widget."}))
-        self.assertIn("Still reply, in one short line", out["note"])
+        self.assertIn("Your reply is the answer", out["note"])  # GENU-005: no forced filler line
+        self.assertIn("Not a bare [SILENT]", out["note"])
         self._assert_never_asks_for_silence(out["note"], "note")
         self.assertNotRegex(out["note"], r"(?i)(or|answer|reply)( exactly)? \[SILENT\] when")
 
     def test_the_turn_hint_asks_for_a_line(self):
-        self.assertIn("reply in one short line", T.SHOW_HINT)
+        self.assertIn("your reply adds only what the card lacks", T.SHOW_HINT)
         self._assert_never_asks_for_silence(T.SHOW_HINT, "hint")
         self.assertNotIn("reply [SILENT] or", T.SHOW_HINT)
 
@@ -685,7 +686,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(ctx.tools["relay_widget_template"].schema["parameters"]["properties"]["name"]["enum"],
                          list(T.TEMPLATES))
         manifest = (PLUGIN_DIR / "plugin.yaml").read_text()
-        self.assertIn("version: 0.29.1", manifest)
+        self.assertIn("version: 0.29.2", manifest)
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())
@@ -729,7 +730,7 @@ class ToolTests(unittest.TestCase):
         self.assertFalse(seen["thread"])
         self.assertNotIn("queries", seen)
         self.assertEqual(out["note"], T.TEMPLATE_NOTE)
-        self.assertIn("one short line", out["note"])
+        self.assertIn("Your reply is the answer", out["note"])
 
     def test_choice_post_carries_its_handler(self):
         seen = {}

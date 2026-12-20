@@ -34,7 +34,7 @@ unless they ask to see it. If they ask for text, give text. One widget per reply
 | A reminder set, then "Готово, напомню" | A `receipt` with the time, the text and Undo |
 | "Напишите да, и я отправлю" | A `confirm` with the recipient and the text, then act on `act:confirm` |
 | "Какой вариант: 1, 2 или 3?" in text | `choice` or `quick_replies` |
-| A widget, then a reply that lists its rows again | The caption says the conclusion; the reply adds one short line: a next step or a question |
+| A widget, then a reply that lists its rows again | The caption (or the reply) says the conclusion; the card holds the rows |
 | A widget, then `[SILENT]` (or no reply) | One short line: a bare `[SILENT]` on a person's message posts an error |
 | "Here it is:" as the caption | "Notes moved into the app list and Water is new." |
 | Made-up numbers to fill a chart | Only values you read, ran or were told |
@@ -42,13 +42,17 @@ unless they ask to see it. If they ask for text, give text. One widget per reply
 
 ## 2. Caption and reply
 
-- **The caption is your conclusion, in one sentence.** It shows under the widget, in the chat list, in search and in
-  clients that draw no widgets. Static templates refuse a missing caption or one that only repeats the title. Live
-  templates (progress, choice) keep their title or question, because a caption cannot change later.
-- **Your reply does not repeat the caption or the rows.** Say only what the widget does not: the next step, or one
-  question, in one short line. Always write that line: on a person's message a bare `[SILENT]` makes Hermes post a
-  "returned only a silence marker" error instead, and an empty reply a "no response" error. `[SILENT]` is only for
-  injected turns (a widget tap, an app event).
+- **Data and explanation cards: the caption is your conclusion, in one sentence.** It shows under the card, in the
+  chat list, in search and in clients that draw no widgets. Those templates refuse a missing caption or one that only
+  repeats the title.
+- **Action cards (receipt, confirm, error, status, proactive, screen offer, quick replies): no caption.** The card's
+  headline becomes the caption and the card leaves it out, so it reads once. Quick replies never repeat their chips
+  as text.
+- **Your reply is the answer**, in a sentence («Напомню сегодня в 23:30», «В Хабе 4 плитки»), not the card's rows,
+  caption or buttons again. Not a bare `[SILENT]`: on a person's message Hermes posts a "returned only a silence
+  marker" error instead. `[SILENT]` is only for injected turns (a widget tap, an app event).
+- **Messages to other people** go only through `relay_message_send(to, text)`: it shows the person a confirm card
+  and sends on their tap (call it again with `confirm_post_id`); scripts with the bot's token are refused.
 
 ## 3. Which template
 
@@ -162,11 +166,17 @@ the content, put the gist in the caption.
 
 ## 8. Offering a widget on the screen
 
-When the conversation shows they will keep checking something (a rate or a price "по несколько раз в день", a
-delivery they follow, a countdown, a job that runs, a score), answer first, then offer once with `screen_offer`:
-the preview is what the tile shows now, `why` says how it stays current and when it goes. Not for one-off answers,
-not for things they did not show they follow, not twice in a topic; a «Не надо» (a tap or words) is remembered and
-the tool refuses the subject again. A Home Screen widget is seen without unlocking the phone: never balances,
-debts, health results or other private values there (MOD-3); those go to the Hub. On `act:add`: post it with `relay_hub_post` (with `expires_in`, or `permanent`
-when it has no natural end) or `relay_home_widget_post` for the Home Screen, then a `receipt`. On `act:no`: nothing
-more about it. Declined in words: close the card (`data={"closed": "Не надо"}`), which also remembers it.
+When the conversation shows they will keep checking something that can stay current on the screen (a rate or a
+price you can re-read, a countdown, a job you poll, a delivery with a tracking source), answer, then offer once with
+`screen_offer {preview: {title, value, sub?}, where?, why?, source?}`. Your reply is the answer itself (the value,
+the fact); the card goes out right after it, with the question «Показывать «…» на экране?» made from the preview.
+Not for one-off answers, not for a value that would never change on the tile (a delivery you know only from their
+words: offer a reminder on the day instead), not twice in a topic.
+
+The plugin keys the offer itself (a currency pair, a tracking number, a date; never your name for it) and refuses it
+when that thing is already on their Hub or Home Screen, was added, or was declined in the last 30 days. A Home Screen
+widget is seen without unlocking the phone: never balances, debts, health results or other private values there
+(MOD-3); those go to the Hub. On `act:add`, or a yes in words (first `relay_widget_template(name='screen_offer',
+data={answer: 'add'})`, which marks the card), post it with `relay_hub_post` (with `expires_in`, or `permanent` when
+it has no natural end) or `relay_home_widget_post`, then a `receipt`. On `act:no`, or a no in words
+(`data={answer: 'no'}`), nothing more about it. Closing a card with `closed` records nothing: it is not a decline.

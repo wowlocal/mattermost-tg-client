@@ -41,8 +41,19 @@ def strip_html(s):
 
 
 def buttons_of(widget):
+    """The card's button labels: from its action list (the live buttons are drawn by a script, so the HTML holds a
+    template string, not labels), else from static <button>s."""
     html = widget.get("html") or ""
-    labels = [strip_html(m) for m in re.findall(r"<button\b[^>]*>(.*?)</button>", html, flags=re.S | re.I)]
+    labels = []
+    m = re.search(r"var A=(\[.*?\]),AW=", html, flags=re.S)
+    if m:
+        try:
+            labels = [a.get("label") for a in json.loads(m.group(1)) if a.get("label")]
+        except ValueError:
+            labels = []
+    if not labels:
+        labels = [strip_html(x) for x in re.findall(r"<button\b[^>]*>(.*?)</button>", html, flags=re.S | re.I)
+                  if "+ae(" not in x and "'+" not in x]
     state = {}
     try:
         state = json.loads(widget.get("public_data") or "{}")
