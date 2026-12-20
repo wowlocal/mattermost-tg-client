@@ -948,6 +948,9 @@ def normalize(name: str, data: dict) -> tuple[dict, list[str]]:
             accepted.append("value/label → preview")
         if isinstance(data.get("where"), str):
             data["where"] = WHERE.get(data["where"].strip().lower(), data["where"])
+        if isinstance(data.get("source"), dict):  # v7: {"kind": "countdown", "date": "2027-01-15"}
+            data["source"] = ", ".join(f"{v}" for v in data["source"].values() if v not in (None, ""))[:120]
+            accepted.append("source {…} → text")
     if name in ("receipt", "error", "status", "confirm") and isinstance(data.get("rows"), dict):
         data["rows"] = [{"label": str(k), "value": v} for k, v in data["rows"].items()]
         accepted.append("rows {label: value} → [{label, value}]")
