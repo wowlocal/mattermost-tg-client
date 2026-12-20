@@ -30,6 +30,9 @@ META = {
 def theme(q, night):
     """Telegram's night mode through the agent-control command (SEED), as address-bar-dark-theme does."""
     if night is None:
+        # Day first (the night mode is refused once auto-night is «system»), else the lane stays in night colours
+        # after the run while iOS is light.
+        q.seed("ui", action="ui_settings_set", args={"id": "appearance.night_mode", "value": False}, timeout=25)
         q.seed("ui", action="ui_settings_set", args={"id": "appearance.auto_night", "value": "system"}, timeout=25)
         return
     q.seed("ui", action="ui_settings_set", args={"id": "appearance.auto_night", "value": "off"}, timeout=25)
