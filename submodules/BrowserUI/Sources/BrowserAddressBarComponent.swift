@@ -13,6 +13,19 @@ import GlassBackgroundComponent
 import GlassBarButtonComponent
 import EdgeEffect
 
+/// rc-3 BROW-077: the night theme's glass of Relay's bottom bar (the address capsule and ⌄ ‹ ⧉ ⋯), or nil in the day
+/// theme. Telegram keeps dark glass dark over light content by clamping the luma its backdrop samples
+/// (GlassBackgroundView's lumaMin/lumaMax). On iOS 27 UIGlassEffect adapts in the render server, with no backdrop view
+/// in the app for that hook to reach, so over a light web page the bar went a light grey under the theme's white
+/// glyphs and looked disabled. Tinting the glass with Telegram's own dark glass panel fill (GlassBackgroundView's
+/// legacy `.panel` fill in the night theme) keeps it dark over any page, as over the start page.
+func relayBarGlassTint(_ theme: PresentationTheme) -> UIColor? {
+    guard theme.overallDarkAppearance else {
+        return nil
+    }
+    return UIColor(white: 0.11, alpha: 0.85)
+}
+
 final class AddressBarContentComponent: Component {
     public typealias EnvironmentType = BrowserNavigationBarEnvironment
     
@@ -445,7 +458,14 @@ final class AddressBarContentComponent: Component {
             if isActiveWithText && !isTablet {
                 backgroundSize.width -= cancelSize.width + cancelButtonSpacing + 4.0
             }
-            self.backgroundView.update(size: backgroundSize, cornerRadius: backgroundSize.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: transition)
+            // rc-3 BROW-077: in Relay's bottom bar the night theme's capsule is tinted glass (see relayBarGlassTint).
+            let backgroundTint: GlassBackgroundView.TintColor
+            if self.component?.showsLock == true, let tint = relayBarGlassTint(theme) {
+                backgroundTint = .init(kind: .custom(style: .default, color: tint))
+            } else {
+                backgroundTint = .init(kind: .panel)
+            }
+            self.backgroundView.update(size: backgroundSize, cornerRadius: backgroundSize.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: backgroundTint, isInteractive: true, transition: transition)
 
             
             var backgroundFrame = CGRect(origin: CGPoint(x: floor((size.width - backgroundSize.width) / 2.0), y: topInset), size: backgroundSize)

@@ -523,6 +523,8 @@ final class RelayBrowserBottomBarComponent: Component {
             let sideInset = RelayBrowserBottomBarComponent.sideInset
             let spacing = RelayBrowserBottomBarComponent.spacing
             let textColor = component.theme.chat.inputPanel.panelControlColor
+            // rc-3 BROW-077: the night theme's buttons are tinted glass, as the address capsule (relayBarGlassTint).
+            let nightTint = relayBarGlassTint(component.theme)
             let performAction = component.performAction
 
             // The row: 6 pt under the bar's top edge; the capsule, collapsed, reaches into the home indicator's area.
@@ -570,9 +572,9 @@ final class RelayBrowserBottomBarComponent: Component {
                     transition: transition,
                     component: AnyComponent(GlassBarButtonComponent(
                         size: CGSize(width: buttonSize, height: buttonSize),
-                        backgroundColor: nil,
+                        backgroundColor: nightTint,
                         isDark: component.theme.overallDarkAppearance,
-                        state: .glass,
+                        state: nightTint != nil ? .tintedGlass : .glass,
                         component: AnyComponentWithIdentity(id: "minimize", component: AnyComponent(
                             BundleIconComponent(name: "Instant View/MinimizeArrow", tintColor: textColor)
                         )),
@@ -605,9 +607,9 @@ final class RelayBrowserBottomBarComponent: Component {
                 transition: transition,
                 component: AnyComponent(GlassBarButtonComponent(
                     size: CGSize(width: buttonSize, height: buttonSize),
-                    backgroundColor: nil,
+                    backgroundColor: nightTint,
                     isDark: component.theme.overallDarkAppearance,
-                    state: .glass,
+                    state: nightTint != nil ? .tintedGlass : .glass,
                     component: AnyComponentWithIdentity(id: "back", component: AnyComponent(
                         BundleIconComponent(name: "Navigation/Back", tintColor: canGoBack ? textColor : textColor.withAlphaComponent(0.4))
                     )),
@@ -632,9 +634,9 @@ final class RelayBrowserBottomBarComponent: Component {
                 transition: transition,
                 component: AnyComponent(GlassBarButtonComponent(
                     size: CGSize(width: buttonSize, height: buttonSize),
-                    backgroundColor: nil,
+                    backgroundColor: nightTint,
                     isDark: component.theme.overallDarkAppearance,
-                    state: .glass,
+                    state: nightTint != nil ? .tintedGlass : .glass,
                     component: AnyComponentWithIdentity(id: "more", component: AnyComponent(
                         LottieComponent(
                             content: LottieComponent.AppBundleContent(name: "anim_morewide"),
@@ -663,9 +665,9 @@ final class RelayBrowserBottomBarComponent: Component {
                     transition: transition,
                     component: AnyComponent(GlassBarButtonComponent(
                         size: CGSize(width: buttonSize, height: buttonSize),
-                        backgroundColor: nil,
+                        backgroundColor: nightTint,
                         isDark: component.theme.overallDarkAppearance,
-                        state: .glass,
+                        state: nightTint != nil ? .tintedGlass : .glass,
                         component: AnyComponentWithIdentity(id: "tabs", component: AnyComponent(
                             Image(
                                 image: component.tabCount > 0 ? relayTabCountIcon(component.tabCount) : UIImage(systemName: "square.on.square", withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.0, weight: .medium))?.withRenderingMode(.alwaysTemplate),
