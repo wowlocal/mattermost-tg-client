@@ -211,6 +211,7 @@ _W: dict[str, tuple[str, str]] = {
     "relevance": ("Настраиваю, когда показывать виджет", "Setting when a widget shows"),
     "widget": ("Готовлю виджет", "Making a widget"),
     "widget_state": ("Смотрю состояние виджета", "Reading a widget's state"),
+    "message_send": ("Готовлю сообщение", "Preparing a message"),
     "template_table": ("Собираю таблицу", "Making a table"),
     "template_chart": ("Рисую график", "Drawing a chart"),
     "template_steps": ("Пишу пошаговую инструкцию", "Writing the steps"),
@@ -456,6 +457,8 @@ def phrase(tool: str, args: dict | None, lang: str = "en", labels: dict | None =
         return out("widget", "widget")
     if tool == "relay_widget_state":
         return out("widget_state", "widget")
+    if tool == "relay_message_send":
+        return out("message_send", "widget")
     if tool in ("relay_widget_template", "relay_widget_templates"):
         kind = str(args.get("name") or args.get("template") or "")
         key = {"table": "template_table", "chart": "template_chart", "steps": "template_steps"}.get(kind, "template_")

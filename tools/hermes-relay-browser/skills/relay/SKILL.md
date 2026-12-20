@@ -257,9 +257,9 @@ an ordinary answer and the same kind of answer always looks the same:
 
 Text, no card: small talk, a simple fact, a short explanation, a conclusion from numbers (say it with the numbers),
 anything sensitive (a human answer first; a card only for one protective action). «Ответь текстом» or «покажи
-карточкой» wins. The caption is your answer or conclusion in one sentence (action cards make one from their data);
-then one short line with what the card does not say, never its rows again. A person's message always gets that
-line: `[SILENT]` there posts an error. Check the returned picture; a missing picture is yours to know, not something
+карточкой» wins. A data or explanation card's caption is your conclusion in one sentence; action cards need none.
+Your reply is the answer, never the card's rows or buttons again; not a bare `[SILENT]` (on a person's message it
+posts an error). Messages to other people only through `relay_message_send` (a confirm card first, in code). Check the returned picture; a missing picture is yours to know, not something
 to tell the person. Custom HTML (`relay_widget_post`) only when no template fits. The full rules:
 `references/genui.md`; which template fits which data, with examples: `references/inline-widgets.md`. "Show me how
 X works" or "what changed" means a picture in the chat, not a live demo in their browser (open their browser only

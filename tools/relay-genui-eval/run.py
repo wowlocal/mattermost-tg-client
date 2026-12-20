@@ -172,16 +172,19 @@ def turn_posts(env, root, since_ms, tools, texts, seen):
     """The bot's posts of this turn: in the topic's thread, or flat in the DM (reply mode off) when a tool result
     names the post or the post is one of the turn's texts (so parallel cases do not take each other's posts)."""
     out = {p["id"]: p for p in thread_posts(env, root) if p["user_id"] == env.bot_id and p["id"] not in seen}
-    named = set()
+    named, captions = set(), set()
     for t in tools:
         named.update(re.findall(r'"post_id"\s*:\s*"([a-z0-9]{26})"', t.get("result") or ""))
+        # A card posted after the reply (a screen offer) is known by its caption in the tool's result.
+        captions.update(re.findall(r'"caption"\s*:\s*"([^"]{6,})"', t.get("result") or ""))
     norm = lambda x: re.sub(r"\s+", " ", x or "").strip()
     wanted = {norm(x) for x in texts}
     _, chan, _ = http("GET", f"/api/v4/channels/{env.channel}/posts?since={since_ms}", env.person_token)
     for p in (chan.get("posts") or {}).values():
         if p["user_id"] != env.bot_id or p["id"] in seen or p["id"] in out:
             continue
-        if p["id"] in named or (norm(p.get("message")) and norm(p.get("message")) in wanted):
+        if p["id"] in named or (norm(p.get("message")) and norm(p.get("message")) in wanted) or \
+                ((p.get("props") or {}).get("relay_widget") and norm(p.get("message")) in {norm(c) for c in captions}):
             out[p["id"]] = p
     return sorted(out.values(), key=lambda p: p["create_at"])
 
@@ -209,6 +212,14 @@ def resolve_tap(widget, wanted):
         pass
     wanted_l = wanted.lower()
     html = widget.get("html", "")
+    m = re.search(r"var A=(\[.*?\]),AW=", html, flags=re.S)  # an action card's buttons: [{id, label}]
+    if m:
+        try:
+            for a in json.loads(m.group(1)):
+                if wanted_l in str(a.get("label", "")).lower() or wanted_l == str(a.get("id", "")).lower():
+                    return "act:" + str(a["id"])
+        except ValueError:
+            pass
     # Options and buttons as the templates carry them: state "o" = [[id, label...]], "a" = action ids.
     for o in state.get("o") or []:
         if isinstance(o, list) and o and (str(o[0]).lower() == wanted_l or
@@ -234,6 +245,8 @@ def resolve_tap(widget, wanted):
 
 
 def run_case(env, case, out_dir):
+    for step in case.get("setup") or []:  # preconditions (offers.yaml): run in the person's chat as the bot
+        SETUPS[step](env)
     record = {"id": case["id"], "type": case.get("type"), "expect": case.get("expect"), "lang": case.get("lang", "ru"),
               "offer": case.get("offer"), "group": case.get("group"), "turns": []}
     root, session, last_row = "", None, 0
@@ -244,11 +257,21 @@ def run_case(env, case, out_dir):
         entry = {"i": i}
         widgets, data = [], None
         if "tap" in turn:
-            widgets = [w for w in (widget_of(p) for p in thread_posts(env, root)) if w and w.get("allow_queries")]
+            # The cards this case's bot posted so far (flat in the DM or in the thread), freshest state from the server.
+            seen_cards = [p["widget"]["post_id"] for e in record["turns"] for p in e.get("bot_posts", [])
+                          if p.get("widget") and p["widget"].get("allow_queries")]
+            widgets = []
+            for pid in seen_cards:
+                _, fresh, _ = http("GET", f"/api/v4/posts/{pid}", env.person_token)
+                w = widget_of(fresh) if isinstance(fresh, dict) and fresh.get("id") else None
+                if w:
+                    widgets.append(w)
             data = resolve_tap(widgets[-1], str(turn["tap"])) if widgets else None
             if not data and turn.get("or_say"):
                 entry["tap_fallback"] = f"no widget option to tap for {turn['tap']!r}: wrote instead"
                 turn = {"say": turn["or_say"]}
+        if turn.get("new_topic") and "say" in turn:
+            root, last_row = "", 0  # a new topic: a new root, its own session
         if "say" in turn:
             if not root:
                 # The topic's root: a typed post the gateway ignores (Mattermost adapter: posts with a type are
@@ -311,6 +334,28 @@ def run_case(env, case, out_dir):
     log(f"  {case['id']}: {record['seconds']} s, tools: " +
         ", ".join(t["name"] for e in record["turns"] for t in e.get("tools", [])))
     return record
+
+
+def _bot_tools(env):
+    """The plugin's own tools aimed at this person's chat (setups only), in a scratch Hermes home."""
+    import tempfile
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "tools", "hermes-relay-browser"))
+    os.environ.update({"RELAY_BROWSER_MM_URL": SERVER, "RELAY_BROWSER_MM_TOKEN": env_value(os.path.join(PROFILE, ".env"),
+                                                                                             "MATTERMOST_TOKEN"),
+                       "RELAY_BROWSER_USER_ID": env.person_id, "RELAY_BROWSER_CHANNEL_ID": env.channel,
+                       "HERMES_HOME": tempfile.mkdtemp(prefix="relay-eval-setup-")})
+    from relay_browser import hub
+    return hub
+
+
+def _setup_hub_cny(env):
+    hub = _bot_tools(env)
+    print("  setup:", hub.relay_hub_post({"slug": "cny-rub", "title": "Юань · ЦБ", "template": "stat",
+                                          "fields": {"value": "12,10", "unit": "₽", "caption": "ЦБ РФ"},
+                                          "expires_in": 7200})[:120], flush=True)
+
+
+SETUPS = {"hub_cny": _setup_hub_cny}
 
 
 def load_cases(path):

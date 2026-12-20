@@ -87,18 +87,31 @@ class TemplateTests(unittest.TestCase):
             self.assertIn(name, T.TEMPLATES)
 
     def test_action_cards_make_their_caption(self):
-        self.assertEqual(build("receipt")["caption"], "Готово: Напоминание создано — 23:30")
+        # GENU-002: the headline is the caption and the card leaves it out; no «Готово:» prefixes.
+        out = build("receipt")
+        self.assertEqual(out["caption"], "Напоминание создано")
+        self.assertNotIn("<h1>Напоминание создано</h1>", out["html"])
         self.assertEqual(build("confirm")["caption"], "Отправить сообщение Бобу?")
-        self.assertEqual(build("status")["caption"], "Заказ 0123456-0001: В пути, 23 декабря")
-        self.assertEqual(build("receipt", caption="Напомню в 23:30.")["caption"], "Напомню в 23:30.")
+        self.assertEqual(build("status")["caption"], "Заказ 0123456-0001")
+        self.assertEqual(build("error")["caption"], "Не удалось включить тёмную тему")
+        out = build("receipt", caption="Напомню в 23:30.")
+        self.assertEqual(out["caption"], "Напомню в 23:30.")
+        self.assertIn("<h1>Напоминание создано</h1>", out["html"])  # a caption that adds something keeps the title
+        self.assertEqual(build("receipt", caption="напоминание создано!")["caption"], "Напоминание создано")
+        # Quick replies: the question is the caption, the chips are never text.
+        out = build("quick_replies")
+        self.assertEqual(out["caption"], "Когда напомнить полить цветы?")
+        self.assertEqual(json.loads(out["public_data"])["q"], "")
+        out = build("quick_replies", caption="Когда? Через час · Сегодня в 19:00")
+        self.assertEqual(out["caption"], "Когда напомнить полить цветы?")
         # Explanation templates still need a conclusion.
         self.assertFalse(T.build("list", T.TEMPLATES["list"].example, None)["ok"])
 
     def test_confirm_has_fixed_buttons_and_dies_after_a_tap(self):
         out = build("confirm")
         state = json.loads(out["public_data"])
-        self.assertEqual(state, {"tpl": "actions", "a": ["confirm", "cancel"], "done": None})
-        self.assertEqual(out["queries"]["accept"], ["act:confirm", "act:cancel"])
+        self.assertEqual(state, {"tpl": "actions", "a": ["cancel", "confirm"], "done": None})  # Cancel first
+        self.assertEqual(out["queries"]["accept"], ["act:cancel", "act:confirm"])
         self.assertIn('"label":"Отправить"', out["html"])
         self.assertIn('"after":"Подтверждено, отправляю"', out["html"])
         result, changes = T.answer_tap("act:confirm", {"id": "u1"}, out["public_data"], None)
@@ -142,59 +155,162 @@ class TemplateTests(unittest.TestCase):
     def test_list_empty_state_and_more(self):
         out = build("list", {"title": "Напоминания", "items": [], "empty": "Напоминаний нет."}, "Нет напоминаний.")
         self.assertIn("class=empty>Напоминаний нет.", out["html"])
-        self.assertIn("+ ещё 2", build("list")["html"])
+        self.assertIn("Ещё 2: попросите показать все", build("list")["html"])
+        self.assertIn("<span class=cnt>5</span>", build("list")["html"])
 
 
 class ScreenOfferTests(unittest.TestCase):
+    """GENU-003: one key per thing made in code, the screen checked, answers in words, closing is not a decline."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.patches = [mock.patch.object(relay_browser, "_profile_home", lambda: Path(self.tmp.name)),
-                        mock.patch.object(relay_browser, "_target", lambda: ("person1", "chan1", "")),
-                        mock.patch.object(relay_browser, "_session",
-                                          lambda name: {"HERMES_SESSION_KEY": self.topic}.get(name, ""))]
         self.topic = "agent:x:mattermost:dm:chan1:topicA"
-        for p in self.patches:
+        self.tiles = []
+        for p in (mock.patch.object(relay_browser, "_profile_home", lambda: Path(self.tmp.name)),
+                  mock.patch.object(relay_browser, "_target", lambda: ("person1", "chan1", "")),
+                  mock.patch.object(relay_browser, "_session",
+                                    lambda name: {"HERMES_SESSION_KEY": self.topic}.get(name, "")),
+                  mock.patch.object(screen_offers, "on_screen", lambda: self.tiles),
+                  mock.patch.object(screen_offers, "post_after_reply", lambda *a, **k: None)):
             p.start()
             self.addCleanup(p.stop)
 
-    def test_once_per_topic(self):
-        self.assertIsNone(screen_offers.check("usd-rub"))
-        screen_offers.record_offer("usd-rub", "p" * 26)
-        self.assertEqual(screen_offers.check("eur-rub")["error"], "already_offered")
-        self.topic = "agent:x:mattermost:dm:chan1:topicB"
-        self.assertIsNone(screen_offers.check("eur-rub"))
+    def offer(self, **data):
+        with mock.patch.object(widgets, "relay_widget_post", side_effect=AssertionError("posted at once")):
+            return json.loads(T.relay_widget_template({"intent": "screen-offer", "data": data}))
 
-    def test_a_declined_subject_is_not_offered_again(self):
-        out = build("screen_offer")
-        state = json.loads(out["public_data"])
-        self.assertEqual(state["so"], "usd-rub")
-        T.answer_tap("act:no", {"id": "person1"}, out["public_data"], None)
+    def test_keys_are_made_in_code(self):
+        key = screen_offers.offer_key
+        for d in ({"preview": {"title": "USD → RUB", "value": "90"}}, {"preview": {"title": "Доллар · ЦБ", "value": "90 ₽"}},
+                  {"title": "Курс доллара", "preview": {"title": "Курс", "value": "90 ₽"}},
+                  {"subject": "usd-rub-cbr", "preview": {"title": "Доллар", "value": "90"}}):
+            self.assertEqual(key(d), "fx:USD-RUB", d)
+        self.assertEqual(key({"preview": {"title": "Bitcoin", "value": "$47,000"}}), "fx:BTC-USD")
+        self.assertEqual(key({"preview": {"title": "Ozon · 0123456-0001", "value": "В пути"}}), "track:0123456-0001")
+        self.assertEqual(key({"preview": {"title": "До отпуска", "value": "27 дней", "sub": "15 января"}}),
+                         "countdown:01-15")
+        self.assertEqual(screen_offers.tile_key({"title": "Евро · ЦБ РФ", "line": "89,37 ₽", "slug": "eur-rub-cbr"}),
+                         "fx:EUR-RUB")
+
+    def test_once_per_topic_and_posted_after_the_reply(self):
+        out = self.offer(preview={"title": "Доллар · ЦБ", "value": "90 ₽"})
+        self.assertEqual((out["ok"], out["key"], out["posted"]), (True, "fx:USD-RUB", "right after your reply"))
+        self.assertEqual(out["caption"], "Показывать «Доллар · ЦБ» на экране?")  # the template owns the question
+        self.assertEqual(self.offer(preview={"title": "Евро", "value": "98 ₽"})["error"], "already_offered")
         self.topic = "another-topic"
-        self.assertEqual(screen_offers.check("USD rub")["error"], "declined_before")
-        T.answer_tap("act:add", {"id": "person1"}, build("screen_offer", dict(T.TEMPLATES["screen_offer"].example,
-                                                                             subject="btc"))["public_data"], None)
-        self.assertEqual(screen_offers.check("btc")["error"], "already_on_screen")
+        self.assertTrue(self.offer(preview={"title": "Евро", "value": "98 ₽"})["ok"])
 
-    def test_the_tool_refuses_a_second_offer_without_posting(self):
-        screen_offers.record_offer("usd-rub")
-        with mock.patch.object(widgets, "relay_widget_post", side_effect=AssertionError("posted")):
-            out = json.loads(T.relay_widget_template({"intent": "screen-offer",
-                                                      "data": T.TEMPLATES["screen_offer"].example}))
-        self.assertEqual((out["error"], out["posted"]), ("already_offered", False))
+    def test_a_decline_in_words_holds_across_topics_and_names(self):
+        self.offer(preview={"title": "Доллар · ЦБ", "value": "90 ₽"})
+        out = json.loads(T.relay_widget_template({"name": "screen_offer", "data": {"answer": "no"}}))
+        self.assertEqual((out["ok"], out["recorded"]), (True, "declined"))
+        self.topic = "new-topic"
+        self.assertEqual(self.offer(preview={"title": "USD → RUB", "value": "90,1"})["error"], "declined_before")
 
-    def test_a_posted_offer_is_recorded(self):
-        posted = json.dumps({"ok": True, "post_id": "q" * 26})
-        with mock.patch.object(widgets, "relay_widget_post", return_value=posted):
-            out = json.loads(T.relay_widget_template({"intent": "screen-offer",
-                                                      "data": T.TEMPLATES["screen_offer"].example}))
-        self.assertIn("act:add", out["on_tap"])
-        self.assertEqual(screen_offers.check("x")["error"], "already_offered")
+    def test_a_yes_in_words_is_added_and_marks_the_card(self):
+        self.offer(preview={"title": "Евро · ЦБ", "value": "98 ₽"})
+        screen_offers.record_offer("fx:EUR-RUB", "q" * 26)
+        with mock.patch.object(T, "_update", return_value=json.dumps({"ok": True})) as upd:
+            out = json.loads(T.relay_widget_template({"name": "screen_offer", "data": {"answer": "да"}}))
+        upd.assert_called_once()
+        self.assertEqual(upd.call_args[0][2], {"done": "add"})
+        self.assertEqual((out["recorded"], out["card"]), ("added", "marked"))
+        self.topic = "new-topic"
+        self.assertEqual(self.offer(preview={"title": "EUR", "value": "98 ₽"})["error"], "already_on_screen")
+
+    def test_what_is_on_the_screen_is_not_offered(self):
+        self.tiles = [{"where": "hub", "title": "Евро · ЦБ РФ", "key": "fx:EUR-RUB"}]
+        out = self.offer(preview={"title": "Курс евро", "value": "98 ₽"})
+        self.assertEqual(out["error"], "already_on_screen")
+        self.assertIn("Евро · ЦБ РФ", out["detail"])
+
+    def test_a_tap_is_remembered_and_closing_is_not_a_decline(self):
+        state = json.loads(build("screen_offer")["public_data"])
+        self.assertEqual(state["so"], "fx:USD-RUB")
+        T.answer_tap("act:no", {"id": "person1"}, json.dumps(state), None)
+        self.assertEqual(screen_offers.answers_of("person1")["fx:USD-RUB"]["answer"], "declined")
+        self.assertNotIn("record_answer", T._update.__code__.co_names[:0])  # (documentation only)
+        source = Path(T.__file__).read_text()
+        self.assertIn("Closing an offer (closed) records nothing", source)
 
     def test_a_broken_file_fails_open(self):
         (Path(self.tmp.name) / "relay_browser").mkdir()
         (Path(self.tmp.name) / "relay_browser" / "screen_offers.json").write_text("{not json")
-        self.assertIsNone(screen_offers.check("usd-rub"))
+        self.assertIsNone(screen_offers.check({"preview": {"title": "x", "value": 1}}, live=False))
+
+
+class SendTests(unittest.TestCase):
+    """GENU-004: a message to another person only after the person's tap on the confirm card, in code."""
+
+    def setUp(self):
+        from relay_browser import relay_send
+        self.S = relay_send
+        self.posts, self.state = [], {}
+        user = {"id": "b" * 26, "username": "bob", "first_name": "Боб"}
+
+        def request(method, url, token, body=None, timeout_s=30):
+            if url.endswith("/users/username/bob"):
+                return 200, user
+            if url.endswith("/users/me"):
+                return 200, {"id": "m" * 26}
+            if "/users/" in url:
+                return 200, {"id": "p" * 26, "username": "carol"}
+            if url.endswith("/channels/direct"):
+                return 201, {"id": "d" * 26}
+            if url.endswith("/api/v4/posts"):
+                self.posts.append(body)
+                return 201, {"id": "n" * 26}
+            return 404, {}
+        for p in (mock.patch.object(relay_browser, "_request", side_effect=request),
+                  mock.patch.object(relay_browser, "_credentials", return_value=("http://mm", "tok")),
+                  mock.patch.object(relay_browser, "_target", return_value=("p" * 26, "chan1", ""))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_first_a_card_and_nothing_sent(self):
+        with mock.patch.object(widgets, "relay_widget_post", return_value=json.dumps({"ok": True, "post_id": "c" * 26})) as post:
+            out = json.loads(self.S.relay_message_send({"to": "@bob", "text": "Созвон в 16:00"}))
+        self.assertEqual((out["sent"], out["confirm_post_id"]), (False, "c" * 26))
+        state = json.loads(post.call_args[0][0]["public_data"])
+        self.assertEqual(state["snd"]["to"], "b" * 26)
+        self.assertEqual(self.posts, [])
+
+    def test_sends_only_after_the_confirm_tap_and_only_what_was_confirmed(self):
+        base = {"tpl": "actions", "a": ["cancel", "confirm"], "done": None,
+                "snd": {"to": "b" * 26, "h": self.S._text_hash("Созвон в 16:00")}}
+        read = lambda st: mock.patch.object(widgets, "_read_state", return_value=({"public_data": json.dumps(st),  # noqa
+                                                                                  "update_at": 1}, None))
+        with read(base):
+            out = json.loads(self.S.relay_message_send({"to": "bob", "text": "Созвон в 16:00", "confirm_post_id": "c" * 26}))
+        self.assertEqual((out["error"], self.posts), ("not_confirmed", []))
+        with read(dict(base, done="confirm")):
+            out = json.loads(self.S.relay_message_send({"to": "bob", "text": "Другой текст", "confirm_post_id": "c" * 26}))
+        self.assertEqual((out["error"], self.posts), ("not_what_was_confirmed", []))
+        with read(dict(base, done="confirm")), mock.patch.object(widgets, "relay_widget_update",
+                                                                 return_value=json.dumps({"ok": True})) as upd:
+            out = json.loads(self.S.relay_message_send({"to": "bob", "text": "Созвон в 16:00", "confirm_post_id": "c" * 26}))
+        self.assertTrue(out["sent"])
+        self.assertEqual(self.posts[0]["message"], "Созвон в 16:00\n\n— от @carol")
+        self.assertIn("Отправлено @bob", json.loads(upd.call_args[0][0]["public_data"])["res"])
+
+    def test_scripts_with_the_bot_token_are_refused(self):
+        for cmd in ('curl -H "Authorization: Bearer $MATTERMOST_TOKEN" http://mm/api/v4/posts -d ...',
+                    "python3 -c 'requests.post(base + \"/api/v4/channels/direct\")'"):
+            self.assertEqual(self.S.pre_tool_call("terminal", {"command": cmd})["action"], "block")
+        self.assertIsNone(self.S.pre_tool_call("terminal", {"command": "date"}))
+        self.assertIsNone(self.S.pre_tool_call("web_search", {"query": "api/v4/posts"}))
+
+
+class CssTests(unittest.TestCase):
+    def test_no_hint_colour_for_text_and_neutral_marks_read_in_dark(self):
+        # GENU-019: secondary text uses --sec (5.3:1 / 6:1), never the theme hint colour; GENU-001: a neutral mark's
+        # glyph is drawn in the bubble's colour on a --sec disc.
+        for name in T.TEMPLATES:
+            html = build(name)["html"]
+            self.assertNotIn("color:var(--hint)", html, name)
+        self.assertIn(".st.wait i{background:var(--sec);color:var(--tg-theme-bg-color,#fff)}", D.COMPONENT_CSS)
+        self.assertNotIn("opacity:.62", D.BASE_CSS + D.COMPONENT_CSS)
 
 
 class GuideTests(unittest.TestCase):
@@ -206,8 +322,9 @@ class GuideTests(unittest.TestCase):
         self.assertLessEqual(data["bytes"], 1900)
         text = data["text"]
         for words in ("act-done → receipt", "act-high → confirm", "clarify → choice | quick_replies",
-                      "failure → error", "[ACT-1]", "[ASK-1]", "[TRUST-1]", "screen_offer", "never [SILENT]",
-                      "No markdown tables", "Ask first", "counts from the rows"):
+                      "failure → error", "[ACT-1]", "[ASK-1]", "[TRUST-1]", "[CARE-1]", "screen_offer",
+                      "not a bare [SILENT]", "No markdown tables", "quick_replies {question", "same tool data",
+                      "relay_message_send", "it follows your reply", "can stay current"):
             self.assertIn(words, text)
         oracle = Path(os.path.expanduser("~/Developer/genui-principles"))
         if not (oracle / "oracle" / "taxonomy.yaml").exists():

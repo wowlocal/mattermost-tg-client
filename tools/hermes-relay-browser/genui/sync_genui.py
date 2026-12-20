@@ -40,13 +40,13 @@ RELAY_EXTRA = {"proactive": ["proactive", "screen_offer"]}
 KEY_RULES = ["ACT-1", "ACT-2", "ASK-1", "TRUST-1", "FAIL-1", "CARE-1"]  # FORM-2: the turn map says text only
 
 RELAY_MECHANICS = (
-    "Card: tool_call relay_widget_template {{intent, data, caption}} (intent = turn type or template; no describe "
-    "needed). Caption = the answer (none on action cards); then one short line, never repeating the card, never "
-    "[SILENT]. No markdown tables. «Текстом»/«карточкой» wins.\n"
-    "Would you guess a value (a time, which currency or item)? Ask first: quick_replies/choice, 2-4 options. Text and "
-    "card from the same tool data: counts from the rows, no value your tools did not return.\n"
-    "Screen offer: they keep checking it (a rate, a delivery, a countdown, a job) → after the answer, once per topic, "
-    "intent screen_offer; not for one-off answers; «не надо» is final.")
+    "Card: tool_call relay_widget_template {{intent, data, caption}} (no describe needed). Action cards need no "
+    "caption. Your reply is the answer in a sentence, never the card's rows or buttons again, not a bare [SILENT]. "
+    "No markdown tables. «Текстом»/«карточкой» wins.\n"
+    "Would you guess a value (a time, a currency)? Ask: quick_replies {{question, options: [\"…\"]}}. Text and card "
+    "from the same tool data. A message to others: relay_message_send (it asks first).\n"
+    "Screen offer: they keep checking it and it can stay current (a rate, a countdown, a polled job) → once per "
+    "topic, screen_offer {{preview: {{title, value}}}}; it follows your reply; «не надо» is final.")
 
 
 def read(path):

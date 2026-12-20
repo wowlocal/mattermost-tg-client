@@ -54,6 +54,7 @@ provides_tools:
   - relay_task_update
   - relay_widget_template
   - relay_widget_templates
+  - relay_message_send
   - relay_settings_list
   - relay_settings_get
   - relay_settings_set
