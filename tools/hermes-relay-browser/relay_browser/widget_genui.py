@@ -851,11 +851,11 @@ def check_offer(data) -> list[str]:
             else str(source or "")).strip()
     if text and not DEAD_SOURCE_RE.search(text) and screen_offers.live_source(text):
         return []
-    return ["data.source: an offer is only for something that stays current on the screen: give the address you read "
-            "the value from in this conversation and will re-read ('https://www.cbr.ru/scripts/XML_daily.asp, раз в "
-            "день'), or the app or tool that keeps it current. A name alone is not a source, and a date or status the "
-            "person told you cannot update: do not offer it, answer in text (and never credit their words to a "
-            "service)"]
+    return ["data.source: an offer is only for something that stays current on the screen: give the exact address "
+            "(URL) a tool of yours fetched the value from in this conversation and will fetch again, and how often, "
+            "or the app or tool that keeps it current. A search result, a name or a domain you did not fetch is not "
+            "a source, and a date or status the person told you cannot update: do not offer it, answer in text (and "
+            "never credit their words to a service)"]
 
 
 def offer_question(data, words) -> str:

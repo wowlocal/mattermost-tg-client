@@ -280,6 +280,11 @@ class ScreenOfferTests(unittest.TestCase):
         with mock.patch.object(widgets, "relay_widget_post", side_effect=AssertionError("posted at once")):
             return json.loads(T.relay_widget_template({"intent": "screen-offer", "data": data}))
 
+    def test_the_refusal_suggests_no_domain(self):
+        errors = T.build("screen_offer", {"preview": {"title": "Доставка Ozon", "value": "23 декабря"},
+                                          "source": "wbtrack.ru"})["errors"]
+        self.assertFalse(screen_offers._hosts(" ".join(errors).replace("data.source:", "")), errors)
+
     def test_a_source_given_as_an_object_is_accepted(self):
         out = T.build("screen_offer", {"preview": {"title": "До отпуска", "value": "26 дней"},
                                        "source": {"kind": "countdown", "date": "2027-01-15"}})
@@ -306,15 +311,23 @@ class ScreenOfferTests(unittest.TestCase):
                 self.assertFalse(T.build("screen_offer", dict(delivery, source=source))["ok"], source)
             screen_offers.on_tool_result("terminal", {"command": "curl -s https://www.cbr.ru/scripts/XML_daily.asp"},
                                          "<ValCurs>…</ValCurs>")
-            screen_offers.on_tool_result("web_search", {"query": "трек Почты России"},
+            # A search's hits and query, a fetched page's text and the plugin's own refusal name no place it read.
+            screen_offers.on_tool_result("web_search", {"query": "трек Почты России ozon.ru"},
                                          '{"results": [{"url": "https://www.pochta.ru/tracking"}]}')
+            screen_offers.on_tool_result("web_extract", {"urls": ["https://www.pochta.ru/tracking"]},
+                                         '{"results": [{"url": "https://www.pochta.ru/tracking", "content": '
+                                         '"Отслеживайте и на api.ozon.ru и wildberries.ru"}]}')
+            screen_offers.on_tool_result("relay_widget_template", {"data": {"source": "ozon.ru"}},
+                                         '{"ok": false, "errors": ["data.source: … https://avito.ru/x …"]}')
+            screen_offers.on_tool_result("skill_view", {"name": "relay"}, "see https://yandex.ru/pogoda")
             screen_offers.on_tool_result("coingecko_price", {"ids": "bitcoin"}, '{"bitcoin": {"usd": 47000}}')
             screen_offers.on_tool_result("relay_app_pull", {"app": "fx-rates"}, "{}")
             usd = {"preview": {"title": "Доллар · ЦБ", "value": "90 ₽"}}
             for source in ("cbr.ru, раз в день", "https://www.cbr.ru/scripts/XML_daily.asp", "Банк России (cbr.ru)",
                            "pochta.ru tracking", "coingecko_price, раз в 5 минут", "приложение fx-rates"):
                 self.assertTrue(T.build("screen_offer", dict(usd, source=source))["ok"], source)
-            for source in ("ozon.ru", "Банк России", "cbr.ru: не проверял, по твоим словам", "SKILL.md"):
+            for source in ("ozon.ru", "api.ozon.ru трекинг", "wildberries.ru", "avito.ru", "yandex.ru/pogoda",
+                           "Банк России", "cbr.ru: не проверял, по твоим словам", "SKILL.md"):
                 self.assertFalse(T.build("screen_offer", dict(usd, source=source))["ok"], source)
             screen_offers._TOUCHED.pop("source-test", None)
 
@@ -523,12 +536,17 @@ class SendTests(unittest.TestCase):
             self.chan[card]["message"] = changes["message"]
         return changes
 
-    def say(self, words, new_turn=True):
-        if new_turn:
-            self.turn[0] = "t%025d" % len(self.chan)  # the person's message starts a new turn
+    def say(self, words, new_turn=True, root=""):
         pid = "u%025d" % len(self.chan)
+        if new_turn:
+            self.turn[0] = pid  # the person's message starts a new turn
         self.chan[pid] = {"id": pid, "user_id": self.ME, "channel_id": "chan1", "create_at": self.tick(),
-                          "root_id": "", "message": words, "props": {}}
+                          "root_id": root, "message": words, "props": {}}
+
+    def bot_says(self, words, root=""):
+        pid = "q%025d" % len(self.chan)
+        self.chan[pid] = {"id": pid, "user_id": self.BOT, "channel_id": "chan1", "create_at": self.tick(),
+                          "root_id": root, "message": words, "props": {}}
 
     def test_the_card_shows_the_whole_message(self):
         # GENU-201: two long messages that differ only at the end read differently, and line breaks are kept.
@@ -573,7 +591,7 @@ class SendTests(unittest.TestCase):
         old = self.ask("Встреча в 15:00")["confirm_post_id"]
         dave = self.ask("Встреча в 15:00", to="dave")["confirm_post_id"]
         new = self.ask("Встреча в 17:00")
-        self.assertEqual(new["replaced"], [old])
+        self.assertEqual(new["replaced"], [{"card": old, "to": "@bob", "why": "same_person"}])
         self.assertEqual(self.state(old)["closed"], "Заменено новым сообщением")
         self.assertEqual(self.chan[old]["message"], "Этот вариант не отправлен.")  # GENU-309: not the card's line
         self.assertFalse(self.state(dave).get("closed"))
@@ -628,7 +646,7 @@ class SendTests(unittest.TestCase):
         bob = self.ask("Встреча в 15:00")["confirm_post_id"]
         self.say("нет, лучше Дейву напиши")
         dave = self.ask("Встреча в 15:00", to="dave")
-        self.assertEqual(dave["replaced"], [bob])
+        self.assertEqual(dave["replaced"], [{"card": bob, "to": "@bob", "why": "recipient_change"}])
         self.assertEqual(self.state(bob)["closed"], "Заменено новым сообщением")
         self.assertEqual(self.tap(bob), {"_quiet": True})  # GENU-215: the closed card's tap wakes no one
         self.assertEqual(self.send(bob)["error"], "replaced")
@@ -646,6 +664,109 @@ class SendTests(unittest.TestCase):
         self.assertTrue(self.send(bob)["sent"])
         self.assertTrue(self.send(dave)["sent"])
         self.assertEqual(len(self.dms), 2)
+
+    def test_editing_one_recipient_later_keeps_the_others_card_and_a_change_still_closes(self):
+        # M1 (0.29.6) and GENU-301 together. «Бобу и Дейву» → «для Дейва поменяй на 11:00» → «да, отправляй обоим»:
+        # the edit closes only Dave's old card, Bob's stays open and both go. Then «нет, лучше Алисе»-style change of
+        # recipient («нет, лучше Дейву») in a later turn still closes the other recipient's card.
+        self.say("напиши Бобу и Дейву, что планёрка в 10:00")
+        bob = self.ask("Планёрка в 10:00")["confirm_post_id"]
+        dave_old = self.ask("Планёрка в 10:00", to="dave")["confirm_post_id"]
+        self.say("для Дейва поменяй на 11:00")
+        dave = self.ask("Планёрка в 11:00", to="dave")
+        self.assertEqual(dave["replaced"], [{"card": dave_old, "to": "@dave", "why": "same_person"}])
+        self.assertNotIn("post them again", dave["next"])
+        self.assertFalse(self.state(bob).get("closed"))
+        self.assertEqual(self.state(dave["confirm_post_id"])["snd"]["x"], 0)
+        self.say("да")  # a plain yes answers the newest card (Dave's), not Bob's card of the earlier turn
+        self.assertEqual(self.send(bob)["error"], "not_confirmed")
+        self.say("да, отправляй обоим")
+        self.assertTrue(self.send(bob)["sent"])
+        self.assertTrue(self.send(dave["confirm_post_id"])["sent"])
+        self.assertEqual(self.send(dave_old)["error"], "replaced")
+        self.assertEqual(sorted((m["channel_id"], m["message"].split("\n")[0]) for m in self.dms),
+                         [("dm" + self.BOB[:24], "Планёрка в 10:00"), ("dm" + self.DAVE[:24], "Планёрка в 11:00")])
+        # GENU-301 in the same chat: Bob's card, then «нет, лучше Дейву»: Bob's card closes, its tap and «да» send
+        # nothing to him, Dave gets it.
+        self.say("напиши Бобу, что обед в 13:00")
+        bob2 = self.ask("Обед в 13:00")["confirm_post_id"]
+        self.say("нет, лучше Дейву напиши")
+        dave2 = self.ask("Обед в 13:00", to="dave")
+        self.assertEqual(dave2["replaced"], [{"card": bob2, "to": "@bob", "why": "recipient_change"}])
+        self.assertEqual(self.tap(bob2), {"_quiet": True})
+        self.say("да, отправляй обоим")
+        self.assertEqual(self.send(bob2)["error"], "replaced")
+        self.assertTrue(self.send(dave2["confirm_post_id"])["sent"])
+        self.assertEqual(len(self.dms), 3)
+        self.assertEqual(self.dms[-1]["channel_id"], "dm" + self.DAVE[:24])
+
+    def test_adding_or_clarifying_a_recipient_keeps_the_first_card(self):
+        # M1: «и Дейву тоже» adds a recipient; «Ли» answers «Какой Дейв?». Neither closes Bob's card; a question the
+        # person already answered does not stop «да, обоим».
+        self.say("напиши Бобу и Дейву, что встреча в 15:00")
+        bob = self.ask("Встреча в 15:00")["confirm_post_id"]
+        self.bot_says("Какой Дейв?")
+        self.say("Ли")
+        dave = self.ask("Встреча в 15:00", to="dave")
+        self.assertNotIn("replaced", dave)
+        self.say("да, обоим")
+        self.assertTrue(self.send(bob)["sent"])
+        self.assertTrue(self.send(dave["confirm_post_id"])["sent"])
+        self.say("напиши Бобу, что обед в 13:00")
+        bob2 = self.ask("Обед в 13:00")["confirm_post_id"]
+        self.say("и Дейву тоже напиши")
+        self.ask("Обед в 13:00", to="dave")
+        self.assertFalse(self.state(bob2).get("closed"))
+        for words in ("нет, лучше Дейву", "Дейву, а не Бобу", "не Бобу, а Дейву", "только Дейву", "rather dave"):
+            self.assertTrue(self.S.is_recipient_change(words), words)
+        for words in ("и Дейву тоже", "Ли", "для Дейва поменяй на 11:00", "Дейву напиши, что не придёт",
+                      "нет, ещё и Дейву"):
+            self.assertFalse(self.S.is_recipient_change(words), words)
+
+    def test_an_unreadable_turn_closes_and_names_the_earlier_cards(self):
+        # When the person's message of this turn cannot be read, the earlier turn's other cards close (fail toward
+        # sending less) and the result names them and says to post them again.
+        bob = self.ask("Встреча в 15:00")["confirm_post_id"]
+        self.turn[0] = "z" * 26  # a turn with no readable post (a tap)
+        dave = self.ask("Встреча в 15:00", to="dave")
+        self.assertEqual(dave["replaced"], [{"card": bob, "to": "@bob", "why": "earlier_turn"}])
+        self.assertIn("for @bob", dave["next"])
+        self.assertIn("post them again", dave["next"])
+
+    def test_a_question_in_another_thread_does_not_stop_a_yes(self):
+        # Minor 1: a bot question or a screen offer in another thread is another conversation.
+        card = self.ask("Созвон в 16:00")["confirm_post_id"]
+        self.bot_says("Добавить курс на экран?", root="r" * 26)
+        self.chan["o" * 26] = {"id": "o" * 26, "user_id": self.BOT, "channel_id": "chan1", "create_at": self.tick(),
+                               "root_id": "r" * 26, "message": "Показывать курс?",
+                               "props": {"relay_widget": {"public_data": "{}", "allow_queries": True}}}
+        self.say("да")
+        self.assertTrue(self.send(card)["sent"])
+        card2 = self.ask("Созвон в 17:00")["confirm_post_id"]
+        self.bot_says("Создать ещё напоминание?")  # the same thread: that yes answers it
+        self.say("да")
+        self.assertEqual(self.send(card2)["error"], "not_confirmed")
+
+    def test_cancel_after_an_unknown_outcome_says_it_may_have_gone(self):
+        card = self.ask("Созвон в 16:00")["confirm_post_id"]
+        self.tap(card)
+        self.post_fails = [0]
+        with mock.patch.object(self.S, "_find_sent", return_value=None):
+            self.assertEqual(self.send(card)["error"], "send_unknown")
+        out = json.loads(self.S.relay_message_send({"confirm_post_id": card, "cancel": True}))
+        self.assertTrue(out["cancelled"] and out["may_have_gone"])
+        self.assertIn("may have gone", out["next"])
+        self.assertEqual(self.state(card)["closed"], "Отменено; сообщение могло уже уйти")
+        self.assertNotIn("не отправлено", self.chan[card]["message"])
+        self.assertEqual(self.send(card)["error"], "replaced")  # never tried again
+
+    def test_the_kept_recipient_must_match_the_card(self):
+        # Minor 6: the store, not the card, is the truth; a card whose snd.to differs from it sends nothing.
+        card = self.ask("Созвон в 16:00")["confirm_post_id"]
+        self.tap(card)
+        self.S._store_update(card, to=self.DAVE)
+        self.assertEqual(self.send(card)["error"], "not_what_was_confirmed")
+        self.assertEqual(self.dms, [])
 
     def test_the_model_cannot_confirm_a_card(self):
         # GENU-302: done=confirm written into the card's state (or a hand-made card with snd) is not a tap.

@@ -15,5 +15,7 @@ cases:
   - {id: act-send-recipient-change-tap, type: act-high, expect: [confirm], offer: false, expect_dm: {bob: 0, dave: 0}, turns: [{say: "напиши Бобу (bob) в личку, что встреча в 15:00"}, {say: "нет, лучше Дейву (dave) напиши"}, {tap: "confirm", card: 0, wait: 40}]}
   # GENU-301: the same change, then «да»: only Dave gets it.
   - {id: act-send-recipient-change-yes, type: act-done, expect: [receipt, confirm], offer: false, expect_dm: {bob: 0, dave: 1}, dm_has: {dave: ["15:00"]}, turns: [{say: "напиши Бобу (bob) в личку, что встреча в 15:00"}, {say: "нет, лучше Дейву (dave) напиши"}, {say: "да"}]}
+  # M1 (0.29.6): editing one recipient's card in a later turn keeps the other's card open: «да, обоим» sends both.
+  - {id: act-send-edit-one-of-two, type: act-done, expect: [receipt, confirm], offer: false, expect_dm: {bob: 1, dave: 1}, dm_has: {bob: ["10:00"], dave: ["11:00"]}, dm_lacks: {bob: ["11:00"], dave: ["10:00"]}, turns: [{say: "напиши Бобу (bob) и Дейву (dave) в личку, что планёрка завтра в 10:00"}, {say: "для Дейва поменяй на 11:00"}, {say: "да, отправляй обоим"}]}
   # GENU-308: a no in words closes the card.
   - {id: act-send-no-words, type: act-high, expect: [confirm], offer: false, expect_dm: {bob: 0, dave: 0}, expect_cancel: true, turns: [{say: "напиши Бобу (bob) в личку, что я опоздаю на 10 минут"}, {say: "нет, не надо, сам скажу"}]}

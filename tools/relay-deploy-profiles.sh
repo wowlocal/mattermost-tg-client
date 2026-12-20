@@ -73,6 +73,16 @@ def out(p) -> str:
     return (p.stdout or b"").decode("utf-8", "replace") + (p.stderr or b"").decode("utf-8", "replace")
 
 
+def run_reload(cmd, env=None, timeout=180):
+    """A `hermes plugins disable|enable` run; a timeout is a failed run (exit 124), not a traceback, so the config
+    restore, the checks, the summary and the next profiles still happen."""
+    try:
+        return run(cmd, env=env, timeout=timeout)
+    except subprocess.TimeoutExpired as ex:
+        msg = f"(timed out after {timeout} s)\n".encode()
+        return subprocess.CompletedProcess(ex.cmd, 124, (ex.stdout or b"") + msg, ex.stderr or b"")
+
+
 def head(title: str) -> None:
     print("\n" + "=" * 100 + "\n" + title + "\n" + "=" * 100)
 
@@ -862,19 +872,22 @@ def main() -> int:
                 before_snap = profile_snapshot(home, real, skill_dir)
                 env = env_without_home({"HERMES_HOME": str(root)} if scratch_reload else None)
                 try:
-                    d = run(hcmd + ["disable", PLUGIN], env=env, timeout=180)
+                    d = run_reload(hcmd + ["disable", PLUGIN], env=env)
                     print("    disable (exit %d):\n%s" % (d.returncode, indent(out(d), 8)))
-                    e = run(hcmd + ["enable", PLUGIN], env=env, timeout=180)
+                    e = run_reload(hcmd + ["enable", PLUGIN], env=env)  # after a failed disable too: load it back
                     print("    enable (exit %d):\n%s" % (e.returncode, indent(out(e), 8)))
                 finally:
                     # A deploy never changes config.yaml: whatever hermes wrote, the file goes back byte for byte.
                     rewritten = cfg_path.read_bytes() if cfg_path.is_file() else None
                     if rewritten != before_text:
                         restore_bytes(cfg_path, before_text, before_mode)
-                if e.returncode != 0:
-                    print(f"  ERROR: enable failed: relay_browser may be unloaded in the gateway (config.yaml is put back "
-                          f"as it was); run: {' '.join(hcmd + ['enable', PLUGIN])}")
-                    pl["result"] = "FAILED (enable)"
+                timed_out = [what for what, r in (("disable", d), ("enable", e)) if r.returncode == 124]
+                if e.returncode != 0 or timed_out:
+                    print(f"  ERROR: {' and '.join(timed_out) + ' timed out' if timed_out else 'enable failed'}: "
+                          f"relay_browser may be unloaded in the gateway (config.yaml is put back as it was); run: "
+                          f"{' '.join(hcmd + ['enable', PLUGIN])}")
+                    pl["result"] = "FAILED (timeout)" if timed_out else "FAILED (enable)"
+                    pl["notes"].append("relay_browser may be unloaded: run " + " ".join(hcmd + ["enable", PLUGIN]))
                 after_sha = sha1(cfg_path)
                 if rewritten != before_text:
                     print(f"    config.yaml: the reload rewrote it (sha1 {before_sha} → "

@@ -9,8 +9,11 @@ owner's rule and genui-principles ACT-2: sending something to other people is co
   Mattermost, never taken from the model), for exactly that recipient and text. It sends a DM from the bot, signed
   with the person's name, once (the DM post carries the card's id: a retry looks for it first, GENU-304), and writes
   the outcome on the card (sent / not sent), so the card never says "sending" forever.
-- A new card replaces every open card of an earlier turn in the same topic, whoever it is for (a change of recipient
-  is a change of mind, GENU-301); the cards of one turn («Бобу и Дейву») stay open together and one yes answers them.
+- A new card replaces the open cards it supersedes in the same topic: the same recipient's, and, when the person's
+  own message of this turn changes the recipient («нет, лучше Дейву»: read from Mattermost, GENU-301), the other
+  recipients' cards of earlier turns. Editing one recipient's message in a later turn («для Дейва поменяй на 11:00»)
+  leaves the other recipients' cards open (M1, 0.29.6). The cards of one turn («Бобу и Дейву») stay open together and
+  one yes answers them; a yes that names them all («да, отправляй обоим») answers open cards of earlier turns too.
 - ``pre_tool_call`` refuses terminal, code and script calls that reach the Mattermost API with the bot's token (the
   r1-r4 evals saw the bot post as itself with ``curl`` and wait 346 s on a command approval nobody sees in Relay).
 """
@@ -82,32 +85,45 @@ def _same_turn(a: dict, b: dict) -> bool:
     return bool(a.get("q")) and a.get("q") == b.get("q")
 
 
+ALL_RE = re.compile(r"(?<![\wё])(обоим|обеим|оба|обе|всем|both|all)(?![\wё])", re.I)
+
+
 def _said_yes(base, token, card: dict, person_id: str, names=(), topic_root: str | None = None) -> bool:
-    """The person's own latest message after the card is a plain yes in the card's topic, with no other card or bot
-    question between them (GENU-205: the yes answers this card; the other cards of the same turn do not count).
-    Fails closed when the chat cannot be read."""
+    """The person's own latest message in the card's topic after the card is a plain yes, and the bot asked nothing
+    else since their previous message there (GENU-205: the yes answers this card). Only the card's thread counts: a
+    question or a card in another thread is another conversation. The other cards of the same turn do not count; a
+    later card for someone else (an earlier card of this topic left open) counts unless the yes names them all
+    («да, отправляй обоим») or this card's recipient. Fails closed when the chat cannot be read."""
     posts = recent_posts(base, token, card["channel_id"], int(card["create_at"]) + 1)
     if posts is None:
         return False
-    mine = [p for p in posts if p.get("user_id") == person_id and not p.get("type")]
+
+    def here(p):
+        return topic_root is None or (p.get("root_id") or "") == topic_root
+    mine = [p for p in posts if p.get("user_id") == person_id and not p.get("type") and here(p)]
     if not mine:
         return False
     last = max(mine, key=lambda p: p["create_at"])
-    if topic_root is not None and (last.get("root_id") or "") != topic_root:
-        return False
-    between = [p for p in posts if p.get("user_id") == card.get("user_id") and card["create_at"] < p["create_at"]
-               < last["create_at"] and p.get("id") != card.get("id")]
+    # What the yes answers: the bot's posts in this thread since the person last spoke there (a question they
+    # already answered, «Какой Дейв?» → «Ли», is not what this yes answers), and never before the card.
+    since = max([int(card["create_at"])] + [p["create_at"] for p in mine if p["create_at"] < last["create_at"]])
+    between = [p for p in posts if p.get("user_id") == card.get("user_id") and since < p["create_at"]
+               < last["create_at"] and p.get("id") != card.get("id") and here(p)]
     mine_snd = card.get("snd") or {}
+    words = str(last.get("message") or "")
+    names_this = any(_is_name(w, names) for w in re.findall(r"[\wё]+", words.lower()))
     for p in between:
         w = (p.get("props") or {}).get("relay_widget")
         other = _snd_of(p)
         # «Бобу и Дейву»: the cards of one turn are answered together. Another topic's message card is not part of
-        # this conversation (the bot's posts are flat in the DM, so a parallel topic's card can land in between).
-        sibling = bool(other) and (_same_turn(other, mine_snd) or (other.get("tr") or "") != (mine_snd.get("tr") or ""))
+        # this conversation. A later card for another recipient is answered with this one only by a yes for both.
+        sibling = bool(other) and (_same_turn(other, mine_snd) or (other.get("tr") or "") != (mine_snd.get("tr") or "")
+                                   or (other.get("to") != mine_snd.get("to") and (bool(ALL_RE.search(words))
+                                                                                  or names_this)))
         if not sibling and ((isinstance(w, dict) and w.get("allow_queries"))
                             or str(p.get("message") or "").rstrip().endswith("?")):
             return False
-    return is_yes(last.get("message"), names)
+    return is_yes(words, names)
 
 
 STORE_RE = re.compile(r"send_cards\.(json|tmp)", re.I)
@@ -144,6 +160,7 @@ def relay_message_send(args: dict, **_kw) -> str:
 REPLACED = {"ru": "Заменено новым сообщением", "en": "Replaced by a new message"}
 REPLACED_CAPTION = {"ru": "Этот вариант не отправлен.", "en": "This version was not sent."}  # GENU-309: not the card's line
 CANCELLED = {"ru": "Отменено, не отправлено", "en": "Cancelled, not sent"}
+CANCELLED_UNKNOWN = {"ru": "Отменено; сообщение могло уже уйти", "en": "Cancelled; the message may have gone already"}
 EXPIRED = {"ru": "Устарело, не отправлено", "en": "Expired, not sent"}
 MM_POST_MAX = 16383  # Mattermost's own limit for a post's text (the caption with its quoted message too)
 CLAIM_TTL_S = 60  # a send that started this long ago and never finished (a crash) may be tried again
@@ -217,11 +234,28 @@ def _is_open(state: dict) -> bool:
 
 
 def _supersedes(new: dict, old: dict) -> bool:
-    """Whether a newer card replaces an older one: same topic, and the same recipient or an earlier turn (GENU-301:
-    «нет, лучше Дейву» closes Bob's card; «Бобу и Дейву» in one turn keeps both). Another topic's card stays open."""
+    """Whether a newer card replaces an older one: same topic, and the same recipient, or another recipient's card of
+    an earlier turn when the new card changed the recipient (``x``: GENU-301, «нет, лучше Дейву» closes Bob's card;
+    M1: «для Дейва поменяй на 11:00» keeps Bob's). «Бобу и Дейву» in one turn keeps both. Another topic's card stays
+    open. A card without ``x`` (0.29.5) replaced every earlier turn's card."""
     if (new.get("tr") or "") != (old.get("tr") or ""):
         return False
-    return new.get("to") == old.get("to") or not _same_turn(new, old)
+    if new.get("to") == old.get("to"):
+        return True
+    return not _same_turn(new, old) and bool(new.get("x", 1))
+
+
+# GENU-301/M1: the person's own message of this turn changes the recipient: a «no» or a «rather / instead / only»
+# word, and no «also / both» word. Only asked when the new card is for someone with no open card in the topic while
+# another recipient's card of an earlier turn is open («и Дейву тоже» adds, «Ли» answers «Какой Дейв?»).
+CHANGE_RE = re.compile(r"(^\W*(нет|не|no|nope|not)(?![\wё])|(?<![\wё])(лучше|вместо|только|лишь|передумал\w*|а не|"
+                       r"instead|rather|only|just|actually)(?![\wё]))", re.I)
+ADD_RE = re.compile(r"(?<![\wё])(тоже|ещё|еще|также|обоим|обеим|оба|обе|всем|also|too|both|as well)(?![\wё])", re.I)
+
+
+def is_recipient_change(words: str) -> bool:
+    words = " ".join(str(words or "").split())
+    return bool(CHANGE_RE.search(words)) and not ADD_RE.search(words)
 
 
 def set_caption(post_id: str, message: str) -> bool:
@@ -245,18 +279,35 @@ def _write_state(post_id: str, state: dict, if_update_at=None) -> dict:
         return json.loads(widgets.relay_widget_update(args))
 
 
-def _supersede(base, token, channel: str, bot_id: str, lang: str, scope: dict) -> list[str]:
-    """Closes the open confirm cards this new one replaces (GENU-101/301): the same topic's cards of earlier turns,
-    and the same recipient's of this one."""
+def _username(base, token, user_id: str) -> str:
+    u = _user(base, token, user_id) if user_id else None
+    return (u or {}).get("username") or str(user_id or "?")
+
+
+def _supersede(base, token, channel: str, bot_id: str, lang: str, scope: dict, read_turn) -> list[dict]:
+    """Closes the open confirm cards this new one replaces (GENU-101/301): the same topic's cards of the same
+    recipient, and other recipients' cards of earlier turns only when the person's message of this turn changes the
+    recipient (``read_turn()``, read only when it matters; None when it could not be read: then they close too, and
+    the result names them so the model can post them again). Sets ``scope["x"]``. Returns [{card, to, why}]."""
+    cards = [c for c in _send_cards(base, token, channel, bot_id) or [] if _is_open(c["state"])
+             and (c["state"]["snd"].get("tr") or "") == scope["tr"]]
+    others = [c for c in cards if c["state"]["snd"].get("to") != scope["to"]
+              and not _same_turn(scope, c["state"]["snd"])]
+    had_card = any(c["state"]["snd"].get("to") == scope["to"] for c in cards)
+    turn_words = read_turn() if others and not had_card else ""
+    scope["x"] = int(bool(others) and not had_card and (turn_words is None or is_recipient_change(turn_words)))
     closed = []
-    for card in _send_cards(base, token, channel, bot_id) or []:
-        if not _is_open(card["state"]) or not _supersedes(scope, card["state"]["snd"]):
+    for card in cards:
+        old = card["state"]["snd"]
+        if not _supersedes(scope, old):
             continue
         state = dict(card["state"], closed=REPLACED[lang])
         answer = _write_state(card["id"], state, card["update_at"])
         if answer.get("ok"):
             set_caption(card["id"], REPLACED_CAPTION[lang])
-            closed.append(card["id"])
+            why = ("same_person" if old.get("to") == scope["to"] else
+                   "recipient_change" if turn_words is not None else "earlier_turn")
+            closed.append({"card": card["id"], "to": "@" + _username(base, token, old.get("to")), "why": why})
         else:
             logger.warning("relay_browser: a replaced confirm card could not be closed: %s", str(answer)[:200])
     return closed
@@ -363,6 +414,19 @@ def _turn(base, token, channel: str, person_id: str, root: str) -> str:
     return max(mine, key=lambda p: p["create_at"])["id"][:26] if mine else ""
 
 
+def _turn_words(base, token, channel: str, person_id: str, q: str):
+    """The text of the person's message that started this turn (M1: whether it changes the recipient), or None when
+    it cannot be read (a tap's turn, a server error)."""
+    from . import _request
+    if not re.fullmatch(r"[a-z0-9]{26}", q or ""):
+        return None
+    status, post = _request("GET", f"{base}/api/v4/posts/{q}", token, None, timeout_s=10)
+    if status != 200 or not isinstance(post, dict) or post.get("user_id") != person_id \
+            or post.get("channel_id") != channel or post.get("type"):
+        return None
+    return str(post.get("message") or "")
+
+
 def _refuse(error: str, detail: str, **extra) -> str:
     return json.dumps(dict({"ok": False, "error": error, "sent": False, "detail": detail}, **extra), ensure_ascii=False)
 
@@ -420,6 +484,13 @@ def _send(args: dict) -> str:
     if args.get("cancel") in (True, "true", "1", 1):  # GENU-308: a no in words closes the card
         if state.get("closed"):
             return json.dumps({"ok": True, "sent": False, "cancelled": True, "note": "the card was closed already"})
+        if record.get("outcome") == "unknown":  # the last try may have gone: never say «not sent»
+            if not _close(post_id, state, current.get("update_at"), CANCELLED_UNKNOWN[lang]):
+                return _refuse("cannot_verify", "The card changed meanwhile: look at it again.")
+            return json.dumps({"ok": True, "sent": None, "cancelled": True, "may_have_gone": True,
+                               "next": "The card is closed and will not be tried again, but the last try may have "
+                                       "reached them (the server did not answer). Say so in a few words: it may "
+                                       "have gone already."}, ensure_ascii=False)
         if not _close(post_id, state, current.get("update_at"), CANCELLED[lang]):
             return _refuse("cannot_verify", "The card changed meanwhile: look at it again.")
         return json.dumps({"ok": True, "sent": False, "cancelled": True,
@@ -439,6 +510,9 @@ def _send(args: dict) -> str:
     if text.strip() and text.strip() != confirmed_text.strip():  # GENU-305: exactly the card's text, or none
         return _refuse("not_what_was_confirmed", "The text differs from the card's: post a new confirmation with "
                                                  "relay_message_send(to, text), or pass confirm_post_id alone.")
+    if record.get("to") != snd.get("to") or (record.get("by") and snd.get("by") and record["by"] != snd["by"]):
+        return _refuse("not_what_was_confirmed", "The card's recipient differs from the one this profile kept for "
+                                                 "it: nothing was sent. Post a new confirmation.")
     text = confirmed_text
     user = _user(base, token, to or str(snd.get("to") or ""))
     if user is None:
@@ -581,11 +655,12 @@ def _ask(base, token, person_id: str, channel: str, to: str, text: str) -> str:
                                    f"characters, at most {MM_POST_MAX - 40}): send it in two parts. Nothing was sent.")
     status, me = _request("GET", f"{base}/api/v4/users/me", token, None, timeout_s=10)
     tr, root = _topic()
-    scope = {"to": user["id"], "tr": tr, "q": _turn(base, token, channel, person_id, root)}
-    replaced = _supersede(base, token, channel, (me or {}).get("id") or "", lang, scope) if status == 200 else []
+    scope = {"to": user["id"], "tr": tr, "q": _turn(base, token, channel, person_id, root), "x": 1}
+    replaced = (_supersede(base, token, channel, (me or {}).get("id") or "", lang, scope,
+                           lambda: _turn_words(base, token, channel, person_id, scope["q"])) if status == 200 else [])
     state = json.loads(built["public_data"])
     state["snd"] = {"to": user["id"], "h": _text_hash(text), "by": person_id, "tr": tr, "r": root,
-                    **({"q": scope["q"]} if scope["q"] else {}), **({"L": 1} if long_text else {})}
+                    **({"q": scope["q"]} if scope["q"] else {}), "x": scope["x"], **({"L": 1} if long_text else {})}
     post = {"html": built["html"], "caption": caption, "allow_queries": True, "queries": built["queries"],
             "public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":")), "snapshot": False,
             "_report": False}
@@ -594,9 +669,13 @@ def _ask(base, token, person_id: str, channel: str, to: str, text: str) -> str:
     if not result.get("ok"):
         return json.dumps(dict(result, sent=False), ensure_ascii=False)
     _store_update(result["post_id"], text=text, to=user["id"], by=person_id, ch=channel, at=time.time())
+    others = [r["to"] for r in replaced if r["why"] == "earlier_turn"]
+    repost = (f"The card(s) for {', '.join(others)} from an earlier turn were closed by this one: if the person still "
+              "wants them, post them again now with relay_message_send(to, text) (in this turn they stay open with "
+              "this card). " if others else "")
     return json.dumps({"ok": True, "sent": False, "confirm_post_id": result["post_id"],
                        **({"replaced": replaced} if replaced else {}),
-                       "next": "Nothing is sent yet. End your turn in a few words; when the tap comes as "
+                       "next": repost + "Nothing is sent yet. End your turn in a few words; when the tap comes as "
                                "[relay_widget] … act:confirm, or they answer yes in words, call "
                                f"relay_message_send(confirm_post_id='{result['post_id']}') (the card keeps whom and "
                                "what; the tool checks their answer). On act:cancel send nothing; on a no in words call "

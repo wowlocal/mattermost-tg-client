@@ -363,10 +363,12 @@ def post_after_reply(post_args: dict, key: str, wait_s: float = AFTER_REPLY_WAIT
 
 # MARK: live sources (GENU-209/306)
 
-# What this conversation's tools reached: the hosts of the pages and APIs they read (in their arguments or results),
-# the apps they touched and the other tools they used. A screen offer's source must be one of them: a place the bot
-# read the value from in this conversation and can read again. Prose is not parsed for keywords: «трек-номер»,
-# «приложение Ozon» or «ozon.ru» name no place the bot read.
+# What this conversation's tools reached: the hosts of the pages and APIs they fetched (in the call's arguments, and a
+# fetch's own URL fields in its result), the apps they touched and the other tools they used. A screen offer's source
+# must be one of them: a place the bot read the value from in this conversation and can read again. Prose is not
+# parsed for keywords: «трек-номер», «приложение Ozon» or «ozon.ru» name no place the bot read. A search that merely
+# mentions a domain (its query or its hits), the plugin's own tools (a refusal's text, an offer card's own source)
+# and tools that read docs or memory reach no host.
 _TOUCHED: dict[str, dict] = {}
 _TOUCHED_LOCK = threading.Lock()
 TOUCH_TTL_S = 6 * 3600
@@ -378,6 +380,32 @@ GENERIC_TOOLS = {"terminal", "execute_code", "web_search", "web_extract", "web_f
                  "patch", "search_files", "skill_view", "skill_manage", "skills_list", "tool_describe", "tool_search",
                  "tool_call", "memory", "todo", "clarify", "session_search", "delegate_task", "process", "cronjob",
                  "send_message", "vision_analyze", "image_generate", "text_to_speech"}
+
+
+# Tools whose arguments and results never name a place the bot fetched from.
+NO_HOST_TOOLS = {"web_search", "skill_view", "skill_manage", "skills_list", "tool_describe", "tool_search", "memory",
+                 "todo", "clarify", "session_search", "delegate_task", "cronjob", "send_message", "read_file",
+                 "write_file", "patch", "search_files", "vision_analyze", "image_generate", "text_to_speech"}
+# Tools that fetch: their result's own URL fields (after redirects) count, never the page's text.
+FETCH_TOOLS = {"web_extract", "web_fetch"}
+URL_KEYS = {"url", "final_url", "current_url", "redirected_url"}
+
+
+def _result_urls(result, depth: int = 0) -> str:
+    """The URL fields of a fetch tool's JSON result (its own address, not the links on the page)."""
+    if depth == 0 and isinstance(result, str):
+        try:
+            result = json.loads(result)
+        except ValueError:
+            return ""
+    if depth > 3:
+        return ""
+    if isinstance(result, dict):
+        return " ".join([str(v) for k, v in result.items() if k in URL_KEYS and isinstance(v, str)] +
+                        [_result_urls(v, depth + 1) for k, v in result.items() if isinstance(v, (dict, list))])
+    if isinstance(result, list):
+        return " ".join(_result_urls(v, depth + 1) for v in result[:50])
+    return ""
 
 
 def _hosts(text: str) -> set[str]:
@@ -402,7 +430,12 @@ def note_tool(tool_name: str, args, result, session_id: str = "") -> None:
         arg_text = json.dumps(args, ensure_ascii=False, default=str)[:20000] if args is not None else ""
     except (TypeError, ValueError):
         arg_text = str(args)[:20000]
-    hosts = _hosts(arg_text) | _hosts(str(result or "")[:20000])
+    if tool_name in NO_HOST_TOOLS or tool_name.startswith("relay_"):
+        hosts = set()
+    else:
+        hosts = _hosts(arg_text)
+        if tool_name in FETCH_TOOLS or tool_name.startswith(("client_browser_", "browser_")):
+            hosts |= _hosts(_result_urls(result if isinstance(result, (dict, list)) else str(result or "")[:20000]))
     tools = set() if tool_name in GENERIC_TOOLS or tool_name.startswith(("relay_", "client_browser_")) else {tool_name}
     apps = {str(args.get("app"))} if isinstance(args, dict) and args.get("app") else set()
     now = time.time()

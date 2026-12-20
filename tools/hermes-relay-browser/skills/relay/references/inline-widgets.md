@@ -53,7 +53,9 @@ unless they ask to see it. If they ask for text, give text. One widget per reply
   marker" error instead. `[SILENT]` is only for injected turns (a widget tap, an app event).
 - **Messages to other people** go only through `relay_message_send(to, text)`: it shows the person a confirm card
   and sends on their tap or yes (call it again with `confirm_post_id`; after a no in words add `cancel=true`). The
-  card then shows the outcome and is the receipt. Scripts with the bot's token are refused.
+  card then shows the outcome and is the receipt. Scripts with the bot's token are refused. To change one
+  person's text later («для Дейва поменяй на 11:00»), post a new card for that person only: the others' cards stay
+  open. If the result says it closed someone else's card, post that card again in the same turn.
 
 ## 3. Which template
 
