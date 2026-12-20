@@ -290,8 +290,9 @@ func (p *Plugin) settle(id string) (*commandRecord, error) {
 // settleWith: settle, releasing a stalled claim only when release is true (not for a cancel, which must see the
 // record as it is, nor for the claiming device's own answer).
 func (p *Plugin) settleWith(id string, release bool) (*commandRecord, error) {
-	if pre, _, _ := p.readCommand(id); pre != nil && p.cloudMissedAck(pre) {
-		// the person's phone is gone (no ack): the cloud takes the site over instead (cloud_commands.go)
+	if pre, _, _ := p.readCommand(id); pre != nil && (p.cloudLostClaim(pre) || p.cloudMissedAck(pre)) {
+		// the person's phone is gone (its WebSocket closed while it ran a command, or no ack): the cloud takes the
+		// site over instead (cloud_commands.go, cloud_ws.go)
 		rec, _, err := p.readCommand(id)
 		return rec, err
 	}
