@@ -201,7 +201,8 @@ def metrics(records, judged):
         if not rec.get("turns"):
             continue
         last = rec["turns"][-1]
-        widgets = widgets_of_turn(last)
+        # A screen offer is measured by offered/offer_rate, not as the turn's answer: it is left out of hit/wrong.
+        widgets = [w for w in widgets_of_turn(last) if w.get("name") != "screen_offer"]
         pats = [w["type"] for w in widgets] or ["none"]
         expect = rec.get("expect") or []
         names = [w["name"] for w in widgets]
