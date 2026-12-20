@@ -24,6 +24,7 @@ import copy
 import difflib
 import io
 import json
+import threading
 import math
 import re
 import time
@@ -1033,6 +1034,8 @@ def answer_tap(data: str, from_: dict, public_data: str | None, chat_data: str |
         state["c"] = m.group(1)
         return None, {"public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":"))}
     m = re.fullmatch(r"act:([A-Za-z0-9_-]{1,12})", data)
+    if m and state.get("closed") and state.get("snd"):
+        return None, {}  # a replaced confirm card (GENU-101): its tap does nothing and wakes no one
     if not m or state.get("done") is not None or state.get("closed"):
         return None
     if state["tpl"] == "actions" and m.group(1) not in (state.get("a") or []):
@@ -1045,7 +1048,10 @@ def answer_tap(data: str, from_: dict, public_data: str | None, chat_data: str |
         from . import screen_offers
         screen_offers.record_answer(state["so"], str((from_ or {}).get("id") or ""),
                                     "added" if m.group(1) == "add" else "declined")
-    return None, {"public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":"))}
+    changes = {"public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":"))}
+    if (state.get("cap") or {}).get(m.group(1)):
+        changes["message"] = state["cap"][m.group(1)]  # the caption settles with the card (agent_bridge edits it)
+    return None, changes
 
 
 # MARK: building
@@ -1255,6 +1261,15 @@ def build(name: str, data, caption: str | None = None) -> dict:
             out["queries"] = actions_queries(data)
             out["allow_queries"] = True
         body, css, script = tpl.render(data, words)
+    if state is not None and state.get("tpl") == "actions":
+        # The caption follows the card when a tap settles it (GENU-102): «Напоминание создано» → «Напоминание
+        # отменено». Kept in the state so a tap decided without a model can edit the post's message.
+        acts_now = (acts if tpl.name in ("confirm", "screen_offer") else data.get("actions")) or []
+        cap = {a["id"]: str(a.get("after") or (words.get("cancelled_by_you") if a.get("kind") == "no" or a["id"] == "undo"
+                                               else ""))[:60] for a in acts_now}
+        cap = {k: v for k, v in cap.items() if v}
+        if cap:
+            state["cap"] = cap
     if state is not None:
         encoded = json.dumps(state, ensure_ascii=False, separators=(",", ":"))
         size = len(encoded.encode("utf-8"))
@@ -1375,6 +1390,10 @@ def _update(tpl: Template, post_id: str, data) -> str:
         # Closing an offer (closed) records nothing: it is not a decline.
         update["public_data"] = json.dumps(new, ensure_ascii=False, separators=(",", ":"))
         answer = json.loads(widgets.relay_widget_update(update))
+        settled = (old.get("cap") or {}).get(data.get("done")) if data.get("done") is not None else None
+        if answer.get("ok") and (settled or data.get("closed")):
+            from . import relay_send
+            relay_send.set_caption(post_id, settled or str(data["closed"]))
         return json.dumps(dict(answer, template=tpl.name), ensure_ascii=False)
     if tpl.name == "quick_replies" and old.get("tpl") == "choice" and old.get("y") == "k":
         if old.get("c") is not None and "chosen" not in data:
@@ -1476,6 +1495,7 @@ def _relay_widget_template(args: dict, **kw):
         post_args["snapshot"] = False
         post_args["_report"] = False
     result = widgets.relay_widget_post(post_args, **kw)
+    _remember_caption(result, built["caption"], args)
     extra = {"template": name, "text_fallback": built["text_fallback"], "note": TEMPLATE_NOTES.get(name, TEMPLATE_NOTE)}
     if name == "list":
         extra["count"] = G.list_count(args["data"])
@@ -1492,6 +1512,58 @@ def _relay_widget_template(args: dict, **kw):
             + ("<same data + closed: 'Answered in the chat'>)" if name in ("choice", "quick_replies")
                else "{closed: 'Answered in the chat'})"))
     return _attach(result, extra, {"template": name, "text_fallback": built["text_fallback"]})
+
+
+# GENU-105: the caption a model wrote for a card this turn, to compare with the turn's reply when it ends.
+_TURN_CAPTIONS: dict[str, list[tuple[str, str, str]]] = {}
+_TURN_LOCK = threading.Lock()
+
+
+def _remember_caption(result, caption: str, args: dict) -> None:
+    try:
+        model_caption = str(args.get("caption") or "").strip()
+        data = args.get("data") if isinstance(args.get("data"), dict) else {}
+        title = str(data.get("title") or data.get("question") or "").strip()
+        parsed = json.loads(result) if isinstance(result, str) else (result or {})
+        if isinstance(parsed, dict) and "text_summary" in parsed:
+            parsed = json.loads(parsed["text_summary"] or "{}")
+        if not (model_caption and title and caption == model_caption and parsed.get("post_id")):
+            return
+        from . import screen_offers
+        topic = screen_offers._where()[1]
+        with _TURN_LOCK:
+            _TURN_CAPTIONS.setdefault(topic, []).append((parsed["post_id"], model_caption, title))
+    except Exception as e:
+        logger.info("relay_browser: caption memo failed: %s", e)
+
+
+def _words(text: str) -> set[str]:
+    # 5-letter stems: Russian endings change between a caption and a reply («виджета» / «виджетов»)
+    return {w[:5] for w in re.findall(r"[\wё]+", str(text or "").lower()) if len(w) > 2 or w.isdigit()}
+
+
+def caption_repeats_reply(caption: str, reply: str) -> bool:
+    """The reply says what the caption says (most of the caption's words are in it)."""
+    cap = _words(caption)
+    return len(cap) >= 3 and len(cap & _words(reply)) / len(cap) >= 0.7
+
+
+def on_turn_end(assistant_response=None, **_kw):
+    """``post_llm_call``: a card's caption that the reply repeats becomes the card's title (GENU-105: the person reads
+    the sentence once); a screen offer waiting for this turn's reply is released (GENU-112)."""
+    try:
+        from . import relay_send, screen_offers
+        topic = screen_offers._where()[1]
+        reply = assistant_response if isinstance(assistant_response, str) else ""
+        screen_offers.reply_ready(topic, reply)
+        with _TURN_LOCK:
+            cards = _TURN_CAPTIONS.pop(topic, [])
+        for post_id, caption, title in cards:
+            if reply and caption_repeats_reply(caption, reply):
+                relay_send.set_caption(post_id, title)
+    except Exception as e:
+        logger.info("relay_browser: turn end for cards failed: %s", e)
+    return None
 
 
 def _post_offer(built: dict, args: dict) -> str:
@@ -1711,3 +1783,4 @@ def register(ctx) -> None:
     for name, handler, emoji in TOOLS:
         ctx.register_tool(name=name, toolset=TOOLSET, schema=SCHEMAS[name], handler=handler, emoji=emoji)
     ctx.register_hook("pre_llm_call", on_llm_call)
+    ctx.register_hook("post_llm_call", on_turn_end)

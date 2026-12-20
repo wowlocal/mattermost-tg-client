@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import relay_browser  # noqa: E402
 from relay_browser import (agent_bridge, genui_hints, relay_client, screen_offers, widget_design as D,  # noqa: E402
-                           widget_genui as G, widget_templates as T, widgets)
+                           widget_genui as G, widget_template_html as H, widget_templates as T, widgets)
 
 try:
     from tests.test_widget_templates import FORBIDDEN  # noqa: E402
@@ -110,12 +110,14 @@ class TemplateTests(unittest.TestCase):
     def test_confirm_has_fixed_buttons_and_dies_after_a_tap(self):
         out = build("confirm")
         state = json.loads(out["public_data"])
-        self.assertEqual(state, {"tpl": "actions", "a": ["cancel", "confirm"], "done": None})  # Cancel first
+        self.assertEqual(state, {"tpl": "actions", "a": ["cancel", "confirm"], "done": None,  # Cancel first
+                                 "cap": {"cancel": "Отменено", "confirm": "Подтверждено"}})
         self.assertEqual(out["queries"]["accept"], ["act:cancel", "act:confirm"])
         self.assertIn('"label":"Отправить"', out["html"])
-        self.assertIn('"after":"Подтверждено, отправляю"', out["html"])
+        self.assertIn('"after":"Подтверждено"', out["html"])  # GENU-102: settled, not «отправляю»
         result, changes = T.answer_tap("act:confirm", {"id": "u1"}, out["public_data"], None)
         self.assertEqual(json.loads(changes["public_data"])["done"], "confirm")
+        self.assertEqual(changes["message"], "Подтверждено")  # the caption settles with the card
         self.assertIsNone(T.answer_tap("act:cancel", {"id": "u1"}, changes["public_data"], None))  # once only
         errors = T.build("confirm", dict(T.TEMPLATES["confirm"].example, confirm_label="Да"))["errors"]
         self.assertIn("name the action", errors[0])
@@ -155,8 +157,63 @@ class TemplateTests(unittest.TestCase):
     def test_list_empty_state_and_more(self):
         out = build("list", {"title": "Напоминания", "items": [], "empty": "Напоминаний нет."}, "Нет напоминаний.")
         self.assertIn("class=empty>Напоминаний нет.", out["html"])
-        self.assertIn("Ещё 2: попросите показать все", build("list")["html"])
+        self.assertIn("Ещё 2: попроси показать все", build("list")["html"])
         self.assertIn("<span class=cnt>5</span>", build("list")["html"])
+
+
+class SettleTests(unittest.TestCase):
+    """GENU-102: a tap settles the card and its caption; a cancel, undo, decline or replacement collapses it."""
+
+    def test_undo_on_a_receipt_changes_the_caption_and_collapses(self):
+        out = build("receipt")
+        state = json.loads(out["public_data"])
+        self.assertEqual(state["cap"]["undo"], "Напоминание отменено")
+        _, changes = T.answer_tap("act:undo", {"id": "u1"}, out["public_data"], None)
+        self.assertEqual(changes["message"], "Напоминание отменено")
+        self.assertIn(".cx .st:not(#cxs)", out["html"])
+        self.assertIn("x.kind=='no'||x.id=='undo'", out["html"])
+
+    def test_settled_words_are_past_tense(self):
+        self.assertEqual(H.WORDS["ru"]["adding"], "Добавлено на экран")
+        out = build("screen_offer")
+        _, changes = T.answer_tap("act:add", {"id": "u1"}, out["public_data"], None)
+        self.assertEqual(changes["message"], "Добавлено на экран")
+
+    def test_russian_copy_says_ty(self):
+        texts = json.dumps([H.WORDS["ru"], G.EXAMPLES if hasattr(G, "EXAMPLES") else {}], ensure_ascii=False)
+        for word in ("ответьте", "попросите", "нажмите", "скажете"):
+            self.assertNotIn(word, texts)
+
+
+class TurnEndTests(unittest.TestCase):
+    def test_a_caption_the_reply_repeats_becomes_the_title(self):
+        # GENU-105 (v6 lookup-hub): the reply said the caption again.
+        cap = "В твоём Хабе вижу четыре моих виджета: один статический и три с автообновлением."
+        self.assertTrue(T.caption_repeats_reply(cap, "В твоём Хабе вижу четыре моих виджета; у трёх автообновление."))
+        self.assertFalse(T.caption_repeats_reply(cap, "Источник: список Хаба, виджеты других ботов мне не видны."))
+        T._TURN_CAPTIONS["topic1"] = [("p" * 26, cap, "Хаб")]
+        with mock.patch.object(screen_offers, "_where", return_value=("u1", "topic1")), \
+                mock.patch("relay_browser.relay_send.set_caption") as setc:
+            T.on_turn_end(assistant_response="В твоём Хабе вижу четыре моих виджета; у трёх автообновление.")
+        setc.assert_called_once_with("p" * 26, "Хаб")
+
+    def test_an_offer_waits_for_this_turns_reply(self):
+        # GENU-112: the reply of another topic in the same DM does not release the offer.
+        posts = {"posts": {"1": {"user_id": "bot", "create_at": 2000, "message": "Ответ другой темы про погоду"},
+                           "2": {"user_id": "bot", "create_at": 2100, "message": "Сегодня курс **90,46 ₽** за доллар."}}}
+
+        def request(method, url, token, body=None, timeout_s=30):
+            return (200, {"id": "bot"}) if url.endswith("/users/me") else (200, posts)
+        with mock.patch.object(relay_browser, "_request", side_effect=request), \
+                mock.patch.object(relay_browser, "_credentials", return_value=("http://mm", "tok")), \
+                mock.patch.object(relay_browser, "_target", return_value=("u1", "chan1", "")):
+            self.assertTrue(screen_offers._reply_seen(1000, "Сегодня курс 90,46 ₽ за доллар."))
+            self.assertFalse(screen_offers._reply_seen(1000, "Курс евро сегодня 89,38 ₽."))
+        ev = {"ev": __import__("threading").Event(), "reply": None}
+        screen_offers._PENDING["t9"] = [ev]
+        screen_offers.reply_ready("t9", "ответ")
+        self.assertTrue(ev["ev"].is_set())
+        self.assertEqual(ev["reply"], "ответ")
 
 
 class ListFitTests(unittest.TestCase):
@@ -188,8 +245,20 @@ class ScreenOfferTests(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def offer(self, **data):
+        data.setdefault("source", "cbr.ru, раз в день")
         with mock.patch.object(widgets, "relay_widget_post", side_effect=AssertionError("posted at once")):
             return json.loads(T.relay_widget_template({"intent": "screen-offer", "data": data}))
+
+    def test_only_what_can_stay_current_is_offered(self):
+        # GENU-107: a delivery date the person typed has no source; a countdown counts itself.
+        errors = T.build("screen_offer", {"preview": {"title": "Доставка Ozon", "value": "23 декабря"}})["errors"]
+        self.assertIn("stays current", errors[0])
+        self.assertTrue(T.build("screen_offer", {"preview": {"title": "До отпуска", "value": "26 дней"}})["ok"])
+        # GENU-108: a countdown by purpose and by date share a key.
+        import datetime
+        target = (datetime.date.today() + datetime.timedelta(days=26)).strftime("%d.%m")
+        self.assertEqual(screen_offers.offer_key({"preview": {"title": "До отпуска", "value": "26 дней"}}),
+                         screen_offers.offer_key({"preview": {"title": f"До {target}", "value": "26 дней"}}))
 
     def test_keys_are_made_in_code(self):
         key = screen_offers.offer_key
@@ -320,6 +389,40 @@ class SendTests(unittest.TestCase):
         self.assertTrue(out["sent"])
         state = json.loads(upd.call_args[0][0]["public_data"])
         self.assertEqual(state["done"], "confirm")
+
+    def _card(self, pid, at, **state):
+        st = dict({"tpl": "actions", "a": ["cancel", "confirm"], "done": None,
+                   "snd": {"to": "b" * 26, "h": self.S._text_hash("Встреча в 15:00")}}, **state)
+        return {"id": pid, "user_id": "m" * 26, "create_at": at, "update_at": at,
+                "props": {"relay_widget": {"public_data": json.dumps(st)}}}
+
+    def test_a_new_card_closes_the_open_one_and_only_the_newest_sends(self):
+        # GENU-101: «нет, подожди, напиши что в 17:00» → card B; card A closes and can never send.
+        self.said = [self._card("a" * 26, 1000)]
+        with mock.patch.object(widgets, "relay_widget_post", return_value=json.dumps({"ok": True, "post_id": "c" * 26})), \
+                mock.patch.object(widgets, "relay_widget_update", return_value=json.dumps({"ok": True})) as upd:
+            out = json.loads(self.S.relay_message_send({"to": "bob", "text": "Встреча в 17:00"}))
+        self.assertEqual(out["replaced"], ["a" * 26])
+        closed = json.loads(upd.call_args[0][0]["public_data"])
+        self.assertEqual(closed["closed"], "Заменено новым сообщением")
+        # A tap on the old card (done=confirm) sends nothing while a newer card exists.
+        self.said = [self._card("a" * 26, 1000), self._card("c" * 26, 2000)]
+        old = dict(json.loads(self.said[0]["props"]["relay_widget"]["public_data"]), done="confirm")
+        with mock.patch.object(widgets, "_read_state", return_value=({"public_data": json.dumps(old), "update_at": 1}, None)):
+            out = json.loads(self.S.relay_message_send({"to": "bob", "text": "Встреча в 15:00", "confirm_post_id": "a" * 26}))
+        self.assertEqual((out["error"], self.posts), ("not_newest", []))
+        with mock.patch.object(widgets, "_read_state",
+                               return_value=({"public_data": json.dumps(dict(old, closed="Заменено новым сообщением")),
+                                              "update_at": 1}, None)):
+            out = json.loads(self.S.relay_message_send({"to": "bob", "text": "Встреча в 15:00", "confirm_post_id": "a" * 26}))
+        self.assertEqual((out["error"], self.posts), ("replaced", []))
+
+    def test_yes_with_the_name_and_a_thumb(self):
+        names = ("bob", "Bob", "")
+        for words in ("да", "да, отправь Бобу", "да, всё верно", "👍"):
+            self.assertTrue(self.S.is_yes(words, names), words)
+        for words in ("да, отправь Алисе", "отправь лучше Алисе", "нет", "да, но в 17:00"):
+            self.assertFalse(self.S.is_yes(words, names), words)
 
     def test_after_the_tap_the_card_id_is_enough(self):
         with mock.patch.object(widgets, "relay_widget_post", return_value=json.dumps({"ok": True, "post_id": "c" * 26})) as post:
