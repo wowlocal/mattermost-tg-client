@@ -736,6 +736,14 @@
    "scenario": "browser/android-stop-page-clear-of-minimized-tab",
    "bad": "785a8c2e9",
    "stage_should_have_caught": "3 (BROW-076's scenario stops at watching; nothing checks the page after Stop)"
+  },
+  "BROW-080": {
+   "title": "Browser bar: the strip under the bar (home indicator, ~14 pt) takes the theme's colour, not the page's: black under a light page in night",
+   "found_by": "qa-rc3-recheck",
+   "platform": "ios",
+   "scenario": "browser/bar-home-strip-page-colour",
+   "bad": "7619020b67",
+   "stage_should_have_caught": "4 (BROW-077's report named the strip; only the bar's glass was fixed)"
   }
  },
  "quarantine": {
