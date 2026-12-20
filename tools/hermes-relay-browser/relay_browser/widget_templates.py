@@ -1156,6 +1156,11 @@ def build(name: str, data, caption: str | None = None) -> dict:
                 "schema": compact_schema(tpl.schema), "example": tpl.example}
     data = copy.deepcopy(data)
     data, accepted = G.normalize(tpl.name, data)  # common field-name variants and shapes (widget_genui.normalize)
+    if tpl.name == "list" and isinstance(data.get("items"), list) and len(data["items"]) > 8:
+        extra = len(data["items"]) - 8  # past the 8 rows a list draws: counted in «Ещё N», not refused
+        data["items"] = data["items"][:8]
+        data["more"] = (data["more"] if isinstance(data.get("more"), int) else 0) + extra
+        accepted = list(accepted or []) + [f"items: the first 8 kept, {extra} more counted in more"]
 
     def bad(errors):
         out = {"ok": False, "error": "bad_data", "template": tpl.name, "errors": errors[:10],
@@ -1180,6 +1185,17 @@ def build(name: str, data, caption: str | None = None) -> dict:
         if estimate_height(tpl.name, compact) <= MAX_HEIGHT_PX:
             data, height = compact, estimate_height(tpl.name, compact)
             fitted = "drawn compact (smaller labels, tighter rows) to fit the bubble"
+    if height > MAX_HEIGHT_PX and tpl.name == "list" and len(data.get("items") or []) > 1:
+        # A long list keeps the rows that fit and counts the rest in «Ещё N» (a refusal cost a model round, ~10 s):
+        # the count pill still shows them all, so the card and a number in the text agree.
+        items, more = data["items"], int(data.get("more") or 0)
+        for k in range(len(items) - 1, 0, -1):
+            probe = dict(data, items=items[:k], more=more + len(items) - k)
+            if estimate_height(tpl.name, probe) <= MAX_HEIGHT_PX:
+                data, height = probe, estimate_height(tpl.name, probe)
+                fitted = (f"kept the first {k} of {len(items)} rows (the rest are counted in «more»): put the rows "
+                          "that matter first")
+                break
     if height > MAX_HEIGHT_PX:
         if tpl.name == "sequence":  # the refusal counts what fits drawn compact, as it says
             data = dict(data, _compact=True)
