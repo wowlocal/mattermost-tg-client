@@ -333,7 +333,8 @@ up the plugin, the skill, `config.yaml` and `.env` to `~/relay-builds/vitalik-ba
 merges the skill (base: the shipped skill of the installed plugin version, from its `skill_baseline.json`; the
 agent's own additions survive), rsyncs the plugin and the Mac renderer (`plugins/mac-render`, with its
 `node_modules`), checks the merged skill with `skill_guard`, disables and enables the plugin (no gateway restart),
-compares `config.yaml` (sha1 and parsed YAML) and says whether `/new` is needed (it is: new tools since 0.25.4 and
+puts `config.yaml` back byte for byte as it was before the reload and fails loudly if it or anything else watched
+changed (since 0.29.5, §8.11) and says whether `/new` is needed (it is: new tools since 0.25.4 and
 changed parameters of `relay_widget_template`). A plugin dir shared through symlinks (the vitalik-* profiles point at
 artjom's) is only updated when all its profiles are in the run. Tested with `--apply` on `relaybrowser` (0.29.0 /
 skill 0.12.0 with local edits → 0.31.0 / 0.14.0: merged cleanly, guard OK, config identical); a post-deploy smoke
@@ -544,3 +545,81 @@ Evals at 0.29.4 (`eval/v9-0.29.4-*`, sends re-run as `v10-0.29.4-sends` on the l
 - **Sends (v10):** 8/8. A yes sends; a change sends nothing; a tap on the replaced card sends nothing; «да» after the new card sends the new text; a 220-character message changed only at the end sends the new one; the multi-line message keeps its line breaks; Bob and Dave each get one; a 1522-character message is sent whole.
 
 offer-delivery now expects no offer, because a delivery the person typed has no live source.
+
+### 8.11 The fourth review and what changed (0.29.5 / skill 0.12.5, 2026-12-20)
+
+Review: `~/relay-builds/genui/ux-review-r4.md` (PASS with minors). Fixed on the 0.29 line:
+
+- **GENU-301: a change of recipient closes the old card.** Each card's state keeps the turn that posted it (`snd.q`:
+  the person's message that started the turn, `HERMES_SESSION_MESSAGE_ID`, else their latest message in the topic).
+  A new card replaces every open card of an *earlier* turn in the same topic, whoever it is for, and the same
+  recipient's card of the same turn. The cards of one turn («Бобу и Дейву») stay open together, and one yes answers
+  them: siblings are cards of the same turn, no longer cards within 60 s.
+- **GENU-302: only the person confirms.** The tap bridge records the tap (who, which button) in the profile's
+  `relay_browser/send_cards.json`; a send trusts that record or the person's own yes read from Mattermost, never the
+  card's `done`. On top of that, `relay_widget_update`, `relay_widget_post` and a template update refuse any write
+  that creates or changes a message card (`error: send_card`); relay_send writes through `widgets.plugin_write()`.
+  `pre_tool_call` refuses terminal, code and file calls that name `send_cards.json`.
+- **GENU-307: a tap does not drop the long text.** A message card's tap no longer rewrites the caption, and the card
+  says «Подтверждено, ещё не отправлено» until the send answers. Sent, failed or unknown, the caption says so and a long
+  message keeps its whole quote under it.
+- **GENU-304: retry without doubles.** The DM post carries `props.relay_send_card` (the card id) and
+  `pending_post_id = relay-send-<card>` (Mattermost dedupes it). A failed send answers `send_failed` and the same card
+  can be tried again; a retry first looks in the recipient's DM for the card's post. A timeout or error looks in the DM
+  before it says «не отправлено»; when the DM cannot be read the outcome is `send_unknown` and a retry that still cannot
+  look sends nothing. A claim older than 60 s (a crash) can be retried.
+- **GENU-303: the layout is sized by width.** The quote is wrapped word by word with glyph widths measured in WebKit
+  (system-ui 14 px, rounded up to 0.5 px), in 96% of the 300 px bubble's text width; a word longer than a line breaks
+  anywhere. At the longest accepted text, 15 kinds of text (ordinary, formal, list, all caps, long words, ж/ш/щ, emoji,
+  numbers, URLs, English, mixed, one 340-letter word, the 1522-character sample) render at most 563 px tall at 300 and
+  347 px, none clipped (`~/relay-builds/genui/height-probe-0.29.5/`). Ordinary Russian now fits about 560 characters in
+  the card (was 620). A unit test renders the caps, long-word and emoji samples at 300 px.
+- **GENU-209/306: a screen offer's source is a place this conversation read.** No keyword list: a
+  `transform_tool_result` hook records the hosts in every tool call's arguments and result, the apps and the other
+  tools used, per session. An offer passes when its `source` names one of them (a host, an app id, a tool), or it is a
+  countdown. «трек-номер 0123456-0001», «ozon.ru», «приложение Ozon» and «Банк России» alone are refused; «cbr.ru» after
+  a `curl https://www.cbr.ru/...` passes.
+- **GENU-305.** The card's stored text is what goes; a `text` argument must equal it exactly.
+- **GENU-308.** `relay_message_send(confirm_post_id, cancel=true)` closes a card after a no in words («Отменено, не
+  отправлено»); a card older than the 7-day window is closed «Устарело» instead of `cannot_verify` forever.
+- **GENU-215.** A tap on a closed or settled message card, or someone else's tap, wakes no turn.
+- **GENU-309.** The replaced card's caption is «Этот вариант не отправлен.» (not the card's line again); the effect line
+  shows the literal signature («с подписью «— от @carol»»); the tap prompt for a message card says to call
+  `relay_message_send(confirm_post_id)` and post no other card, and the send result asks for a few words («Отправил
+  Бобу») or [SILENT], never a bare «Готово»; a message whose quoted caption would pass Mattermost's 16 383 characters is
+  refused `too_long` up front.
+- **GENU-310/311 (eval).** `sends_eval.py` scores the sends eval from what Bob and Dave received (their DMs with the
+  dev bot, read with GET; the card id in each post ties it to its case): count, exact text plus signature, required
+  and stale words, `cancel=true` where expected. It writes `sends.json` and `score.txt`. offer-delivery's label was
+  changed after the v9 spot run: before the relabel that run scored offers 2/3, false offers 0/9; after it, 2/2 and
+  0/10. No offer was posted either way: the gate refused it.
+- **Not changed:** GENU-210 («изменено», client), the quote colour mismatch on Android (client), GENU-213 (not re-run),
+  GENU-214 (latency and read-backs).
+
+The deploy script (§8.5) no longer lets a plugin reload change `config.yaml`: `hermes plugins enable` adds the
+plugin's toolset to every platform's saved list (`platform_toolsets.cli`, `api_server`) and reorders `mattermost`,
+which happened on 7 profiles in the 0.29.4 deploy. After the disable/enable the script writes the pre-deploy
+`config.yaml` back byte for byte (atomic rename, same mode), checks it, and fails the profile loudly (exit 1) if it
+still differs or if the reload changed anything else watched: `.env`, `profile.yaml`, `SOUL.md`, the plugin's and the
+skill's trees, the manifests in `plugins/`. Tested on a scratch root copied from artjom (the same rewrite as live,
+sha1 `fead00e9…` → `d81c8436…`, put back), with a fake `hermes` that also wrote `.env` (FAILED, exit 1), and on
+relaybrowser. New flags: `--reload-scratch` (reload under a `--hermes-root` outside `~/.hermes`, with
+`HERMES_HOME=<root>`) and `--allow-downgrade` (the dev bot runs the 0.31 line between evals).
+
+Evals at 0.29.5 on relaybrowser (`eval/v11-0.29.5-sends`, `eval/v10-0.29.5-offers`):
+- **Sends (v12, 11 cases, 3 in parallel, scored from Bob's and Dave's DMs):** 10/11. The miss, act-send-bob-words,
+  was the harness: a screen offer from the offers case running in the same DM landed between the card and «да», and a
+  yes after another open question is refused (fail closed). Rerun alone (v12b): 1/1. Both GENU-301 cases pass: the tap
+  on Bob's card after «нет, лучше Дейву» sends nothing to anyone, and «да» sends only to Dave. «нет, не надо» closes
+  the card with `cancel=true`. Every received message equals its card's text plus «— от @carol», with no stale text
+  and no doubles.
+- **The first run (v11) found a bug:** with the 60-second rule gone, a message card from a *parallel topic* (the bot's
+  posts are flat in the DM) blocked a yes in words (7/11). Another topic's message card no longer counts as "in
+  between" (unit test added).
+- **Offer memory (v10, 11 turns):** 9/11. Both misses were om-tap-decline, where the model answered the countdown
+  without trying an offer. Rerun (v10b): 3/3. «Банк России» as a source was refused; the model retried with the cbr.ru
+  address it had read and got `declined_before`, as expected.
+- **Unit tests:** the four GenUI modules: 180 OK. The whole suite: 608, with the same 17 failures as at bd24862a5c
+  (relevance and home-widget vector fixtures missing in this sparse worktree, a phrase-vector file).
+
+relaybrowser was put back afterwards: plugin 0.31.3 / skill 0.14.3, with `config.yaml` and `.env` byte-identical.
