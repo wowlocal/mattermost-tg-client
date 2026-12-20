@@ -131,7 +131,11 @@ COMPONENT_CSS = (
 # dark bubble), not the theme's hint colour: Relay Android passes that as #A1AAB3 (2.4:1 on white, measured). A neutral
 # status mark is a --sec disc with the glyph in the bubble's colour, so it reads in both themes. Kept as a constant for
 # widget_template_html.page, which still appends it last.
-SECONDARY_CSS = ".st.wait i,.st.hint i{background:var(--sec);color:var(--tg-theme-bg-color,#fff)}"
+SECONDARY_CSS = (".st.wait i,.st.hint i{background:var(--sec);color:var(--tg-theme-bg-color,#fff)}"
+                 # V4-01: dark marks are light discs (#30d158, #ff9f0a, the theme's light blue): a white glyph read
+                 # 1.9-3.6:1, the bubble's own dark colour reads 5-9:1.
+                 "@media(prefers-color-scheme:dark){.st.ok i,.st.warn i,.st.acc i,.st.bad i"
+                 "{color:var(--tg-theme-bg-color,#1c1c1e)}}")
 
 
 # MARK: status marks
