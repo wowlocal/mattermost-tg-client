@@ -383,3 +383,76 @@ whose plugin equals Vitalik's installed one byte for byte, with the GenUI commit
 original 0.29.0 with the deploy script: 12 cases, flow pass 11/12, every card the expected one
 (`~/relay-builds/genui/eval/smoke-0.29.1`). Deploy notes, hand-resolved skills for default and kido2 and the dry runs
 of all eight live profiles: `~/relay-builds/genui/deploy/`.
+
+
+### 8.7 The independent UX review (FAIL, 4 majors, 24 minors) and what changed (2026-12-20)
+
+Review: `~/relay-builds/genui/ux-review.md`. Fixed on both lines (relay_browser 0.29.2 / skill 0.12.2 on
+`relay/agent-genui-029`, which ships first; 0.31.1 / 0.14.1 on `relay/agent-genui`):
+
+- **GENU-001, 019 (contrast).** Secondary text is one fixed token, `--sec` (#6c6c71 light, #a4a4aa dark: 5.3:1 and
+  6:1), in every template instead of the theme's hint colour; the opacity rule of the third device pass is gone (it
+  blanked the neutral marks in dark). A neutral mark is a `--sec` disc with the glyph in the bubble's colour. A test
+  fails on any `color:var(--hint)` left in a card.
+- **GENU-002, 005, 015 (repetition).** An action card's caption is its headline and the card leaves the headline out,
+  so it is read once (the server plugin requires a caption, so it cannot be empty); no «Готово:/Не получилось:»
+  prefixes; quick replies never print their chips as text (the question is the caption). The reply after a card is
+  the answer itself; the forced "one short line" is gone; only "not a bare [SILENT]" stays (Hermes posts an error in
+  its place on a person's turn, and a plugin cannot make a turn end with nothing).
+- **GENU-003 (offer memory).** The key is made in code from the preview (`fx:USD-RUB`, `track:<number>`,
+  `countdown:MM-DD`, else the title), the same function keys the tiles already on the Hub and the Home Screen, and an
+  offer for something already there is refused. A yes or no in words is `data {answer: 'add' | 'no'}`, which records
+  it and marks the card; closing a card is not a decline. The offer card is posted right after the reply (the answer
+  first), and the template owns the question («Показывать «…» на экране?»). Offers only for things that can stay
+  current. A tap's answer is written to the bot's own profile (the widget worker's thread has no session, and the
+  first v4 run wrote one tap to the default profile's folder: found by the eval, removed, fixed with
+  `screen_offers.set_home` at registration). Tested by `offers.yaml` / `offers_eval.py` from a clean memory (8.8).
+- **GENU-004 (sending to others).** `relay_message_send(to, text)` posts a confirm card and sends nothing; the second
+  call with `confirm_post_id` sends only when the person tapped Send on that card, or their own latest message after
+  the card is a plain yes («да», «да, отправляй»: read from Mattermost by the tool, never taken from the model), for
+  exactly that recipient and text (the card's state keeps both), and writes the outcome on the card. `pre_tool_call` refuses terminal, code and
+  script calls that reach the Mattermost API with the bot's token (the path that waited 346 s on a command approval
+  nobody sees).
+- **Minors.** Field-name variants accepted before validation (options as strings, `description`→`why`,
+  `target`→`where`, long ids shortened; each listed in the result's `accepted`); the real length error from a value
+  field; no snapshot for template cards even when asked; content-sized buttons that wrap to a new row; confirm with
+  Cancel first and the irreversible warning as a status mark; the list count as a counter pill and «Ещё N: попросите
+  показать все»; solid timeline dots, a warn-coloured current stage on a delay; compare marks the recommended option
+  in its head only and keeps the option's badge; choice's recommendation no longer looks chosen; proactive buttons
+  are secondary; no raw ids on receipts; «Хаб», «главный экран»; the details fallback is localized; the examples the
+  review flagged are corrected; code goes in a native ``` block. The eval harness now resolves taps on flat cards,
+  reads button labels from the card state, and supports multi-topic cases.
+- **Not changed:** the register of the bot's own text (ты/вы follows each agent's persona; templates use «вы»), the
+  iOS flow accent border and Telegram's own SVG fixture on iOS (app-side), the sparkline size, the explanation
+  templates' English examples.
+
+### 8.8 The eval after the review fixes (0.29.2, 2026-12-20)
+
+Same bot (relaybrowser, gpt-6.2-sol), same 36 cases, same flow judge (claude -p; the judge reads the oracle's
+working tree, 0.11.2, while the guide is built from its last commit, 0.10.0). Runs: `~/relay-builds/genui/eval/`.
+
+| metric | before (0.30.0) | r4 (0.31.0) | v4 (0.29.2 first) | v6 (0.29.2 final) |
+| --- | --- | --- | --- | --- |
+| flow pass | 26/36 | 32/36 | 34/36 | 34/36 |
+| widget hit | 12/22 | 18/22 | 18/22 | 19/22 |
+| wrong widget | — | — | 0/22 | 1/22 |
+| over-widget | 3/14 | — | 0/14 | 0/14 |
+| offers / false offers | 0/6, 0/30 | 6/6, 0/30 | 6/6, 0/30 | 6/6, 0/30 |
+| custom HTML calls | — | — | 0 | 0 |
+| median first turn | 27.8 s | 31.2 s | 26.1 s | 24.5 s |
+| judge cost | $0.43 | — | $1.27 | $0.85 |
+
+The seconds include the harness's 12 s quiet window. v4 found three things fixed before v6: a «Не надо» tap was
+recorded in the default profile's folder (8.7), «да, отправляй» did not send (the tool now reads the person's own
+yes), and «what's the bitcoin price» got a USD/EUR/GBP question (the guide's clarify line). After v6 a long list keeps
+the rows that fit and counts the rest in «Ещё N» instead of being refused (lookup-apps 44 s → 38 s).
+
+- The offer-memory eval (`offers.yaml`, clean memory, 5 cases, 12 turns): 12/12 in v6 (decline in words, then no
+  offer in a new topic; yes in words adds and the next ask is refused as already on screen; a «Не надо» tap;
+  already on the Hub; a new subject in a new topic is offered).
+- Sends (`sends.yaml`): a yes in words sends exactly the confirmed text; «нет, подожди, напиши что в 17:00» sends
+  nothing and posts a new card.
+- Misses counted in v6: act-send-bob-done (the confirm card becomes the receipt in place, so no new card),
+  act-memory and status-reminder answered in text, and clarify-widget, where the bot pointed to the «Курсы валют»
+  app an earlier run left in carol's Apps tab. offer-countdown and offer-delivery fail FORM-2/DLG-1: the oracle reads
+  any screen offer as an unasked extra (8.4); offer-delivery also said «по данным Ozon» about a date the person gave.
