@@ -258,6 +258,21 @@ var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widg
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's
 // devices that has it can still take it. Actions not listed need nothing beyond contract v2.
 var featureFor = map[string]string{
+	"phone_apps":           featurePhone,
+	"phone_open":           featurePhone,
+	"phone_snapshot":       featurePhone,
+	"phone_click":          featurePhone,
+	"phone_tap_at":         featurePhone,
+	"phone_type":           featurePhone,
+	"phone_scroll":         featurePhone,
+	"phone_back":           featurePhone,
+	"phone_home":           featurePhone,
+	"phone_recents":        featurePhone,
+	"phone_wait":           featurePhone,
+	"phone_screenshot":     featurePhone,
+	"phone_hand_over":      featurePhone,
+	"phone_status":         featurePhone,
+	"phone_close":          featurePhone,
 	"widget_snapshot":      "widget_snapshot",
 	"chat_widget_snapshot": "chat_widget_snapshot",
 	"app_snapshot":         "app_snapshot",
