@@ -712,6 +712,14 @@
    "scenario": "browser/otter-clear-of-page-bottom-bar",
    "bad": "e8b56c112d",
    "stage_should_have_caught": "1 (decision 3 lists only Relay's own bottom controls)"
+  },
+  "BROW-077": {
+   "title": "Night theme: the browser's bottom bar over a light page is a disabled-looking mid-grey",
+   "found_by": "qa-rc3-final",
+   "platform": "ios",
+   "scenario": "browser/bar-dark-theme-light-page",
+   "bad": "e8b56c112d",
+   "stage_should_have_caught": "4 (dark matrix only over dark pages)"
   }
  },
  "quarantine": {
