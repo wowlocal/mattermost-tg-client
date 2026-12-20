@@ -14,9 +14,9 @@ const featurePhone = "phone"
 
 // phoneActions are the actions that need the feature: the whole family.
 var phoneActions = []string{
-	"phone_apps", "phone_open", "phone_snapshot", "phone_click", "phone_tap_at", "phone_type", "phone_scroll",
-	"phone_back", "phone_home", "phone_recents", "phone_wait", "phone_screenshot", "phone_hand_over", "phone_status",
-	"phone_close",
+	"phone_apps", "phone_open", "phone_snapshot", "phone_click", "phone_hold", "phone_tap_at", "phone_type",
+	"phone_scroll", "phone_back", "phone_home", "phone_recents", "phone_wait", "phone_screenshot", "phone_hand_over",
+	"phone_status", "phone_close",
 }
 
 func isPhoneAction(action string) bool {

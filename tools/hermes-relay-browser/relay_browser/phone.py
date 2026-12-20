@@ -7,7 +7,7 @@ Tools (toolset ``relay_phone``, device feature ``phone``, plugin 0.22.0, actions
   app, a shop's app) and opening one by package or by the name the list shows.
 - ``client_phone_snapshot`` / ``client_phone_screenshot`` / ``client_phone_tap_at``: the screen as numbered elements
   (``[0]<button>Alarm</button>``), its picture, and a tap at a pixel of that picture.
-- ``client_phone_click`` / ``client_phone_type`` / ``client_phone_scroll`` / ``client_phone_back`` /
+- ``client_phone_click`` / ``client_phone_hold`` / ``client_phone_type`` / ``client_phone_scroll`` / ``client_phone_back`` /
   ``client_phone_home`` / ``client_phone_recents``: acting on the app in front. A tap that spends, sends, calls or
   deletes (``needs_approval``) waits for the person's yes in the chat: call again with ``confirm: true``.
 - ``client_phone_hand_over``: the person acts in the app themselves (a sign-in, a password, a permission dialog, a
@@ -156,6 +156,13 @@ SCHEMAS = {
         "client_phone_screenshot + client_phone_tap_at.",
         {"index": {"type": "integer", "description": "the [index] of the element in the latest observation"},
          "confirm": _CONFIRM}, ["index"]),
+    "client_phone_hold": _schema(
+        "client_phone_hold",
+        "Press and hold element [index] on the phone's screen for a moment (a long press: a context menu, moving an "
+        "icon, deleting a list item). A press that may spend, send, call or delete answers needs_approval like a tap.",
+        {"index": {"type": "integer", "description": "the [index] of the element in the latest observation"},
+         "ms": {"type": "integer", "description": "how long to hold, in milliseconds (default 700, at most 5000)"},
+         "confirm": _CONFIRM}, ["index"]),
     "client_phone_tap_at": _schema(
         "client_phone_tap_at",
         "Tap a point of the phone's screen shown in the latest client_phone_screenshot (a control without an [index]). "
@@ -198,11 +205,12 @@ SCHEMAS = {
 _HANDLERS = {
     "client_phone_apps": "phone_apps", "client_phone_open": "phone_open", "client_phone_snapshot": "phone_snapshot",
     "client_phone_screenshot": "phone_screenshot", "client_phone_tap_at": "phone_tap_at", "client_phone_click": "phone_click",
+    "client_phone_hold": "phone_hold",
     "client_phone_type": "phone_type", "client_phone_scroll": "phone_scroll", "client_phone_back": "phone_back",
     "client_phone_home": "phone_home", "client_phone_recents": "phone_recents", "client_phone_hand_over": "phone_hand_over",
     "client_phone_close": "phone_close",
 }
-_EMOJI = {"client_phone_screenshot": "📸", "client_phone_snapshot": "👀", "client_phone_hand_over": "🤝",
+_EMOJI = {"client_phone_screenshot": "📸", "client_phone_snapshot": "👀", "client_phone_hand_over": "🤝", "client_phone_hold": "👆",
           "client_phone_close": "✖️", "client_phone_back": "⬅️", "client_phone_home": "🏠", "client_phone_type": "⌨️",
           "client_phone_scroll": "↕️", "client_phone_tap_at": "🎯", "client_phone_click": "👆"}
 

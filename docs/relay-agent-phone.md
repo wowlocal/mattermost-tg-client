@@ -12,9 +12,9 @@ Phone commands are ordinary contract-v2 commands of `org.relaychat.browser` (sam
 results, cancel, hand-overs). Nothing about the browser page changes; `client_browser_*` tools keep acting on
 Relay's WebView.
 
-- **Actions** (`phone_*`): `phone_apps`, `phone_open`, `phone_snapshot`, `phone_click`, `phone_tap_at`, `phone_type`,
-  `phone_scroll`, `phone_back`, `phone_home`, `phone_recents`, `phone_wait`, `phone_screenshot`, `phone_hand_over`,
-  `phone_status`, `phone_close`.
+- **Actions** (`phone_*`): `phone_apps`, `phone_open`, `phone_snapshot`, `phone_click`, `phone_hold`, `phone_tap_at`,
+  `phone_type`, `phone_scroll`, `phone_back`, `phone_home`, `phone_recents`, `phone_wait`, `phone_screenshot`,
+  `phone_hand_over`, `phone_status`, `phone_close`.
 - **Device feature `phone`** (`server/phone.go`): the ack lists it when the Relay app has the phone host; a device
   without it is refused the claim (`lacksFeature`) — an older Relay answers `unknown_action`, another of the
   person's devices that has the feature can still take the command.
@@ -35,6 +35,7 @@ Relay's WebView.
 | `client_phone_screenshot` | `phone_screenshot` | — (returns the image as multimodal content; pixels for `client_phone_tap_at`) |
 | `client_phone_tap_at` | `phone_tap_at` | `x`, `y` (pixels of the latest screenshot), `confirm?` |
 | `client_phone_click` | `phone_click` | `index` (from the latest observation), `confirm?` |
+| `client_phone_hold` | `phone_hold` | `index`, `ms?` (400…5000, default 700), `confirm?` |
 | `client_phone_type` | `phone_type` | `text`, `index?`, `submit?` |
 | `client_phone_scroll` | `phone_scroll` | `direction` (down/up/left/right), `index?` |
 | `client_phone_back` / `_home` / `_recents` | `phone_back` / `_home` / `_recents` | — |
@@ -78,11 +79,12 @@ pointer in §1; `skill_baseline.json` is regenerated (`python3 -m relay_browser.
 | 2 | Person asks: «Открой системные настройки телефона, зайди в раздел „Экран“ и включи тёмную тему» | Hermes bot | Pass: Settings → Display → "Dark theme — On"; `adb shell cmd uimode night` → `Night mode: yes`; the screen observation shows `[4]<switch checked>Dark theme</switch>`. |
 | 3 | Person asks: «Открой приложение Заметки (Notes) и создай новую заметку с текстом „Купить хлеб и молоко“» | Hermes bot, third-party app `org.fossify.notes` 13 (installed from F-Droid) | Pass: `client_phone_apps(query="Notes")` → `client_phone_open` → "Create a new note" → the note-type dialog (Text note) → typed «Купить хлеб и молоко» into the note, Back saves it; the list shows the note with that text («Готово: создал в приложении «Заметки» новую заметку…», 17 steps). QA found the IME-bounds race: the first OK tap used an observation taken before the keyboard moved the dialog (`unchanged`); the executor now waits for the keyboard before observing. |
 | 4 | Person asks: «Открой калькулятор и посчитай 12 × 7» | Hermes bot, third-party app `org.fossify.math` 10 (installed from F-Droid) | Pass: `client_phone_apps(query="Calculator")` → `client_phone_open` → taps 1, 2, ×, 7, = (indices from the observation: `[16]`, `[17]`, `[11]`, `[8]`, `[23]`) → display shows 84; reply «12 × 7 = 84. Калькулятор открыт, пример посчитан.» (7 steps). |
+| 4a | Person asks: «Открой календарь Fossify (org.fossify.calendar) и создай на сегодня событие „Встреча“ в 15:00» | Hermes bot, third-party calendar `org.fossify.calendar` 25 (F-Droid; Google Calendar on the image needed a Google account, its onboarding arrow became tappable after the contentDescription fix) | Pass: opened Fossify Calendar, New Event → Event, typed the title «Встреча», set the time via the text-input picker (3:00 PM), Save, OK to the reminder dialog; the day view shows «Встреча 03:00 PM» on December 20 (Sun). 16 steps. |
 | 5 | Risk gate: tap on a risky control | `phone_click` on Clock's «Delete» button | Pass: `needs_approval` without `confirm`; `confirm: true` deletes the alarm. |
 | 6 | Hand-over: the phone given to the person | `phone_hand_over` via the plugin | Pass: result carries `handover_id`/`handover_kind`; plugin record `active`; the needs-you notification shows the message with Done / I can't / Stop; a command while active answers `person_in_control`; tapping Done ends the record `done` (`POST /v2/handovers/{id}/end`), the keep-awake returns to WORKING, the notification says «is using Clock». |
 | 7 | Accessibility service off | disable the service, send `phone_snapshot` | Pass: Relay shows «Allow access to apps?» (Open Settings / Cancel); Open Settings opens Settings → Accessibility; turning Relay on there resumes the waiting command with the Settings screen observation. |
 | 8 | Permission alert | first phone command of a bot | Pass: «Allow Access to Phone Apps?» with Allow / Always Allow / Cancel; Always Allow saved (`phoneAlwaysAllowed`), later commands do not ask. |
-| 9 | Third-party app installed from F-Droid is listed | `phone_apps query=fossify` | Pass: «Calculator — org.fossify.math», «Notes — org.fossify.notes». |
+| 9 | Third-party apps installed from F-Droid are listed | `phone_apps query=fossify` | Pass: «Calendar — org.fossify.calendar», «Calculator — org.fossify.math», «Notes — org.fossify.notes». Also installed: F-Droid itself (12.7 MB APK). |
 
 Screenshot of the phone screen from `phone_screenshot` works on the emulator (485×1024 JPEG of the 1080×2280
 screen); `phone_tap_at` scales its pixels to the screen.

@@ -329,8 +329,8 @@ wrote from), not on a web page: `relay_settings_list`, `relay_settings_get`, `re
 The `client_phone_*` tools act on the OTHER apps of the person's phone (Clock/будильник, Calendar, Settings,
 Calculator, a bank or shop app), through Relay's accessibility service — not on Relay's browser page:
 `client_phone_apps`, `client_phone_open`, `client_phone_snapshot`, `client_phone_screenshot`, `client_phone_tap_at`,
-`client_phone_click`, `client_phone_type`, `client_phone_scroll`, `client_phone_back`, `client_phone_home`,
-`client_phone_recents`, `client_phone_hand_over`, `client_phone_close`.
+`client_phone_click`, `client_phone_hold`, `client_phone_type`, `client_phone_scroll`, `client_phone_back`,
+`client_phone_home`, `client_phone_recents`, `client_phone_hand_over`, `client_phone_close`.
 
 - **When.** They ask to open an app or do something in one outside Relay («открой будильник и поставь на 7:30»,
   «включи Wi-Fi в настройках», «открой калькулятор»). A website stays `client_browser_open`.
