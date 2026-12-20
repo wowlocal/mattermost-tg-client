@@ -117,7 +117,7 @@ COMPONENT_CSS = (
     ".tl li:not(:last-child):before{content:'';position:absolute;left:5px;top:16px;bottom:-1px;width:2px;"
     "background:var(--sep)}"
     ".tl .d i{background:var(--ok)}.tl .c i{background:var(--acc)}.tl .t i{border:2px solid var(--sep)}"
-    ".tl.warn .c i{background:var(--warn)}.tl.bad .c i{background:var(--bad)}"
+    ".tl.warn .c i{background:var(--warn)}.tl.bad .c i{background:var(--bad)}.tl.warn,.tl.bad{color:inherit}"
     ".tl .f i{background:var(--bad)}"
     ".tl .t span{color:var(--sec)}.tl .c span{font-weight:600}.tl span{flex:1;min-width:0;" + _font("row") + "}"
     ".tl small{color:var(--sec);" + _font("meta") + ";white-space:nowrap}"

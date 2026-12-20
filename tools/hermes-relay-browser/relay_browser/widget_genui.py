@@ -36,7 +36,7 @@ H.WORDS["en"].update({
     "not_done": "What did not happen", "reason": "Why", "next": "What next", "confirmed": "Confirmed",
     "cancel": "Cancel", "cancelled_by_you": "Cancelled", "irreversible": "This cannot be undone",
     "empty": "Nothing here yet", "more": "more", "more_rows": "{n} more: ask to see them all", "eta_label": "Expected", "updated_at": "Updated",
-    "add_screen": "Add to screen", "not_now": "No thanks", "adding": "Adding to your screen",
+    "add_screen": "Add to screen", "not_now": "No thanks", "adding": "Added to your screen",
     "no_more_offers": "I won't offer this again", "where_hub": "On your screen · Hub",
     "where_home": "On your Home Screen", "recommended": "Recommended", "offer_q": "Keep «{t}» on your screen?",
     "value": "Value", "sent_to": "Sent", "not_sent": "Not sent",
@@ -46,8 +46,8 @@ H.WORDS["ru"].update({
     "st_failed": "Не получилось", "st_partial": "Сделано частично", "st_unknown": "Статус неизвестен, проверяю",
     "not_done": "Что не произошло", "reason": "Почему", "next": "Что дальше", "confirmed": "Подтверждено",
     "cancel": "Отмена", "cancelled_by_you": "Отменено", "irreversible": "Отменить будет нельзя",
-    "empty": "Пока ничего нет", "more": "ещё", "more_rows": "Ещё {n}: попросите показать все", "eta_label": "Ожидается", "updated_at": "Обновлено",
-    "add_screen": "Добавить на экран", "not_now": "Не надо", "adding": "Добавляю на экран",
+    "empty": "Пока ничего нет", "more": "ещё", "more_rows": "Ещё {n}: попроси показать все", "eta_label": "Ожидается", "updated_at": "Обновлено",
+    "add_screen": "Добавить на экран", "not_now": "Не надо", "adding": "Добавлено на экран",
     "no_more_offers": "Больше не предложу", "where_hub": "На экран · Хаб", "where_home": "На главный экран",
     "recommended": "Рекомендую", "offer_q": "Показывать «{t}» на экране?", "value": "Значение",
     "sent_to": "Отправлено", "not_sent": "Не отправлено",
@@ -148,7 +148,8 @@ _add(Template(
                "or id, Undo / Change buttons",
     "right after a tool changed state (created a reminder, saved, sent, switched a setting, added a tile): the turn "
     "type act-done. Put the real values from the tool result in rows",
-    "before the action (confirm); a failure (error); a change the person sees by itself (a light turned off: say it)",
+    "before the action (confirm); a failure (error); a change the person sees by itself (a light turned off: say it); "
+    "nothing done (it already existed, you only looked: answer in text)",
     {"title": REQ(S(80, description="what was done, in the past tense: 'Напоминание создано'")),
      "status": ENUM(RECEIPT_STATUS, description="done (default) | scheduled | processing (not finished yet: never "
                                                 "say done) | cancelled"),
@@ -229,8 +230,8 @@ _add(Template(
      "expires": S(40, description="if it stops being valid: 'Действует до 20:30'")},
     {"title": "Отправить сообщение Бобу?", "rows": [{"label": "Кому", "value": "Боб (@bob), личные сообщения"},
                                                     {"label": "Текст", "value": "Созвон переносится на 16:00"}],
-     "effect": "Боб увидит сообщение сразу, от вашего имени отправлю я.", "confirm_label": "Отправить",
-     "done_label": "Подтверждено, отправляю"},
+     "effect": "Боб увидит сообщение сразу, от твоего имени отправлю я.", "confirm_label": "Отправить",
+     "done_label": "Подтверждено"},
     render_confirm, text_confirm, check=_check_confirm, actions=False,
     hint="title, rows [{label, value}], effect?, irreversible?, confirm_label, cancel_label?"))
 
@@ -310,7 +311,7 @@ _add(Template(
      "reason": S(200, description="the cause in plain words"), "next": S(200, description="the next step"),
      "rows": KV_ROWS(4), "actions": ACTIONS},
     {"title": "Не удалось включить тёмную тему", "not_done": "Тема в Relay осталась прежней.",
-     "reason": "Ваш телефон сейчас не на связи с Relay, а тема меняется прямо в приложении.",
+     "reason": "Твой телефон сейчас не на связи с Relay, а тема меняется прямо в приложении.",
      "next": "Откройте Relay на телефоне, и я переключу тему, или сделайте это сами: Настройки → Оформление.",
      "actions": [{"id": "retry", "label": "Попробовать снова"}]},
     render_error, text_error, check=_check_error,
@@ -475,7 +476,7 @@ _add(Template(
      "empty": S(80, description="what to say when there are none"),
      "avatars": dict(BOOL, description="round marks with initials (default: when no row has a value)"),
      "actions": ACTIONS},
-    {"title": "Ваши приложения в Relay", "items": [
+    {"title": "Твои приложения в Relay", "items": [
         {"title": "Трекер воды", "subtitle": "Виджет на экране «Домой»", "status": {"text": "Обновлено", "tone": "ok"}},
         {"title": "Курс валют", "subtitle": "Хаб · обновляется каждый час"},
         {"title": "Список покупок", "subtitle": "12 пунктов"}], "more": 2},
@@ -733,7 +734,7 @@ _add(Template(
      "delta_tone": ENUM(["ok", "bad", "hint"]), "text": S(200),
      "basis": S(100, description="what it is based on: 'По данным ЦБ на 19 декабря'"), "actions": ACTIONS},
     {"kicker": "Курс доллара", "title": "Доллар опустился ниже 90 ₽", "value": "89,40 ₽", "delta": "−1,2% за день",
-     "delta_tone": "hint", "basis": "Курс ЦБ на 20 декабря · вы просили сообщить, если ниже 90",
+     "delta_tone": "hint", "basis": "Курс ЦБ на 20 декабря · ты просил сообщить, если ниже 90",
      "actions": [{"id": "stop", "label": "Больше не следить"}]},
     render_proactive, text_proactive, check=_check_proactive,
     hint="kicker, title, value?, delta?, text?, basis, actions? (one)"))
@@ -745,6 +746,17 @@ def offer_actions(data, words):
     return [{"id": "add", "label": data.get("add_label") or words["add_screen"], "after": words["adding"]},
             {"id": "no", "label": data.get("no_label") or words["not_now"], "after": words["no_more_offers"],
              "kind": "no"}]
+
+
+def check_offer(data) -> list[str]:
+    """GENU-107: a tile is offered only if it can stay current: a source it is re-read from, or a countdown (it counts
+    itself). A date or a status the person typed cannot update."""
+    from . import screen_offers
+    if screen_offers.offer_key(data).startswith("countdown:") or str(data.get("source") or "").strip():
+        return []
+    return ["data.source: an offer is only for something that stays current on the screen: name where it is re-read "
+            "from ('cbr.ru, раз в час', 'трек Почты России через API'). A date or status the person told you cannot "
+            "update: do not offer it, answer in text (and never credit their words to a service)"]
 
 
 def offer_question(data, words) -> str:
@@ -796,8 +808,9 @@ _add(Template(
      "why": S(100, description="how it stays current and when it goes: 'Обновляю каждый час, уберу 15 января'"),
      "add_label": S(24), "no_label": S(20)},
     {"preview": {"title": "Доллар · ЦБ", "value": "90,46 ₽", "sub": "на 19 декабря"},
-     "source": "cbr.ru, раз в день", "why": "Плитка в Хабе, обновляю раз в день. Уберу, когда скажете."},
-    render_offer, text_offer, actions=False, hint="preview {title, value, sub?}, where? hub|home, why?, source?"))
+     "source": "cbr.ru, раз в день", "why": "Плитка в Хабе, обновляю раз в день. Уберу, когда скажешь."},
+    render_offer, text_offer, actions=False, check=lambda d: check_offer(d),
+    hint="preview {title, value, sub?}, source (where it updates from; a countdown needs none), where? hub|home, why?"))
 
 
 # The object card (details) under its taxonomy name: same template.
@@ -822,7 +835,7 @@ for _name, _fn in DEFAULT_CAPTION.items():
     W.TEMPLATES[_name].default_caption = _fn
 
 W.EXAMPLE_CAPTIONS.update({
-    "list": "У вас 5 приложений; трекер воды обновился сегодня.",
+    "list": "У тебя 5 приложений; трекер воды обновился сегодня.",
     "compare": "Hetzner даёт больше всего памяти за свои деньги; DigitalOcean проще, но в 4 раза меньше RAM.",
 })
 
@@ -974,7 +987,7 @@ QA_VARIANTS = {
         ("partial", {"title": "Добавил 2 из 3 товаров в корзину", "status": "partial", "items": [
             {"label": "Молоко 3,2%", "status": "done"}, {"label": "Хлеб бородинский", "status": "done"},
             {"label": "Сыр «Российский» 200 г", "status": "failed"}],
-            "reason": "Сыра нет в наличии в вашем магазине.", "next": "Могу подобрать похожий сыр.",
+            "reason": "Сыра нет в наличии в твоём магазине.", "next": "Могу подобрать похожий сыр.",
             "actions": [{"id": "swap", "label": "Подобрать замену"}]}, None),
         ("unknown", {"title": "Не знаю, ушло ли сообщение", "status": "unknown",
                      "not_done": "Повторно отправлять не стал, чтобы не продублировать.",
@@ -1026,7 +1039,7 @@ QA_VARIANTS = {
             {"id": "all", "label": "Все три"}], "chosen": "eur"}, None),
     ],
     "proactive": [
-        ("reminder", {"kicker": "Напоминание", "title": "Выпить таблетку", "text": "Вы просили напомнить в 23:30.",
+        ("reminder", {"kicker": "Напоминание", "title": "Выпить таблетку", "text": "Ты просил напомнить в 23:30.",
                       "actions": [{"id": "done", "label": "Выпил"}, {"id": "snooze", "label": "Через 15 минут"}]}, None),
     ],
     "screen_offer": [

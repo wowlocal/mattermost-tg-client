@@ -266,7 +266,9 @@ def run_case(env, case, out_dir):
                 w = widget_of(fresh) if isinstance(fresh, dict) and fresh.get("id") else None
                 if w:
                     widgets.append(w)
-            data = resolve_tap(widgets[-1], str(turn["tap"])) if widgets else None
+            # card: which of the case's cards to tap (default the newest; 0 = the first, e.g. a replaced one)
+            target = widgets[int(turn.get("card", -1))] if widgets else None
+            data = resolve_tap(target, str(turn["tap"])) if target else None
             if not data and turn.get("or_say"):
                 entry["tap_fallback"] = f"no widget option to tap for {turn['tap']!r}: wrote instead"
                 turn = {"say": turn["or_say"]}
@@ -297,11 +299,11 @@ def run_case(env, case, out_dir):
                 entry.update({"user": f"[tap {turn['tap']}]", "error": "no widget option to tap"})
                 record["turns"].append(entry)
                 break
-            status, body = tap(env, widgets[-1]["post_id"], data)
+            status, body = tap(env, target["post_id"], data)
             entry.update({"user": f"[taps «{turn['tap']}» on the card: {data}]", "tap": data, "tap_status": status})
             began_wait = time.time()
             row_id = None
-            tapped = widgets[-1]["post_id"]
+            tapped = target["post_id"]
             while time.time() - began_wait < 120:
                 row_id = any_user_row_after(session, last_row)
                 if row_id:

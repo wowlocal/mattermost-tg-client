@@ -105,6 +105,9 @@ def offer_key(data: dict) -> str:
         return "track:" + track.group(1).lower()
     if re.search(r"(до |осталось|отсч|countdown|days? (left|until)|дней|days)", text):
         date = _date(text)
+        n = re.search(r"\b(\d{1,3})\s*(дн|день|days?)", text)
+        if not date and n:  # «До отпуска · 26 дней»: the same day as «до 15 января» (GENU-108)
+            date = time.strftime("%m-%d", time.localtime(time.time() + int(n.group(1)) * 86400))
         if date:
             return f"countdown:{date}"
     return "t:" + norm_subject(p.get("title") or data.get("subject") or data.get("title") or raw)
@@ -214,13 +217,14 @@ def check(data: dict, live: bool = True) -> dict | None:
                                   "again and do not mention it."}
             if answer.get("answer") == "added" and age_days < ADDED_DAYS:
                 return {"ok": False, "error": "already_on_screen", "key": key,
-                        "detail": f"This ({key}) is already on their screen: update that tile instead of offering it."}
+                        "detail": f"This ({key}) is already on their screen: do not offer it and do not touch that tile unless "
+                                  "they ask; just answer."}
         if live:
             for tile in on_screen():
                 if tile["key"] == key:
                     return {"ok": False, "error": "already_on_screen", "key": key, "tile": tile,
                             "detail": f"«{tile['title']}» is already on their {'Hub' if tile['where'] == 'hub' else 'Home Screen'}: "
-                                      "do not offer it; update that tile if it needs it."}
+                                      "do not offer it and do not touch that tile unless they ask; just answer."}
         return None
     except Exception as e:  # never stop a reply over the memory
         logger.info("relay_browser: screen offer check failed: %s", e)
@@ -275,8 +279,26 @@ def answers_of(person: str) -> dict:
 # MARK: the answer first, the offer after it
 
 
-def _reply_seen(since_ms: int) -> bool:
-    """Whether the bot posted a text reply (not a card, not a progress line) in this chat since ``since_ms``."""
+_PENDING: dict[str, list[dict]] = {}
+_PENDING_LOCK = threading.Lock()
+
+
+def reply_ready(topic: str, reply: str) -> None:
+    """The turn of ``topic`` ended with ``reply`` (post_llm_call): its offers go out after exactly that reply."""
+    with _PENDING_LOCK:
+        waiting = _PENDING.pop(topic, [])
+    for entry in waiting:
+        entry["reply"] = reply or ""
+        entry["ev"].set()
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^\wё]+", "", str(text or "").lower())
+
+
+def _reply_seen(since_ms: int, reply: str | None = None) -> bool:
+    """Whether the bot posted a text reply (not a card, not a progress line) in this chat since ``since_ms``: this
+    turn's reply when it is known (GENU-112: another topic's reply in the same DM does not count)."""
     from . import PLUGIN_ROOT, _credentials, _request, _target  # noqa: F401
     base, token = _credentials()
     _, channel, _ = _target()
@@ -292,7 +314,11 @@ def _reply_seen(since_ms: int) -> bool:
         props = p.get("props") or {}
         if (p.get("user_id") == bot and int(p.get("create_at") or 0) >= since_ms and (p.get("message") or "").strip()
                 and "relay_widget" not in props and "relay_progress" not in props and not p.get("type")):
-            return True
+            if reply is None:
+                return True
+            head, msg = _norm(reply)[:40], _norm(p.get("message"))
+            if head and (head in msg or msg[:40] in _norm(reply)):
+                return True
     return False
 
 
@@ -303,13 +329,20 @@ def post_after_reply(post_args: dict, key: str, wait_s: float = AFTER_REPLY_WAIT
     person, topic = _where()
     ctx = contextvars.copy_context()
 
+    entry = {"ev": threading.Event(), "reply": None}
+    with _PENDING_LOCK:
+        _PENDING.setdefault(topic, []).append(entry)
+
     def run():
         try:
             deadline = time.time() + wait_s
-            time.sleep(1.0)
+            entry["ev"].wait(wait_s)  # the turn's end names its reply (post_llm_call)
+            reply = entry["reply"] if entry["ev"].is_set() and entry["reply"] else None
+            if reply is not None:
+                deadline = max(deadline, time.time() + 20.0)
             while time.time() < deadline:
                 try:
-                    if _reply_seen(since_ms):
+                    if _reply_seen(since_ms, reply):
                         break
                 except Exception as e:
                     logger.info("relay_browser: waiting for the reply failed: %s", e)

@@ -37,15 +37,15 @@ WORDS = {
            "answered": "Answered", "vote": "votes", "eta": "left", "closed": "Closed",
            "failed_send": "Could not send: tap again or answer in the chat",
            "not_here": "Answer in the chat: taps do not reach the bot here", "of": "of", "lines": "lines",
-           "updated": "Updated", "files": "files", "now": "you are here"},
+           "updated": "Updated", "files": "files", "now": "you are here", "chosen": "Chosen"},
     "ru": {"before": "Было", "after": "Стало", "added": "добавлено", "removed": "удалено", "changed": "изменено",
            "done": "Готово", "running": "Выполняется", "failed": "Ошибка", "waiting": "Ожидает", "paused": "Пауза",
            "todo": "Дальше", "skipped": "Пропущено", "target": "Цель", "total": "Итого",
-           "other": "Или ответьте в чате", "sent": "Отправлено. Жду ответа", "sending": "Отправляю…",
+           "other": "Или ответь в чате", "sent": "Отправлено. Жду ответа", "sending": "Отправляю…",
            "answered": "Ответ получен", "vote": "голосов", "eta": "осталось", "closed": "Закрыто",
-           "failed_send": "Не отправилось: нажмите ещё раз или ответьте в чате",
-           "not_here": "Ответьте в чате: здесь нажатия не доходят до бота", "of": "из", "lines": "строк",
-           "updated": "Обновлено", "files": "файлов", "now": "вы здесь"},
+           "failed_send": "Не отправилось: нажми ещё раз или ответь в чате",
+           "not_here": "Ответь в чате: здесь нажатия не доходят до бота", "of": "из", "lines": "строк",
+           "updated": "Обновлено", "files": "файлов", "now": "ты здесь", "chosen": "Выбрано"},
 }
 
 # The words a template's own text is in: the data's prose fields (titles, labels, notes), not its code or file names.
@@ -159,6 +159,10 @@ ACT_CSS = (
     "white-space:nowrap}.actd{margin-top:12px;font-size:14px;font-weight:600}"
     ".actd.hint{color:var(--sec);font-weight:500}"
     ".actn{font-size:13px;color:var(--sec);margin-top:6px}.actn.bad{color:var(--bad)}"
+    # A cancelled, undone, declined or replaced card settles (GENU-102): a grey «–» line with what happened, the
+    # subject (its first row) and nothing that still reads as done or pending.
+    ".cx .st:not(#cxs),.cx .hero,.cx .hl,.cx .para,.cx .tile,.cx .meta,.cx .kick,.cx .note,.cx .tot,.cx .sub,"
+    ".cx .tl,.cx .li,.cx h1{display:none}.cx .kv>div:not(:first-child){display:none}.cx .kv{opacity:.75}"
 )
 
 # Draws the buttons from the state: {tpl, done (the id tapped, set by the plugin when the tap arrives), closed}.
@@ -167,10 +171,15 @@ function ae(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{
 function ast(){try{return JSON.parse(window.TelegramWidget&&TelegramWidget.publicData)||{}}catch(x){return{}}}
 function als(v){try{if(v===undefined)return localStorage.getItem('act');localStorage.setItem('act',v)}catch(x){}return null}
 function aof(id){for(var i=0;i<A.length;i++)if(A[i].id==id)return A[i];return{id:id,label:id}}
+function asettle(t){var b=document.body,e=document.getElementById('cxs');if(!t){b.classList.remove('cx');if(e)e.remove();return}
+b.classList.add('cx');if(!e){e=document.createElement('div');e.id='cxs';e.className='st wait';var p=document.getElementById('acts').parentNode;p.insertBefore(e,p.firstChild)}
+e.innerHTML='<i>\u2013</i><span>'+ae(t)+'</span>'}
 function arender(){var d=ast(),h='',mine=als();
+var x=d.done!=null?aof(d.done):null,cx=d.closed||(x&&(x.kind=='no'||x.id=='undo')&&!d.res);
+asettle(cx?(d.closed||x.after||x.label):'');
 if(d.res)h='<div class=actd>'+ae(d.res)+'</div>';
-else if(d.done!=null){var x=aof(d.done),no=x.kind=='no';h='<div class="actd'+(no?' hint':'')+'">'+(no?'':'\u2713 ')+ae(x.after||x.label)+'</div>'}
-else if(d.closed)h='<div class=actn>'+ae(d.closed)+'</div>';
+else if(cx)h='';
+else if(x)h='<div class=actd>\u2713 '+ae(x.after||(AW.chosen+': '+x.label))+'</div>';
 else if(d.s=='done'||d.s=='failed')h='';
 else{h='<div class=acts>';for(var i=0;i<A.length;i++){var k=A[i].kind,c=k=='dst'?' class=dst':k=='main'?'':(i||AP||k=='no'?' class=sec':'');h+='<button data-a="'+ae(A[i].id)+'"'+c+'>'+ae(A[i].label)+'</button>'}h+='</div>';
 if(abusy)h+='<div class=actn>'+ae(AW.sending)+'</div>';else if(aerr)h+='<div class="actn'+(aerr>1?'':' bad')+'">'+ae(aerr>1?AW.not_here:AW.failed_send)+'</div>';else if(mine)h+='<div class=actn>'+ae(AW.sent)+'</div>'}
@@ -187,7 +196,7 @@ def with_actions(body: str, css: str, script, data: dict, words: dict, plain_fir
     if not acts:
         return body, css, script
     js = fill(ACT_JS, {"APLAIN": "1" if plain_first else "0",
-                       "AWORDS": js_json({k: words[k] for k in ("sending", "sent", "failed_send", "not_here")}),
+                       "AWORDS": js_json({k: words.get(k, k) for k in ("sending", "sent", "failed_send", "not_here", "chosen")}),
                        "ACTS": js_json([{k: a[k] for k in ("id", "label", "after", "kind") if a.get(k)} for a in acts])})
     return body + "<div id=acts></div>", css + ACT_CSS, js
 

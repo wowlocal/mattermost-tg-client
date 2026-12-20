@@ -841,7 +841,14 @@ class Bridge:
             result, changes = decided
             if not changes:
                 return result, "answered"
+            changes = dict(changes)
+            message = changes.pop("message", None)  # the caption settles with the card (GENU-102)
             written = self._write_widget_state(call, changes, state, deadline)
+            if written == "ok" and message and call.get("post_id"):
+                status, _ = self._request("PUT", f"{self.base}/api/v4/posts/{call['post_id']}/patch", self.token,
+                                          {"message": str(message)[:300]}, timeout_s=max(0.5, self._http_left(deadline)))
+                if status != 200:
+                    logger.info("relay_browser: the settled caption was not written: %s", status)
             if written == "ok":
                 widget = call.get("widget")
                 if isinstance(widget, dict):
