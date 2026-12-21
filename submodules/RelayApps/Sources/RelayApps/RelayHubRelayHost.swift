@@ -361,8 +361,9 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
             guard let context = self.context, let root = self.rootController else {
                 return
             }
-            self.lastAction = ["action": "open_url", "url": url, "widget": widget.id]
-            root.pushViewController(BrowserScreen(context: context, subject: .webPage(url: url)))
+            // Relay's browser, unless the card's link opts out (its `open`, kept as the URL's marker: RelayHubLink).
+            self.lastAction = ["action": "open_url", "url": RelayLinkOpen.displayed(url), "open": (RelayLinkOpen.split(url).open ?? .inApp).rawValue, "widget": widget.id]
+            RelayLinkOpener.open(context: context, url: url, navigationController: root)
         }
     }
 

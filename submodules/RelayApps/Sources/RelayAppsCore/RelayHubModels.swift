@@ -14,7 +14,8 @@ public enum RelayHubSize: String, Codable, CaseIterable, Equatable {
 }
 
 /// What a tap on a tile opens (§5.2): the bot's chat (the default), one of its posts, one of its apps (full screen, the
-/// Hub closed first), or a web page in the in-app browser.
+/// Hub closed first), or a link: a web page in the in-app browser unless its `open` says the system browser or an app
+/// (kept as the URL's marker, `RelayLinkOpen`), or an app's own scheme.
 public enum RelayHubLink: Equatable, Codable {
     case chat
     case post(String)
@@ -33,7 +34,14 @@ public enum RelayHubLink: Equatable, Codable {
             let path = object["path"] as? String
             self = .app(app.lowercased(), path: path?.isEmpty == true ? nil : path)
         } else if let url = object["url"] as? String, !url.isEmpty {
-            self = .url(url)
+            // `open` (server plugin 0.23.0; docs/relay-inline-widgets.md, "Links") rides in the URL as its marker, so
+            // the cached link keeps it in the same shape; a URL marked by the bot plugin for an older server already
+            // has it. No `open` and no marker: Relay's in-app browser.
+            if let open = RelayLinkOpen(value: object["open"]), RelayLinkOpen.split(url).open == nil {
+                self = .url(RelayLinkOpen.marked(url, open: open))
+            } else {
+                self = .url(url)
+            }
         } else {
             self = .chat
         }

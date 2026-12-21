@@ -888,6 +888,11 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         (self.owner as? RelayAppsGridView)?.host?.relayAppsConfirm(title: title, message: message, action: action, perform: perform)
     }
 
+    func relayAppsOpenLink(_ url: String, open: RelayLinkOpen?) {
+        // The tab's navigation opens it (the browser goes over the tab, the card stays as it was).
+        (self.owner as? RelayAppsGridView)?.host?.relayAppsOpenLink(url, open: open)
+    }
+
     // MARK: DEBUG
 
     var debugState: [String: Any] {

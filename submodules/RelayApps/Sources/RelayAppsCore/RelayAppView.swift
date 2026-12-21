@@ -80,8 +80,9 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.page = RelayAppPage(manager: manager, appId: appId, purpose: .show)
         self.page.startPath = path
         super.init(frame: .zero)
-        self.page.openExternal = { url in
-            UIApplication.shared.open(url)
+        self.page.openLink = { [weak self] url in
+            // The screen's (or the card's) host opens it: Relay's browser unless the link says otherwise.
+            self?.host?.relayAppsOpenLink(url, open: nil)
         }
         self.page.onLoad = { [weak self] report in
             guard let self else { return }

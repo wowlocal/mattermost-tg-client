@@ -226,6 +226,8 @@ public final class RelayWidgetHost {
     public var onOpen: ((Key, String) -> Void)?
     /// The person used an interactive widget's control.
     public var onUsed: ((String) -> Void)?
+    /// A link out of the app a widget opens (an https link, `relay.openLink`): Relay's browser by default.
+    public var onLink: ((String) -> Void)?
     public private(set) var stats: [String: Int] = [:]
     public private(set) var log: [String] = []
 
@@ -335,6 +337,10 @@ public final class RelayWidgetHost {
             self?.noteUsed(key, .action)
             self?.onUsed?(key.app)
         }
+        page.openLink = { [weak self] url in
+            self?.noteUsed(key, .tap)
+            self?.onLink?(url)
+        }
         page.onProcessTerminated = { [weak self] in
             guard let self, let entry = self.entries[key] else { return }
             self.count("processTerminated")
@@ -370,6 +376,7 @@ public final class RelayWidgetHost {
         page.onWidgetReady = nil
         page.onWidgetOpen = nil
         page.onWidgetUsed = nil
+        page.openLink = nil
         page.onProcessTerminated = nil
         page.webView.stopLoading()
         page.webView.removeFromSuperview()

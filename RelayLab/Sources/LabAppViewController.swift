@@ -73,4 +73,16 @@ final class LabAppViewController: UIViewController, RelayAppViewHost {
     func relayAppsConfirm(title: String, message: String, action: String, perform: @escaping () -> Void) {
         LabAlerts.confirm(on: self, title: title, message: message, action: action, perform: perform)
     }
+
+    func relayAppsOpenLink(_ url: String, open: RelayLinkOpen?) {
+        // The Lab has no in-app browser: every web link goes to the system, as before.
+        switch RelayLinkOpen.action(for: url, explicit: open) {
+        case let .inAppBrowser(target), let .systemBrowser(target), let .universalLink(target), let .system(target, _), let .relay(target):
+            if let target = URL(string: target) {
+                UIApplication.shared.open(target)
+            }
+        case .refuse:
+            break
+        }
+    }
 }

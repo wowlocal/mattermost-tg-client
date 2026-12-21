@@ -97,6 +97,9 @@ public final class RelayAppsGridView: UIView {
         manager.widgets.onOpen = { [weak self] key, path in
             self?.openWidget(app: key.app, widget: key.widget, path: path)
         }
+        manager.widgets.onLink = { [weak self] url in
+            self?.host?.relayAppsOpenLink(url, open: nil)
+        }
         // The agent's app_open on an app whose card is up: the card goes full screen (one view of the app).
         manager.promoteCard = { [weak self] appId in
             guard let card = self?.card, card.appView.appId == appId else { return false }
