@@ -21,8 +21,9 @@ package main
 //	DELETE /v1/home/widgets/{bot}/{slug}            person: remove (tombstone 7 d; the bot learns removed_by_person)
 //	PUT    /v1/home/widgets/{bot}/{slug}/live {fields, age_ms, device_id?}
 //	                                                person: a device's check of a live card (the Hub's semantics)
-//	POST   /v1/home/widgets/{bot}/{slug}/action {ops: [{op_id, side, delta}], device_id?}
-//	                                                person: scoreboard scores, commutative and idempotent by op_id
+//	POST   /v1/home/widgets/{bot}/{slug}/action {ops: [{op_id, side, delta}] | [{op_id, row, key, set|add}],
+//	                        device_id?}         person: scoreboard scores, commutative and idempotent by op_id; a
+//	                                                list's row action into fields.row_state (home_rows.go)
 //	plugin → WS custom_org.relaychat.browser_home_changed {kind: post|update|remove, bot, slug, id, rev, data_rev?,
 //	                                                fields?, checked_at?, widget? (the view), by? (bot, person,
 //	                                                device, expiry), created?, meta?,
@@ -677,12 +678,15 @@ const homeLiveUnsupported = "live is not supported for Home Screen widgets yet (
 
 // homeFields: a template's fields compacted (the bot's key order kept) and checked, or the problem.
 func homeFields(template string, raw json.RawMessage) (json.RawMessage, string) {
-	f, problem := compactJSON("fields", raw, homeMaxFields, true)
+	f, problem := compactJSON("fields", raw, homeFieldsLimit(template), true)
 	if problem != "" {
 		return nil, problem
 	}
 	if f == nil {
 		return nil, "fields must be a JSON object"
+	}
+	if template == "list" && len(f) > homeMaxFields && !homeListActive(f) {
+		return nil, fmt.Sprintf("fields is %d bytes as JSON; at most %d (%d for a list with bind or action)", len(f), homeMaxFields, homeListMaxFields)
 	}
 	if problem := checkHomeFields(template, f); problem != "" {
 		return nil, problem
@@ -697,7 +701,16 @@ func checkHomeFields(template string, raw json.RawMessage) string {
 	case "stat", "progress":
 		return checkHubFields(template, raw)
 	case "list":
-		return checkTemplateFields(template, raw, homeMaxRows)
+		// A Home Screen list may carry rows the phone binds (sort by distance, filter by the person's marks) and an
+		// action on each row (home_rows.go); the Hub's list is unchanged.
+		maxRows := homeMaxRows
+		if homeListActive(raw) {
+			maxRows = homeListMaxRows
+		}
+		if problem := checkTemplateFields(template, raw, maxRows); problem != "" {
+			return problem
+		}
+		return checkHomeListExtras(raw)
 	case "note", "scoreboard":
 	default:
 		return "template is " + homeTemplateList
@@ -932,6 +945,7 @@ func (p *Plugin) handleHomePost(w http.ResponseWriter, r *http.Request, actor st
 		bad(problem)
 		return
 	}
+	given := fields
 	warning := ""
 	if next.Live != nil {
 		var refusal map[string]any
@@ -941,7 +955,7 @@ func (p *Plugin) handleHomePost(w http.ResponseWriter, r *http.Request, actor st
 		}
 	}
 	// A replace that changes the fields counts as a fields write (at most one per 2 s per card).
-	if old, _, _ := p.readHomeBody(in.UserID, actor, in.Slug); old != nil && old.DataRev > 0 && !jsonEqual(old.Fields, fields) {
+	if old, _, _ := p.readHomeBody(in.UserID, actor, in.Slug); old != nil && old.DataRev > 0 && !jsonEqual(old.Fields, keepRowState(next.Template, in.Fields, old.Fields, given)) {
 		if x, _, _ := p.readHome(in.UserID); x != nil && x.get(actor, in.Slug) != nil {
 			if wait := old.DataAt + hubDataEvery.Milliseconds() - now; wait > 0 {
 				writeJSON(w, http.StatusTooManyRequests, homeRateLimited(wait))
@@ -1027,6 +1041,8 @@ func (p *Plugin) handleHomePost(w http.ResponseWriter, r *http.Request, actor st
 			// A new card (or a body left by one removed meanwhile): it starts over.
 			*b = homeBody{}
 		}
+		// A replace of a list keeps the person's row marks (row_state) unless the bot names row_state itself.
+		fields = keepRowState(next.Template, in.Fields, b.Fields, given)
 		if b.DataRev == 0 || !jsonEqual(b.Fields, fields) {
 			n := born
 			if !created || b.DataRev != 0 {
@@ -1522,8 +1538,13 @@ func (p *Plugin) handleHomeLiveWrite(w http.ResponseWriter, r *http.Request, act
 // homeOp: one scoreboard op of the person.
 type homeOp struct {
 	OpID  string   `json:"op_id"`
-	Side  *float64 `json:"side"`
-	Delta *float64 `json:"delta"`
+	Side  *float64 `json:"side,omitempty"`
+	Delta *float64 `json:"delta,omitempty"`
+	// A list row's action (home_rows.go): row_state[row][key] = set, or += add for a counter.
+	Row *string  `json:"row,omitempty"`
+	Key *string  `json:"key,omitempty"`
+	Set any      `json:"set,omitempty"`
+	Add *float64 `json:"add,omitempty"`
 }
 
 // POST /v1/home/widgets/{bot}/{slug}/action {ops: [{op_id, side, delta}]}: the person's ± taps on a scoreboard
@@ -1538,7 +1559,7 @@ func (p *Plugin) handleHomeAction(w http.ResponseWriter, r *http.Request, actor,
 		Ops      []homeOp `json:"ops"`
 		DeviceID string   `json:"device_id"`
 	}
-	const shape = "a JSON object {ops: [{op_id: <uuid>, side: 0|1, delta: whole number}]} with 1 to 50 ops"
+	const shape = "a JSON object {ops: [{op_id: <uuid>, side: 0|1, delta: whole number}]} (a scoreboard) or {ops: [{op_id, row, key, set: bool|whole number} | {op_id, row, key, add: whole number}]} (a list's row action) with 1 to 50 ops"
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 16<<10+1))
 	if err != nil || len(raw) > 16<<10 {
 		fail(w, http.StatusRequestEntityTooLarge, "too_large", "the request is at most 16 KB")
@@ -1548,11 +1569,14 @@ func (p *Plugin) handleHomeAction(w http.ResponseWriter, r *http.Request, actor,
 		fail(w, http.StatusBadRequest, "bad_request", shape)
 		return
 	}
+	rowOps := 0
 	for _, op := range in.Ops {
-		if !homeOpID.MatchString(op.OpID) || op.Side == nil || (*op.Side != 0 && *op.Side != 1) || op.Delta == nil ||
-			*op.Delta != math.Trunc(*op.Delta) || math.Abs(*op.Delta) > homeMaxScore {
-			fail(w, http.StatusBadRequest, "bad_request", shape+" (op_id: 1 to 64 of A-Z, a-z, 0-9, - and _; |delta| ≤ 9999)")
+		if !op.validOp() {
+			fail(w, http.StatusBadRequest, "bad_request", shape+" (op_id: 1 to 64 of A-Z, a-z, 0-9, - and _; |delta| ≤ 9999; row: a row id; key: the action's key)")
 			return
+		}
+		if op.rowOp() {
+			rowOps++
 		}
 	}
 	x, _, err := p.readHome(actor)
@@ -1566,7 +1590,24 @@ func (p *Plugin) handleHomeAction(w http.ResponseWriter, r *http.Request, actor,
 		fail(w, http.StatusNotFound, "home_widget_not_found", "no such Home Screen widget")
 		return
 	}
-	if m.Template != "scoreboard" {
+	var action *homeRowAction
+	if rowOps > 0 {
+		var problem string
+		if action, problem = p.homeRowActionOf(actor, bot, slug, m); problem != "" {
+			fail(w, http.StatusConflict, "wrong_template", problem)
+			return
+		}
+		if rowOps != len(in.Ops) {
+			fail(w, http.StatusBadRequest, "bad_request", "one request holds one kind of op")
+			return
+		}
+		for _, op := range in.Ops {
+			if problem := action.checkOp(op); problem != "" {
+				fail(w, http.StatusBadRequest, "bad_request", problem)
+				return
+			}
+		}
+	} else if m.Template != "scoreboard" {
 		fail(w, http.StatusConflict, "not_scoreboard", "only a scoreboard card takes score actions")
 		return
 	}
@@ -1609,6 +1650,31 @@ func (p *Plugin) handleHomeAction(w http.ResponseWriter, r *http.Request, actor,
 				"retry_after_ms": wait, "detail": fmt.Sprintf("at most %d score ops per 10 s per card", homeOpsPerWindow)}, http.StatusTooManyRequests
 			applied, duplicate = nil, nil
 			return errHubUnchanged
+		}
+		if action != nil {
+			next, problem := applyRowOps(b.Fields, *action, fresh)
+			if problem != "" {
+				refusal, refusalStatus = map[string]any{"ok": false, "error": "wrong_template", "detail": problem}, http.StatusConflict
+				applied, duplicate = nil, nil
+				return errHubUnchanged
+			}
+			for _, op := range fresh {
+				applied = append(applied, op.OpID)
+			}
+			n, err := p.nextHomeSeq(actor)
+			if err != nil {
+				return err
+			}
+			b.Fields, b.DataRev, b.UpdatedAt = next, n, now
+			b.Ops = append(b.Ops, applied...)
+			if len(b.Ops) > homeOpsKept {
+				b.Ops = append([]string(nil), b.Ops[len(b.Ops)-homeOpsKept:]...)
+			}
+			for range applied {
+				window = append(window, now)
+			}
+			b.OpAt = window
+			return nil
 		}
 		var f map[string]json.RawMessage
 		var sides []map[string]json.RawMessage
