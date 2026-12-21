@@ -21,7 +21,14 @@ will keep checking it. Explanations: `steps`, `before_after`, `diff`, `flow`, `s
   never send one.
 - **You report a change you just made**: a receipt; for a file or settings you edited, `diff`; a layout or a list
   you changed, `before_after`.
+- **Items to pick from, with photos, prices or links**: `cards` (a horizontal carousel past a few).
+- **A calculation the person can adjust**: deposits, loans, savings, budgets, unit conversions, calorie or cost
+  estimates (`calculator`; live sliders/toggles, computed outputs, optional chart; the formulas are expressions in
+  the data, so nothing is hardcoded to one scenario).
 - **A multi-step guide they will follow** (set up, migrate, release): `steps`.
+
+For photos pass each image as an `https` URL or a workspace path in the data; the tool fetches, shrinks and embeds
+it (public https hosts only, a few MB at most). Never write base64 bytes yourself.
 
 Text, not a widget: small talk, thanks, a single fact or number, a short "how does X work", a conclusion from numbers
 ("на сколько больше": say the difference with the numbers), anything sensitive (an error that worries them, money
@@ -61,6 +68,8 @@ unless they ask to see it. If they ask for text, give text. One widget per reply
 | A change to code | `diff` | `patch` takes `git diff` output as is (the reliable way); `lines` need a `+`, `-` or space in front of every line. At most ~30 lines: show the hunk that matters. |
 | A change to settings | `diff` with `changes` | `[{key, before, after}]`; `before` absent = added, `after` absent = removed. Values show exactly as given. |
 | Which files a change touched | `diff` with `files` | `[{path, mark: added/modified/deleted/renamed, added, removed}]`. |
+| Products, places or other items with photos | `cards` | `items` 1-6 with `title`, optional `subtitle`, `detail`, `image` (URL or workspace path), `value`, `unit`, `badge`, `tone` (ok/warn/bad) and `url` (opens on tap); `layout: "grid"` for two columns, default is a compact list |
+| A what-if or calculation the person can adjust | `calculator` | `inputs` 1-5 (numeric sliders with `min`, `max`, `step`, `value`, `unit`), optional `toggles` 0-2 (`value` true/false), optional `let` names, `outputs` 1-3 (`expr`, `unit`, `format: number|int`, `tone`, `signed`) and an optional `chart` (`kind: line` with `x` = a numeric input id and `n` over 0..value, or `kind: bar` with `labels` and `i`); expressions use `+ - * / % ^ ( ) ? :`, comparisons and `min max abs round floor ceil pow sqrt log exp`; everything recomputes live in the bubble with no model round trip; call `relay_widget_templates("calculator")` for the exact schema |
 | A change to a layout, a list or a text | `before_after` | Plain string lists are compared for you (only before = removed, only after = added); your own `mark` wins. A screen layout is `rows`: a wireframe, rows of blocks with labels and relative widths `w`. |
 | Where something is on a screen | `annotated` | An `image` with `callouts` (`x`, `y` as fractions 0..1), or a wireframe (`rows`) whose blocks carry a `note`. |
 | Who talks to whom, in order | `sequence` | 2-4 `lanes`, `messages` `{from, to, label, style: "return"}`; a message to the same lane is a note. A long one is drawn compact by itself; if it still does not fit, the error says how many messages fit: merge, shorten or split and retry at once. |
@@ -131,6 +140,30 @@ Examples (each with the caption it needs):
 ```
 
 ```json
+{"name": "cards", "caption": "GW340 is the best value; P3 adds manual focus and macro for twice the price.",
+ "data": {"title": "Thermal cameras for iPhone", "items": [
+  {"title": "GOYOJO GW340", "subtitle": "256×192 · fixed focus", "value": "13 922 ₽", "badge": "Best value",
+   "image": "https://example.com/gw340.jpg", "url": "https://example.com/gw340"},
+  {"title": "Thermal Master P3", "subtitle": "256×192 · manual focus", "value": "35 020 ₽",
+   "image": "https://example.com/p3.jpg", "url": "https://example.com/p3"}]}}
+```
+
+```json
+{"name": "calculator", "caption": "At 5% over 12 months with monthly compounding, $10,000 grows to about $10,512.",
+ "data": {"title": "Deposit growth",
+  "inputs": [{"id": "amount", "label": "Starting amount", "value": 10000, "min": 1000, "max": 100000, "step": 1000, "unit": "$"},
+             {"id": "rate", "label": "Annual rate", "value": 5, "min": 1, "max": 15, "step": 0.25, "unit": "%"},
+             {"id": "months", "label": "Term", "value": 12, "min": 1, "max": 60, "step": 1, "unit": "mo", "format": "int"},
+             {"id": "monthly", "label": "Monthly top-up", "value": 0, "min": 0, "max": 2000, "step": 50, "unit": "$"}],
+  "toggles": [{"id": "cap", "label": "Monthly compounding", "value": true}],
+  "let": {"r": "rate/1200", "g": "pow(1+r,months)",
+          "dep": "cap ? amount*g + monthly*(g-1)/r : amount + monthly*months + amount*r*months + monthly*r*months*(months-1)/2"},
+  "outputs": [{"label": "Balance at the end", "expr": "dep", "unit": "$"},
+              {"label": "Interest earned", "expr": "dep - (amount + monthly*months)", "unit": "$", "tone": "ok", "signed": true}],
+  "chart": {"x": "months", "unit": "$", "series": [{"label": "With interest", "expr": "cap ? amount*pow(1+r,n) + monthly*(pow(1+r,n)-1)/r : amount + monthly*n + amount*r*n + monthly*r*n*(n-1)/2", "area": true}]}}}
+```
+
+```json
 {"name": "choice", "data": {"question": "Which layout should I apply?", "recommended": "wide", "options": [
   {"id": "compact", "label": "Compact", "detail": "4 small tiles"},
   {"id": "wide", "label": "Wide", "detail": "Weather full width"}]}}
@@ -152,10 +185,11 @@ Examples (each with the caption it needs):
 
 ## 6. When to write custom HTML instead
 
-Use `relay_widget_post` (the full widget format) only when no template fits: a game, a calculator, a custom visual (a
-gauge, a calendar). Start from the template look (`relay_widget_templates(name)` → its example, posted with
+Use `relay_widget_post` (the full widget format) only when no template fits: a game, a custom visual (a gauge, a
+calendar). Start from the template look (`relay_widget_templates(name)` → its example, posted with
 `preview: true`) and keep its rules: theme colours only, phone width, no inner scroll, status never by colour alone,
-the caption as the conclusion.
+the caption as the conclusion. Images in the HTML may be `http(s)` URLs or workspace paths: the tool fetches, shrinks
+and embeds them as data URIs (within the 32 KB widget budget), so never write base64 bytes yourself.
 
 ## 7. Clients without widgets
 

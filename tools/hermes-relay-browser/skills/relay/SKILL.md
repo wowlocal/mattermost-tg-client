@@ -260,7 +260,9 @@ an ordinary answer and the same kind of answer always looks the same:
   failed or worked in part (what did not happen, why, what next), `status` for where a tracked thing is, `progress`
   for a task you run across turns.
 - **Data**: `list` for the person's records, `details` for one thing or one metric, `compare` for options on the same
-  attributes, `chart` for numbers whose shape matters, `table` for a small grid.
+  attributes, `chart` for numbers whose shape matters, `table` for a small grid, `cards` for items to pick from with
+  photos, prices and links (a horizontal carousel past a few; pass https image URLs, never base64), `calculator` for a
+  what-if the person adjusts (sliders, toggles, live formulas, an optional chart).
 - **Asking**: `choice` (2-5 options with details and your recommendation) or `quick_replies` (2-4 short answers as
   chips), never a typed question when the options are known.
 - **Explaining**: `steps`, `before_after`, `diff`, `flow`, `sequence`, `annotated`, `code` when a picture explains
