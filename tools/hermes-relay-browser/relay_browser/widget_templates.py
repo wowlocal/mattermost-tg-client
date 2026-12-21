@@ -28,11 +28,11 @@ import threading
 import math
 import re
 import time
-import urllib.request
 from pathlib import Path
 
 from . import _schema
 from . import links
+from . import safe_fetch
 from . import widget_template_html as H
 
 TOOLSET = "relay_widgets"
@@ -96,7 +96,7 @@ ACTIONS = ARR(OBJ({"id": ID, "label": S(24), "after": S(40, description="shown i
                   ["id", "label"]), 0, 2,
               description="up to 2 buttons under the widget (the first is the main one): a tap comes to you in this "
                           "chat as act:<id> and the buttons show what was tapped")
-IMAGE = S(4_000_000, description="an image: a data: URI (PNG/JPEG/GIF/WebP), an http(s) URL (fetched now), or a file "
+IMAGE = S(4_000_000, description="an image: a data: URI (PNG/JPEG/GIF/WebP), an https URL of a public site (fetched now), or a file "
                                  "path relative to $HERMES_HOME/relay_widgets/; shrunk to fit the widget")
 def _req(schema: dict) -> dict:
     return dict(schema, _required=True)
@@ -1281,7 +1281,7 @@ def _size_of(raw: bytes):
 
 def resolve_image(value: str, budget: int = 20 * 1024,
                   max_width: int = IMAGE_MAX_WIDTH) -> tuple[str | None, tuple | None, str | None]:
-    """(data URI, (width, height) or None, error): a data: URI, an http(s) URL (fetched now) or a workspace file."""
+    """(data URI, (width, height) or None, error): a data: URI, an https URL (fetched now, safe_fetch.py) or a workspace file."""
     value = (value or "").strip()
     if value.startswith("data:"):
         m = re.match(r"data:image/(png|jpeg|jpg|gif|webp);base64,(.*)$", value, re.S)
@@ -1294,18 +1294,16 @@ def resolve_image(value: str, budget: int = 20 * 1024,
         if len(raw) <= budget and m.group(1) != "gif":
             return value, _size_of(raw), None
         return _shrink(raw, budget, max_width)
-    if value.startswith(("http://", "https://")):
+    if value.startswith("https://"):
+        # the only request to an address the model chose: https, public addresses only, checked after DNS and on
+        # every redirect, size and time limits (safe_fetch.py)
         try:
-            req = urllib.request.Request(value, headers={"User-Agent": "relay-widget-template/1"})
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                raw = resp.read(8 * 1024 * 1024 + 1)
-        except Exception as e:
-            return None, None, f"cannot fetch the image: {str(e)[:120]}"
-        if len(raw) > 8 * 1024 * 1024:
-            return None, None, "the image is over 8 MB"
+            raw = safe_fetch.fetch(value)
+        except safe_fetch.FetchError as e:
+            return None, None, f"cannot fetch the image: {e}"
         return _shrink(raw, budget, max_width)
-    if value.startswith(("file:", "~", "/")):
-        return None, None, ("an image is a data: URI, an http(s) URL, or a path relative to "
+    if value.startswith(("http://", "file:", "~", "/")) or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", value):
+        return None, None, ("an image is a data: URI, an https URL of a public site, or a path relative to "
                             "$HERMES_HOME/relay_widgets/")
     root = _workspace().resolve()
     p = (root / value).resolve()

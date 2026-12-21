@@ -24,6 +24,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import relay_browser  # noqa: E402
+from relay_browser import safe_fetch  # noqa: E402
 from relay_browser import agent_bridge, widgets  # noqa: E402
 
 POST = "p" * 26
@@ -236,7 +237,7 @@ class HtmlImageTests(unittest.TestCase):
                 return raw[:n] if n and n > 0 else raw
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(widgets, "_workspace", lambda: Path(tmp)):
             (Path(tmp) / "local.png").write_bytes(raw)
-            with mock.patch("urllib.request.urlopen", lambda req, timeout=15: Resp()):
+            with mock.patch.object(safe_fetch, "fetch", lambda url: Resp().read()):
                 html, errs = widgets.resolve_html_images(
                     '<div><img src="https://e.x/a.png" width=80><img src=\'local.png\'></div>')
         self.assertEqual(errs, [])
@@ -258,7 +259,7 @@ class HtmlImageTests(unittest.TestCase):
                 return False
             def read(self, n=-1):
                 return b"not an image at all"
-        with mock.patch("urllib.request.urlopen", lambda req, timeout=15: Resp()):
+        with mock.patch.object(safe_fetch, "fetch", lambda url: Resp().read()):
             html, errs = widgets.resolve_html_images('<img src="https://e.x/x.png">')
         self.assertTrue(errs)
         self.assertIn("html image 1", errs[0])
@@ -285,7 +286,7 @@ class HtmlImageTests(unittest.TestCase):
                 mock.patch.object(widgets, "_credentials", lambda: (BASE, "tok")), \
                 mock.patch.object(widgets, "_request", http), mock.patch.object(relay_browser, "_request", http), \
                 mock.patch.object(widgets, "_reply_mode", lambda: "off"), \
-                mock.patch("urllib.request.urlopen", lambda req, timeout=15: Resp()):
+                mock.patch.object(safe_fetch, "fetch", lambda url: Resp().read()):
             out = json.loads(widgets.relay_widget_post({"html": '<img src="https://e.x/a.png">', "caption": "Photo",
                                                         "snapshot": False}))
         self.assertTrue(out["ok"], out)
@@ -298,18 +299,18 @@ class HtmlImageTests(unittest.TestCase):
                 mock.patch.object(widgets, "_credentials", lambda: (BASE, "tok")), \
                 mock.patch.object(widgets, "_request", bad_http), \
                 mock.patch.object(widgets, "_reply_mode", lambda: "off"), \
-                mock.patch("urllib.request.urlopen", lambda req, timeout=15: Resp()):
+                mock.patch.object(safe_fetch, "fetch", lambda url: Resp().read()):
             out = json.loads(widgets.relay_widget_post({"html": '<img src="https://e.x/a.png">', "caption": "Photo",
                                                         "snapshot": False}))
         self.assertTrue(out["ok"], out)
 
-        def boom(req, timeout=15):
-            raise OSError("network down")
+        def boom(url):
+            raise safe_fetch.FetchError("network down")
         with mock.patch.object(widgets, "_target", lambda: ("u" * 26, "c" * 26, "")), \
                 mock.patch.object(widgets, "_credentials", lambda: (BASE, "tok")), \
                 mock.patch.object(widgets, "_request", bad_http), \
                 mock.patch.object(widgets, "_reply_mode", lambda: "off"), \
-                mock.patch("urllib.request.urlopen", boom):
+                mock.patch.object(safe_fetch, "fetch", boom):
             out = json.loads(widgets.relay_widget_post({"html": '<img src="https://e.x/a.png">', "caption": "Photo",
                                                         "snapshot": False}))
         self.assertFalse(out["ok"])

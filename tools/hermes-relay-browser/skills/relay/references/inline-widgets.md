@@ -191,7 +191,7 @@ calendar). Start from the template look (`relay_widget_templates(name)` → its 
 the caption as the conclusion. `overflow-x:auto` does not pan in Relay widgets: a horizontal strip with default
 `touch-action` hands the swipe to the chat (swipe-to-reply/back), and with `touch-action: pan-y` alone it still does not
 scroll. For a horizontal carousel set `touch-action: pan-y` on the viewport and move the track from `pointerdown` /
-`pointermove` / `pointerup` with `left` (not `scrollLeft`); or use `cards` with `layout: "carousel"`. Images in the HTML may be `http(s)` URLs or workspace paths: the tool fetches, shrinks
+`pointermove` / `pointerup` with `left` (not `scrollLeft`); or use `cards` with `layout: "carousel"`. Images in the HTML may be `https` URLs of public sites or workspace paths: the tool fetches, shrinks
 and embeds them as data URIs (within the 32 KB widget budget), so never write base64 bytes yourself.
 
 ## 7. Clients without widgets

@@ -737,3 +737,26 @@ Telegram's 4 KB zlib limit (Relay draws it and precheck warns; the examples of a
 plugin hints, which reach every turn, and in the skill for profiles that load it (skill 0.13.0). A phone snapshot in
 the lab reports `no_browser`/`renderer_missing` (Playwright/mac renderer not installed); the widgets were verified
 visually on the emulator instead.
+
+### 10.1 rc-4 review: what was changed on integration
+
+- **SSRF in the image fetch (fixed).** The plugin fetches every image URL the model writes (template `image` fields
+  and `<img src>` in `relay_widget_post`), so the model, or a page it read, chose the address. Vladimir's branch
+  widened it to `http://` (his test fetched `http://127.0.0.1:8895/a.png`) and the fetch followed redirects with
+  `urllib`. Now everything goes through `relay_browser/safe_fetch.py`: https only, no credentials in the URL, the host
+  is resolved and every address must be public (loopback, private, link-local with 169.254.169.254, CGNAT,
+  multicast, reserved, IPv4 inside IPv6 refused), the connection goes to the checked address with TLS verifying the
+  name (no DNS rebinding), redirects are followed by hand (at most 3, each hop checked the same way), at most 8 MB
+  (Content-Length first, then the stream), 15 s in all and 8 s per wait, no environment proxies. Tests:
+  `tests/test_safe_fetch.py`; checked live (a Wikimedia PNG fetched; `localtest.me`, `127.0.0.1.nip.io` refused).
+- **«Widget by default» left out.** The `RELAY_HINT` line, `widget_call_line()` beside every turn, the proactive
+  `TEMPLATE_GUIDANCE`/`SHOW_HINT` text and the new catalog sentence are not taken: when a card is right is the GenUI
+  guide's (§8, from genui-principles, measured by `tools/relay-genui-eval`). Since the guide, the moment hints and
+  the catalog line are unchanged, the eval's inputs are unchanged and it was not rerun. `cards` and `calculator`
+  reach the model through the template tool's description and catalogue (every template is listed there), the
+  skill and `references/inline-widgets.md`. The carousel / no-`overflow-x:auto` rule is in `relay_widget_post`'s own
+  description, not in the turn hints (the paragraph above about `SHOW_HINT` and `widget_call_line()` describes
+  Vladimir's branch).
+- **Design system.** The cards and calculator CSS use `--sec` for secondary text and `--sep` for a disabled arrow, not
+  the theme hint colour (GENU-019: contrast in dark); `tests/test_genui.py` checks every template.
+

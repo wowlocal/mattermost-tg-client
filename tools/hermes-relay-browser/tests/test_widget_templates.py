@@ -371,34 +371,38 @@ class ImageTests(unittest.TestCase):
                                    ("data:image/png;base64,OK", (2, 1), None)):
                 self.assertEqual(T.resolve_image("a.png"), ("data:image/png;base64,OK", (2, 1), None))
 
-    def test_http_images_are_fetched_and_shrunk(self):
+    def test_https_images_are_fetched_and_shrunk(self):
         from PIL import Image
         import io
+        from relay_browser import safe_fetch
         img = Image.new("RGB", (400, 300), (20, 90, 160))
         buf = io.BytesIO()
         img.save(buf, "PNG")
         raw = buf.getvalue()
-
-        class Resp:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *a):
-                return False
-
-            def read(self, n=-1):
-                return raw[:n] if n and n > 0 else raw
         seen = []
 
-        def fake_urlopen(req, timeout=15):
-            seen.append(req.full_url)
-            return Resp()
-        with mock.patch.object(T.urllib.request, "urlopen", fake_urlopen):
-            uri, size, problem = T.resolve_image("http://127.0.0.1:8895/a.png", 6000, T.CARDS_IMAGE_MAX_WIDTH)
+        def fake_fetch(url):
+            seen.append(url)
+            return raw
+        with mock.patch.object(safe_fetch, "fetch", fake_fetch):
+            uri, size, problem = T.resolve_image("https://img.example/a.png", 6000, T.CARDS_IMAGE_MAX_WIDTH)
+            # SSRF (§10.1): no http, no loopback or private address is ever fetched
+            for bad in ("http://127.0.0.1:8895/a.png", "http://img.example/a.png", "ftp://img.example/a.png"):
+                self.assertIsNone(T.resolve_image(bad)[0], bad)
         self.assertIsNone(problem, uri)
         self.assertTrue(uri.startswith("data:image/jpeg;base64,"))
         self.assertLessEqual(max(size), T.CARDS_IMAGE_MAX_WIDTH)
-        self.assertEqual(seen, ["http://127.0.0.1:8895/a.png"])
+        self.assertEqual(seen, ["https://img.example/a.png"])
+
+    def test_a_refused_fetch_is_named(self):
+        from relay_browser import safe_fetch
+
+        def refuse(url):
+            raise safe_fetch.FetchError("127.0.0.1 is a loopback address")
+        with mock.patch.object(safe_fetch, "fetch", refuse):
+            uri, _size, problem = T.resolve_image("https://127.0.0.1/a.png")
+        self.assertIsNone(uri)
+        self.assertIn("loopback", problem)
 
     def test_bad_data_uri(self):
         self.assertIsNone(T.resolve_image("data:text/html;base64,AAAA")[0])
@@ -438,7 +442,7 @@ class CardsAndCalculatorTests(unittest.TestCase):
                 return raw[:n] if n and n > 0 else raw
         item = {"title": "Product", "subtitle": "Nice one", "value": "1 000 ₽",
                 "image": "https://img.example/a.png", "url": "https://shop.example/a", "badge": "Pick", "tone": "ok"}
-        with mock.patch.object(T.urllib.request, "urlopen", lambda req, timeout=15: Resp()):
+        with mock.patch.object(T.safe_fetch, "fetch", lambda url: raw):
             out = T.build("cards", {"title": "Shop", "items": [item, dict(item, title="Second")]},
                           "The first product is the pick; both open in the shop.")
         self.assertTrue(out["ok"], out)
