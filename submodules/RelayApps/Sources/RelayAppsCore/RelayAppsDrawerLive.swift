@@ -18,8 +18,8 @@ import WebKit
 final class RelayAppsDrawerLiveWidgets {
     nonisolated static let maxLive = 4
     /// The tiles on screen at once can be more than `maxLive` (a full drawer of S squares): each of them gets a page,
-    /// up to this many, so none on screen stands still in time.
-    nonisolated static let maxOnScreen = 8
+    /// up to this many (a full drawer on an iPhone Air shows 9 tiles, partly), so none on screen stands still in time.
+    nonisolated static let maxOnScreen = 10
 
     nonisolated static func limit(onScreen: Int) -> Int {
         return max(RelayAppsDrawerLiveWidgets.maxLive, min(onScreen, RelayAppsDrawerLiveWidgets.maxOnScreen))

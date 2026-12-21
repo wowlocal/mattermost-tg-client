@@ -33,10 +33,11 @@ final class DrawerLiveWidgetTests: XCTestCase {
         XCTAssertEqual(RelayAppsDrawerLiveWidgets.liveKeys(shown, limit: 5), [self.key("cart"), self.key("a"), self.key("b"), self.key("c"), self.key("d")])
         XCTAssertEqual(RelayAppsDrawerLiveWidgets.liveKeys(shown, onScreen: [self.key("price"), self.key("c")], limit: 3), [self.key("c"), self.key("price"), self.key("cart")])
         XCTAssertEqual(RelayAppsDrawerLiveWidgets.maxLive, 4)
-        // Every tile on screen is live, up to 8 (six S squares on screen: six pages).
+        // Every tile on screen is live, up to 10 (six S squares on screen: six pages).
         XCTAssertEqual(RelayAppsDrawerLiveWidgets.limit(onScreen: 2), 4)
         XCTAssertEqual(RelayAppsDrawerLiveWidgets.limit(onScreen: 6), 6)
-        XCTAssertEqual(RelayAppsDrawerLiveWidgets.limit(onScreen: 11), 8)
+        XCTAssertEqual(RelayAppsDrawerLiveWidgets.limit(onScreen: 9), 9)
+        XCTAssertEqual(RelayAppsDrawerLiveWidgets.limit(onScreen: 13), 10)
         // Touched while it showed its picture (past the cap): first, the last of the others goes.
         XCTAssertEqual(RelayAppsDrawerLiveWidgets.liveKeys(shown, promoted: self.key("d")), [self.key("d"), self.key("cart"), self.key("a"), self.key("b")])
         // A promoted key that cannot be live changes nothing.

@@ -107,7 +107,7 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
 - **Time moves in the drawer too** (owner, 2026-12-21: the single-hand watch «Однострелочные» read 19:05 in the drawer
   at 21:00, while the same widget opened read 21:00). A picture is a moment, and it was judged stale only by a new
   head or new data, which a clock never gets. Now (a) every web widget the drawer shows gets a live page once the
-  sheet settles, the tiles on screen first (all of them, up to 8; else at most 4), interactive ones first; the page of a widget that is
+  sheet settles, the tiles on screen first (all of them, up to 10; else at most 4), interactive ones first; the page of a widget that is
   not interactive takes no touches (its tile stays the button and opens it as its picture did), and (b) a picture
   older than `RelayWidgetHost.pictureMaxAge` (120 s, the meta's `takenAt`) is stale as well, so the tiles past the
   live cap and the launcher's peek render again. Regression: `apps/drawer-clock-matches-card`.
