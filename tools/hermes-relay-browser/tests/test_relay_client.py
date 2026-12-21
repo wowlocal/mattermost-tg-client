@@ -317,6 +317,9 @@ class BrowserCallLineTests(unittest.TestCase):
         self.assertIn("never base64", line)
         self.assertIn("cards, table, chart, calculator", R.RELAY_HINT)
         self.assertIn("answer with a widget by default", R.RELAY_HINT)
+        self.assertIn("layout list|grid|carousel", line)
+        self.assertIn("never hand-write a horizontal strip", line)
+        self.assertIn("overflow-x:auto", line)
 
     def test_every_listed_tool_is_registered_with_those_arguments(self):
         import relay_browser

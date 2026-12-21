@@ -1824,8 +1824,9 @@ def relay_widget_templates(args: dict, **_kw):
 TEMPLATE_GUIDANCE = (
     "Inline widget templates: you give data, a template draws a native chat widget (light and dark, phone width); no "
     "code from you. Show when showing beats telling: prefer a widget by default whenever a picture explains the point better, "
-    "even when the person did not ask to see it: (a) options, products or items to compare or choose (cards for items "
-    "with photos, table for attributes); (b) numbers over time or compared (chart), one item's facts or a metric "
+    "even when the person did not ask to see it: (a) options, products, models or timelines of items to compare or "
+    "choose (cards for items with photos, layout carousel to swipe a sequence sideways, table for attributes); "
+    "(b) numbers over time or compared (chart), one item's facts or a metric "
     "(details); (c) a calculation or what-if the person can adjust (calculator: sliders, toggles, live formulas, "
     "optional chart); (d) a change you made (diff, before_after); (e) a multi-step guide they will follow (steps); "
     "(f) a task running across turns (progress) or an answer from a short list (choice). Relay does not render "
@@ -1844,10 +1845,14 @@ def widget_call_line() -> str:
     them with their arguments and the template list; relay_widget_templates(name) gives any template's exact schema."""
     return ("Relay's widget tools (deferred; call tool_call directly with name and arguments): relay_widget_template "
             "{name, data, caption, post_id?} — call relay_widget_templates(name) first for a template's exact schema; templates: " + ", ".join(TEMPLATES)
-            + " (cards: items with photos, links and prices; calculator: live sliders/toggles, computed outputs and "
-              "an optional chart; relay_widget_templates(name) gives the exact schema and example); relay_widget_post "
-              "{html, caption} for custom HTML; relay_widget_state {post_id} before an update. Prefer a template; "
-              "pass images as https URLs (or workspace files) in data or html, never base64.")
+            + " (cards: items with photos, links and prices; layout list|grid|carousel — use carousel for a sequence or "
+              "timeline with photos and never hand-write a horizontal strip; calculator: live sliders/toggles, computed "
+              "outputs and an optional chart; relay_widget_templates(name) gives the exact schema and example); "
+              "relay_widget_post {html, caption} only for a custom visual that no template fits, never with "
+              "overflow-x:auto (widgets do not pan natively; a horizontal swipe without touch-action: pan-y is the "
+              "chat's back/reply; a custom horizontal track needs touch-action: pan-y and JS moving it with left); "
+              "relay_widget_state {post_id} before an update. Prefer a template; pass images as https URLs (or "
+              "workspace files) in data or html, never base64.")
 
 
 SCHEMAS = {
@@ -1898,11 +1903,14 @@ SHOW_RE = re.compile(
 SHOW_HINT = (
     "[relay_widgets] Prefer a native chat widget over prose whenever a picture explains this better — do not stop at "
     "text or markdown image links: before_after for what changed in a layout or list, diff for code or settings, "
-    "table for a side-by-side comparison, cards for items with photos and prices (pass image URLs), chart for "
+    "table for a side-by-side comparison, cards for items, products, models or timelines with photos (pass image "
+    "URLs; layout grid/list/carousel — carousel swipes sideways), chart for "
     "numbers, calculator for a what-if the person can adjust (sliders, toggles, formulas, chart), sequence or flow "
     "for how parts work together, steps for a guide (how do I…, set up…, walk me through…: post the usual steps now "
     "with current on the step they are at, then ask what differs). Its caption is your conclusion: then reply in one short line with a next step or a "
-    "question, never [SILENT] to their message.")
+    "question, never [SILENT] to their message. Never use overflow-x:auto: widgets do not pan natively, and a "
+    "horizontal swipe without touch-action: pan-y is the chat's back/reply — use cards carousel or a pan-y track "
+    "moved with left.")
 
 # Turns the plugin injects (a widget tap, an app tell, a task or browser event) open with one of these. They may stay
 # silent and carry their own [SILENT] guidance; a caption or tap data matching SHOW_RE must not add the hint there.

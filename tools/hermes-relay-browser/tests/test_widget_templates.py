@@ -800,6 +800,15 @@ class NoSilenceAfterWidgetTests(unittest.TestCase):
         self._assert_never_asks_for_silence(T.SHOW_HINT, "hint")
         self.assertNotIn("reply [SILENT] or", T.SHOW_HINT)
 
+    def test_the_turn_hints_carry_the_carousel_and_no_native_scroll_rule(self):
+        # The lab profile has no skill toolset, so the always-in-context hints are what stop the model writing
+        # overflow-x:auto carousels by hand.
+        for text in (T.SHOW_HINT, T.widget_call_line()):
+            self.assertIn("carousel", text)
+            self.assertIn("overflow-x:auto", text)
+            self.assertIn("touch-action: pan-y", text)
+        self.assertIn("layout list|grid|carousel", T.widget_call_line())
+
     def test_the_skill_never_asks_for_silence_after_a_widget(self):
         skill = (self.SKILL / "SKILL.md").read_text()
         section = skill[skill.index("### Inline widgets: show what you mean"):skill.index("## 4. Topics")]
@@ -929,7 +938,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(ctx.tools["relay_widget_template"].schema["parameters"]["properties"]["name"]["enum"],
                          list(T.TEMPLATES))
         manifest = (PLUGIN_DIR / "plugin.yaml").read_text()
-        self.assertIn("version: 0.33.0", manifest)
+        self.assertIn("version: 0.34.0", manifest)
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())
