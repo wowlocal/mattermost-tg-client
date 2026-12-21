@@ -153,8 +153,9 @@ def strip_for_report(link: dict | None) -> dict | None:
 # fragment Telegram leaves alone).
 OPEN_LINK_HELPER = (
     "<script>window.relay=window.relay||{};relay.openLink=function(u,o){var m=o&&o.open,T=window.TelegramWidget;"
-    "u=String(u).replace(/([#&])relay-open=[^&#]*$/,'');if(m==='external'||m==='app'){var i=u.indexOf('#');"
-    "u+=(i<0?'#':i===u.length-1?'':'&')+'relay-open='+m}T&&T.openLink&&T.openLink(u)}</script>")
+    "u=String(u);var h=u.indexOf('#');if(h>=0&&m)u=u.slice(0,h)+u.slice(h).replace(/([#&])relay-open=[^&#]*$/,'');"
+    "if(m==='external'||m==='app'){var i=u.indexOf('#');u+=(i<0?'#':i===u.length-1?'':'&')+'relay-open='+m}"
+    "T&&T.openLink&&T.openLink(u)}</script>")
 _CALLS_HELPER = re.compile(r"\brelay\s*\.\s*openLink\s*\(")
 
 

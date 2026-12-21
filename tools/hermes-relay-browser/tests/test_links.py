@@ -126,7 +126,7 @@ class WidgetHelperTests(unittest.TestCase):
     def test_helper_marks_like_python(self):
         # The JS helper's marker logic, mirrored: a fragment gets &, none gets #, in_app nothing.
         helper = links.OPEN_LINK_HELPER
-        self.assertIn("replace(/([#&])relay-open=[^&#]*$/,'')", helper)
+        self.assertIn("u.slice(h).replace(/([#&])relay-open=[^&#]*$/,'')", helper)
         self.assertIn("'relay-open='+m", helper)
         self.assertIn("m==='external'||m==='app'", helper)
 
