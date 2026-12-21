@@ -88,11 +88,13 @@ Examples:
 - **The nearest of a set of points, with a mark** («виджет: ближайшая точка из этого списка, и чтобы отмечать, где
   уже был»): geocode the addresses, then `relay_home_widget_post(slug="stamps", title="Печати рядом",
   template="list", visual={"icon": "📍"}, fields={rows: [{id: "kupala", label: "Музей Купалы", detail: "ул. Янки
-  Купалы, 4", lat: 53.9058, lon: 27.5602, link: {url: "https://2gis.by/directions/points/%7C27.5602%2C53.9058",
+  Купалы, 4", lat: 53.9058, lon: 27.5602, link: {url: "https://2gis.ru/directions/tab/pedestrian/points/%7C27.5602%2C53.9058",
   open: "app"}}, …], bind: {sort: "distance", filter: {done: false}, limit: 3, show: ["distance", "walk"]},
   action: {type: "toggle", key: "done", label: "Уже есть", on_label: "Есть"}})`. The small widget shows the nearest
   place not marked and its walking minutes; a tap on a row opens the walking route in 2GIS (its site when the app is
-  not installed). Any map works the same way (a Yandex Maps or Apple Maps route URL as the row's `link`).
+  not installed). The link is ready as written (2GIS's own universal link: `tab/pedestrian` is on foot, the empty
+  start before `%7C` is the person's location, lon before lat): no need to search for the format. Any map works
+  the same way (a Yandex Maps or Apple Maps route URL as the row's `link`).
 - **A checklist with a toggle** («список покупок на экран, чтобы вычёркивать»): `fields={rows: [{label: "Молоко"},
   {label: "Хлеб"}], action: {type: "toggle", key: "done", label: "Купил"}, bind: {filter: {done: false}}}`: a bought
   row disappears; `marks.on` tells you what is bought.

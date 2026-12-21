@@ -117,6 +117,38 @@ class NormalizeTests(unittest.TestCase):
         self.assertIsNone(home_lists.marks({"rows": [{"label": "x"}]}))
 
 
+class ReviewFixTests(unittest.TestCase):
+    def test_a_toggles_marks_are_bools(self):
+        f, problem = home.normalize_fields("list", {"rows": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
+                                                    "action": TOGGLE, "row_state": {"a": {"done": 1}, "b": {"done": "false"}},
+                                                    "bind": {"filter": {"done": 0}}})
+        self.assertIsNone(problem)
+        self.assertEqual(f["row_state"], {"a": {"done": True}, "b": {"done": False}})
+        self.assertEqual(f["bind"]["filter"], {"done": False})
+        f, problem = home.normalize_fields("list", {"rows": [{"id": "a", "label": "A"}], "action": TOGGLE,
+                                                    "row_state": {"a": {"done": 2}}})
+        self.assertIn("true or false", problem)
+        # A counter keeps its numbers.
+        f, _ = home.normalize_fields("list", {"rows": [{"id": "a", "label": "A"}], "action": {"type": "counter", "key": "n", "label": "+1"},
+                                              "row_state": {"a": {"n": "3"}}})
+        self.assertEqual(f["row_state"], {"a": {"n": 3}})
+
+    def test_row_state_ids_before_labels_and_marks_by_id(self):
+        rows = [{"id": "x1", "label": "Кафе"}, {"id": "kafe", "label": "Кафе"}, {"id": "y", "label": "x1"}]
+        f, problem = home.normalize_fields("list", {"rows": rows, "action": TOGGLE, "row_state": {"x1": {"done": True}}})
+        self.assertIsNone(problem)
+        self.assertEqual(f["row_state"], {"x1": {"done": True}})  # the id x1, not the row labelled «x1»
+        marks = home_lists.marks(f)
+        self.assertEqual((marks["on"], marks["off"]), (["Кафе"], ["Кафе", "x1"]))
+        f, _ = home.normalize_fields("list", {"rows": rows, "action": TOGGLE, "row_state": ["Кафе"]})
+        self.assertEqual(f["row_state"], {"x1": {"done": True}})  # a label: the first row with it
+
+    def test_location_zero_is_not_the_default(self):
+        with mock.patch.object(relay_browser, "_command_result", return_value={"ok": True}) as cmd:
+            location.client_location({"max_age_s": 0, "timeout_s": 0})
+        self.assertEqual(cmd.call_args[0][1], {"accuracy": "best", "max_age_ms": 0, "timeout_ms": 3000})
+
+
 class ToolTests(Base):
     def post(self, **extra):
         args = {"slug": "stamps", "title": "Печати рядом", "template": "list",
@@ -223,6 +255,25 @@ class GeocodeTests(unittest.TestCase):
             out = geocode.geocode(["где-то"])
         self.assertFalse(out["ok"])
         self.assertIn("unreachable", out["results"][0]["error"])
+
+    def test_a_refusal_stops_the_batch_and_the_cache_merges(self):
+        import urllib.error
+        calls = []
+
+        def refusing(request, timeout):
+            calls.append(request.full_url)
+            raise urllib.error.HTTPError(request.full_url, 429, "Too Many Requests", {}, None)
+        cache = Path(self.tmp.name) / "geocode_cache.json"
+        cache.write_text(json.dumps({"|старый адрес": [{"lat": "1", "lon": "2"}]}))
+        with mock.patch.object(geocode, "_opener", refusing):
+            out = geocode.geocode(["a", "b", "c"])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual([r["error"] for r in out["results"]], ["refused", "not_tried", "not_tried"])
+        self.assertEqual(out["error"], "refused")
+        geocode.geocode(["ул. Янки Купалы, 4, Минск"])
+        saved = json.loads(cache.read_text())
+        self.assertIn("|старый адрес", saved)  # another call's answer is kept
+        self.assertIn("|ул. янки купалы, 4, минск", saved)
 
     def test_tool_json(self):
         out = json.loads(geocode.relay_geocode({"queries": ["ул. Янки Купалы, 4, Минск"]}))

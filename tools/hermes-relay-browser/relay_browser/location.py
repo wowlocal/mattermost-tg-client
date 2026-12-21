@@ -35,8 +35,8 @@ def client_location(args: dict, **_kw):
     if accuracy not in ("best", "approximate"):
         accuracy = "best"
     try:
-        max_age_s = max(0, min(600, int(float(args.get("max_age_s") or 60))))
-        timeout_s = max(3, min(30, int(float(args.get("timeout_s") or 12))))
+        max_age_s = max(0, min(600, int(float(60 if args.get("max_age_s") in (None, "") else args["max_age_s"]))))
+        timeout_s = max(3, min(30, int(float(12 if args.get("timeout_s") in (None, "") else args["timeout_s"]))))
     except (TypeError, ValueError):
         return json.dumps({"ok": False, "error": "bad_args", "detail": "max_age_s and timeout_s are seconds"})
     result = _command_result(ACTION, {"accuracy": accuracy, "max_age_ms": max_age_s * 1000, "timeout_ms": timeout_s * 1000},

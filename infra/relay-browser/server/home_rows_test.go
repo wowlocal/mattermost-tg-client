@@ -279,3 +279,45 @@ func TestHomeListBotWritesKeepTheMarks(t *testing.T) {
 		t.Fatalf("bot clears: %d %s", v.code, v.raw)
 	}
 }
+
+func TestHomeListReviewFixes(t *testing.T) {
+	// A toggle's marks are bools: a number under its key is refused in row_state and filter.
+	for name, change := range map[string]map[string]any{
+		"state number": {"row_state": map[string]any{"kupala": map[string]any{"done": 1}}},
+		"filter 0":     {"bind": map[string]any{"filter": map[string]any{"done": 0}}},
+	} {
+		raw, _ := json.Marshal(pointsFields(change))
+		if _, problem := homeFields("list", raw); !strings.Contains(problem, "true or false (the toggle's mark)") {
+			t.Errorf("%s: %q", name, problem)
+		}
+	}
+	p, api, clock := hubPlugin(t)
+	pointsPost(p, nil)
+	clock.advance(time.Second)
+	// A client's undo may send the number it stored: 1 / 0 are true / false.
+	v := homeAction(p, personID, "stamps", rowOp("n1", "kupala", 1), rowOp("n2", "nesvizh", 1), rowOp("n3", "nesvizh", 0))
+	if v.code != 200 || rowStateOf(t, v.body["fields"], "done") != "nesvizh=false,kupala=true" {
+		t.Fatalf("0/1: %d %s", v.code, v.raw)
+	}
+	// An op that changes nothing (the same value, a row the list lacks) is acknowledged without a new rev or event.
+	rev, events := v.body["data_rev"], len(api.eventsNamed("home_changed"))
+	v = homeAction(p, personID, "stamps", rowOp("q1", "kupala", true), rowOp("q2", "elsewhere", true))
+	if v.code != 200 || fmt.Sprint(v.body["applied"]) != "[q1 q2]" || v.body["data_rev"] != rev || len(api.eventsNamed("home_changed")) != events {
+		t.Fatalf("no-op: %d %s", v.code, v.raw)
+	}
+	if r := homeAction(p, personID, "stamps", rowOp("q1", "kupala", false)); fmt.Sprint(r.body["duplicate"]) != "[q1]" {
+		t.Fatalf("a no-op id is still kept: %s", r.raw)
+	}
+	// A replace keeps the marks of the rows it still lists, drops those of rows it removed.
+	clock.advance(3 * time.Second)
+	rows := pointRows()[:1]
+	rows = append(rows, map[string]any{"id": "new", "label": "Новая", "lat": 53.9, "lon": 27.5})
+	if r := homeAction(p, personID, "stamps", rowOp("k1", "kupala", true), rowOp("k2", "nesvizh", true)); r.code != 200 {
+		t.Fatalf("mark: %s", r.raw)
+	}
+	clock.advance(3 * time.Second)
+	v = pointsPost(p, map[string]any{"rows": rows})
+	if v.code != 200 || rowStateOf(t, v.body["widget"].(map[string]any)["fields"], "done") != "nesvizh=true" {
+		t.Fatalf("pruned: %d %s", v.code, v.raw)
+	}
+}

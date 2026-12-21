@@ -12,6 +12,7 @@ import json
 import re
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -26,6 +27,7 @@ USER_AGENT = "RelayAgent/0.35 (+https://github.com/wowlocal; relay geocoder)"
 MIN_INTERVAL = 1.1  # seconds between requests (Nominatim's policy: at most 1 per second)
 MAX_QUERIES = 30
 _lock = threading.Lock()
+_cache_lock = threading.Lock()
 _last_request = [0.0]
 # Tests replace these.
 _opener = urllib.request.urlopen
@@ -51,19 +53,27 @@ def _load_cache() -> dict:
     return {}
 
 
-def _save_cache(cache: dict) -> None:
+def _save_cache(new: dict) -> None:
+    """Adds this call's answers to the file as it is now (another call may have written meanwhile)."""
     f = _cache_file()
-    if f is None:
+    if f is None or not new:
         return
     try:
         f.parent.mkdir(parents=True, exist_ok=True)
-        # Newest 500 answers: addresses only, nothing about the person.
-        items = list(cache.items())[-500:]
-        tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps(dict(items), ensure_ascii=False))
-        tmp.replace(f)
+        with _cache_lock:
+            cache = _load_cache()
+            cache.update(new)
+            # Newest 500 answers: addresses only, nothing about the person.
+            items = list(cache.items())[-500:]
+            tmp = f.with_suffix(".tmp")
+            tmp.write_text(json.dumps(dict(items), ensure_ascii=False))
+            tmp.replace(f)
     except Exception:
         pass
+
+
+# The service refuses us (429 Too Many Requests, 403 blocked): stop the batch; asking more only extends the block.
+REFUSED = (403, 429)
 
 
 def _fetch(q: str, country: str | None) -> tuple[list | None, str | None]:
@@ -80,6 +90,10 @@ def _fetch(q: str, country: str | None) -> tuple[list | None, str | None]:
         try:
             with _opener(request, timeout=10) as response:
                 data = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            if e.code in REFUSED:
+                return None, f"refused:{e.code}"
+            return None, f"geocoder error: HTTP {e.code}"
         except Exception as e:
             return None, f"geocoder unreachable: {type(e).__name__}"
     if not isinstance(data, list):
@@ -109,8 +123,12 @@ def geocode(queries, city: str | None = None, country: str | None = None) -> dic
         return {"ok": False, "error": "bad_args", "detail": "country is an ISO 3166-1 code such as by, ru, pl"}
     city = " ".join(str(city or "").split()) or None
     cache = _load_cache()
-    results, changed = [], False
+    results, new, stopped = [], {}, None
     for raw in queries:
+        if stopped:
+            results.append({"query": raw, "ok": False, "error": "not_tried",
+                            "detail": f"not looked up: the geocoder refused the earlier request (HTTP {stopped})"})
+            continue
         query = " ".join(str(raw or "").split())
         if not query:
             results.append({"query": raw, "ok": False, "error": "empty"})
@@ -120,10 +138,15 @@ def geocode(queries, city: str | None = None, country: str | None = None) -> dic
         data = cache.get(key)
         if data is None:
             data, problem = _fetch(q, country)
+            if problem and problem.startswith("refused:"):
+                stopped = problem.split(":", 1)[1]
+                results.append({"query": query, "ok": False, "error": "refused",
+                                "detail": f"the geocoder refused the request (HTTP {stopped}): try again in a few minutes"})
+                continue
             if problem:
                 results.append({"query": query, "ok": False, "error": problem})
                 continue
-            cache[key], changed = data, True
+            cache[key] = new[key] = data
         hits = [h for h in (_hit(item) for item in data if isinstance(item, dict)) if h]
         if not hits:
             results.append({"query": query, "ok": False, "error": "not_found",
@@ -131,8 +154,7 @@ def geocode(queries, city: str | None = None, country: str | None = None) -> dic
             continue
         results.append(dict({"query": query, "ok": True}, **hits[0],
                             **({"candidates": hits[1:]} if len(hits) > 1 else {})))
-    if changed:
-        _save_cache(cache)
+    _save_cache(new)
     found = sum(1 for r in results if r.get("ok"))
     out = {"ok": found > 0, "found": found, "of": len(results), "results": results,
            "source": "© OpenStreetMap contributors (Nominatim)"}
@@ -142,6 +164,10 @@ def geocode(queries, city: str | None = None, country: str | None = None) -> dic
                        "tick places off, action {type: toggle, key: done, label} with bind.filter {done: false} "
                        "(relay_home_widget_post template list). Offer it once first (screen_offer, where: home, "
                        "source «геопозиция телефона»), unless they asked for the widget.")
+    if stopped:
+        out["error"] = "refused"
+        out["detail"] = (f"OpenStreetMap's geocoder refused us (HTTP {stopped}) and the rest were not tried: wait a few "
+                         "minutes and call again with the addresses marked not_tried (the found ones are cached)")
     if found < len(results):
         out["note"] = ("Some addresses were not found: ask the person or check the place's page; never make up "
                        "coordinates. Check that each display_name is the right city before using it.")

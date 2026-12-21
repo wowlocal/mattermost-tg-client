@@ -81,6 +81,17 @@ func stateValue(v any) bool {
 	return ok
 }
 
+// toggleBool: a toggle's value: a bool, or 0 / 1 as false / true (a client may send the number it stored).
+func toggleBool(v any) (bool, bool) {
+	if b, ok := v.(bool); ok {
+		return b, true
+	}
+	if n, ok := wholeNumber(v); ok && (n == 0 || n == 1) {
+		return n == 1, true
+	}
+	return false, false
+}
+
 // checkHomeListExtras: a home list's row extras, bind, action and row_state, or the problem (label, value and state
 // were checked by checkTemplateFields).
 func checkHomeListExtras(raw json.RawMessage) string {
@@ -89,6 +100,12 @@ func checkHomeListExtras(raw json.RawMessage) string {
 		return "fields must be a JSON object"
 	}
 	active := homeListActive(raw)
+	toggleKey := ""
+	if v, ok := f["action"]; ok && v != nil {
+		if a, problem := parseRowAction(v); problem == "" && a.Type == "toggle" {
+			toggleKey = a.Key
+		}
+	}
 	rows, _ := f["rows"].([]any)
 	ids := map[string]bool{}
 	located := 0
@@ -172,6 +189,9 @@ func checkHomeListExtras(raw json.RawMessage) string {
 				if !homeActionKey.MatchString(k) || !stateValue(want) {
 					return "fields.bind.filter is an object {<state key>: true|false|number}: keys 1 to 16 of a-z and _"
 				}
+				if _, isBool := want.(bool); k == toggleKey && !isBool {
+					return "fields.bind.filter." + k + " is true or false (the toggle's mark)"
+				}
 			}
 		}
 		if l, ok := bind["limit"]; ok && l != nil {
@@ -220,6 +240,9 @@ func checkHomeListExtras(raw json.RawMessage) string {
 			for k, val := range m {
 				if !homeActionKey.MatchString(k) || !stateValue(val) {
 					return "fields.row_state is an object {<row id>: {<key>: true|false|number}}: keys 1 to 16 of a-z and _"
+				}
+				if _, isBool := val.(bool); k == toggleKey && !isBool {
+					return "fields.row_state." + id + "." + k + " is true or false (the toggle's mark)"
 				}
 			}
 		}
@@ -373,8 +396,8 @@ func (a homeRowAction) checkOp(op homeOp) string {
 		return fmt.Sprintf("op %s: key is the action's key %q", op.OpID, a.Key)
 	}
 	if a.Type == "toggle" {
-		if _, ok := op.Set.(bool); !ok {
-			return fmt.Sprintf("op %s: a toggle sets true or false", op.OpID)
+		if _, ok := toggleBool(op.Set); !ok {
+			return fmt.Sprintf("op %s: a toggle sets true or false (or 1 / 0)", op.OpID)
 		}
 		return ""
 	}
@@ -412,16 +435,16 @@ func (o homeOp) validOp() bool {
 }
 
 // applyRowOps: the stored list fields with the ops written into row_state, in order (the action is the stored one:
-// a bot write between the check and here wins). A row the list lacks is acknowledged and changes nothing; past 30
-// rows, state of rows no longer listed goes first.
-func applyRowOps(stored json.RawMessage, _ homeRowAction, ops []homeOp) (json.RawMessage, string) {
+// a bot write between the check and here wins), and whether anything changed. A row the list lacks, or a value it
+// already has, is acknowledged and changes nothing; past 30 rows, state of rows no longer listed goes first.
+func applyRowOps(stored json.RawMessage, _ homeRowAction, ops []homeOp) (json.RawMessage, bool, string) {
 	a := rowActionOf(stored)
 	if !a.present {
-		return nil, "this list has no action any more"
+		return nil, false, "this list has no action any more"
 	}
 	var f map[string]json.RawMessage
 	if json.Unmarshal(stored, &f) != nil || f == nil {
-		return nil, "the card's fields are not an object"
+		return nil, false, "the card's fields are not an object"
 	}
 	var rows []struct {
 		ID string `json:"id"`
@@ -437,6 +460,7 @@ func applyRowOps(stored json.RawMessage, _ homeRowAction, ops []homeOp) (json.Ra
 	if len(f[homeListStateKey]) > 0 {
 		_ = json.Unmarshal(f[homeListStateKey], &state)
 	}
+	changed := false
 	for _, op := range ops {
 		row, key := *op.Row, *op.Key
 		if !known[row] || key != a.Key {
@@ -446,10 +470,14 @@ func applyRowOps(stored json.RawMessage, _ homeRowAction, ops []homeOp) (json.Ra
 		if values == nil {
 			values = map[string]any{}
 		}
+		before, had := values[key]
 		switch {
 		case a.Type == "toggle":
-			on, ok := op.Set.(bool)
+			on, ok := toggleBool(op.Set)
 			if !ok {
+				continue
+			}
+			if was, isBool := before.(bool); had && isBool && was == on {
 				continue
 			}
 			values[key] = on
@@ -465,9 +493,17 @@ func applyRowOps(stored json.RawMessage, _ homeRowAction, ops []homeOp) (json.Ra
 			} else {
 				next = current + int(*op.Add)
 			}
-			values[key] = max(a.Min, min(a.Max, next))
+			clamped := max(a.Min, min(a.Max, next))
+			if was, isNum := wholeNumber(before); had && isNum && was == clamped {
+				continue
+			}
+			values[key] = clamped
 		}
 		state[row] = values
+		changed = true
+	}
+	if !changed {
+		return stored, false, ""
 	}
 	if len(state) > homeListMaxRows {
 		for id := range state {
@@ -479,9 +515,9 @@ func applyRowOps(stored json.RawMessage, _ homeRowAction, ops []homeOp) (json.Ra
 	f[homeListStateKey] = marshalPlain(state)
 	out := json.RawMessage(marshalPlain(f))
 	if len(out) > homeListMaxFields {
-		return nil, fmt.Sprintf("the marks would make the fields %d bytes; at most %d", len(out), homeListMaxFields)
+		return nil, false, fmt.Sprintf("the marks would make the fields %d bytes; at most %d", len(out), homeListMaxFields)
 	}
-	return out, ""
+	return out, true, ""
 }
 
 // keepRowState: a bot's replace of a list keeps the person's marks (stored row_state) when its new fields do not
@@ -505,7 +541,24 @@ func keepRowState(template string, raw, stored, fields json.RawMessage) json.Raw
 	if json.Unmarshal(fields, &next) != nil || next == nil {
 		return fields
 	}
-	next[homeListStateKey] = old[homeListStateKey]
+	// Only the rows the new list still has keep their marks (pruned before the checks, so the rest are not lost
+	// with them).
+	var oldState map[string]json.RawMessage
+	_ = json.Unmarshal(old[homeListStateKey], &oldState)
+	var rows []struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(next["rows"], &rows)
+	kept := map[string]json.RawMessage{}
+	for _, r := range rows {
+		if v, ok := oldState[r.ID]; ok && r.ID != "" {
+			kept[r.ID] = v
+		}
+	}
+	if len(kept) == 0 {
+		return fields
+	}
+	next[homeListStateKey] = marshalPlain(kept)
 	out := json.RawMessage(marshalPlain(next))
 	if len(out) > homeListMaxFields || checkHomeFields("list", out) != "" {
 		return fields

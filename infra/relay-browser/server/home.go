@@ -1614,8 +1614,9 @@ func (p *Plugin) handleHomeAction(w http.ResponseWriter, r *http.Request, actor,
 	var applied, duplicate []string
 	var refusal map[string]any
 	refusalStatus := 0
+	rowsUnchanged := false
 	body, err := p.updateHomeBody(actor, bot, slug, func(b *homeBody) error {
-		applied, duplicate, refusal, refusalStatus = []string{}, []string{}, nil, 0
+		applied, duplicate, refusal, refusalStatus, rowsUnchanged = []string{}, []string{}, nil, 0, false
 		switch {
 		case b.DataRev == 0:
 			return errHomeGone
@@ -1652,7 +1653,7 @@ func (p *Plugin) handleHomeAction(w http.ResponseWriter, r *http.Request, actor,
 			return errHubUnchanged
 		}
 		if action != nil {
-			next, problem := applyRowOps(b.Fields, *action, fresh)
+			next, changed, problem := applyRowOps(b.Fields, *action, fresh)
 			if problem != "" {
 				refusal, refusalStatus = map[string]any{"ok": false, "error": "wrong_template", "detail": problem}, http.StatusConflict
 				applied, duplicate = nil, nil
@@ -1661,11 +1662,15 @@ func (p *Plugin) handleHomeAction(w http.ResponseWriter, r *http.Request, actor,
 			for _, op := range fresh {
 				applied = append(applied, op.OpID)
 			}
-			n, err := p.nextHomeSeq(actor)
-			if err != nil {
-				return err
+			rowsUnchanged = !changed
+			if changed {
+				n, err := p.nextHomeSeq(actor)
+				if err != nil {
+					return err
+				}
+				b.Fields, b.DataRev, b.UpdatedAt = next, n, now
 			}
-			b.Fields, b.DataRev, b.UpdatedAt = next, n, now
+			// Unchanged: the ops are still kept (a retry stays a duplicate) but the card's data and rev stay.
 			b.Ops = append(b.Ops, applied...)
 			if len(b.Ops) > homeOpsKept {
 				b.Ops = append([]string(nil), b.Ops[len(b.Ops)-homeOpsKept:]...)
@@ -1729,7 +1734,7 @@ func (p *Plugin) handleHomeAction(w http.ResponseWriter, r *http.Request, actor,
 	}
 	out := map[string]any{"ok": true, "fields": body.Fields, "data_rev": body.DataRev, "updated_at": max(body.UpdatedAt, m.UpdatedAt),
 		"applied": applied, "duplicate": duplicate}
-	if len(applied) == 0 {
+	if len(applied) == 0 || rowsUnchanged {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}

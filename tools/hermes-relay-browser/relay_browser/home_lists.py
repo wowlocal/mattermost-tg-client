@@ -153,7 +153,29 @@ def _state_value(value):
     return None
 
 
-def _bind(value, located: int) -> tuple[dict | None, str | None]:
+def _toggle_value(value):
+    """A toggle's mark: a bool; 1 / 0 and "true" / "false" / "1" / "0" / yes / no become one; else None."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("true", "1", "yes", "on", "да"):
+            return True
+        if text in ("false", "0", "no", "off", "нет"):
+            return False
+    return None
+
+
+def _value_for(key: str, value, action: dict | None):
+    """A row_state or filter value: a bool under a toggle's key, else a bool or a whole number."""
+    if action and action.get("type") == "toggle" and key == action.get("key"):
+        return _toggle_value(value)
+    return _state_value(value)
+
+
+def _bind(value, located: int, action: dict | None = None) -> tuple[dict | None, str | None]:
     value = hub._json_arg(value)
     if value in (None, "", False):
         return None, None
@@ -178,7 +200,8 @@ def _bind(value, located: int) -> tuple[dict | None, str | None]:
             return None, "bind.filter is {<state key>: true|false|number} (at most 4 keys), e.g. {\"done\": false}"
         out["filter"] = {}
         for k, v in flt.items():
-            key, val = _key(k), _state_value(v)
+            key = _key(k)
+            val = _value_for(key, v, action)
             if not KEY.match(key or "") or val is None:
                 return None, "bind.filter is {<state key>: true|false|number}: keys of a-z and _, e.g. {\"done\": false}"
             out["filter"][key] = val
@@ -247,7 +270,11 @@ def _row_state(value, action: dict | None, rows: list) -> tuple[dict | None, str
     value = hub._json_arg(value)
     if value in (None, ""):
         return None, None
-    by_label = {r["label"].lower(): r.get("id") for r in rows if r.get("id")}
+    ids = {r["id"] for r in rows if r.get("id")}
+    by_label = {}
+    for r in rows:
+        if r.get("id"):
+            by_label.setdefault(r["label"].lower(), r["id"])
     if isinstance(value, list):
         if not action or action["type"] != "toggle":
             return None, "row_state as a list of rows needs a toggle action; else {<row id>: {<key>: value}}"
@@ -256,8 +283,10 @@ def _row_state(value, action: dict | None, rows: list) -> tuple[dict | None, str
         return None, "row_state is {<row id>: {<key>: true|false|number}}"
     out = {}
     for rid, values in value.items():
-        rid = str(rid).strip()
-        rid = rid.lower() if ROW_ID.match(rid.lower()) else (by_label.get(rid.lower()) or slug_id(rid))
+        text = str(rid).strip()
+        # A real id first, then a label, then the id a label would get.
+        rid = text if text in ids else (text.lower() if text.lower() in ids else
+                                        by_label.get(text.lower()) or slug_id(text))
         if not isinstance(values, dict):
             if action:
                 values = {action["key"]: values}
@@ -265,9 +294,11 @@ def _row_state(value, action: dict | None, rows: list) -> tuple[dict | None, str
                 return None, "row_state is {<row id>: {<key>: true|false|number}}"
         entry = {}
         for k, v in values.items():
-            key, val = _key(k), _state_value(v)
+            key = _key(k)
+            val = _value_for(key, v, action)
             if not KEY.match(key or "") or val is None:
-                return None, "row_state values are true, false or a whole number under keys of a-z and _"
+                return None, ("row_state values are true, false or a whole number under keys of a-z and _ (a toggle's "
+                              "mark is true or false)")
             entry[key] = val
         if len(entry) > 4:
             return None, "row_state has at most 4 keys a row"
@@ -351,7 +382,7 @@ def normalize(fields) -> tuple[dict | None, str | None]:
             row["link"] = link
         rows.append(row)
     f["rows"] = rows
-    bind, problem = _bind(f.get("bind"), located)
+    bind, problem = _bind(f.get("bind"), located, action)
     if problem:
         return None, problem
     for name, value in (("bind", bind), ("action", action)):
@@ -385,8 +416,9 @@ def marks(fields) -> dict | None:
     state = fields.get("row_state") if isinstance(fields.get("row_state"), dict) else {}
     rows = [r for r in (fields.get("rows") or []) if isinstance(r, dict)]
     if action.get("type") == "toggle":
-        on = [r.get("label") for r in rows if (state.get(r.get("id")) or {}).get(key) is True]
-        return {"key": key, "label": action.get("label"), "on": on,
-                "off": [r.get("label") for r in rows if r.get("label") not in on]}
+        on_ids = {r.get("id") for r in rows if (state.get(r.get("id")) or {}).get(key) is True}
+        return {"key": key, "label": action.get("label"),
+                "on": [r.get("label") for r in rows if r.get("id") in on_ids],
+                "off": [r.get("label") for r in rows if r.get("id") not in on_ids]}
     return {"key": key, "label": action.get("label"),
             "values": [{"label": r.get("label"), "value": (state.get(r.get("id")) or {}).get(key, 0)} for r in rows]}
