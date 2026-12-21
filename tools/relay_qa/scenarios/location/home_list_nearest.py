@@ -62,11 +62,21 @@ def allow_widget_location(q, timeout=4.0):
             hit = [t for t in q.find(("Разрешить", "Allow"), ocr="only") if t.label.strip() in ("Разрешить", "Allow")]
             if hit:
                 b = max(hit, key=lambda e: e.cy)
-                q.tap_xy(b.c, b.cy, "the OS prompt's «Разрешить» (widgets' location)")
+                q.tap_xy(b.cx, b.cy, "the OS prompt's «Разрешить» (widgets' location)")
                 time.sleep(1.5)
                 return True
         time.sleep(0.6)
     return False
+
+
+def nudge(q):
+    """SpringBoard keeps a widget's old frame after a button tap until any interaction (docs/relay-home-widgets.md,
+    Testability): a page away and back, then read it."""
+    time.sleep(4.0)
+    to_page(q, 1, exact=True)
+    time.sleep(1.0)
+    to_page(q, 2)
+    time.sleep(1.5)
 
 
 def wait_move(q, label):
@@ -84,6 +94,10 @@ def refresh(q):
 
 
 def run(q):
+    if os.environ.get("LOC_CONTINUE") == "undo":
+        return run_from_undo(q, 0)
+    if os.environ.get("LOC_CONTINUE"):
+        return run_from_mark(q, 0)
     q.launch()
     allow_widget_location(q, timeout=6.0)
     start(q, [(SLUG, TITLE, "list", fields(), {"icon": "📍"}, {})])
@@ -103,6 +117,11 @@ def run(q):
     widget_sees(q, "Ворота Минска", w=w, timeout=40)
     q.shot("nearest-after-move")
 
+    run_from_mark(q, idx)
+
+
+def run_from_mark(q, idx):
+    """LOC-F3…F5 on the placed widget (lead: Ворота Минска)."""
     q.flow_begin("LOC-F3", "«Уже есть» offline: the next point at once; online: one change on the server")
     before = row_state(q)
     q.setup("nav", do="home", op="offline", on="1")
@@ -111,8 +130,8 @@ def run(q):
     button = text_in_widget(q, w, ["Уже есть"], exact=True)
     if not button:
         q.fail("no «Уже есть» on the widget")
-    q.tap_xy(button.c, button.cy, "«Уже есть» (offline)")
-    time.sleep(3.0)
+    q.tap_xy(button.cx, button.cy, "«Уже есть» (offline)")
+    nudge(q)
     w = widget_at(q, idx)
     q.check(text_in_widget(q, w, ["Ворота Минска"]) is None or text_in_widget(q, w, ["Вернуть"]) is not None,
             "the marked point left the lead at once (or the undo line names it)")
@@ -132,10 +151,17 @@ def run(q):
     q.shot("marked-online")
     q.log("after the mark the widget reads: %s" % " | ".join(t.label for t in widget_text(q, w=w))[:300])
 
+    run_from_undo(q, idx)
+
+
+def run_from_undo(q, idx):
+    to_page(q, 2)
+    w = widget_at(q, idx)
     q.flow_begin("LOC-F4", "«Вернуть» undoes the mark")
-    undo = text_in_widget(q, w, ["Вернуть"], exact=True)
+    undo = text_in_widget(q, w, ["Вернуть"])
     if undo:
-        q.tap_xy(undo.c, undo.cy, "«Вернуть»")
+        q.tap_xy(undo.cx, undo.cy, "«Вернуть»")
+        nudge(q)
         deadline = time.time() + 20
         while time.time() < deadline and (row_state(q).get("s96") or {}).get("done") is not False:
             time.sleep(1.0)
@@ -144,7 +170,7 @@ def run(q):
         widget_sees(q, "Ворота Минска", w=widget_at(q, idx), timeout=20)
         q.shot("undone")
     else:
-        q.fail("no «Вернуть» on the widget after the mark (widget: %r)" % widget_not_lead)
+        q.fail("no «Вернуть» on the widget after the mark (widget: %r)" % " | ".join(t.label for t in widget_text(q, w=w)))
 
     q.flow_begin("LOC-F5", "a tap on the point opens its walking route (2GIS's page in Relay's browser)")
     w = widget_at(q, idx)

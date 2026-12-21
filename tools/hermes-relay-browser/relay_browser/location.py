@@ -48,7 +48,10 @@ def client_location(args: dict, **_kw):
         reason = "unsupported"
     if result.get("ok"):
         result["guidance"] = ("The person's location for this answer only: use it for distances or the nearest place; "
-                              "do not store it or repeat the coordinates unless they ask.")
+                              "work it out yourself (straight line × 1.25 at about 80 m a minute for walking) and do not "
+                              "send it to other services (routing sites, search, the web), store it, or repeat the "
+                              "coordinates unless they ask. A route link (2GIS, Yandex) starting from «my location» needs "
+                              "no coordinates of theirs.")
     elif reason in GUIDANCE:
         result["guidance"] = GUIDANCE[reason]
     return json.dumps(result, ensure_ascii=False)
