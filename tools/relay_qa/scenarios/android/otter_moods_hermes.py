@@ -38,6 +38,9 @@ def run(q):
     q.tap_xy(c.cx, c.cy, "the DM's composer")
     q.type(ASK)
     q.tap(("Send", "Отправить"), exact=True)
+    # rc-4: no otter inside the agent's chat (the chat shows the turn); back to the chat list, where it shows it.
+    time.sleep(0.5)
+    q.key("back")
     seq = []
     allowed = False
     start = time.time()

@@ -35,6 +35,13 @@ def tab(q, en, ru):
             # button and the Apps button (Chats, Activity, Settings; measured on the 13" iPad: 108, 170, 230 pt).
             agent = q.find(id="relay-agent-entry-tabbar")
             apps = q.find(id="relay-tabbar-accessory")
+            if not agent and apps:
+                # rc-4: no agent button while the otter is on; the bar sits where the button's room was (the group is
+                # centred), so the measured spacing holds from a point one button-and-gap left of the bar.
+                bar = [e for e in q.screen() if e.y > q.screen_h - 120 and e.w > 150 and e.h >= 40 and e.x + e.w < apps[0].x]
+                if bar:
+                    b0 = min(bar, key=lambda e: e.x)
+                    agent = [type("P", (), {"cx": b0.x - apps[0].w / 2.0 - 8.0, "cy": apps[0].cy})()]
             if agent and apps:
                 a, b = agent[0], apps[0]
                 xs = {"Chats": a.cx + 0.25 * (b.cx - a.cx), "Activity": a.cx + 0.4875 * (b.cx - a.cx),
@@ -87,8 +94,12 @@ def close_bar_if_any(q):
 
 
 def open_sheet(q):
-    """The round agent button left of the tab bar (a root tab must be on top)."""
-    q.tap(id="relay-agent-entry-tabbar")
+    """The agent's entry: the round agent button left of the tab bar while the otter is off (a root tab must be on top),
+    else the floating otter (rc-4: one agent entry at a time; the button shows only while the otter is off)."""
+    if q.find(id="relay-agent-entry-tabbar"):
+        q.tap(id="relay-agent-entry-tabbar")
+    else:
+        q.tap(id="relay-otter")
     time.sleep(1.8)
     return q.see(id="relay-agent-sheet", timeout=6)
 

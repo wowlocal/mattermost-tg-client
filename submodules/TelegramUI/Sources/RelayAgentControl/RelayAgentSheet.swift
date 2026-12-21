@@ -261,7 +261,26 @@ final class RelayAgentSheetHost {
     }
 
     /// «Спросить про этот экран»: the question typed in the sheet's composer (not over a draft the person has there).
+    /// rc-4: the next `prefill` (the sheet shown) also starts the voice recorder.
+    private var recordOnOpen = false
+
     private func prefill(_ chat: ChatControllerImpl, text: String?) {
+        if self.recordOnOpen {
+            self.recordOnOpen = false
+            Queue.mainQueue().after(0.7) { [weak chat] in
+                MainActor.assumeIsolated {
+                    guard let chat, chat.audioRecorderValue == nil, chat.presentationInterfaceState.inputTextPanelState.mediaRecordingState == nil else {
+                        return
+                    }
+                    chat.requestAudioRecorder(beginWithTone: false)
+                    Queue.mainQueue().after(0.3) { [weak chat] in
+                        MainActor.assumeIsolated {
+                            chat?.lockMediaRecorder()
+                        }
+                    }
+                }
+            }
+        }
         guard let text, !text.isEmpty else {
             return
         }
@@ -384,10 +403,13 @@ final class RelayAgentSheetHost {
     }
 
     /// Opens the agent's conversation over the current screen. `quoted`: a message the person asks about.
-    func open(context: AccountContext, app: AuthorizedApplicationContext?, quoted: [String: Any]?, minimized: Bool = false, prefill: String? = nil) {
+    func open(context: AccountContext, app: AuthorizedApplicationContext?, quoted: [String: Any]?, minimized: Bool = false, prefill: String? = nil, record: Bool = false) {
         guard let root = app?.rootController, let bot = RelayAgentSheetHost.agentBot(context: context) else {
             return
         }
+        // rc-4: «Сказать голосом» (the otter's menu): the sheet opens with the composer's voice recorder running, locked
+        // as after Telegram's slide up, so the person speaks and sends (or cancels) with the recorder's own controls.
+        self.recordOnOpen = record && !minimized
         if let sheet = self.sheet as? ChatControllerImpl, sheet.context.account.id != context.account.id {
             // A sheet of another account (review fix): never brought back here.
             self.forget("another account")
@@ -421,7 +443,7 @@ final class RelayAgentSheetHost {
                 Queue.mainQueue().after(max(0.05, delay)) {
                     MainActor.assumeIsolated {
                         self.parkDismissUntil = nil
-                        self.open(context: context, app: app, quoted: quoted, minimized: minimized, prefill: prefill)
+                        self.open(context: context, app: app, quoted: quoted, minimized: minimized, prefill: prefill, record: record)
                     }
                 }
                 return
@@ -528,12 +550,22 @@ final class RelayAgentSheetHost {
         guard let tabs = app.rootController.rootTabController as? TabBarControllerImpl, let bot = RelayAgentSheetHost.agentBot(context: context) else {
             return
         }
+        // rc-4 (the owner: «кнопка в таббаре с агентом дублирует функцию floating кнопки»): one agent entry at a time.
+        // While the otter is on it is the entry (tap: the sheet; its menu: «Сказать голосом», …) and the tab bar is
+        // Telegram's; while it is off this button is the way to the sheet, and its long press brings the otter back.
+        guard !RelayOtter.enabled else {
+            self.buttonDisposable?.dispose()
+            self.buttonDisposable = nil
+            tabs.relayLeadingAccessory = nil
+            return
+        }
         let lang = RelayAgentControl.lang(context)
         let label = lang == "ru" ? "Спросить \(bot.title)" : "Ask \(bot.title)"
         let tap: () -> Void = { [weak app] in
             RelayAgentSheetHost.shared.open(context: context, app: app, quoted: nil)
         }
-        // While the otter is hidden, a long press brings it back (docs/relay-otter.md, decision 9).
+        // The button shows only while the otter is off: a long press brings the otter back (docs/relay-otter.md,
+        // decision 9), and the button goes with it.
         let longPress: () -> Void = { [weak app] in
             if !RelayOtter.enabled {
                 RelayOtter.shared.setEnabled(true)

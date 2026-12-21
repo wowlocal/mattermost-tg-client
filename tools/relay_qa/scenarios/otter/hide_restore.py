@@ -1,6 +1,10 @@
 """OTTER-F8: long-press → «Скрыть выдру» → the otter leaves; «Выдра спряталась · Вернуть» → no otter on the chat list,
 a chat, after a relaunch; the setting is off → Settings ▸ … ▸ Агент ▸ «Плавающая выдра» on → it is back where it was.
-Hidden again, a long press on the round agent button brings it back."""
+Hidden again, a long press on the round agent button brings it back.
+
+rc-4 (one agent entry at a time, the owner: «кнопка в таббаре с агентом дублирует функцию floating кнопки»): the round
+agent button left of the tab bar shows only while the otter is off: none with the otter on; it appears when the otter is
+hidden, and goes again when its long press brings the otter back."""
 import os
 import sys
 import time
@@ -8,8 +12,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _otter_common import (H, OTTER, agent_button, expect, menu_open, open_chat, otter, otter_state, reset, to_root)  # noqa: E402
 
-META = {"id": "otter/hide-restore", "title": "Hide the otter; it stays hidden; Settings and the agent button bring it back",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F8"], "tags": ["otter"], "surfaces": [OTTER, "relay-agent-entry-tabbar"]}
+META = {"id": "otter/hide-restore", "title": "Hide the otter; it stays hidden; Settings and the agent button bring it back; one agent entry at a time",
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F8", "AC-ANY-F1"], "tags": ["otter", "regression"], "surfaces": [OTTER, "relay-agent-entry-tabbar"]}
 
 
 def hide(q):
@@ -24,8 +28,13 @@ def run(q):
     to_root(q, "chats")
     H(q)
     before = otter(q)
+    q.flow_begin("AC-ANY-F1", "otter on: no round agent button by the tab bar")
+    q.not_see(id="relay-agent-entry-tabbar", timeout=2)
+    q.shot("otter-on-no-agent-button")
     q.flow_begin("OTTER-F8", "hide, stays hidden, back from Settings and from the agent button")
     hide(q)
+    q.flow_begin("AC-ANY-F1", "otter hidden: the round agent button is back")
+    q.see(id="relay-agent-entry-tabbar", timeout=4)
     q.see(q.L("Otter hidden", "Выдра спряталась"), ocr="only", timeout=4)
     q.shot("hidden-toast")
     # This device's own value (the person's other devices have their own: the setting is per device).
@@ -57,14 +66,18 @@ def run(q):
     q.tap_xy(row.x + row.w - 36, row.cy, "the «Плавающая выдра» switch")
     time.sleep(1.2)
     back = otter(q)
+    q.not_see(id="relay-agent-entry-tabbar", timeout=2)
     expect(q, abs(back.x - before.x) <= 4 and abs(back.y - before.y) <= 60, "the otter came back elsewhere (%.0f, %.0f vs %.0f, %.0f)" % (back.x, back.y, before.x, before.y))
     q.shot("back-from-settings")
     to_root(q, "chats")
     hide(q)
     time.sleep(5.5)
+    q.see(id="relay-agent-entry-tabbar", timeout=3)
+    q.shot("otter-off-agent-button")
     q.long_press(id="relay-agent-entry-tabbar", hold=0.9)
     time.sleep(1.2)
     otter(q)
     q.not_see(id="relay-agent-sheet", timeout=1.5)
+    q.not_see(id="relay-agent-entry-tabbar", timeout=2)
     q.shot("back-from-agent-button")
     reset(q)

@@ -64,6 +64,7 @@ MOODS = {
 }
 MENU_ASK = ("Ask About This Screen", "Спросить про этот экран")
 MENU_HIDE = ("Hide Otter", "Скрыть выдру")
+MENU_SPEAK = ("Speak", "Сказать голосом")   # rc-4: the tab bar button's «hold to speak», now the otter's
 MENU_SETTINGS = ("Settings", "Настройки")
 HIDDEN_TOAST = ("Otter hidden", "Выдра спряталась")
 UNDO = ("Undo", "Вернуть")

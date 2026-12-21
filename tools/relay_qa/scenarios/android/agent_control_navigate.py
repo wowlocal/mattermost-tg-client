@@ -35,7 +35,11 @@ def run(q):
 
 def one(q, otter_on):
     chat_list(q)
-    q.tap(("Ask " + BOT, "Спросить " + BOT))
+    # rc-4: one agent entry at a time: the round agent button only while the otter is off, else the otter opens it.
+    if q.find(("Ask " + BOT, "Спросить " + BOT)):
+        q.tap(("Ask " + BOT, "Спросить " + BOT))
+    else:
+        q.tap(id="relay-otter")
     time.sleep(2.0)
     expect(q, screen(q).get("kind") == "agent_sheet", "the sheet did not open")
     q.flow_begin("AC-NAV-F2", "the agent opens Settings › Appearance from the sheet's conversation (otter %s)" % ("on" if otter_on else "off"))

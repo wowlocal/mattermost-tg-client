@@ -6,7 +6,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _android_otter import (MENU_ASK, MENU_HIDE, MENU_SETTINGS, OTTER, SETTING_ROW, SWITCH, chat_list, corner_of,  # noqa: E402
+from _android_otter import (MENU_ASK, MENU_HIDE, MENU_SETTINGS, MENU_SPEAK, OTTER, SETTING_ROW, SWITCH, chat_list, corner_of,  # noqa: E402
                             ensure_on, expect, frame_hits, otter, place_top_right, screen, screen_size, setting)
 
 META = {
@@ -26,7 +26,7 @@ def run(q):
     place_top_right(q)
     q.flow_begin("OTTER-F6", "long press: Telegram's menu")
     q.long_press(id=OTTER)
-    for item in (MENU_ASK, MENU_HIDE, MENU_SETTINGS):
+    for item in (MENU_ASK, MENU_SPEAK, MENU_HIDE, MENU_SETTINGS):
         q.see(item, timeout=4, ocr="only")
     q.shot("menu")
     q.step("A tap outside closes it; nothing changed")

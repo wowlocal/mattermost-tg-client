@@ -431,6 +431,9 @@ final class RelayOtter {
     private weak var window: Window1?
     private var accountId: AccountRecordId?
     private var bot: RelayAgentBotChat?
+    /// The person's DMs with agent bots (rc-4, the owner: «когда мы зашли в виталика нет смысла показывать floating
+    /// кнопку»): inside one of them, or one of its threads or topics, the chat itself shows what the agent does.
+    private var agentChatPeerIds = Set<EnginePeer.Id>()
     private var botCheckAt = Date.distantPast
     private var moodState = RelayOtterMoodState()
     private(set) var mood: RelayOtterMood = .idle
@@ -649,6 +652,7 @@ final class RelayOtter {
         if self.bot == nil || Date().timeIntervalSince(self.botCheckAt) > 5.0 {
             self.botCheckAt = Date()
             let bot = RelayAgentSheetHost.agentBot(context: context)
+            self.agentChatPeerIds = Set(MattermostSync.agentBotChats(accountId: context.account.id).map { $0.peerId })
             if bot?.botUserId != self.bot?.botUserId {
                 self.bot = bot
                 self.updateMood()
@@ -662,6 +666,10 @@ final class RelayOtter {
                 node.view.accessibilityCustomActions = [
                     UIAccessibilityCustomAction(name: ru ? "Спросить про этот экран" : "Ask About This Screen", actionHandler: { _ in
                         MainActor.assumeIsolated { RelayOtter.shared.askAboutScreen() }
+                        return true
+                    }),
+                    UIAccessibilityCustomAction(name: ru ? "Сказать голосом" : "Speak", actionHandler: { _ in
+                        MainActor.assumeIsolated { RelayOtter.shared.speak() }
                         return true
                     }),
                     UIAccessibilityCustomAction(name: ru ? "Скрыть выдру" : "Hide Otter", actionHandler: { _ in
@@ -722,6 +730,11 @@ final class RelayOtter {
             return nil
         }
         var visit = RelayOtter.chatOnTop(app)
+        // rc-4: no visit to an agent's chat (the otter is hidden there and stays in its corner, so it comes back without
+        // a jump).
+        if let (chat, _, _) = visit, let peerId = chat.chatLocation.peerId, self.agentChatPeerIds.contains(peerId) {
+            visit = nil
+        }
         // iPad split view: only the side whose window lies over the chat's column (review: a bottom-left otter over the
         // chat list sprang to the top over the list).
         if let (_, _, chatFrame) = visit, !node.isDragging {
@@ -767,11 +780,24 @@ final class RelayOtter {
         if RelayAgentSheetHost.shared.isOnStack || Date() < self.awayUntil || RelayOtter.agentSheetOnStack(app) {
             return "sheet"
         }
+        // rc-4: inside an agent's chat (its DM, a thread or topic of it; on the iPad the chat in the detail column) the
+        // chat shows what the agent does: the otter fades out where it is and fades back in when the person leaves. A
+        // browser or the agent's sheet opened from there follow their own rules (the chat is no longer on top).
+        if self.isInAgentChat(app) {
+            return "agent-chat"
+        }
         // The walk agent control's never-yank rule shares (RelayScreenDescriptor.attentionHolder): menus in the root's
         // overlay containers included (review 1).
         let ownMenu = self.menu
         let own = self.controller
         return RelayScreenDescriptor.attentionHolder(context: context, app: app, ignoring: { $0 === ownMenu || $0 === own })
+    }
+
+    private func isInAgentChat(_ app: AuthorizedApplicationContext) -> Bool {
+        guard !self.agentChatPeerIds.isEmpty, let (chat, _, _) = RelayOtter.chatOnTop(app), let peerId = chat.chatLocation.peerId else {
+            return false
+        }
+        return self.agentChatPeerIds.contains(peerId)
     }
 
     static func agentSheetOnStack(_ app: AuthorizedApplicationContext) -> Bool {
@@ -1055,6 +1081,17 @@ final class RelayOtter {
                 }
             }
         })))
+        // rc-4: the tab bar's agent button is gone while the otter is on; its «hold to speak» lives here now.
+        items.append(.action(ContextMenuActionItem(text: ru ? "Сказать голосом" : "Speak", icon: { theme in
+            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/VoiceChat"), color: theme.contextMenu.primaryColor)
+        }, action: { _, f in
+            f(.default)
+            Queue.mainQueue().after(0.2) {
+                MainActor.assumeIsolated {
+                    RelayOtter.shared.speak()
+                }
+            }
+        })))
         items.append(.action(ContextMenuActionItem(text: ru ? "Скрыть выдру" : "Hide Otter", icon: { theme in
             return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Unfave"), color: theme.contextMenu.primaryColor)
         }, action: { _, f in
@@ -1093,6 +1130,16 @@ final class RelayOtter {
         self.awayUntil = Date().addingTimeInterval(1.2)
         self.controller?.otterNode.shrinkAway()
         RelayAgentSheetHost.shared.open(context: app.context, app: app, quoted: nil, prefill: ru ? "Что на этом экране?" : "What's on this screen?")
+    }
+
+    /// «Сказать голосом» (rc-4): the sheet with the voice recorder running, about the screen under it.
+    func speak() {
+        guard let app = self.app else {
+            return
+        }
+        self.awayUntil = Date().addingTimeInterval(1.2)
+        self.controller?.otterNode.shrinkAway()
+        RelayAgentSheetHost.shared.open(context: app.context, app: app, quoted: nil, record: true)
     }
 
     /// «Скрыть выдру»: off its edge, the setting off, and Telegram's toast to bring it back.
@@ -1155,6 +1202,10 @@ final class RelayOtter {
             RelayAgentSheetHost.shared.otterCame()
         } else {
             RelayAgentSheetHost.shared.otterWentAway()
+        }
+        // rc-4: one agent entry at a time: the tab bar's agent button only while the otter is off.
+        if let context = self.app?.context {
+            RelayAgentSheetHost.shared.refreshTabBarButton(context: context)
         }
         self.tick()
     }

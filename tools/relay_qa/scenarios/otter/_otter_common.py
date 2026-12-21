@@ -132,8 +132,9 @@ def force_mood(q, mood):
 
 
 def agent_button(q):
-    """The round agent button left of the tab bar (the tab bar itself is not in the tree; the button sits on it)."""
-    return q.see(id="relay-agent-entry-tabbar", timeout=5)
+    """The tab bar's height reference: the Apps circle right of the bar (rc-4: the round agent button left of it shows
+    only while the otter is off; the two circles share the bar's top)."""
+    return q.see(id="relay-tabbar-accessory", timeout=5)
 
 
 def expect_above(q, upper, lower, what):

@@ -180,7 +180,13 @@ final class TabBarControllerNode: ASDisplayNode {
     /// option A's root entry), mirroring the Apps circle on the right.
     var relayLeadingAccessory: RelayTabBarLeadingAccessory? {
         didSet {
-            self.requestUpdate()
+            // rc-4: the button comes and goes with the otter (one agent entry at a time): the bar and the button move
+            // with one spring, the button fading and scaling in or out, so the bar does not jump.
+            if (oldValue == nil) != (self.relayLeadingAccessory == nil), let layoutResult = self.layoutResult {
+                let _ = self.updateImpl(params: layoutResult.params, transition: .animated(duration: 0.4, curve: .spring))
+            } else {
+                self.requestUpdate()
+            }
         }
     }
     private var relayLeadingView: RelayTabBarLeadingButtonView?
@@ -379,13 +385,25 @@ final class TabBarControllerNode: ASDisplayNode {
                 self.relayLeadingView = button
                 self.view.addSubview(button)
                 button.frame = buttonFrame
+                if transition.isAnimated {
+                    button.alpha = 0.0
+                    button.layer.transform = CATransform3DMakeScale(0.4, 0.4, 1.0)
+                    transition.updateTransformScale(layer: button.layer, scale: 1.0)
+                }
             }
             button.update(accessory: leading, theme: self.theme, size: buttonFrame.size)
             tabBarFrameTransition.updateFrame(view: button, frame: buttonFrame)
             transition.updateAlpha(layer: button.layer, alpha: params.toolbar == nil ? 1.0 : 0.0)
         } else if let button = self.relayLeadingView {
             self.relayLeadingView = nil
-            button.removeFromSuperview()
+            if transition.isAnimated {
+                transition.updateTransformScale(layer: button.layer, scale: 0.4)
+                transition.updateAlpha(layer: button.layer, alpha: 0.0, completion: { [weak button] _ in
+                    button?.removeFromSuperview()
+                })
+            } else {
+                button.removeFromSuperview()
+            }
         }
         
         if let tabBarComponentView = self.tabBarView.view {

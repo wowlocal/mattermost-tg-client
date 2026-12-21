@@ -4,7 +4,8 @@ waits, speak while the answer streams in, then `done` and back to `idle`. Nothin
 bot's (it answers only carol, bob and dave: lane otter-dave, dave lent for this run).
 
 The mood is sampled from the window's accessibility value every ~1 s through the whole turn; the sequence is logged
-and asserted (each state at least once, in order, ending idle)."""
+and asserted (each state at least once, in order, ending idle). rc-4: inside the agent's chat the otter is hidden (the
+chat shows the turn), so the person sends the request there and watches the otter from the chat list."""
 import os
 import sys
 import time
@@ -32,14 +33,16 @@ def run(q):
     q.setup("agent-browser", do="forget")
     to_root(q, "chats")
     tab(q, "Chats", "Чаты")
-    open_chat(q, BOT)
     H(q)
     otter(q)
+    open_chat(q, BOT)
     q.flow_begin("OTTER-F11", "the person asks the real agent; its turn drives the otter")
     c = composer(q)
     q.tap_xy(c.cx, c.cy, "the DM's composer")
     q.paste(ASK)
     q.key("return")
+    # rc-4: no otter inside the agent's chat; back to the chat list, where it shows the turn.
+    to_root(q, "chats")
     seq = []
     allowed = False
     deadline = time.time() + 240
