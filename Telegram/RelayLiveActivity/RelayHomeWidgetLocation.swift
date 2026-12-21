@@ -24,6 +24,7 @@ final class RelayHomeWidgetLocation: NSObject, CLLocationManagerDelegate {
         self.manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
 
+    @available(iOS 17.0, *)
     func locate(store: RelayHomeStore) async -> RelayHomeTimeline.Location {
         let access = self.access()
         let fix = await self.fix(store: store)

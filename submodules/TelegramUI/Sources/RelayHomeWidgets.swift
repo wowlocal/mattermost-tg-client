@@ -134,7 +134,7 @@ enum RelayHomeWidgets {
             let result = await location.current(RelayAppLocation.Options(highAccuracy: false, maxAge: 60, timeout: 15, mayAsk: ask))
             if case .failure(.denied) = result, ask, deniedBefore {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(url)
+                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
                 }
             }
             WidgetCenter.shared.reloadTimelines(ofKind: "org.relaychat.home")
