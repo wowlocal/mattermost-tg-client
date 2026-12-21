@@ -744,6 +744,14 @@
    "scenario": "browser/bar-home-strip-page-colour",
    "bad": "7619020b67",
    "stage_should_have_caught": "4 (BROW-077's report named the strip; only the bar's glass was fixed)"
+  },
+  "PERF-004": {
+   "title": "The agent strip's call-bar waves redraw at 60 fps for the whole agent task (~43 % of a core on the simulator: render server, its IOSurface fault log, the app's Metal drawing)",
+   "found_by": "qa-selftest-2026-12-21",
+   "platform": "ios",
+   "scenario": "strip/waves-settle",
+   "bad": "d8f0d3a1f7",
+   "stage_should_have_caught": "perf (no heat check before the selftest harness)"
   }
  },
  "quarantine": {

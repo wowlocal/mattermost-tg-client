@@ -102,6 +102,9 @@ Edge cases:
 - The minimized browser strip (bottom), Telegram's media player panel (under the navigation bar, moves down with it),
   a sheet over a screen (modal containers sit under the in-call bar and lay out below it, as during a call).
 - Energy saving on: a still bar without waves (as the call bar).
+- The waves' motion (PERF-004): they move only for a moment when something happens, then rest as a still frame
+  (below, «Waves: bursts, not a loop»). Low Power Mode, the app in the background, the strip off-screen: no motion at
+  all, the still frame.
 - The Live Activity (the system Dynamic Island while the app is in the background) is unchanged.
 
 ## Things this could break
@@ -141,6 +144,40 @@ background tabs), the task list, the tab overview, Live Activity. Screens that r
 - Display: `NavigationController.setInCallStatusBarAccessory`, `forceInCallStatusBarNode`; `StatusBar` swaps a node in
   place and routes touches on the accessory row to it.
 - `AgentBrowserSession.islandTapped`: a task it cannot open falls through to the task list.
+
+## Waves: bursts, not a loop (PERF-004, 2026-12-21)
+
+Telegram's call bar moves its waves for as long as it shows; a call is short and its waves follow the audio. An agent
+task keeps the strip up for minutes, and the same waves (`LiquidGlassShapesLayer`, Metal, `SharedDisplayLinkDriver` at
+60 fps) cost ~43 % of a core on the simulator for all of it: the render server compositing four dedicated Metal
+surfaces a frame, the simulator's `backboardd` logging an `IOSurfaceQueryTransactionList` fault and an «Activity for
+state dumps» activity for each of them (~1 100 messages/s, which `diagnosticd` then ingests), and Relay's main thread
+drawing (~27 ms/s). So the strip keeps Telegram's look and motion, but in bursts:
+
+| When | Waves |
+|---|---|
+| the strip appears; its state changes (working → needs you → done, «Страница у вас»); it names another task or « +N» | 2.5 s at full speed, then 0.9 s slowing to a stop |
+| the agent's next step (the task's step icon changes) | 1.5 s, at most once every 30 s (a model's turn is a few seconds: every step would be a loop again) |
+| otherwise | a still frame: the waves keep the shape they stopped in; the display link is off and nothing is drawn |
+| Low Power Mode, the app in the background or going there, the strip out of the window | none; a burst under way stops where it is and does not resume |
+| energy saving (`fullTranslucency` off) | the flat bar, as before |
+
+The second loop of an agent task was the **page glow** (`RelayAgentPageGlow`, docs/relay-browser-v2.md 2.3): its
+opacity breathing (60 fps, a shadowed outline round the full-screen web view) ran from a command until 20 s after the
+last one, so for the whole task, on the page on the offscreen stage that nobody sees: with the waves at rest the
+simulator still ran at ~34 %, the same IOSurface faults included. The glow now breathes only in a window and off the
+stage (`AgentOffscreenStage.isStaged`, checked when the page moves between the stage and the screen), at 30 fps.
+
+The log spam was the simulator's render server, not Relay: `backboardd` logs an «IOSurfaceQueryTransactionList got
+non-success return from kernel» fault and an «Activity for state dumps» activity for every surface of every frame it
+draws; it goes with the drawing. The debug state's `animations` lists every running layer animation in the app's
+windows (views up the tree, key, duration, repeat, seen or not), for finding the next such loop.
+
+`CallStatusBarWavesLayer.movesContinuously` (default on: Telegram's call bar is unchanged) and
+`CallStatusBarTintedBackgroundNode.wavesMoveContinuously` / `playWaves(for:)` / `stopWaves()` carry it; the policy is
+`RelayAgentStatusBarNode.update(strip:step:…)`. The debug state's `strip.wavesMoving` says whether the display link
+runs. Scenario: `strip/waves-settle` (regression for PERF-004: the recorded band of the waves moves after a change and
+is still 5 s later, `wavesMoving` false). Heat: `tools/relay_qa/perf/heat/` (branch `relay/qa-selftest`).
 
 ## Tests
 
