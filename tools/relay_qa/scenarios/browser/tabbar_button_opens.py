@@ -20,6 +20,9 @@ META = {
     "flows": ["TABS-F9"],
     "tags": ["browser", "regression"],
     "surfaces": ["relay-browser-entry-tabbar", "relay-tab-overview"],
+    # phones: it puts the page away with the bottom bar's minimize; the iPad's browser has ✕ in Telegram's top bar
+    # instead (browser/back-forward-close); the iPad's tab-bar button is checked by browser/tabbar-button-menu
+    "run_on": {"size": ["default", "small", "large"]},
 }
 
 BUTTON = "relay-browser-entry-tabbar"
