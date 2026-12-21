@@ -140,6 +140,16 @@ Refuses (exit 1, reasons listed) unless, for that commit, from `~/relay-builds/q
 **Carry rule:** `--carry-from C0` reuses C0's QA/UX reports and flow runs only if C0 passed the gate itself (same
 platform, same or higher tier) and is an ancestor; the areas touched since C0 must re-run on the new commit.
 
+**Test scope (2026-12-21, owner: «не нужно каждый раз фул скоуп гонять», «скорость разработки тоже важна").** With
+`--carry-from C0`, `regression`-tagged scenarios (and fixed bugs' scenarios fixed by C0) of areas the diff C0..C did
+not touch count from their pass at C0; only smoke and the touched areas' scenarios run on the new build. Fail-safe:
+a changed file outside every `areas.json` glob (other than docs and QA tooling) re-runs the whole regression set; a
+regression scenario of no known area always runs; an edited scenario is stale at C0 and runs again; a failure on the
+new build is never covered by C0's pass. So keep `areas.json` accurate when adding code paths. Feature agents run
+only their touched areas plus neighbours; the full matrix runs only when the carry can't apply (no passed ancestor,
+unmapped files) or for a reset. A refused re-run of a commit that already passed writes `gate-refused.json` and leaves
+the pass in `gate.json`, so later releases can still carry from it.
+
 The gate reads the spec from the gated commit (falling back to the QA checkout's copy, printed), and the scenarios and
 regression list from the checkout it runs in: run it from the pipeline checkout (`relay/pipeline`, to be merged into
 `relay/agent-browser` so every branch carries it). A runner leases a simulator for the whole run and discards the run
