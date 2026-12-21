@@ -213,6 +213,110 @@ class PrecheckTests(unittest.TestCase):
 # MARK: the tools
 
 
+class HtmlImageTests(unittest.TestCase):
+    """relay_widget_post resolves image src values itself: the model writes URLs or paths, never base64 bytes."""
+
+    def png_bytes(self):
+        from PIL import Image
+        import io
+        img = Image.effect_noise((300, 240), 80).convert("RGB")
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        return buf.getvalue()
+
+    def test_remote_and_workspace_images_become_data_uris(self):
+        raw = self.png_bytes()
+
+        class Resp:
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self, n=-1):
+                return raw[:n] if n and n > 0 else raw
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(widgets, "_workspace", lambda: Path(tmp)):
+            (Path(tmp) / "local.png").write_bytes(raw)
+            with mock.patch("urllib.request.urlopen", lambda req, timeout=15: Resp()):
+                html, errs = widgets.resolve_html_images(
+                    '<div><img src="https://e.x/a.png" width=80><img src=\'local.png\'></div>')
+        self.assertEqual(errs, [])
+        self.assertNotIn("https://e.x/a.png", html)
+        self.assertNotIn("local.png", html)
+        self.assertEqual(html.count("data:image/jpeg;base64,"), 2)
+        self.assertIn("width=80", html)
+        checked = widgets.precheck(html, "caption")
+        self.assertEqual(checked["errors"], [])
+
+    def test_data_uri_is_kept_and_bad_images_are_named(self):
+        html = '<img src="data:image/png;base64,AA">'
+        self.assertEqual(widgets.resolve_html_images(html), (html, []))
+
+        class Resp:
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self, n=-1):
+                return b"not an image at all"
+        with mock.patch("urllib.request.urlopen", lambda req, timeout=15: Resp()):
+            html, errs = widgets.resolve_html_images('<img src="https://e.x/x.png">')
+        self.assertTrue(errs)
+        self.assertIn("html image 1", errs[0])
+        self.assertIn("not an image", errs[0])
+
+    def test_too_little_room_names_the_budget(self):
+        html = '<img src="https://e.x/a.png">' + ("x" * (33 * 1024))
+        _html, errs = widgets.resolve_html_images(html)
+        self.assertTrue(errs)
+        self.assertIn("32 KB", errs[0])
+
+    def test_relay_widget_post_resolves_images_before_the_size_check(self):
+        raw = self.png_bytes()
+
+        class Resp:
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self, n=-1):
+                return raw[:n] if n and n > 0 else raw
+        http = FakeHTTP({("POST", "/v2/widgets"): [(201, {"post_id": POST, "update_at": 5})]})
+        with mock.patch.object(widgets, "_target", lambda: ("u" * 26, "c" * 26, "")), \
+                mock.patch.object(widgets, "_credentials", lambda: (BASE, "tok")), \
+                mock.patch.object(widgets, "_request", http), mock.patch.object(relay_browser, "_request", http), \
+                mock.patch.object(widgets, "_reply_mode", lambda: "off"), \
+                mock.patch("urllib.request.urlopen", lambda req, timeout=15: Resp()):
+            out = json.loads(widgets.relay_widget_post({"html": '<img src="https://e.x/a.png">', "caption": "Photo",
+                                                        "snapshot": False}))
+        self.assertTrue(out["ok"], out)
+        body = http.matching("POST", "/v2/widgets")[0][2]
+        self.assertIn("data:image/jpeg;base64,", body["html"])
+        self.assertNotIn("https://e.x/a.png", body["html"])
+
+        bad_http = FakeHTTP({("POST", "/v2/widgets"): [(201, {"post_id": POST})]})
+        with mock.patch.object(widgets, "_target", lambda: ("u" * 26, "c" * 26, "")), \
+                mock.patch.object(widgets, "_credentials", lambda: (BASE, "tok")), \
+                mock.patch.object(widgets, "_request", bad_http), \
+                mock.patch.object(widgets, "_reply_mode", lambda: "off"), \
+                mock.patch("urllib.request.urlopen", lambda req, timeout=15: Resp()):
+            out = json.loads(widgets.relay_widget_post({"html": '<img src="https://e.x/a.png">', "caption": "Photo",
+                                                        "snapshot": False}))
+        self.assertTrue(out["ok"], out)
+
+        def boom(req, timeout=15):
+            raise OSError("network down")
+        with mock.patch.object(widgets, "_target", lambda: ("u" * 26, "c" * 26, "")), \
+                mock.patch.object(widgets, "_credentials", lambda: (BASE, "tok")), \
+                mock.patch.object(widgets, "_request", bad_http), \
+                mock.patch.object(widgets, "_reply_mode", lambda: "off"), \
+                mock.patch("urllib.request.urlopen", boom):
+            out = json.loads(widgets.relay_widget_post({"html": '<img src="https://e.x/a.png">', "caption": "Photo",
+                                                        "snapshot": False}))
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["error"], "bad_widget")
+        self.assertIn("cannot fetch", out["detail"])
+
+
 class ToolTests(unittest.TestCase):
     def setUp(self):
         self.patches = [mock.patch.object(widgets, "_target", lambda: ("u" * 26, "c" * 26, "")),
@@ -449,7 +553,7 @@ class ToolTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(widgets.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.31.0", text)
+        self.assertIn("version: 0.32.0", text)
         self.assertIn("  - relay_widget_post\n", text)
         self.assertIn("  - relay_widget_update\n", text)
 

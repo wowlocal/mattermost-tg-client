@@ -35,8 +35,9 @@ SETTING = "RELAY_BROWSER_RELAY_CLIENTS"
 MODES = ("all", "auto", "off")
 
 RELAY_HINT = (
-    "This person uses Relay: markdown tables do not render. For a comparison, numbers over time or steps, use "
-    "relay_widget_template (table / chart / steps) and caption the conclusion.")
+    "Relay: markdown tables do not render. For options, products, numbers, steps, changes or calculations, answer "
+    "with a widget by default (not only when asked): relay_widget_template — cards, table, chart, calculator, steps, "
+    "choice.")
 
 LOOKUP_TIMEOUT_S = 1.5
 NEGATIVE_TTL_S = 6 * 3600
@@ -169,7 +170,8 @@ def hint() -> str:
     """The turn's line: the Relay hint and the browser tools' arguments (docs/relay-browser-speed.md: with them in
     view the model calls a browser tool without a tool_describe round trip first)."""
     from . import browser_call_line
-    return RELAY_HINT + " " + browser_call_line()
+    from .widget_templates import widget_call_line
+    return RELAY_HINT + " " + widget_call_line() + " " + browser_call_line()
 
 
 def on_llm_call(platform: str = "", parent_session_id=None, sender_id: str = "", **_kw):

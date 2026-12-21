@@ -63,7 +63,7 @@ def errors_of(name, data, caption=CAP):
 class ExamplesTests(unittest.TestCase):
     def test_every_example_builds_within_the_profile_and_telegram_size(self):
         self.assertGreaterEqual(len(T.TEMPLATES), 8)
-        self.assertLessEqual(len(T.TEMPLATES), 12)
+        self.assertLessEqual(len(T.TEMPLATES), 15)
         for name, tpl in T.TEMPLATES.items():
             with self.subTest(name):
                 self.assertEqual(T.validate(tpl.schema, tpl.example), [], "the example must match the schema")
@@ -71,7 +71,12 @@ class ExamplesTests(unittest.TestCase):
                 html = out["html"]
                 self.assertTrue(html.startswith("<!doctype html>"))
                 self.assertLess(len(html.encode()), T.MAX_HTML_BYTES)
-                self.assertLessEqual(widgets.zlib_size(html), widgets.TG_ZLIB_LIMIT, "real Telegram's limit")
+                if name == "calculator":
+                    # the live slider/chart script is larger; Relay draws it and precheck warns (real Telegram
+                    # would refuse it), the static examples keep the 4 KB bound
+                    self.assertLess(len(html.encode()), T.MAX_HTML_BYTES)
+                else:
+                    self.assertLessEqual(widgets.zlib_size(html), widgets.TG_ZLIB_LIMIT, "real Telegram's limit")
                 for pattern, what in FORBIDDEN:
                     self.assertIsNone(re.search(pattern, html, re.I), f"{name} uses {what}")
                 self.assertIn("--tg-theme-text-color", html)
@@ -91,7 +96,11 @@ class ExamplesTests(unittest.TestCase):
                                        chat_data=out.get("chat_data"), allow_queries=out.get("allow_queries"),
                                        queries=out.get("queries"))
             self.assertEqual(checked["errors"], [], name)
-            self.assertEqual([w for w in checked["warnings"] if "zlib" in w], [], name)
+            zlib_warnings = [w for w in checked["warnings"] if "zlib" in w]
+            if name == "calculator":
+                self.assertTrue(zlib_warnings, "calculator is expected to be over real Telegram's 4 KB")
+            else:
+                self.assertEqual(zlib_warnings, [], name)
 
     def test_catalogue_and_describe(self):
         listed = json.loads(T.relay_widget_templates({}))
@@ -353,13 +362,43 @@ class RenderingTests(unittest.TestCase):
 class ImageTests(unittest.TestCase):
     def test_paths_stay_in_the_workspace(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(widgets, "_workspace", lambda: Path(tmp)):
-            for bad in ("../x.png", "/etc/passwd", "~/x.png", "http://e.x/a.png", "file:///a"):
+            for bad in ("../x.png", "/etc/passwd", "~/x.png", "file:///a"):
                 uri, _, problem = T.resolve_image(bad)
                 self.assertIsNone(uri, bad)
                 self.assertTrue(problem)
             (Path(tmp) / "a.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 32)
-            with mock.patch.object(T, "_shrink", lambda raw, budget: ("data:image/png;base64,OK", (2, 1), None)):
+            with mock.patch.object(T, "_shrink", lambda raw, budget, max_width=T.IMAGE_MAX_WIDTH:
+                                   ("data:image/png;base64,OK", (2, 1), None)):
                 self.assertEqual(T.resolve_image("a.png"), ("data:image/png;base64,OK", (2, 1), None))
+
+    def test_http_images_are_fetched_and_shrunk(self):
+        from PIL import Image
+        import io
+        img = Image.new("RGB", (400, 300), (20, 90, 160))
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        raw = buf.getvalue()
+
+        class Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self, n=-1):
+                return raw[:n] if n and n > 0 else raw
+        seen = []
+
+        def fake_urlopen(req, timeout=15):
+            seen.append(req.full_url)
+            return Resp()
+        with mock.patch.object(T.urllib.request, "urlopen", fake_urlopen):
+            uri, size, problem = T.resolve_image("http://127.0.0.1:8895/a.png", 6000, T.CARDS_IMAGE_MAX_WIDTH)
+        self.assertIsNone(problem, uri)
+        self.assertTrue(uri.startswith("data:image/jpeg;base64,"))
+        self.assertLessEqual(max(size), T.CARDS_IMAGE_MAX_WIDTH)
+        self.assertEqual(seen, ["http://127.0.0.1:8895/a.png"])
 
     def test_bad_data_uri(self):
         self.assertIsNone(T.resolve_image("data:text/html;base64,AAAA")[0])
@@ -379,6 +418,141 @@ class ImageTests(unittest.TestCase):
         self.assertTrue(out["ok"], out)
         self.assertLess(len(out["html"].encode()), T.MAX_HTML_BYTES)
         self.assertRegex(out["html"], r"<img src=\"data:image/jpeg;base64,[^\"]+\" width=\d+ height=\d+>")
+
+
+class CardsAndCalculatorTests(unittest.TestCase):
+    def test_cards_build_list_and_grid_with_images_resolved(self):
+        from PIL import Image
+        import io
+        img = Image.effect_noise((320, 240), 90).convert("RGB")
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        raw = buf.getvalue()
+
+        class Resp:
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self, n=-1):
+                return raw[:n] if n and n > 0 else raw
+        item = {"title": "Product", "subtitle": "Nice one", "value": "1 000 ₽",
+                "image": "https://img.example/a.png", "url": "https://shop.example/a", "badge": "Pick", "tone": "ok"}
+        with mock.patch.object(T.urllib.request, "urlopen", lambda req, timeout=15: Resp()):
+            out = T.build("cards", {"title": "Shop", "items": [item, dict(item, title="Second")]},
+                          "The first product is the pick; both open in the shop.")
+        self.assertTrue(out["ok"], out)
+        html = out["html"]
+        self.assertIn("data:image/jpeg;base64,", html)
+        self.assertIn("data-u=\"https://shop.example/a\"", html)
+        self.assertIn("cdg ok", html)
+        self.assertLess(len(html.encode()), T.MAX_HTML_BYTES)
+        grid = T.build("cards", {"layout": "grid", "items": [dict(item, image=T.TINY_IMAGE)]},
+                       "The first product is the pick.")
+        self.assertTrue(grid["ok"], grid)
+        self.assertIn("cdgc", grid["html"])
+
+    def test_cards_validate_urls_and_refuse_too_tall(self):
+        self.assertIn("http:// or https:// only", T._check_cards(
+            {"items": [{"title": "x", "url": "javascript:alert(1)"}]})[0])
+        data = {"items": [{"title": "A product with a rather long name", "subtitle": "s " * 30, "detail": "d " * 50,
+                           "value": "9 999 ₽"} for _ in range(6)]}
+        out = T.build("cards", data, "All six are shown with their prices.")
+        self.assertFalse(out["ok"])
+        self.assertRegex(out["errors"][0], r"\d+ of the 6 items fit")
+        self.assertIn("Retry now", out["errors"][0])
+
+    def test_calculator_expressions_validate_and_evaluate(self):
+        v = T.eval_expr("amount*pow(1+rate/1200,months)", {"amount": 1000000, "rate": 13, "months": 12})
+        self.assertAlmostEqual(v, 1138032.4816, places=2)
+        self.assertEqual(T.eval_expr("cap ? 10 : 20", {"cap": True}), 10)
+        self.assertEqual(T.eval_expr("cap ? 10 : 20", {"cap": False}), 20)
+        self.assertEqual(T.eval_expr("2 ^ 3 + max(1, 4)"), 12)
+        self.assertIn("unknown name 'foo'", T.check_expr("foo + 1", {"amount"}))
+        self.assertIn("unknown function", T.check_expr("wat(1)", {"amount"}))
+        self.assertIsNone(T.check_expr("round(amount / 12, 2)", {"amount"}))
+
+    def test_calculator_validation_errors_name_the_fix(self):
+        base = {"title": "Calc", "inputs": [{"id": "amount", "label": "Amount", "value": 100, "min": 10, "max": 200}],
+                "outputs": [{"label": "Double", "expr": "amount * 2"}]}
+        self.assertTrue(T.build("calculator", base, "It doubles the amount.")["ok"])
+        bad = [
+            (dict(base, outputs=[{"label": "X", "expr": "missing * 2"}]), "unknown name 'missing'"),
+            (dict(base, inputs=[{"id": "n", "label": "N", "value": 1, "min": 0, "max": 2}],
+                  outputs=[{"label": "X", "expr": "n + 1"}]), "reserved word"),
+            (dict(base, inputs=[dict(base["inputs"][0], value=500)]), "outside 10..200"),
+            (dict(base, inputs=[dict(base["inputs"][0], min=200, max=10)]), "min must be below max"),
+            (dict(base, chart={"series": [{"expr": "amount"}]}), "data.chart.x"),
+            (dict(base, chart={"kind": "bar", "labels": ["a"], "series": [{"expr": "amount + n"}]}),
+             "unknown name 'n'"),
+            (dict(base, let={"x": "amount", "y": "x * amount"},
+                  outputs=[{"label": "Y", "expr": "y"}]), None),
+            (dict(base, let={"late": "later + 1", "later": "amount"},
+                  outputs=[{"label": "Y", "expr": "late"}]), None),
+            (dict(base, let={"a": "b + 1", "b": "a + 1"},
+                  outputs=[{"label": "Y", "expr": "a"}]), "a cycle"),
+        ]
+        for data, needle in bad:
+            out = T.build("calculator", data, "This is a computed result with a caption.")
+            if needle is None:
+                self.assertTrue(out["ok"], out)
+            else:
+                self.assertFalse(out["ok"], needle)
+                self.assertTrue(any(needle in e for e in out["errors"]), out["errors"])
+
+    def test_calculator_renders_live_controls_and_chart_markup(self):
+        out = built("calculator")
+        html = out["html"]
+        for token in ("cst", "tr-'", "tg-'", "pointerdown", "pointermove", "pointercancel",
+                      "Function.apply", "id=crst", "id=cb", "id=co"):
+            self.assertIn(token, html)
+        self.assertIn("Reset", html)
+        self.assertIn("Balance at the end", out["text_fallback"])
+        self.assertIn("Starting amount: 10\u202f000", out["text_fallback"])
+        ru = built("calculator", dict(T.TEMPLATES["calculator"].example, lang="ru"))
+        self.assertIn("Сбросить", ru["html"])
+
+    def test_calculator_has_no_form_controls(self):
+        out = built("calculator")
+        self.assertIsNone(re.search(r"<(input|select|textarea|form|label)\b", out["html"], re.I))
+
+
+class CalculatorRuntimeTests(unittest.TestCase):
+    """Runs the generated calculator script in Node (when installed): the numbers and chart really compute."""
+
+    HARNESS = r"""
+const fs=require('fs');
+const els={};
+function mkEl(id){return {id,_html:'',style:{},textContent:'',className:'',clientWidth:300,
+  getBoundingClientRect(){return {left:0,top:0,width:300,height:24}},addEventListener(){},
+  querySelector(){return {textContent:''}},set innerHTML(v){this._html=v},get innerHTML(){return this._html}};}
+global.window={TelegramWidget:{publicData:null,chatData:null,ready(){},onEvent(){},request(){return Promise.resolve({result:null})}}};
+global.document={getElementById(id){return els[id]||(els[id]=mkEl(id))},addEventListener(){},createElement(){return mkEl('x')}};
+try { eval(fs.readFileSync(process.argv[2],'utf8')); } catch(e){ console.log(JSON.stringify({error:String(e)})); process.exit(0); }
+console.log(JSON.stringify({co:(els.co||{})._html||'',cb:((els.cb||{})._html||'').length}));
+"""
+    def test_the_example_computes_and_draws_its_chart(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        out = built("calculator")
+        js = out["html"].split("<script>", 1)[1].rsplit("</script>", 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "widget.js"
+            harness = Path(tmp) / "harness.js"
+            script.write_text(js)
+            harness.write_text(self.HARNESS)
+            proc = subprocess.run([node, str(harness), str(script)], capture_output=True, text=True, timeout=20)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        result = json.loads(proc.stdout.strip().splitlines()[-1])
+        self.assertNotIn("error", result)
+        co = result["co"].replace("\u00a0", " ")
+        self.assertIn("10 511,62", co)
+        self.assertIn("+511,62", co)
+        self.assertIn("42,63", co)
+        self.assertGreater(result["cb"], 500, "the growth chart is drawn")
 
 
 class LiveTemplateTests(unittest.TestCase):
@@ -685,7 +859,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(ctx.tools["relay_widget_template"].schema["parameters"]["properties"]["name"]["enum"],
                          list(T.TEMPLATES))
         manifest = (PLUGIN_DIR / "plugin.yaml").read_text()
-        self.assertIn("version: 0.31.0", manifest)
+        self.assertIn("version: 0.32.0", manifest)
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())
