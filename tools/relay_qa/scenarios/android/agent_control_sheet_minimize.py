@@ -7,7 +7,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _android_ac import BOT, chat_list, expect, screen, ui  # noqa: E402
+from _android_ac import BOT, chat_list, expect, open_sheet_from_otter, screen, ui  # noqa: E402
 
 META = {
     "id": "android/agent-control-sheet-minimize",
@@ -44,8 +44,8 @@ def run(q):
 
 def _run(q):
     chat_list(q)
-    q.flow_begin("AC-ANY-F1", "the round button opens the agent over the chat list")
-    q.tap(ASK)
+    q.flow_begin("AC-ANY-F1", "the otter opens the agent over the chat list (rc-4: the only agent entry)")
+    open_sheet_from_otter(q)
     expect(q, opened(q), "the agent's sheet did not open")
     q.see(MINIMIZE, timeout=4)
     q.shot("sheet-open")

@@ -46,6 +46,16 @@ one not closed.
 
 **TABS-F4.** Person has a page open → ⧉ → «Готово» → sees the same page → still true: ⧉ lists the same tabs.
 
+**TABS-F9 (rc-4, the owner: «слева снизу где сейчас в таббаре кнопка с виталиком вставим кнопку для открытия
+браузера»).** The round slot left of the floating tab bar is the person's browser, always (Telegram's browser glyph,
+the Apps circle's size, glass and place, mirrored; identifier `relay-browser-entry-tabbar`). Tap with no tab of the
+person's → a new start page; with one → that tab comes forward (Telegram's maximize); with several → the tab overview
+(the agent's hidden pages are never «the person's tab»). Long press → Telegram's context menu «Новая вкладка» (a new
+start page), «Все вкладки» (the overview) and, while the otter is hidden, «Показать выдру» (the otter is back) →
+still true: the tabs are the same ones (create adds exactly one, only through «Новая вкладка»); cancel changes nothing.
+iOS and Android, iPhone and iPad. (`browser/tabbar-button-opens`, `browser/tabbar-button-menu`,
+`android/browser-tabbar-button`)
+
 Edge cases run as exploration (docs/relay-qa-checklist.md rows T1–T10, N1–N7): many tabs, ✕ on the current card,
 a minimized start page's title, RU/EN, dark, AX-XL, the small iPhone; a scheme-less `IP:port/path` (bug B7).
 
@@ -56,7 +66,8 @@ in «Фоновые», agent task cards («Задачи агента»), the sta
 
 ## Testability
 
-Identifiers: `relay-tab-overview`, `relay-tab-overview-new`, `relay-tab-overview-done`, `relay-tab-card-<group>`,
+Identifiers: `relay-browser-entry-tabbar` (rc-4, TABS-F9; its menu's rows are Telegram's ContextController items, tapped by
+their text), `relay-tab-overview`, `relay-tab-overview-new`, `relay-tab-overview-done`, `relay-tab-card-<group>`,
 `relay-tab-card-close-<group>`, `relay-tab-overview-stop-<group>`, `relay-browser-start-page`, `relay-start-*`. The
 bottom bar's buttons (Back, Address, Tabs, Menu) have labels but no identifiers and no button trait (bug).
 

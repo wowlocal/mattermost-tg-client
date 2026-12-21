@@ -51,3 +51,16 @@ def chat_list(q):
     if closed:
         q.tap(("Close, " + BOT, "Закрыть, " + BOT))
         time.sleep(1.0)
+
+
+def open_sheet_from_otter(q):
+    """rc-4: the otter is the only agent entry (the round slot left of the tab bar is the person's browser). With the
+    otter off (a scenario about Telegram's bar), it is turned on just for the tap (SETUP) and off again."""
+    off = not q.find(id="relay-otter")
+    if off:
+        ui(q, "ui_settings_set", id="relay.otter", value=True)
+        time.sleep(1.5)
+    q.tap(id="relay-otter")
+    if off:
+        time.sleep(1.0)
+        ui(q, "ui_settings_set", id="relay.otter", value=False)

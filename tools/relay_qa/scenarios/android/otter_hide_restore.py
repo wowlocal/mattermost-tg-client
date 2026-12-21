@@ -21,7 +21,8 @@ META = {
     "platforms": ["android"],
 }
 
-ASK = ("Ask " + BOT, "Спросить " + BOT)
+BROWSER_BUTTON = ("Browser", "Браузер")   # rc-4: the round slot left of the tab bar (TABS-F9)
+SHOW_OTTER = ("Show Otter", "Показать выдру")
 
 
 def hide(q):
@@ -33,8 +34,6 @@ def run(q):
     chat_list(q)
     ensure_on(q)
     place_top_right(q)
-    q.step("rc-4: one agent entry at a time: no round agent button while the otter is on")
-    q.not_see(ASK, timeout=2)
     q.flow_begin("OTTER-F8", "«Скрыть выдру»")
     hide(q)
     q.see(HIDDEN_TOAST, timeout=4, ocr="only")
@@ -43,7 +42,6 @@ def run(q):
     q.not_see(HIDDEN_TOAST, timeout=8, ocr="only")
     q.not_see(id=OTTER, timeout=2)
     expect(q, setting(q, "relay.otter") is False, "the setting is not off after hiding")
-    q.see(ASK, timeout=4)   # the round agent button is back while the otter is off
     open_town_square(q)
     q.not_see(id=OTTER, timeout=2)
     q.key("back")
@@ -68,12 +66,12 @@ def run(q):
     tab(q, CHATS_TAB)
     time.sleep(1.0)
     chat_list(q)
-    q.step("Hidden again; a long press on the round agent button brings it back")
+    q.step("Hidden again; «Показать выдру» in the tab bar's browser button's menu brings it back (rc-4)")
     hide(q)
     q.not_see(id=OTTER, timeout=7)
-    q.long_press(ASK)
+    q.long_press(BROWSER_BUTTON)
+    q.tap(SHOW_OTTER, ocr="only", timeout=4)
     o = otter(q, timeout=6)
     expect(q, o is not None, "the agent button's long press did not bring the otter back")
     expect(q, setting(q, "relay.otter") is True, "the setting is not on after the button")
-    q.not_see(ASK, timeout=3)   # and the button goes with it
     q.shot("back-from-agent-button")

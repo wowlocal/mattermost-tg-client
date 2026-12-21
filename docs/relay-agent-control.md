@@ -42,7 +42,7 @@ reset, terminate sessions, delete).
 | Navigation banner «Виталик: открыть тред «Релиз»?» | Telegram's in-app message banner (`ChatMessageNotificationItem`), the call banner (`ChatCallNotificationItem`) | a `NotificationItem` (`RelayAgentNavigateNotificationItem`) in the app's `NotificationContainerController` | top banner, bot avatar + name, one line, swipe up to dismiss, tap to go, 5 s |
 | A message opened by the agent | a reply quote tap / search hit | `ChatControllerSubject.message(id:highlight:)` | scroll to it and flash it |
 | The agent's sheet (option A) | Telegram's mini-app sheet (✕ left, title + subtitle, ⋯ right), minimized to its bar on every screen | `AttachmentController` hosting the bot DM's `ChatControllerImpl` (latest topic) through `RelayAgentSheetContent: AttachmentContainable`; minimized into `MinimizedContainer` like a mini app (`minimizedIcon` = the bot's avatar, `minimizedProgress` = the agent's progress) | opens at ~55–60 % (the screen stays visible above), drag or keyboard → full; swipe down minimizes to the bottom bar «Виталик», tap expands, ✕ closes; ⋯: «Открыть чат», «Новая тема», «Очистить контекст» |
-| Root entry: the detached round agent button left of the floating tab bar, **only while the floating otter is off** (rc-4: one agent entry at a time; with the otter on the otter is the entry) | the fork's own detached Apps circle right of the tab bar (`relay-tabbar-accessory`) | the same accessory node, mirrored | size, glass, position symmetric to the Apps circle; tap opens; long-press brings the otter back (the mic recording moved to the otter's menu, «Сказать голосом») |
+| Root entry: the floating otter (rc-4: the only agent entry; its menu has «Сказать голосом»). The round slot left of the floating tab bar is no longer the agent's: it is the person's browser (`relay-browser-entry-tabbar`, docs/relay-browser-tabs-spec.md TABS-F9), whose long-press menu has «Показать выдру» while the otter is hidden | the fork's own detached Apps circle right of the tab bar (`relay-tabbar-accessory`) | the same accessory node, mirrored, with Telegram's browser glyph | with the otter hidden the agent is reached through its chat, Settings, and «Показать выдру» |
 | «Спросить Виталика» in a message's long-press menu | the message context menu | `ContextController` item (as «Reply») | icon + title like the other items; opens the sheet with that message as context |
 | Context strip in the sheet «Контекст · Настройки › Уведомления ✕» | the reply panel above the composer | the reply accessory's look (`ReplyAccessoryPanelNode`), ✕ removes it | blue bar, title «Контекст», subtitle breadcrumb, ✕ hit area 44 pt |
 | Option B strip | the in-call status bar | `RelayAgentStatusBarNode` (rc-1) in a quiet «idle» colour | as rc-1's strip |
@@ -304,8 +304,8 @@ cache that the post builder reads off the main thread.
 
 **A. The agent's sheet, minimized on every screen (Telegram's mini-app pattern)** — *recommended* [R1, R2, R5].
 Entries [R1]: a **round agent button left of the floating tab bar** (the bot's avatar, mirroring the Apps circle on
-the right; tap opens; rc-4: only while the floating otter is off, its long press brings the otter back, and the mic
-recording is the otter's «Сказать голосом»); «Спросить Виталика» in a **message's long-press menu**
+the right; tap opens; rc-4: replaced by the floating otter as the only agent entry, the slot is now the person's browser
+and the mic recording is the otter's «Сказать голосом»); «Спросить Виталика» in a **message's long-press menu**
 (that message becomes the context); a **«Виталик» tab in the attach menu** (📎) of any chat; «Спросить Виталика:
 "…"» as the **first row of chat search** when the query reads like a question or a command; the status strip's tap
 while the agent works. The sheet opens at ~55–60 % over the current screen (which stays visible above) with the
@@ -550,9 +550,8 @@ sheet's conversation are back. (`agent-control/nav-return-toast`)
 thread → `kind: thread` with its root post id and title; on iPad split view → `split.master` = chat list,
 `split.detail` = the open chat. (`agent-control/screen`)
 
-**AC-ANY-F1 (open from the tab bar).** rc-4: the round agent button shows only while the floating otter is off (otter
-on: no button, the tab bar is Telegram's; `otter/hide-restore` asserts both). With the otter off, the person taps the
-round agent button left of the tab bar → the sheet at ~55–60 %
+**AC-ANY-F1 (open from the otter).** rc-4: the otter is the only agent entry (the round slot left of the tab bar is
+the browser's, TABS-F9). The person taps the otter → the sheet at ~55–60 %
 with the agent's last topic and the composer; the context strip «Контекст · Чаты»; the chat list visible above →
 ✕ → the chat list unchanged. (`agent-control/sheet-open`)
 
@@ -606,9 +605,8 @@ context props on posts to bots, chat mute and the notification sync, iPad split 
 Identifiers (`accessibilityIdentifier`, localized label, button trait):
 
 - `relay-agent-toast` (the toast), `relay-agent-toast-undo` (its Undo), `relay-agent-nav-banner` (banner, tap opens)
-- `relay-agent-entry-tabbar` (the round agent button left of the tab bar; rc-4: present only while the otter is off,
-  so scenarios that tap it turn the otter off first: `agent-control/sheet-minimize`, `otter/hide-restore`),
-  `relay-agent-entry-message` (message
+- `relay-agent-entry-tabbar`: gone in rc-4 (the slot is the browser's `relay-browser-entry-tabbar`); the agent's
+  entries are the otter (`relay-otter`) and `relay-agent-entry-message` (message
   context-menu item); deferred: `relay-agent-entry-attach`, `relay-agent-entry-search`
 - `relay-agent-back-toast` + `relay-agent-back-toast-action` («Вернуться»)
 - phase 2b: `relay-agent-change-card`, `relay-agent-change-show`, `relay-agent-change-undo`

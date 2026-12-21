@@ -33,7 +33,7 @@ def tab(q, en, ru):
         if not items:
             # iOS 27 iPad (rc-3 lanes): the icons are not in the tree at all. They sit evenly between the round agent
             # button and the Apps button (Chats, Activity, Settings; measured on the 13" iPad: 108, 170, 230 pt).
-            agent = q.find(id="relay-agent-entry-tabbar")
+            agent = q.find(id="relay-browser-entry-tabbar")
             apps = q.find(id="relay-tabbar-accessory")
             if not agent and apps:
                 # rc-4: no agent button while the otter is on; the bar sits where the button's room was (the group is
@@ -94,14 +94,19 @@ def close_bar_if_any(q):
 
 
 def open_sheet(q):
-    """The agent's entry: the round agent button left of the tab bar while the otter is off (a root tab must be on top),
-    else the floating otter (rc-4: one agent entry at a time; the button shows only while the otter is off)."""
-    if q.find(id="relay-agent-entry-tabbar"):
-        q.tap(id="relay-agent-entry-tabbar")
-    else:
-        q.tap(id="relay-otter")
+    """The agent's sheet from its entry: the floating otter (rc-4: the only agent entry; the round slot left of the tab
+    bar is the person's browser). Scenarios that turned the otter off for Telegram's bar (minimize_sheet) get it on just
+    for the tap (SETUP) and off again once the sheet is up."""
+    was_off = not q.find(id="relay-otter")
+    if was_off:
+        q.setup("otter", do="enable", on="1")
+        time.sleep(1.5)
+    q.tap(id="relay-otter")
     time.sleep(1.8)
-    return q.see(id="relay-agent-sheet", timeout=6)
+    sheet = q.see(id="relay-agent-sheet", timeout=6)
+    if was_off:
+        q.setup("otter", do="enable", on="0")
+    return sheet
 
 
 def minimize_sheet(q):

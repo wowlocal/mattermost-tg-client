@@ -5,7 +5,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _android_ac import BOT, chat_list, expect, screen, ui  # noqa: E402
+from _android_ac import BOT, chat_list, expect, open_sheet_from_otter, screen, ui  # noqa: E402
 
 META = {
     "id": "android/agent-control-navigate",
@@ -36,10 +36,7 @@ def run(q):
 def one(q, otter_on):
     chat_list(q)
     # rc-4: one agent entry at a time: the round agent button only while the otter is off, else the otter opens it.
-    if q.find(("Ask " + BOT, "Спросить " + BOT)):
-        q.tap(("Ask " + BOT, "Спросить " + BOT))
-    else:
-        q.tap(id="relay-otter")
+    open_sheet_from_otter(q)
     time.sleep(2.0)
     expect(q, screen(q).get("kind") == "agent_sheet", "the sheet did not open")
     q.flow_begin("AC-NAV-F2", "the agent opens Settings › Appearance from the sheet's conversation (otter %s)" % ("on" if otter_on else "off"))

@@ -1,4 +1,4 @@
-"""AC-ANY-F1, AC-ANY-F3: the agent's sheet opens from the tab-bar button over the chat list, minimizes into Telegram's
+"""AC-ANY-F1, AC-ANY-F3: the agent's sheet opens from the otter (rc-4: the only agent entry) over the chat list, minimizes into Telegram's
 bar on swipe down, the bar is on other screens, comes back on tap and after a relaunch, and ✕ closes it."""
 import os
 import sys
@@ -8,10 +8,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _ac_common import chat_list, expect, open_chat, screen, ui  # noqa: E402
 from _qa_common import BOT, is_ipad, open_sheet, swipe_sheet_down  # noqa: E402
 
+
+def open_sheet_quick(q):
+    """The otter's tap (the toast is read right after, so no waiting here); the otter is on just for the tap."""
+    q.setup("otter", do="enable", on="1")
+    time.sleep(1.5)
+    q.tap(id="relay-otter")
+    q.setup("otter", do="enable", on="0")
+
 META = {"id": "agent-control/sheet-minimize", "title": "The agent's sheet: open, minimize, everywhere, relaunch",
         "spec": "docs/relay-agent-control.md", "flows": ["AC-ANY-F1", "AC-ANY-F3", "OTTER-F14"], "tags": ["agent-control", "sheet", "regression"],
         "bugs": ["AGEN-017"],
-        "surfaces": ["relay-agent-entry-tabbar", "relay-agent-sheet"],
+        "surfaces": ["relay-agent-sheet"],
         }
 
 
@@ -19,7 +27,7 @@ def run(q):
     # The bar's flow (OTTER-F14): with the floating otter on, the sheet would collapse into the otter instead.
     q.setup("otter", do="enable", on="0")
     chat_list(q)
-    q.tap(id="relay-agent-entry-tabbar")
+    open_sheet_quick(q)
     # The context toast («Контекст · Чаты») lives ~4 s, about as long as a tree read plus OCR on Mojo: read the
     # screen right away (QA 2026-12-15: the scenario failed on timing alone, the toast is there at once).
     seen, deadline = False, time.time() + 6

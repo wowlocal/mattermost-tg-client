@@ -18,7 +18,7 @@ META = {
     "flows": ["AC-ANY-F2"],
     "tags": ["agent-control", "sheet", "smoke", "regression"],
     "bugs": ["AGEN-011"],
-    "surfaces": ["relay-agent-sheet", "relay-agent-entry-tabbar"],
+    "surfaces": ["relay-agent-sheet"],
 }
 
 QUESTION = "что это за настройка?"

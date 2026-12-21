@@ -726,3 +726,52 @@ extension RelayAgentBrowserCoordinator {
         return actions
     }
 }
+
+// MARK: The round browser button left of the tab bar (rc-4, the owner: «слева снизу где сейчас в таббаре кнопка с
+// виталиком вставим кнопку для открытия браузера»; docs/relay-browser-tabs-spec.md, TABS-F9)
+
+public extension RelayAgentBrowserCoordinator {
+    /// The person's own tabs (never an agent's page): the browsers on the navigation and the minimized ones.
+    internal func personTabs() -> [BrowserScreen] {
+        var seen = Set<String>()
+        var out: [BrowserScreen] = []
+        let onStack = (self.rootController?.viewControllers ?? []).compactMap { $0 as? BrowserScreen }.filter { !$0.isMinimized }
+        let minimized = (self.rootController?.minimizedContainer?.controllers ?? []).reversed().compactMap { $0 as? BrowserScreen }
+        for screen in onStack + minimized {
+            guard !self.session.isAgentPage(screen), !screen.relayIsAgentPage, !screen.relayHeadless else {
+                continue
+            }
+            if seen.insert(RelayTabOverviewController.ownId(screen)).inserted {
+                out.append(screen)
+            }
+        }
+        return out
+    }
+
+    /// Tap: the browser where the person left off: the one tab, the tab overview when there are several, a new start
+    /// page when there are none.
+    static func openPersonBrowser(accountId: AccountRecordId) {
+        guard let coordinator = self.coordinators[accountId] else {
+            return
+        }
+        let tabs = coordinator.personTabs()
+        if tabs.count > 1, coordinator.showOverview(from: nil) {
+            return
+        }
+        if let one = tabs.first {
+            coordinator.switchTab(to: .own(RelayTabOverviewController.ownId(one)))
+        } else {
+            coordinator.switchTab(to: .newTab)
+        }
+    }
+
+    /// The menu's «Новая вкладка».
+    static func openNewPersonTab(accountId: AccountRecordId) {
+        self.coordinators[accountId]?.switchTab(to: .newTab)
+    }
+
+    /// The menu's «Все вкладки»: the tab overview (with no tab yet, its empty «Ваши» and «+»).
+    static func showPersonTabs(accountId: AccountRecordId) {
+        _ = self.coordinators[accountId]?.showOverview(from: nil)
+    }
+}

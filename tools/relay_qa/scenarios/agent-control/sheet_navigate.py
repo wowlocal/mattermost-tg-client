@@ -14,7 +14,7 @@ META = {
     "spec": "docs/relay-agent-control.md",
     "flows": ["AC-ANY-F5"],
     "tags": ["agent-control", "sheet", "navigation", "smoke"],
-    "surfaces": ["relay-agent-sheet", "relay-agent-entry-tabbar"],
+    "surfaces": ["relay-agent-sheet"],
     "run_on": {"size": ["default", "small", "large"]},   # Telegram's minimized bar is the phone's: in the iPad's split layout the sheet goes into the agent button (AGEN-017)
 }
 

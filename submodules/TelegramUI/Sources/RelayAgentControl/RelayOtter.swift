@@ -1081,7 +1081,8 @@ final class RelayOtter {
                 }
             }
         })))
-        // rc-4: the tab bar's agent button is gone while the otter is on; its «hold to speak» lives here now.
+        // rc-4: the otter is the only agent entry (the round slot left of the tab bar is the browser now); the old agent
+        // button's «hold to speak» lives here.
         items.append(.action(ContextMenuActionItem(text: ru ? "Сказать голосом" : "Speak", icon: { theme in
             return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/VoiceChat"), color: theme.contextMenu.primaryColor)
         }, action: { _, f in
@@ -1203,7 +1204,8 @@ final class RelayOtter {
         } else {
             RelayAgentSheetHost.shared.otterWentAway()
         }
-        // rc-4: one agent entry at a time: the tab bar's agent button only while the otter is off.
+        // rc-4: the tab bar's browser button lists «Показать выдру» while the otter is off (its menu is read on the
+        // long press; refreshed here with the agent's picture).
         if let context = self.app?.context {
             RelayAgentSheetHost.shared.refreshTabBarButton(context: context)
         }

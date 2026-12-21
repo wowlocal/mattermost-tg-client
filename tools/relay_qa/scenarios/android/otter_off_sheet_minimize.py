@@ -6,7 +6,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _android_ac import BOT  # noqa: E402
+from _android_ac import BOT, open_sheet_from_otter  # noqa: E402
 from _android_otter import OTTER, chat_list, expect, otter, screen, setting, ui  # noqa: E402
 
 META = {
@@ -38,7 +38,7 @@ def run(q):
     expect(q, setting(q, "relay.otter") is False, "the otter is still on")
     q.not_see(id=OTTER, timeout=2)
     q.flow_begin("OTTER-F14", "the sheet minimizes into Telegram's bar")
-    q.tap(ASK)
+    open_sheet_from_otter(q)   # rc-4: the otter is the only agent entry
     expect(q, opened(q), "the agent's sheet did not open")
     q.tap(MINIMIZE)
     time.sleep(1.5)

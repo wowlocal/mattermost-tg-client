@@ -520,6 +520,10 @@ final class RelayAgentSheetHost {
     private var installAttempts = 0
 
     func installTabBarButtonWhenReady(context: AccountContext, app: AuthorizedApplicationContext) {
+        if self.installAttempts == 0 {
+            // The browser button needs no agent: at once.
+            self.installTabBarButton(context: context, app: app)
+        }
         if RelayAgentSheetHost.agentBot(context: context) != nil {
             self.installTabBarButton(context: context, app: app)
             self.restoreIfMinimized(context: context, app: app)
@@ -539,55 +543,96 @@ final class RelayAgentSheetHost {
         }
     }
 
-    /// The chosen agent changed: the button shows the new one.
+    /// The chosen agent or the otter changed: the button and the sheet's picture follow.
     func refreshTabBarButton(context: AccountContext) {
         if let app = RelayAgentControl.shared.app {
             self.installTabBarButton(context: context, app: app)
         }
     }
 
+    /// rc-4, the owner: «слева снизу где сейчас в таббаре кнопка с виталиком вставим кнопку для открытия браузера».
+    /// The round slot left of the floating tab bar is the person's browser, always (Telegram's browser glyph, the Apps
+    /// circle's size and glass): a tap opens it where they left off (the one tab, the tab overview for several, a start
+    /// page for none); a long press opens Telegram's menu «Новая вкладка», «Все вкладки» and, while the otter is hidden,
+    /// «Показать выдру». The otter is the only agent entry (docs/relay-browser-tabs-spec.md, TABS-F9).
     func installTabBarButton(context: AccountContext, app: AuthorizedApplicationContext) {
-        guard let tabs = app.rootController.rootTabController as? TabBarControllerImpl, let bot = RelayAgentSheetHost.agentBot(context: context) else {
+        guard let tabs = app.rootController.rootTabController as? TabBarControllerImpl else {
             return
         }
-        // rc-4 (the owner: «кнопка в таббаре с агентом дублирует функцию floating кнопки»): one agent entry at a time.
-        // While the otter is on it is the entry (tap: the sheet; its menu: «Сказать голосом», …) and the tab bar is
-        // Telegram's; while it is off this button is the way to the sheet, and its long press brings the otter back.
-        guard !RelayOtter.enabled else {
-            self.buttonDisposable?.dispose()
-            self.buttonDisposable = nil
-            tabs.relayLeadingAccessory = nil
-            return
+        let ru = RelayAgentControl.lang(context) == "ru"
+        let accountId = context.account.id
+        let tap: () -> Void = {
+            RelayAgentBrowserCoordinator.openPersonBrowser(accountId: accountId)
         }
-        let lang = RelayAgentControl.lang(context)
-        let label = lang == "ru" ? "Спросить \(bot.title)" : "Ask \(bot.title)"
-        let tap: () -> Void = { [weak app] in
-            RelayAgentSheetHost.shared.open(context: context, app: app, quoted: nil)
-        }
-        // The button shows only while the otter is off: a long press brings the otter back (docs/relay-otter.md,
-        // decision 9), and the button goes with it.
         let longPress: () -> Void = { [weak app] in
-            if !RelayOtter.enabled {
-                RelayOtter.shared.setEnabled(true)
+            guard let app else {
                 return
             }
-            RelayAgentSheetHost.shared.open(context: context, app: app, quoted: nil)
+            RelayAgentSheetHost.shared.showBrowserButtonMenu(context: context, app: app)
         }
-        tabs.relayLeadingAccessory = RelayTabBarLeadingAccessory(image: nil, label: label, tap: tap, longPress: longPress)
+        tabs.relayLeadingAccessory = RelayTabBarLeadingAccessory(image: UIImage(bundleImageName: "Instant View/Browser"), label: ru ? "Браузер" : "Browser", tap: tap, longPress: longPress, isGlyph: true, identifier: "relay-browser-entry-tabbar")
+        // The agent's picture for the sheet in Telegram's minimized bar.
         self.buttonDisposable?.dispose()
+        self.buttonDisposable = nil
+        guard let bot = RelayAgentSheetHost.agentBot(context: context) else {
+            return
+        }
         self.buttonDisposable = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: bot.peerId))
         |> mapToSignal { peer -> Signal<UIImage?, NoError> in
             guard let peer else {
                 return .single(nil)
             }
-            // The initial scales with the circle as the chat list's letter avatars do (the default 13 pt font was drawn
-            // for small avatars: a ~6 pt «A» in the 40 pt button, rc-2 UX AGEN-006).
             return peerAvatarCompleteImage(account: context.account, peer: peer, size: CGSize(width: 64.0, height: 64.0), font: avatarPlaceholderFont(size: 28.0))
         }
-        |> deliverOnMainQueue).startStrict(next: { [weak tabs] image in
+        |> deliverOnMainQueue).startStrict(next: { image in
             RelayAgentSheetHost.shared.avatar = image
-            tabs?.relayLeadingAccessory = RelayTabBarLeadingAccessory(image: image, label: label, tap: tap, longPress: longPress)
         })
+    }
+
+    /// The browser button's long press: Telegram's context menu over the tab bar.
+    func showBrowserButtonMenu(context: AccountContext, app: AuthorizedApplicationContext) {
+        guard let button = RelayAgentSheetHost.findView(in: app.rootController.view, identifier: "relay-browser-entry-tabbar") else {
+            return
+        }
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let ru = RelayAgentControl.lang(context) == "ru"
+        let accountId = context.account.id
+        HapticFeedback().impact(.medium)
+        var items: [ContextMenuItem] = []
+        items.append(.action(ContextMenuActionItem(text: ru ? "Новая вкладка" : "New Tab", icon: { theme in
+            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Add"), color: theme.contextMenu.primaryColor)
+        }, action: { _, f in
+            f(.default)
+            Queue.mainQueue().after(0.2) {
+                MainActor.assumeIsolated {
+                    RelayAgentBrowserCoordinator.openNewPersonTab(accountId: accountId)
+                }
+            }
+        })))
+        items.append(.action(ContextMenuActionItem(text: ru ? "Все вкладки" : "All Tabs", icon: { theme in
+            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Browser"), color: theme.contextMenu.primaryColor)
+        }, action: { _, f in
+            f(.default)
+            Queue.mainQueue().after(0.2) {
+                MainActor.assumeIsolated {
+                    RelayAgentBrowserCoordinator.showPersonTabs(accountId: accountId)
+                }
+            }
+        })))
+        if !RelayOtter.enabled {
+            items.append(.action(ContextMenuActionItem(text: ru ? "Показать выдру" : "Show Otter", icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.contextMenu.primaryColor)
+            }, action: { _, f in
+                f(.default)
+                RelayOtter.shared.setEnabled(true)
+            })))
+        }
+        let menu = makeContextController(presentationData: presentationData, source: .reference(RelayBrowserButtonMenuSource(view: button)), items: .single(ContextController.Items(content: .list(items))), gesture: nil)
+        if let front = RelayScreenDescriptor.visibleControllers(app: app).first {
+            front.presentInGlobalOverlay(menu)
+        } else {
+            context.sharedContext.mainWindow?.presentInGlobalOverlay(menu)
+        }
     }
 
     /// «Контекст: Настройки › Уведомления · Убрать»: what the person's next message carries (Telegram's info toast
@@ -1024,5 +1069,18 @@ extension ChatControllerImpl: MinimizableController {
             }
         }
         return true
+    }
+}
+
+/// The browser button's menu opens above it, as the Apps circle's over the tab bar.
+private final class RelayBrowserButtonMenuSource: ContextReferenceContentSource {
+    private let view: UIView
+
+    init(view: UIView) {
+        self.view = view
+    }
+
+    func transitionInfo() -> ContextControllerReferenceViewInfo? {
+        return ContextControllerReferenceViewInfo(referenceView: self.view, contentAreaInScreenSpace: mainWindowScreenBounds, actionsPosition: .top)
     }
 }

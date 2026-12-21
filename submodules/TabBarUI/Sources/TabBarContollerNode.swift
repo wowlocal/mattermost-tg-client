@@ -576,12 +576,17 @@ public struct RelayTabBarLeadingAccessory {
     public let label: String
     public let tap: () -> Void
     public let longPress: (() -> Void)?
+    /// rc-4: the slot holds the browser button: a template glyph tinted as the bar's icons (not a round avatar).
+    public let isGlyph: Bool
+    public let identifier: String
 
-    public init(image: UIImage?, label: String, tap: @escaping () -> Void, longPress: (() -> Void)?) {
+    public init(image: UIImage?, label: String, tap: @escaping () -> Void, longPress: (() -> Void)?, isGlyph: Bool = false, identifier: String = "relay-agent-entry-tabbar") {
         self.image = image
         self.label = label
         self.tap = tap
         self.longPress = longPress
+        self.isGlyph = isGlyph
+        self.identifier = identifier
     }
 }
 
@@ -627,11 +632,23 @@ final class RelayTabBarLeadingButtonView: UIView {
     func update(accessory: RelayTabBarLeadingAccessory, theme: PresentationTheme, size: CGSize) {
         self.accessory = accessory
         self.accessibilityLabel = accessory.label
+        self.accessibilityIdentifier = accessory.identifier
         self.backgroundView.frame = CGRect(origin: CGPoint(), size: size)
         self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: .immediate)
-        let side = floor(size.height * 0.62)
-        self.imageView.frame = CGRect(x: floor((size.width - side) * 0.5), y: floor((size.height - side) * 0.5), width: side, height: side)
-        self.imageView.layer.cornerRadius = side * 0.5
-        self.imageView.image = accessory.image
+        if accessory.isGlyph {
+            // As the Apps circle's icon on the other side: the glyph at its own size, in the bar's icon colour.
+            let side: CGFloat = 30.0
+            self.imageView.frame = CGRect(x: floor((size.width - side) * 0.5), y: floor((size.height - side) * 0.5), width: side, height: side)
+            self.imageView.layer.cornerRadius = 0.0
+            self.imageView.contentMode = .scaleAspectFit
+            self.imageView.tintColor = theme.rootController.tabBar.iconColor
+            self.imageView.image = accessory.image?.withRenderingMode(.alwaysTemplate)
+        } else {
+            let side = floor(size.height * 0.62)
+            self.imageView.frame = CGRect(x: floor((size.width - side) * 0.5), y: floor((size.height - side) * 0.5), width: side, height: side)
+            self.imageView.layer.cornerRadius = side * 0.5
+            self.imageView.contentMode = .scaleAspectFill
+            self.imageView.image = accessory.image
+        }
     }
 }

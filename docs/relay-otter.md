@@ -100,8 +100,8 @@ composer's, the tab bar's and the keyboard's way and can be tucked to the edge o
    «Скрыть выдру» (the otter flies off its edge,
    the setting goes off, and the toast «Выдра спряталась · Вернуть»), «Настройки» (Settings › Ход работы агентов ›
    Агент, the otter's row in view).
-9. **Bringing it back:** Settings › Ход работы агентов › Агент › «Плавающая выдра»; a long press on the round agent
-   button left of the tab bar (rc-4: the button shows only while the otter is off, so it is always this); «Показать выдру»
+9. **Bringing it back:** Settings › Ход работы агентов › Агент › «Плавающая выдра»; rc-4: «Показать выдру» in the long-press
+   menu of the browser button left of the tab bar (TABS-F9; listed only while the otter is hidden); «Показать выдру»
    in the sheet's ⋯ menu while hidden; the toast's «Вернуть»; and the agent itself (`relay_settings_set relay.otter
    true`).
 10. **Setting `relay.otter`** («Плавающая выдра» / "Floating Otter"), bool, on by default, device scope, in the
@@ -151,12 +151,12 @@ no bar. (`otter/sheet-collapse`)
 with «Контекст · Чат: Town Square» and «Что на этом экране?» in the composer → send → the post carries the screen
 context (`props.relay_context.screen.kind = chat`). (`otter/ask-screen`)
 
-**OTTER-F8 (hide and bring back).** With the otter on there is no round agent button by the tab bar. Long-press →
-«Скрыть выдру» → the otter leaves and the round agent button appears; the toast «Выдра спряталась · Вернуть» → still
-true after the toast: no otter on the chat list, a chat or Settings; the setting reads off; after a relaunch still none
-→ Settings › … › Агент › «Плавающая выдра» on → it comes back where it was and the button goes. Also: hide again,
-long-press the round agent button → the otter is back, the button gone. (`otter/hide-restore`) Long-press → «Сказать
-голосом» → the sheet opens with the recorder running → «Отмена» → nothing sent. (`otter/menu-speak`)
+**OTTER-F8 (hide and bring back).** Long-press → «Скрыть выдру» → the otter leaves; the toast «Выдра спряталась ·
+Вернуть» → still true after the toast: no otter on the chat list, a chat or Settings; the setting reads off; after a
+relaunch still none → Settings › … › Агент › «Плавающая выдра» on → it comes back where it was. Also: hide again,
+long-press the browser button left of the tab bar → «Показать выдру» → the otter is back (the menu lists it only while
+the otter is hidden). (`otter/hide-restore`) Long-press → «Сказать голосом» → the sheet opens with the recorder
+running → «Отмена» → nothing sent. (`otter/menu-speak`)
 
 **OTTER-F15 (rc-4: not in an agent's chat).** The owner: «когда мы зашли в виталика нет смысла показывать floating
 кнопку». In a chat with an agent bot (its DM, a thread or topic of it; on the iPad the chat in the detail column) the
@@ -164,11 +164,10 @@ otter fades out where it is (no visit to the top corner) and fades back in at th
 ordinary chat keeps the top-corner visit (OTTE-014/015); the browser or the sheet opened from the agent's chat follow
 their own rules. iOS and Android. (`otter/hidden-in-agent-chat`, `android/otter-hidden-in-agent-chat`)
 
-**One agent entry at a time (rc-4, the coordinator's decision on the owner's «кнопка в таббаре с агентом дублирует
-функцию floating кнопки виталика»).** Otter on (the default): no round agent button by the tab bar, which is Telegram's
-again with the Apps circle unchanged; the otter is the entry. Otter off (its menu, Settings, the agent): the round
-agent button comes back, the only way to the sheet; its long press brings the otter back. The two swap with the
-button's fade and scale and one spring of the bar (no jump).
+**The otter is the only agent entry (rc-4, the owner: «кнопка в таббаре с агентом дублирует функцию floating кнопки
+виталика», then «…вставим кнопку для открытия браузера»).** The round slot left of the tab bar is the person's browser
+(docs/relay-browser-tabs-spec.md, TABS-F9). With the otter hidden the agent is reached through its chat, Settings, and
+«Показать выдру» in the browser button's menu.
 
 **OTTER-F9 (the agent turns it off and on).** The agent sets `relay.otter` false → the otter leaves and the change
 toast «Агент: Плавающая выдра → Выкл · Отменить» shows → Отменить → it is back. (`otter/agent-setting`)
