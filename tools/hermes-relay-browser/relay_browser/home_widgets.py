@@ -546,6 +546,15 @@ def relay_home_widget_post(args: dict, **_kw):
     if refusal:
         return json.dumps(refusal)
     payload.update({"user_id": user, "channel_id": channel})
+    try:
+        # The announcement with «На экран «Домой»» goes into this conversation's thread, where the reply points at it
+        # (server plugin 0.23.1; an older one ignores the key and posts in the chat).
+        from .widgets import _thread_root
+        root, _problem = _thread_root(base, token, {})
+        if root:
+            payload["root_id"] = root
+    except Exception:
+        pass
     status, body = hub._with_rate_retry(lambda: _request("POST", f"{base}{PLUGIN_ROOT}/v1/home/widgets", token, payload, 30))
     if status != 200:
         return json.dumps(_error(status, body, payload["slug"]))
