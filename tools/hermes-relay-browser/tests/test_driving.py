@@ -5,6 +5,7 @@ the person may do.
 """
 from __future__ import annotations
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -15,6 +16,19 @@ import relay_browser  # noqa: E402
 
 
 class DrivingTests(unittest.TestCase):
+    def test_structured_observation_reaches_the_model_and_progress_labels(self):
+        from relay_browser.progress import page_labels
+
+        structured = {"version": 1, "title": "Shop", "elements": [
+            {"index": 0, "label": "В корзину", "context": {"title": "Молоко 1 л", "text": "Молоко 1 л 95 ₽"}},
+        ]}
+        payload = relay_browser._format("click", {"observation": "legacy text", "observation_data": structured})
+        self.assertEqual(json.loads(payload)["page"], structured)
+        self.assertNotIn("legacy text", payload)
+        self.assertEqual(page_labels(payload), ({0: "В корзину"}, "Shop"))
+        legacy = relay_browser._format("click", {"observation": "legacy text"})
+        self.assertEqual(json.loads(legacy)["page"], "legacy text")
+
     def test_tap_at_is_a_tool(self):
         schema = relay_browser.SCHEMAS["client_browser_tap_at"]
         self.assertEqual(schema["parameters"]["required"], ["x", "y"])
