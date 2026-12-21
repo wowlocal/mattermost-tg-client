@@ -920,7 +920,8 @@ So bots get:
   A live Hub card's run is the person's own refresh and keeps writing for real (a card keeps its last good values
   between runs). IndexedDB and cookies are not covered. Before it, a snapshot whose `relay.browse` was refused saved the app's failure state, and the live tile
   showed it. A past-the-cap tile's picture (`RelayWidgetHost.runOffscreen`) now lets the widget's `relay.browse` run
-  (never shown, as a Hub card's run), so the picture holds its data, not its "no data" state.
+  (never shown, as a Hub card's run), so the picture holds its data, not its "no data" state. The Apps drawer's pictures
+  of tiles past its live cap (`RelayAppsDrawerPictures.render`) do the same; a drawer tile with a live page runs none.
 - **`app_browse_debug {app?, url, wait_for?, fn?, session?, interactive? (false), timeout_ms?, screenshot?}`** (Hermes
   `relay_app_browse_debug`): a hidden-tab browse on the phone now, as the app runs it (its pages, its log with
   origin `debug`), answering a report: `outcome` (`ok` or the code), `message`, `url`, `status`, `title`,

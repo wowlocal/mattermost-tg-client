@@ -79,6 +79,9 @@ public final class RelayAppsDrawerPictures {
     public var tileSize: ((RelayWidgetHost.Key) -> CGSize)?
     /// A refreshed picture is ready (the drawer shows it).
     public var onPicture: ((RelayWidgetHost.Key, UIImage) -> Void)?
+    /// The drawer has a live page for the key (`RelayAppsDrawerLiveWidgets`): its picture is only shown until the page
+    /// is ready, and the page runs the widget's `relay.browse` itself.
+    public var isLive: ((RelayWidgetHost.Key) -> Bool)?
     /// DEBUG: refreshes done, and what each render said.
     public private(set) var refreshed: [String] = []
     public private(set) var log: [String] = []
@@ -312,7 +315,11 @@ public final class RelayAppsDrawerPictures {
         let host = manager.widgets
         let themeName = host.theme.name
         let scope = self.cacheScope
-        let shot = await host.offscreenSnapshot(app: key.app, spec: spec, size: key.size, frameSize: frame, theme: host.theme, timeout: 6.0, stable: true)
+        // A tile past the drawer's live cap stays a picture: its render runs the widget's `relay.browse` (never shown,
+        // as the tab's past-the-cap picture, `RelayWidgetHost.runOffscreen`), so the picture holds the widget's data,
+        // not its "no data" state. Its storage writes stay in the snapshot's overlay (`RelayAppPage.sandboxesStorage`).
+        let browse = RelayAppsDrawerPictures.browseWait(live: self.isLive?(key) ?? false)
+        let shot = await host.offscreenSnapshot(app: key.app, spec: spec, size: key.size, frameSize: frame, theme: host.theme, timeout: 6.0, stable: true, browse: browse)
         guard host.theme.name == themeName else {
             // The theme changed while it rendered: the picture is of the other theme (and would land in its files).
             self.log.append("\(key): theme changed, dropped")
@@ -350,6 +357,12 @@ public final class RelayAppsDrawerPictures {
 }
 
 extension RelayAppsDrawerPictures {
+    /// How long a picture's render waits for the widget's `relay.browse` / `relay.fetch`: a tile with a live page
+    /// (which runs them itself) none, a tile past the live cap as long as the tab's past-the-cap pictures.
+    static func browseWait(live: Bool) -> TimeInterval? {
+        return live ? nil : RelayWidgetHost.offscreenBrowseWait
+    }
+
     private func rejectionKey(_ key: RelayWidgetHost.Key) -> String {
         return "\(key.description)|\(self.manager.widgets.theme.name)"
     }

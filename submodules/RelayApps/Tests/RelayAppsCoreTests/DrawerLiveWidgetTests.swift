@@ -115,4 +115,12 @@ final class DrawerLiveWidgetTests: XCTestCase {
         let picture = RelayAppsDrawerPictures.Picture(image: nil, stale: false, takenAt: now.addingTimeInterval(-(RelayWidgetHost.pictureMaxAge + 1.0)))
         XCTAssertTrue(picture.tooOld(now: now))
     }
+
+    /// rc-4 (widget-fresh × app-fetch-fixes): a tile past the drawer's live cap (10 on screen) stays a picture, and its
+    /// render runs the widget's relay.browse as the tab's past-the-cap picture does; a tile with a live page runs none.
+    func testAPicturePastTheLiveCapBrowses() {
+        XCTAssertEqual(RelayAppsDrawerLiveWidgets.maxOnScreen, 10)
+        XCTAssertEqual(RelayAppsDrawerPictures.browseWait(live: false), RelayWidgetHost.offscreenBrowseWait)
+        XCTAssertNil(RelayAppsDrawerPictures.browseWait(live: true))
+    }
 }

@@ -211,6 +211,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.pictures.onPicture = { [weak self] key, image in
             self?.pictureArrived(key, image)
         }
+        self.pictures.isLive = { [weak self] key in
+            return self?.live.entry(key) != nil
+        }
         self.appStates = RelayAppsDrawerView.appStates(manager)
         self.appsObserver = manager.addObserver { [weak self] in
             self?.appsChanged()
@@ -793,23 +796,24 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     /// and a widget further down showed its picture: the first tap on its button only made its page (QA 2026-12-14:
     /// «Добавить в корзину» did nothing until tapped again).
     public func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        if scrollView === self.collectionView, self.phase == .open, self.card == nil, self.visibleInteractiveLacksPage() {
+        if scrollView === self.collectionView, self.phase == .open, self.card == nil, self.visibleWebTileLacksPage() {
             self.updateLivePages()
         }
     }
 
     public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        if !decelerate, scrollView === self.collectionView, self.phase == .open, self.card == nil, self.visibleInteractiveLacksPage() {
+        if !decelerate, scrollView === self.collectionView, self.phase == .open, self.card == nil, self.visibleWebTileLacksPage() {
             self.updateLivePages()
         }
     }
 
-    /// An interactive web widget on screen still shows its picture (no churn of pages when every one it shows has its
-    /// page already).
-    private func visibleInteractiveLacksPage() -> Bool {
+    /// A web widget on screen still shows its picture (no churn of pages when every one it shows has its page
+    /// already). Any web widget, not only interactive ones: every web tile on screen is live, up to
+    /// `RelayAppsDrawerLiveWidgets.maxOnScreen` (a clock scrolled into view must not stand still either).
+    private func visibleWebTileLacksPage() -> Bool {
         for cell in self.collectionView.visibleCells {
             guard let cell = cell as? RelayAppsDrawerWidgetCell, let key = cell.key, self.live.entry(key) == nil,
-                  let spec = self.manager.layout.widget(key.app, key.widget), spec.interactive, !self.manager.usesNativeWidget(app: key.app, spec: spec) else {
+                  let spec = self.manager.layout.widget(key.app, key.widget), !self.manager.usesNativeWidget(app: key.app, spec: spec) else {
                 continue
             }
             return true
