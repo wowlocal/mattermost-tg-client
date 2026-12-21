@@ -606,6 +606,11 @@ def relay_widget_state(args: dict, **_kw):
     if not re.fullmatch(r"[A-Za-z0-9]{8,64}", post_id):
         return json.dumps({"ok": False, "error": "bad_args", "detail": "post_id (from relay_widget_post) is required"})
     state, error = _read_state(base, token, post_id)
+    if state:
+        # The path to a correction goes through here (the dev-bot check of replace: the agent read the old card, then
+        # posted the fixed one beside it and said the old one «нельзя отредактировать»).
+        state["to_correct"] = (f"its data: relay_widget_update; its code or a template card: post the corrected one "
+                               f"with replace: \"{post_id}\" (this one is deleted, the chat keeps one card)")
     return json.dumps(state or error, ensure_ascii=False)
 
 

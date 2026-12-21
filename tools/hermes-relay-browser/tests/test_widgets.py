@@ -437,6 +437,7 @@ class ToolTests(unittest.TestCase):
         with mock.patch.object(widgets, "_request", http):
             out = json.loads(widgets.relay_widget_state({"post_id": POST}))
         self.assertEqual((out["ok"], out["update_at"], out["public_data"], out["html_bytes"]), (True, 77, '{"v":[1]}', 8))
+        self.assertIn(f'replace: "{POST}"', out["to_correct"])
         http = FakeHTTP({("GET", f"/api/v4/posts/{POST}"): [(200, post)], ("GET", "/users/me"): [(200, {"id": "other"})]})
         with mock.patch.object(widgets, "_request", http):
             self.assertEqual(json.loads(widgets.relay_widget_state({"post_id": POST}))["error"], "not_author")
