@@ -692,6 +692,204 @@
    }
   ]
  },
+ "overview-tree.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
+  },
+  "png": "3baa1d93477cd4aca1de81e2e2b337d5b70a332bc07e5777fc56fe7db8511b61",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     150,
+     191,
+     202
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     150,
+     191,
+     158
+    ],
+    "key": "relay-tab-card-yours-open",
+    "label": "Новая вкладка, текущая",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     173,
+     308,
+     32,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1126,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Открыть новую вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     750,
+     1130,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     988,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     994,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "overview-tree.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-181336-integ2-browser"
+  },
+  "png": "a1276a6be3240078f0403a3b351eca275a90a319c191271b0cae8b8dfa2be270",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "relay-tab-card-yours-open",
+    "label": "Новая вкладка, текущая",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     161,
+     320,
+     32,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Открыть новую вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     670,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     676,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "start-page-tree.qa-consent.light.ru": {
   "approved": {
    "at": "2026-12-15T18:33:14",
@@ -2251,6 +2449,468 @@
     "key": "relay-browser-menu",
     "label": "Меню",
     "type": "Button"
+   }
+  ]
+ },
+ "start-page-tree.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
+  },
+  "png": "2403235a96c58ef7dc10aa4a06838bd0451e16de89f35e2f7c45df3cb223d4c2",
+  "tree": [
+   {
+    "frame": [
+     20,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     64,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     108,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-forward",
+    "label": "Вперёд",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     770,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     726,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     222,
+     30,
+     390,
+     76
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     100,
+     834,
+     1110
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     117,
+     198,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Длинная страница, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     254,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     681,
+     324,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     117,
+     360,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · 2 дн",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     466,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     287,
+     466,
+     226,
+     36
+    ],
+    "key": "relay-start-ask-localhost-whatsNew",
+    "label": "Что нового · DHL Tracking",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     117,
+     552,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-12",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     191,
+     552,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-11",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     265,
+     552,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-9",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     552,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-9",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     413,
+     552,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-9",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1008,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1014,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "start-page-tree.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-181336-integ2-browser"
+  },
+  "png": "d1f0a5104cda37a1e4640649f22e59dd48a77e48ff528d2726f3e659571af0bc",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     106,
+     804,
+     190,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     186,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Длинная страница, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     242,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     312,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     348,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full Start: Payment: I stop be, example.com · Agent Browser · вчера",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     454,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     498,
+     226,
+     36
+    ],
+    "key": "relay-start-ask-localhost-whatsNew",
+    "label": "Что нового · DHL Tracking",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     584,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-14",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     584,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-13",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     584,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-10",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     584,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-10",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     584,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-10",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  }

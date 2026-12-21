@@ -526,5 +526,115 @@
     "type": "Button"
    }
   ]
+ },
+ "sent.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:12",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114119-integ-smoke"
+  },
+  "png": "f5bf9edfaff52f8a3ac37727ae4b569add07ac15d9a5d4087e3d483472583231",
+  "tree": [
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     46,
+     826,
+     0,
+     0
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     126,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     132,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
  }
 }

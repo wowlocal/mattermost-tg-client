@@ -318,6 +318,127 @@
    }
   ]
  },
+ "after-undo.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
+  },
+  "png": "097f32907b1ee77d8ff44347683566dc69c4dc6068a379681975ca8327342674",
+  "tree": [
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "after-undo.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-194625-integ2-agent-control"
+  },
+  "png": "db480c57afda464515865fc4e2fd45b31f28c3d5b9f0d738b4fd7794f99f55f7",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "one-toast.rc-ux-ipad.light.ru": {
   "approved": {
    "at": "2026-12-16T19:37:11",
@@ -595,6 +716,127 @@
     "frame": [
      179,
      63,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "one-toast.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
+  },
+  "png": "578bf9ae668460466ae9595c9389b8aee60cbab7e3157c50fa0e45007c485da2",
+  "tree": [
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "one-toast.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-194625-integ2-agent-control"
+  },
+  "png": "6bf4c13c76af645fde711614b45ec298b3368b858bf31c02226981c6ecb132f4",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
      57,
      44
     ],

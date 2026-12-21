@@ -529,24 +529,13 @@
  },
  "back-after-menu.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-20T02:47:37",
-   "by": "ux-reviewer r3 (Opus 5.5)",
-   "commit": "57091daa7188c122afda7abde9e825dcf7b0f3e0",
-   "run": "20261219-150558-final-ipad"
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
   },
-  "png": "cb4e39bd1acb8bb74b2aa94104691ee32f6466f32d3246f1f41d386cc6a86c67",
+  "png": "81dfefe1080317f51acb831b651f9c748cc5896c2fa5cbe498781a5f9c09c029",
   "tree": [
-   {
-    "frame": [
-     142,
-     42,
-     57,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
    {
     "frame": [
      68,

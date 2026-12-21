@@ -1,0 +1,156 @@
+{
+ "done-card.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-181336-integ2-browser"
+  },
+  "png": "cbc359871e5763050e061bd72c7d8ff548ac6c83884080f207b0952ef1abcf48",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     106,
+     804,
+     190,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     650,
+     402,
+     148
+    ],
+    "key": "relay-agent-browser-bar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     60,
+     662,
+     326,
+     22
+    ],
+    "key": "relay-agent-browser-step",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     16,
+     708,
+     370,
+     18
+    ],
+    "key": "relay-agent-browser-message",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     16,
+     738,
+     180,
+     46
+    ],
+    "key": "relay-agent-browser-cant",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     206,
+     738,
+     180,
+     46
+    ],
+    "key": "relay-agent-browser-done",
+    "label": "В чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     542,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     548,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

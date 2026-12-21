@@ -494,6 +494,600 @@
    }
   ]
  },
+ "apps.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-161005-integ-ipad-rerun2"
+  },
+  "png": "6a818cf8be95815e137baf0b9f49ecceab4b6dd02e6a43ab6237a2fa5ac9bb60",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "relay-apps-grid",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     21,
+     110,
+     82,
+     97
+    ],
+    "key": "relay-apps-browser",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     110,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-cart-3-9",
+    "label": "Drawer Cart, от Agent Browser, Новое, ● данные 2 дн.",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     224,
+     110,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-shortcut-free-10-9-today",
+    "label": "Today, виджет Quiet Notes 10",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     427,
+     110,
+     386,
+     196
+    ],
+    "key": "relay-widget-drawer-cart-3-9-dns-cart",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     21,
+     223,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-pulse-9-9-status",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     224,
+     322,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-pulse-9-9-streak",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     427,
+     322,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-reading-list-8-9",
+    "label": "Reading 8, от Agent Browser, Новое, обновлено 15 мин",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     528,
+     322,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-mac-status-7-9",
+    "label": "Mac Status 7, от Agent Browser, Новое, обновлено 15 мин",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     630,
+     322,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-tap-counter-6-9",
+    "label": "Tap Counter 6, от Agent Browser, Новое, обновлено 15 мин",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     732,
+     322,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-reading-list-3-9",
+    "label": "Reading 3, от Agent Browser, Новое, обновлено 15 мин",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     436,
+     183,
+     183
+    ],
+    "key": "relay-widget-drawer-tap-counter-6-9-count",
+    "label": "Count, виджет Tap Counter 6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     427,
+     436,
+     386,
+     183
+    ],
+    "key": "relay-widget-drawer-mac-status-7-9-summary",
+    "label": "Summary, виджет Mac Status 7",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     224,
+     535,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-shortcut-free-5-9-today",
+    "label": "Today, виджет Quiet Notes 5",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     634,
+     183,
+     210
+    ],
+    "key": "relay-widget-drawer-pulse-4-9-status",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     427,
+     634,
+     183,
+     210
+    ],
+    "key": "relay-widget-drawer-pulse-4-9-streak",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     630,
+     634,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-mac-status-2-9",
+    "label": "Mac Status 2, от Agent Browser, Новое, обновлено 15 мин",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     732,
+     634,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-tap-counter-1-9",
+    "label": "Tap Counter 1, от Agent Browser, Новое, обновлено 15 мин",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     224,
+     748,
+     82,
+     97
+    ],
+    "key": "relay-app-qa-composer-app-12",
+    "label": "QA Notes, от Agent Browser, Новое, обновлено 3 ч",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     326,
+     748,
+     82,
+     97
+    ],
+    "key": "relay-app-qa-order-tracker-11",
+    "label": "Order Tracker, от Agent Browser, Новое, обновлено 3 ч",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     630,
+     748,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-tap-counter-1-9-count",
+    "label": "Count, виджет Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     860,
+     386,
+     183
+    ],
+    "key": "relay-widget-drawer-mac-status-2-9-summary",
+    "label": "Summary, виджет Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     427,
+     860,
+     183,
+     183
+    ],
+    "key": "relay-widget-hw-live-5-clock",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     273,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     513,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "apps.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-202052-integ2-locale"
+  },
+  "png": "8585552e68648f29f668a5899f543b7f815b2a3d1732a15854946d371e0f18b8",
+  "tree": [
+   {
+    "frame": [
+     16,
+     285,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     337,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     389,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     465,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     541,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     593,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     645,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     697,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     749,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     801,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-apps-drawer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     322,
+     402,
+     97
+    ],
+    "key": "relay-apps-drawer-header",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     20,
+     373,
+     362,
+     38
+    ],
+    "key": "relay-apps-drawer-search",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     0,
+     419,
+     402,
+     34
+    ],
+    "key": "relay-apps-drawer-section-0",
+    "label": "",
+    "type": "Heading"
+   },
+   {
+    "frame": [
+     10,
+     457,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-browser",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     105,
+     457,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:qa-composer-app-14",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     200,
+     457,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:qa-order-tracker-13",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     457,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-cart-3-10",
+    "label": "Drawer Cart",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-reading-list-8-10",
+    "label": "Reading 8",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     105,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-mac-status-7-10",
+    "label": "Mac Status 7",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     200,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-tap-counter-6-10",
+    "label": "Tap Counter 6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-reading-list-3-10",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     653,
+     171,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:hw-live-6/clock",
+    "label": "Clock, виджет HW Live",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     653,
+     171,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:drawer-shortcut-free-10-10/today",
+    "label": "Today, виджет Quiet Notes 10",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     832,
+     402,
+     34
+    ],
+    "key": "relay-apps-drawer-section-2",
+    "label": "",
+    "type": "Heading"
+   }
+  ]
+ },
  "browser-start-page.rc-smoke.light.ru": {
   "approved": {
    "at": "2026-12-15T11:18:04",
@@ -780,6 +1374,402 @@
    }
   ]
  },
+ "browser-start-page.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-161005-integ-ipad-rerun2"
+  },
+  "png": "cf3a703f420be58e142e6b0d8e86d5a199a853052eac98b78ce9c4554c5049b3",
+  "tree": [
+   {
+    "frame": [
+     20,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     64,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     108,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-forward",
+    "label": "Вперёд",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     770,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     726,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     222,
+     30,
+     390,
+     76
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     100,
+     834,
+     1110
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     681,
+     162,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     117,
+     198,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "saved68790, example.com · QA · 3 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     254,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · 2 дн",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     360,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-12",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     191,
+     360,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-11",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     265,
+     360,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-9",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     360,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-9",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     413,
+     360,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-9",
+    "label": "Reading 3",
+    "type": "Button"
+   }
+  ]
+ },
+ "browser-start-page.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-202052-integ2-locale"
+  },
+  "png": "ae42982b55bf015bee91a7ac73e5f52b91307763bbf236f1cee21be785823695",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     106,
+     804,
+     190,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     186,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Длинная страница, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     242,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     312,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     348,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "saved91967, example.com · QA · 54 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     404,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full Start: Payment: I stop be, example.com · Agent Browser · вчера",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     510,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     554,
+     226,
+     36
+    ],
+    "key": "relay-start-ask-localhost-whatsNew",
+    "label": "Что нового · DHL Tracking",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     640,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-14",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     640,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-13",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     640,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-10",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     640,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-10",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     640,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-10",
+    "label": "Reading 3",
+    "type": "Button"
+   }
+  ]
+ },
  "chat-list.rc-smoke.light.ru": {
   "approved": {
    "at": "2026-12-15T11:18:04",
@@ -967,6 +1957,116 @@
    }
   ]
  },
+ "chat-list.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-161005-integ-ipad-rerun2"
+  },
+  "png": "91cb23f002dcd97011185784daf3d250efcb0a6f1c18aa09f86c57d620a970ec",
+  "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-list.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-202052-integ2-locale"
+  },
+  "png": "352620b657a38182dba594835c93eb006be5a687bb121b73384e7012a5141865",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "chat.rc-smoke.light.ru": {
   "approved": {
    "at": "2026-12-15T11:18:04",
@@ -1074,6 +2174,248 @@
    "run": "20261216-065933-final-142b"
   },
   "png": "d61f2437f1b78590bad1fa95be4db2718923046a0f9aa8b6cd4c831876ff935b",
+  "tree": [
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-161005-integ-ipad-rerun2"
+  },
+  "png": "23302ad65a8cf806f41cd8417e8e647d13a54d01df52eb360fe6183d51d53339",
+  "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     734,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     744,
+     1142,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1142,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     335,
+     1149,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     374,
+     1142,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     378,
+     1148,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     774,
+     1162,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     786,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-202052-integ2-locale"
+  },
+  "png": "91849736defe4092b8a1fd4c4d64085a6baa8c7386b50d2619214cc0eed64900",
   "tree": [
    {
     "frame": [
@@ -1440,6 +2782,292 @@
    }
   ]
  },
+ "message-menu.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-161005-integ-ipad-rerun2"
+  },
+  "png": "958f77809f7a9bcd71f6eac7b3814b54159257d4f007b6c21562d9dcf63837dc",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     530,
+     668,
+     245,
+     42
+    ],
+    "key": "Button:Ответить",
+    "label": "Ответить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     530,
+     710,
+     245,
+     42
+    ],
+    "key": "Button:Скопировать",
+    "label": "Скопировать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     530,
+     752,
+     245,
+     42
+    ],
+    "key": "Button:Сохранить",
+    "label": "Сохранить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     530,
+     794,
+     245,
+     62
+    ],
+    "key": "Button:Спросить Agent Browser",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     530,
+     856,
+     245,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     530,
+     898,
+     245,
+     42
+    ],
+    "key": "Button:Поделиться ссылкой",
+    "label": "Поделиться ссылкой",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     530,
+     940,
+     245,
+     42
+    ],
+    "key": "Button:Изменить",
+    "label": "Изменить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     530,
+     982,
+     245,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     530,
+     1024,
+     245,
+     42
+    ],
+    "key": "Button:Переслать",
+    "label": "Переслать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     530,
+     1066,
+     245,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     530,
+     1128,
+     245,
+     42
+    ],
+    "key": "Button:Выбрать",
+    "label": "Выбрать",
+    "type": "Button"
+   }
+  ]
+ },
+ "message-menu.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-202052-integ2-locale"
+  },
+  "png": "a9e5d6a073e3de59216ebd83aad5b2a3110b7c6b9c8d18bc0a7a2ba5e97fa7ce",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     145,
+     332,
+     245,
+     42
+    ],
+    "key": "Button:Ответить",
+    "label": "Ответить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     145,
+     374,
+     245,
+     42
+    ],
+    "key": "Button:Скопировать",
+    "label": "Скопировать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     145,
+     416,
+     245,
+     42
+    ],
+    "key": "Button:Сохранить",
+    "label": "Сохранить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     145,
+     458,
+     245,
+     62
+    ],
+    "key": "Button:Спросить Agent Browser",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     145,
+     520,
+     245,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     145,
+     562,
+     245,
+     42
+    ],
+    "key": "Button:Поделиться ссылкой",
+    "label": "Поделиться ссылкой",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     145,
+     604,
+     245,
+     42
+    ],
+    "key": "Button:Изменить",
+    "label": "Изменить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     145,
+     646,
+     245,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     145,
+     688,
+     245,
+     42
+    ],
+    "key": "Button:Переслать",
+    "label": "Переслать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     145,
+     730,
+     245,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     145,
+     792,
+     245,
+     42
+    ],
+    "key": "Button:Выбрать",
+    "label": "Выбрать",
+    "type": "Button"
+   }
+  ]
+ },
  "settings.rc-smoke.light.ru": {
   "approved": {
    "at": "2026-12-15T11:18:04",
@@ -1591,6 +3219,446 @@
    "run": "20261216-065933-final-142b"
   },
   "png": "b9e2afdd3d5c0b0e61958a2a1b0a86c4810ffd98a4fae9b6ea388543594e8060",
+  "tree": [
+   {
+    "frame": [
+     16,
+     285,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     337,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     389,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     465,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     541,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     593,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     645,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     697,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     749,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     801,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-161005-integ-ipad-rerun2"
+  },
+  "png": "d49269945b6a5b92410921d3119d3f7447f19f635d7f06e980641ba2f852f9e0",
+  "tree": [
+   {
+    "frame": [
+     16,
+     263,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     314,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     366,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     443,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     519,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     570,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     622,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     674,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     726,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     778,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     830,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     907,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     958,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1010,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1062,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1114,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1166,
+     288,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     734,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     744,
+     1142,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     348,
+     1162,
+     0,
+     0
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     328,
+     1142,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     378,
+     1148,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     774,
+     1162,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     786,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-202052-integ2-locale"
+  },
+  "png": "b82c20a8dc6cbfee24d245dcf0c2c26d86405964ec3a81e122aff3882b5d06d7",
   "tree": [
    {
     "frame": [

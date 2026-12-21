@@ -89,12 +89,12 @@
  },
  "after-swipe.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-181336-integ2-browser"
   },
-  "png": "b332dcde4c2e90f891e4e48da597e3300187d18ba81a588e5f248d37b80127ba",
+  "png": "070b1bc33def4025f086a43f588648c2e955bb709db5b5c545abd436f4a42aa4",
   "tree": [
    {
     "frame": [
@@ -109,9 +109,20 @@
    },
    {
     "frame": [
-     54,
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     106,
      804,
-     242,
+     190,
      44
     ],
     "key": "relay-browser-address",
@@ -121,6 +132,17 @@
    {
     "frame": [
      16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
      804,
      44,
      44
@@ -243,12 +265,12 @@
  },
  "collapsed.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-181336-integ2-browser"
   },
-  "png": "544444b8e769efff8cb7f430d3ee9e54c874baff2896e1ae069a48ce2cdc563b",
+  "png": "f1c23abe719167a622b821683b4fc2c084254708fef6f1b9a16233072d422dcd",
   "tree": [
    {
     "frame": [
@@ -263,13 +285,35 @@
    },
    {
     "frame": [
-     110,
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
      831,
-     182,
+     142,
      33
     ],
     "key": "relay-browser-address",
     "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     831,
+     33,
+     33
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
     "type": "Button"
    },
    {
@@ -397,12 +441,12 @@
  },
  "previous-tab.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-181336-integ2-browser"
   },
-  "png": "ef4d4305f50558f8b2fbfe2359ff7eb02b03d29eb1d56780af7473831e98e0b5",
+  "png": "1a385e71119d2a8634e53d5d0a3aacd5e49cdbe4cbc27e1be12258c16a137644",
   "tree": [
    {
     "frame": [
@@ -417,9 +461,20 @@
    },
    {
     "frame": [
-     54,
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     106,
      804,
-     242,
+     190,
      44
     ],
     "key": "relay-browser-address",
@@ -429,6 +484,17 @@
    {
     "frame": [
      16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
      804,
      44,
      44

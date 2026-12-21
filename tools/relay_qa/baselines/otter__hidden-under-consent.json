@@ -78,24 +78,13 @@
  },
  "after-cancel.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
   },
-  "png": "fe6e27d03efdb6089f3d4f81e6ed2bcc7739c5879790c5d4877770a9ce9db7d3",
+  "png": "3103c2bb07dbe27b98793a4e3411892716a13d50df64e11949648936f4a524de",
   "tree": [
-   {
-    "frame": [
-     142,
-     42,
-     57,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
    {
     "frame": [
      68,
@@ -375,12 +364,12 @@
  },
  "consent-alert.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
   },
-  "png": "e416ada228d41d904bbe46db6eb56b4a6a554bb594ab4892ed7c06f8b7ab4834",
+  "png": "f613f24d6a9bb08451ff85951cc2374603397f080c5132040a283e060347e7e2",
   "tree": [
    {
     "frame": [
@@ -391,17 +380,6 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Нужны вы",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     142,
-     50,
-     57,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
     "type": "Button"
    },
    {

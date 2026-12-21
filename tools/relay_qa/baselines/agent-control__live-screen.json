@@ -65,6 +65,94 @@
    }
   ]
  },
+ "after-apply.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
+  },
+  "png": "2d328628c2a3bcd813286308dc93472122b490afdd4aa21ed70b8dc9cec55497",
+  "tree": [
+   {
+    "frame": [
+     114,
+     929,
+     302,
+     49
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     416,
+     929,
+     303,
+     49
+    ],
+    "key": "Button:Применить",
+    "label": "Применить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "after-apply.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-194625-integ2-agent-control"
+  },
+  "png": "bd1277b7c4566ffecb97e1cfea6488063ed61c23e0f0f13d9cad48a8902282d1",
+  "tree": [
+   {
+    "frame": [
+     0,
+     805,
+     201,
+     49
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     201,
+     805,
+     201,
+     49
+    ],
+    "key": "Button:Применить",
+    "label": "Применить",
+    "type": "Button"
+   }
+  ]
+ },
  "text-size-after-agent.rc-ux-small.light.ru": {
   "approved": {
    "at": "2026-12-16T22:18:31",
@@ -131,6 +219,94 @@
    }
   ]
  },
+ "text-size-after-agent.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
+  },
+  "png": "48002d806c0f73fea88eee02c2a3b0fd2b40d84aa62535fe75ef631d49a85496",
+  "tree": [
+   {
+    "frame": [
+     114,
+     929,
+     302,
+     49
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     416,
+     929,
+     303,
+     49
+    ],
+    "key": "Button:Применить",
+    "label": "Применить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "text-size-after-agent.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-194625-integ2-agent-control"
+  },
+  "png": "485b5752590e01296f346a703c6496f893931f90d24c25226434df17c038d019",
+  "tree": [
+   {
+    "frame": [
+     0,
+     805,
+     201,
+     49
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     201,
+     805,
+     201,
+     49
+    ],
+    "key": "Button:Применить",
+    "label": "Применить",
+    "type": "Button"
+   }
+  ]
+ },
  "text-size-open.rc-ux-small.light.ru": {
   "approved": {
    "at": "2026-12-16T22:18:31",
@@ -172,6 +348,94 @@
    "run": "20261216-065933-final-142b"
   },
   "png": "45962b34a0d1745610eee0488f856bd9a5ea603f2a7a8a05722218ff3af2dc4f",
+  "tree": [
+   {
+    "frame": [
+     0,
+     805,
+     201,
+     49
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     201,
+     805,
+     201,
+     49
+    ],
+    "key": "Button:Применить",
+    "label": "Применить",
+    "type": "Button"
+   }
+  ]
+ },
+ "text-size-open.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
+  },
+  "png": "d690773d90307dd095825885ac6af9517950287ce5468741b59c1e0b33e1ada1",
+  "tree": [
+   {
+    "frame": [
+     114,
+     929,
+     302,
+     49
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     416,
+     929,
+     303,
+     49
+    ],
+    "key": "Button:Применить",
+    "label": "Применить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "text-size-open.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-194625-integ2-agent-control"
+  },
+  "png": "35173ae3ec3796d741909a80b7de7001b6a6d9136c69625ed2ce0545687d00cf",
   "tree": [
    {
     "frame": [

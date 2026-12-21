@@ -350,5 +350,93 @@
     "type": "Button"
    }
   ]
+ },
+ "hidden-for-now-menu.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
+  },
+  "png": "62ae089a672017f160e3419657c89b49a63af775802b3b1cd510df718be3a613",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     199,
+     252,
+     39
+    ],
+    "key": "Button:Скрытые на время",
+    "label": "Скрытые на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     258,
+     252,
+     59
+    ],
+    "key": "Button:QA Beta",
+    "label": "QA Beta",
+    "type": "Button"
+   }
+  ]
+ },
+ "hidden-for-now-menu.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-203417-integ2-hub"
+  },
+  "png": "764f2c4030f3a02345b4d38aa0900acc8e45c67ecc93548339028595bc361816",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     77,
+     221,
+     252,
+     39
+    ],
+    "key": "Button:Скрытые на время",
+    "label": "Скрытые на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     77,
+     280,
+     252,
+     59
+    ],
+    "key": "Button:QA Beta",
+    "label": "QA Beta",
+    "type": "Button"
+   }
+  ]
  }
 }
