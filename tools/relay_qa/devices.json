@@ -432,8 +432,8 @@
       "avd": "relay-cloudfirst-api36",
       "model": "Android emulator API 36",
       "size": "large",
-      "person": "carol",
-      "note": "agent-models lane (relay-agent-models, 2026-12-21), port 5720, the cloud-first lane's AVD relay-cloudfirst-api36 (not running); carol on mmdev"
+      "person": "dave",
+      "note": "agent-models lane (relay-agent-models, 2026-12-21), port 5720, the cloud-first lane's AVD relay-cloudfirst-api36 (not running), already signed in as dave on mmdev"
     }
   },
   "matrix": {

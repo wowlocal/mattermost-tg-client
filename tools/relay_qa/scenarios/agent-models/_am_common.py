@@ -35,5 +35,11 @@ def open_model_page(q):
     q.tap(BOT)                       # this bot is the agent («Агент» page's checkmark row)
     time.sleep(1.0)
     q.tap(q.L("Agent Model", "Модель агента"))
-    q.see(PROVIDER.upper(), timeout=30)
+    q.see(q.L("CHATGPT OR CODEX SUBSCRIPTION", "CHATGPT OR CODEX SUBSCRIPTION"), timeout=30)
+    # The agent's own providers come right after the current one.
+    for _ in range(8):
+        if q.find(MODEL) and q.find(MODEL)[0].cy < (q.screen_h if hasattr(q, "screen_h") else 800) - 120:
+            break
+        q.swipe("up", distance=0.4)
+    q.see(PROVIDER.upper(), timeout=5)
     time.sleep(0.8)

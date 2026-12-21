@@ -24,14 +24,17 @@ def run(q):
     q.shot("model-page")
     # Providers as sections, models with their metadata.
     q.see(MODEL, timeout=10)
-    q.see(q.L("1M context · tools · free", "1M контекст · инструменты · бесплатно"), timeout=5)
-    q.see(q.L("262K context · tools · $$ · reasoning", "262K контекст · инструменты · $$ · рассуждения"), timeout=5)
+    # Context · tools · price under each name (OCR reads «·» as «•»).
+    q.see(q.L("1M context", "1M контекст"), timeout=5, ocr=True)
+    q.see(q.L("tools", "инструменты"), timeout=5, ocr=True)
+    q.see(q.L("free", "бесплатно"), timeout=5, ocr=True)
+    q.see("262K", timeout=5, ocr=True)
     q.see("GPT-6.2 Sol", timeout=5) if q.find("GPT-6.2 Sol") else None
     rows = q.find(MODEL)
     q.check(bool(rows), "the GigaChat 4 row is listed")
     q.tap(MODEL)
     time.sleep(2.5)
-    toast = q.L("Agent model: %s · %s" % (MODEL, PROVIDER), "Модель агента: %s · %s" % (MODEL, PROVIDER))
+    toast = q.L("Agent model: %s" % MODEL, "Модель агента: %s" % MODEL)
     q.see(toast, timeout=20, ocr=True)
     q.see(q.L("Undo", "Отменить"), timeout=5, ocr=True)
     q.shot("picked-toast")

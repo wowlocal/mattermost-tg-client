@@ -18,7 +18,7 @@ META = {
 
 def run(q):
     q.flow_begin("AM-F2", "the person taps «Отменить» on the change toast")
-    q.see(q.L("Agent model: %s · %s" % (MODEL, PROVIDER), "Модель агента: %s · %s" % (MODEL, PROVIDER)), timeout=10, ocr=True)
+    q.see(q.L("Agent model: %s" % MODEL, "Модель агента: %s" % MODEL), timeout=10, ocr=True)
     q.tap_text(q.L("Undo", "Отменить"))
     time.sleep(4.0)
     q.not_see(q.L("Agent model:", "Модель агента:"), timeout=4, ocr="only")

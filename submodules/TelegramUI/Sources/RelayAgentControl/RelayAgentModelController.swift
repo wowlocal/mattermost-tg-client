@@ -250,6 +250,8 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
     }
     let chatArgs: [String: Any]? = chatRoot.map { ["root_id": $0] }
 
+    weak var pageController: ViewController?
+
     func load(refresh: Bool) {
         Task { @MainActor in
             var args: [String: Any] = [:]
@@ -282,7 +284,7 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
 
     func showToast(text: String, undo: (() -> Void)?) {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        RelayAgentControl.shared.presentToast(context: context, followSheet: false) { placement in
+        let make: (RelayToastPlacement) -> UndoOverlayController = { placement in
             let toast = UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: undo == nil ? nil : RelayAgentModelTexts.undo(russian: russian)), elevatedLayout: placement.elevated, position: placement.position, appearance: placement.appearance, action: { action in
                 if case .undo = action, let undo {
                     undo()
@@ -292,6 +294,13 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
             }, additionalView: RelayAgentControl.shared.holdOverlays ? { RelayHoldView() } : nil)
             toast.tag = "relay-agent-model-toast"
             return toast
+        }
+        // On the page itself, as Telegram's settings pages show their «Undo» toasts; the shared placement only when the
+        // page is gone (the person went back while the agent applied it).
+        if let page = pageController, page.isViewLoaded, page.view.window != nil {
+            page.present(make(RelayAgentControl.placement(on: page)), in: .current)
+        } else {
+            RelayAgentControl.shared.presentToast(context: context, followSheet: false, make)
         }
     }
 
@@ -415,6 +424,7 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
         return (controllerState, (listState, arguments))
     }
     let controller = ItemListController(context: context, state: signal)
+    pageController = controller
     load(refresh: false)
     return controller
 }
