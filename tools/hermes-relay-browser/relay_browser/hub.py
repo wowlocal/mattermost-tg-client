@@ -959,6 +959,42 @@ def _written(body: dict, extra: dict | None = None) -> dict:
     return out
 
 
+def _shows_now(out: dict, widget: dict, ctx) -> None:
+    """``visible`` that tells the truth about the widget's own relevance rules (owner report 2026-12-21: a rain card
+    with ``otherwise: hide`` answered ``visible: true`` while it was dry). The server only says "stored, not muted, not
+    expired"; the devices decide with the spec. Here the compiled spec runs against the stored data at the server's
+    clock, in the zone of the person's most recent device, as the devices will (relevance SPEC §4: a hide hides with
+    Smart Hub on or off). Inputs only a device has (place, the person's choices) can still differ."""
+    spec = widget.get("relevance")
+    if not isinstance(spec, dict) or spec.get("v") != 1:
+        return
+    try:
+        from .relex import evaluate
+        base, token, user, _ = ctx
+        status, rel = _request("GET", f"{base}{PLUGIN_ROOT}/v1/relevance?user_id={urllib.parse.quote(user)}", token, None, 10)
+        devices = sorted(((rel or {}).get("devices") or []) if status == 200 and isinstance(rel, dict) else [],
+                         key=lambda d: -float(d.get("reported_at") or 0))
+        latest = devices[0] if devices else {}
+        device = {k: latest.get(k) for k in ("form", "platform") if latest.get(k)} or {"form": "phone", "platform": "ios"}
+        data = widget.get("data") if isinstance(widget.get("data"), dict) else {}
+        at = float(widget.get("updated_at") or 0) or None
+        v = evaluate(spec, {"surface": "hub", "device": device, "tz": latest.get("tz") or "Europe/Moscow",
+                            "now": time.time() * 1000, "data": data, "dataUpdated": {k: at for k in data} if at else {},
+                            "state": {}, "events": []})
+    except Exception as e:  # never fail a write that went through over the answer's wording
+        out["relevance"] = {"error": f"could not evaluate the rules here ({str(e)[:120]}); the devices still apply them"}
+        return
+    out["relevance"] = {k: v.get(k) for k in ("show", "rule", "reason", "priority", "size", "until") if v.get(k) is not None}
+    if v.get("by") == "error":
+        return  # a device fails open too: shown
+    if not v.get("show"):
+        out["visible"] = False
+        out["hidden_now"] = (f"Stored, but your relevance rules hide it now (rule \"{v.get('rule')}\""
+                             + (f": {v['reason']}" if v.get("reason") else "") + "). It appears by itself once its "
+                             "data makes a rule show it (with Smart Hub on or off). Do not tell the person it is on "
+                             "their Hub now; say when it will show.")
+
+
 def fetch_html(base: str, token: str, bot: str, slug: str, user: str) -> tuple[str | None, str | None]:
     """A Hub widget's html (GET /v1/hub/widgets/{bot}/{slug}/html, text/html): (html, None) or (None, problem)."""
     import urllib.error
@@ -1074,6 +1110,8 @@ def relay_hub_post(args: dict, **_kw):
             _with_own_tiles(out, body if isinstance(body, dict) else {}, base, token, user, channel)
         return json.dumps(out)
     out = _written(body, {"created": body.get("created")})
+    if out.get("visible") and isinstance(body.get("widget"), dict):
+        _shows_now(out, body["widget"], ctx)
     if body.get("created") is False:
         out["replaced"] = True
     if defaulted_expiry:
@@ -1139,6 +1177,8 @@ def relay_hub_update(args: dict, **_kw):
     if status != 200:
         return json.dumps(_error(status, body, slug))
     out = _written(body)
+    if out.get("visible") and isinstance(body.get("widget"), dict):
+        _shows_now(out, body["widget"], ctx)
     if refreshed:
         out["html_refreshed"] = "the tile had an older version of the template's html; it now has the current one"
     if "fields" in payload:

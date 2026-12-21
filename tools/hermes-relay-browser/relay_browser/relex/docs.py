@@ -126,6 +126,11 @@ expectation in `simulate`, show each stock's level, learned pace and run-out, an
 - The Hub is recomposed each time it opens: pins first, then visible widgets by priority into a few slots, the rest
   behind "more". A widget at priority 90+ also puts its reason in the hint beside "Chats": keep that for a task that
   needs the person.
+- **"Show only when …" works**: `rules: [{when: "data.now == 1", do: "show"}], otherwise: {do: "hide"}` hides the card
+  on every Hub surface, with the person's Smart Hub on or off (that switch only turns ranking off), and the card
+  comes and goes by itself as its data changes (a live card's own checks too). `relay_hub_post` / `relay_hub_update`
+  answer `visible: false` with `relevance: {rule, reason}` and `hidden_now` when your rules hide it at that moment:
+  then do not tell the person it is on their Hub; say when it will appear.
 - **Scenes** arrange your own Hub widgets together, only when they form sets:
   `relay_relevance(action: "set", target: "hub", scenes: [{id: "morning", name: "Morning", when: "daypart == 'morning'
   && !is_weekend", priority: 72, slots: [{widget: "weather", size: "m"}, {widget: "commute"}]}])`. `data.<slug>` in a
