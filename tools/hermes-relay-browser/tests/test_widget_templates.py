@@ -525,6 +525,44 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertIn("text_fallback", out)
 
 
+class SameCardTwiceTests(unittest.TestCase):
+    """Vitalik review 2026-12-21: «Печати: что известно про рисунок» posted twice in 7 s (an in-place update was
+    refused as not_live, and the agent posted the same card again)."""
+
+    def test_the_same_card_in_a_topic_is_posted_once(self):
+        T._RECENT_CARDS.clear()
+        posts = []
+
+        def fake_post(a, **k):
+            posts.append(a)
+            return json.dumps({"ok": True, "post_id": f"{len(posts)}" * 26})
+
+        data = T.TEMPLATES["list"].example
+        with mock.patch.object(widgets, "relay_widget_post", fake_post), \
+                mock.patch.object(T, "_topic", return_value="topic-1"):
+            first = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": CAP}))
+            again = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": CAP}))
+            fixed = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": CAP + " (2)"}))
+            forced = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": CAP,
+                                                         "replace": first["post_id"]}))
+        with mock.patch.object(widgets, "relay_widget_post", fake_post), \
+                mock.patch.object(T, "_topic", return_value="topic-2"):
+            other = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": CAP}))
+        self.assertEqual(len(posts), 4)  # first, the changed one, the replace, another topic
+        self.assertEqual((again["posted"], again["duplicate_of"]), (False, first["post_id"]))
+        self.assertTrue(fixed["ok"] and forced["ok"] and other["ok"])
+
+    def test_not_live_says_to_leave_a_right_card_alone(self):
+        current = {"ok": True, "update_at": 1, "public_data": json.dumps({"tpl": "list"})}
+        with mock.patch.object(widgets, "_context", return_value=(("b", "t", "u", "c"), None)), \
+                mock.patch.object(widgets, "_read_state", return_value=(current, None)):
+            out = json.loads(T.relay_widget_template({"name": "list", "post_id": POST,
+                                                      "data": T.TEMPLATES["list"].example}))
+        self.assertEqual(out["error"], "not_live")
+        self.assertIn("do not post it again", out["detail"])
+        self.assertIn(f'replace: "{POST}"', out["detail"])
+
+
 class NoSilenceAfterWidgetTests(unittest.TestCase):
     """INL-03 (0.23.4): after a widget the bot answered [SILENT] as our note said, and Hermes posted "The model
     returned only a silence marker for a message that needed a reply": on a human turn core replaces a bare marker

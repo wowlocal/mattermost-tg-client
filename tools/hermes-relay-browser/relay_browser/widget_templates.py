@@ -1401,8 +1401,10 @@ def _update(tpl: Template, post_id: str, data) -> str:
     if not tpl.live:
         if old.get("tpl") != "actions" or not set(data) <= {"closed", "done"} or not data:
             return json.dumps({"ok": False, "error": "not_live", "template": tpl.name,
-                               "detail": f"{tpl.name} is drawn once: post a new one to change it. In place you can only "
-                                         "close its buttons: data {\"closed\": \"<why>\"} (or {\"done\": \"<id>\"})."})
+                               "detail": f"{tpl.name} is drawn once. Nothing changed: if the card is already right, "
+                                         "leave it (do not post it again). To change it, post the corrected one with "
+                                         f"replace: \"{post_id}\" (this one is deleted). In place you can only close its "
+                                         "buttons: data {\"closed\": \"<why>\"} (or {\"done\": \"<id>\"})."})
         if data.get("done") is not None and data["done"] not in (old.get("a") or []):
             return json.dumps({"ok": False, "error": "bad_data", "errors": [f"data.done: not one of {old.get('a')}"]})
         new = dict(old, **{k: (str(v)[:60] if v is not None else None) for k, v in data.items()})
@@ -1516,7 +1518,16 @@ def _relay_widget_template(args: dict, **kw):
     if not _has_image(name, args["data"]):  # even when asked: the picture cost 3-8 s a card (GENU-006)
         post_args["snapshot"] = False
         post_args["_report"] = False
+    duplicate = None if args.get("replace") else _recent_same_card(built)
+    if duplicate:
+        # The same card a moment ago in this topic (vitalik review 2026-12-21: «Печати: что известно про рисунок» twice
+        # in 7 s, after an in-place update was refused): nothing is posted again.
+        return json.dumps({"ok": True, "post_id": duplicate, "duplicate_of": duplicate, "posted": False,
+                           "template": name, "note": "this exact card is already in this topic (posted "
+                           "moments ago): nothing was posted again. Reply as if it was just posted."},
+                          ensure_ascii=False)
     result = widgets.relay_widget_post(post_args, **kw)
+    _remember_card(result, built)
     _remember_caption(result, built["caption"], args)
     extra = {"template": name, "text_fallback": built["text_fallback"], "note": TEMPLATE_NOTES.get(name, TEMPLATE_NOTE)}
     if built.get("hidden"):
@@ -1537,6 +1548,55 @@ def _relay_widget_template(args: dict, **kw):
             + ("<same data + closed: 'Answered in the chat'>)" if name in ("choice", "quick_replies")
                else "{closed: 'Answered in the chat'})"))
     return _attach(result, extra, {"template": name, "text_fallback": built["text_fallback"]})
+
+
+# The cards posted lately per topic (topic → [(sha of caption+html, post id, time)]): the same card again within
+# _SAME_CARD_S is not posted twice.
+_RECENT_CARDS: dict[str, list[tuple[str, str, float]]] = {}
+_SAME_CARD_S = 600.0
+
+
+def _card_key(built: dict) -> str:
+    import hashlib
+    return hashlib.sha256((str(built.get("caption")) + "\0" + str(built.get("html"))).encode()).hexdigest()[:24]
+
+
+def _topic() -> str:
+    try:
+        from . import screen_offers
+        return screen_offers._where()[1] or ""
+    except Exception:
+        return ""
+
+
+def _recent_same_card(built: dict) -> str | None:
+    topic = _topic()
+    if not topic:
+        return None
+    key, now = _card_key(built), time.time()
+    with _TURN_LOCK:
+        for k, post_id, at in _RECENT_CARDS.get(topic, []):
+            if k == key and now - at < _SAME_CARD_S:
+                return post_id
+    return None
+
+
+def _remember_card(result, built: dict) -> None:
+    try:
+        parsed = json.loads(result) if isinstance(result, str) else (result or {})
+        if isinstance(parsed, dict) and "text_summary" in parsed:
+            parsed = json.loads(parsed["text_summary"] or "{}")
+        topic = _topic()
+        if not (topic and isinstance(parsed, dict) and parsed.get("ok") and parsed.get("post_id")):
+            return
+        with _TURN_LOCK:
+            cards = [c for c in _RECENT_CARDS.get(topic, []) if time.time() - c[2] < _SAME_CARD_S][-20:]
+            cards.append((_card_key(built), parsed["post_id"], time.time()))
+            _RECENT_CARDS[topic] = cards
+            while len(_RECENT_CARDS) > 500:
+                _RECENT_CARDS.pop(next(iter(_RECENT_CARDS)))
+    except Exception as e:
+        logger.info("relay_browser: card memo failed: %s", e)
 
 
 # GENU-105: the caption a model wrote for a card this turn, to compare with the turn's reply when it ends.
