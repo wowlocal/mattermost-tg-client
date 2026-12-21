@@ -1223,10 +1223,20 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
                         if ["facetime"].contains(scheme) {
                             return
                         }
+                        // Relay (owner, 2026-12-21: «не выкидывало в натив»): a page that sends itself to an app
+                        // (`youtube://`, `instagram://`, an «open in the app» redirect) stays in the browser; only
+                        // the person's own tap on such a link (or a mail, phone or message link) leaves it.
+                        if !RelayBrowserStay.mayLeave(scheme: scheme, userInitiated: RelayBrowserStay.isUserInitiated(navigationAction)) {
+                            Logger.shared.log("Browser", "a page's redirect to \(scheme): was not followed (stays in the browser)")
+                            return
+                        }
                         self.context.sharedContext.openExternalUrl(context: self.context, urlContext: .generic, url: url, forceExternal: true, presentationData: self.presentationData, navigationController: nil, dismissInput: {})
                     } else {
                         self.updatePendingMainFrameUrl(for: navigationAction)
-                        decisionHandler(.allow, preferences)
+                        // Relay: an address another app claims (a universal link: youtube.com, instagram.com, …)
+                        // opens here, not in that app (WebKit's "allow without trying app link", as Safari's
+                        // and Chrome's own tabs do).
+                        decisionHandler(RelayBrowserStay.allowHere, preferences)
                     }
                 }
             } else {
@@ -1282,7 +1292,7 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
                 self.openAppUrl(url)
             } else {
                 self.updatePendingMainFrameUrl(for: navigationAction)
-                decisionHandler(.allow)
+                decisionHandler(RelayBrowserStay.allowHere)
             }
         } else {
             self.updatePendingMainFrameUrl(for: navigationAction)
@@ -2620,5 +2630,38 @@ private extension WKFrameInfo {
             origin.append("\(securityOrigin.port)")
         }
         return origin
+    }
+}
+
+
+/// Relay (owner, 2026-12-21: «есть ссылки в браузере, которые перебрасывают автоматом на нативное приложение … сделай
+/// приоритет на наш браузер»): the in-app browser keeps the person in it.
+/// - A web address another app claims (a universal link) loads in the browser: WebKit's
+///   `_WKNavigationActionPolicyAllowWithoutTryingAppLink` (`WKNavigationActionPolicyAllow + 2`, WKNavigationDelegatePrivate.h),
+///   the policy Safari and the other iOS browsers use for their tabs. Plain `.allow` lets WebKit hand a tapped link
+///   to the app that claims its domain (YouTube, Instagram, Maps, marketplaces).
+/// - A page sending itself to an app scheme (`youtube://`, `fb://`, `intent:`, an App Store link) without the
+///   person's tap is not followed; their own tap on it, and mail, phone and message links, still leave.
+enum RelayBrowserStay {
+    static let allowHere: WKNavigationActionPolicy = WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.allow.rawValue + 2) ?? .allow
+
+    /// Schemes the person expects to leave the browser even from a page's own script (a «Call» button's
+    /// `location = "tel:…"`).
+    static let systemSchemes: Set<String> = ["mailto", "tel", "sms", "facetime", "facetime-audio"]
+
+    static func mayLeave(scheme: String, userInitiated: Bool) -> Bool {
+        return userInitiated || RelayBrowserStay.systemSchemes.contains(scheme)
+    }
+
+    /// The navigation comes from the person's tap (a link, or script run by their tap): WebKit's
+    /// `_isUserInitiated`; a link activation counts too.
+    static func isUserInitiated(_ action: WKNavigationAction) -> Bool {
+        if action.navigationType == .linkActivated {
+            return true
+        }
+        if action.responds(to: NSSelectorFromString("_isUserInitiated")), let value = action.value(forKey: "_isUserInitiated") as? Bool {
+            return value
+        }
+        return false
     }
 }
