@@ -364,6 +364,15 @@
       "size": "large",
       "person": "qa-rc3-full-android",
       "note": "rc-3 full-suite QA lane (Android), port 5690, AVD relay-api36; qa-rc3-full-android on mmdev (the UX re-check r2 uses it)"
+    },
+    "hubcond-android": {
+      "udid": "emulator-5710",
+      "platform": "android",
+      "avd": "relay-voice-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "voice-android",
+      "note": "hub-conditional QA (relay-hub-conditional), the voice lane's AVD lent for it; port 5710"
     }
   },
   "matrix": {
