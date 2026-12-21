@@ -1507,7 +1507,7 @@ def _relay_widget_template(args: dict, **kw):
     for key in ("public_data", "chat_data", "allow_queries", "queries"):
         if key in built:
             post_args[key] = built[key]
-    for key in ("root_id", "thread", "snapshot"):
+    for key in ("root_id", "thread", "snapshot", "replace"):
         if key in args:
             post_args[key] = args[key]
     # Latency (docs/relay-inline-widgets.md §8.6): a template card is checked by its gate and drawn by a renderer QA'd
@@ -1733,6 +1733,8 @@ def _tool_texts() -> None:
              "post_id": {"type": "string", "description": "Change this posted card in place: progress, choice or "
                                                           "quick_replies with the whole new data; any other only {closed}"},
              "root_id": {"type": "string", "description": "Post into this thread (default: where your replies go)"},
+             "replace": {"type": "string", "description": "The post_id of your earlier card in this chat that this "
+                                                      "one corrects: it is deleted once this one is up"},
              "thread": {"type": "boolean", "description": "false: post in the chat itself"},
              "snapshot": {"type": "boolean", "description": "Attach a picture of the posted card (default: only for "
                                                            "cards with an image; the gate checks the rest)"}},

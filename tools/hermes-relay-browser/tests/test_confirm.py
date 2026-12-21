@@ -47,8 +47,37 @@ class ConfirmTest(unittest.TestCase):
         self.assertEqual(relay_browser._watches["h1"]["confirm_title"], "Перейти к оформлению?")
 
     def test_the_answer_note(self) -> None:
-        self.assertIn("allowed it once: Перейти", relay_browser._CONFIRM_ENDED["done"].format(title="Перейти к оформлению?"))
+        self.assertIn("allowed it once: Перейти",
+                      relay_browser._CONFIRM_ENDED["done"].format(title="Перейти к оформлению?", rows=""))
         self.assertIn("declined", relay_browser._CONFIRM_ENDED["declined"].format(title="x"))
+
+    def test_allowed_note_names_the_confirmed_rows(self) -> None:
+        # Vitalik review 2026-12-21: a yes to «пункт Ozon, 13 922 ₽ с банками» was used for a courier order of
+        # 14 794 ₽ after the person asked for another delivery in the chat.
+        relay_browser._confirm_handler({
+            "title": "Оформить GW340?", "effect": "Нажму «Оплатить».", "kind": "checkout",
+            "rows": [{"label": "Итого", "value": "14 794 ₽"}, {"label": "Доставка", "value": "пункт Ozon"}]})
+        told = []
+
+        class Ctx:
+            def inject_message(self, text, session_key=None):
+                told.append(text)
+                return True
+
+        saved = relay_browser._ctx
+        relay_browser._ctx = Ctx()
+        try:
+            relay_browser._finish_watch(dict(relay_browser._watches["h1"]), "done")
+        finally:
+            relay_browser._ctx = saved
+        self.assertEqual(len(told), 1)
+        self.assertIn("allowed it once: Оформить GW340? (Итого: 14 794 ₽; Доставка: пункт Ozon)", told[0])
+        self.assertIn("ask again with client_browser_confirm", told[0])
+        self.assertIn("another total to pay, delivery", told[0])
+
+    def test_rows_text(self) -> None:
+        self.assertEqual(relay_browser._confirm_rows_text(None), "")
+        self.assertEqual(relay_browser._confirm_rows_text([{"label": "", "value": "x"}, {"label": "a"}]), " (x)")
 
     def test_progress_wording(self) -> None:
         icon, text, quiet = progress.phrase("client_browser_confirm", {"title": "Перейти к оформлению?"}, "ru")

@@ -109,18 +109,41 @@ _LAT = re.compile(r"[A-Za-z]")
 _SYNTHETIC = re.compile(r"^\s*\[(relay_browser|relay_widget|relay_task|relay_app|relay_hub|relay_agent)\]")
 
 
+# Hermes's own wrappers around a message that arrived mid-turn (a redirect): English, not the person's.
+_WRAPPERS = re.compile(r"^\s*\[OUT-OF-BAND USER MESSAGE[^\]]*\]\s*|Gateway message origin \(JSON data[^{]*\{[^}]*\}"
+                       r"[^.]*?insufficient\.\s*", re.S)
+
+
+def _typed(text: str) -> str:
+    """The part of a message the person typed: no Hermes wrappers, context notes, URLs or code."""
+    body = _WRAPPERS.sub(" ", text)
+    body = re.sub(r"<relay_[a-z_]+[^>]*>.*?</relay_[a-z_]+>", " ", body, flags=re.S)
+    return re.sub(r"https?://\S+|`[^`]*`", " ", body)
+
+
 def detect_lang(text: str | None) -> str | None:
     """"ru" or "en" from the letters of a person's message, None when it has too few to tell (or is synthetic)."""
     if not text or _SYNTHETIC.match(text):
         return None
-    # Drop the parts the person did not type: quoted context notes, URLs, code.
-    body = re.sub(r"<relay_[a-z_]+[^>]*>.*?</relay_[a-z_]+>", " ", text, flags=re.S)
-    body = re.sub(r"https?://\S+|`[^`]*`", " ", body)
+    body = _typed(text)
     # Brand and site names are Latin in any language, so a few Cyrillic letters decide.
     cyr, lat = len(_CYR.findall(body)), len(_LAT.findall(body))
     if cyr >= 3:
         return "ru"
     return "en" if lat >= 3 else None
+
+
+# A Latin message this short ("Continue", "ok", "Yes, buy it") does not switch a conversation already in Russian to
+# English (vitalik review 2026-12-21: «Continue» after a rate-limit error turned the progress line English mid-task).
+_SWITCH_MIN_LATIN = 20
+
+
+def keeps_lang(text: str | None, known: str | None, detected: str | None) -> str | None:
+    """The turn's language: the detected one, except that a short Latin message keeps a known Russian one."""
+    if detected == "en" and known == "ru" and text:
+        if len(_LAT.findall(_typed(text))) < _SWITCH_MIN_LATIN:
+            return known
+    return detected
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -1600,8 +1623,10 @@ class Entry:
             key = str(getattr(ctx, "session_key", "") or "")
             lang = self.lang if self.lang in ("ru", "en") else None
             if lang is None:
-                lang = detect_lang(getattr(ctx, "message", None))
+                message = getattr(ctx, "message", None)
+                lang = detect_lang(message)
                 with self._lock:
+                    lang = keeps_lang(message, self._langs.get(key), lang)
                     if lang:
                         self._langs[key] = lang
                         while len(self._langs) > _LANG_SESSIONS:

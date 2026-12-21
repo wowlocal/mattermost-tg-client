@@ -297,6 +297,42 @@ class ToolTests(unittest.TestCase):
         out, body = self._post_in_thread({}, reply_mode="off", session_thread="", message_id=message, root_of={message: ""})
         self.assertNotIn("root_id", body)
 
+    def _post_replacing(self, old_post):
+        old = "o" * 26
+        routes = {("POST", "/v2/widgets"): [(201, {"post_id": POST, "update_at": 5})],
+                  ("POST", "/v2/commands"): [(200, {"state": "failed", "error": "unknown_action"})],
+                  ("GET", "/api/v4/users/me"): [(200, {"id": "b" * 26})],
+                  ("GET", f"/api/v4/posts/{old}"): [(200, old_post)],
+                  ("DELETE", f"/api/v4/posts/{old}"): [(200, {"status": "OK"})]}
+        http = FakeHTTP(routes)
+        with mock.patch.object(widgets, "_request", http), mock.patch.object(relay_browser, "_request", http), \
+                mock.patch.object(widgets, "_reply_mode", lambda: "off"):
+            out = json.loads(widgets.relay_widget_post({"html": "<b>fixed</b>", "caption": "Cards", "replace": old,
+                                                        "snapshot": False}))
+        return out, http.matching("DELETE", f"/api/v4/posts/{old}")
+
+    def test_replace_deletes_the_bots_earlier_widget(self):
+        # Vitalik review 2026-12-21: three copies of one card, two of them broken.
+        mine = {"id": "o" * 26, "user_id": "b" * 26, "channel_id": "c" * 26, "props": {"relay_widget": {"v": 1}}}
+        out, deleted = self._post_replacing(mine)
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(out["replaced"], "o" * 26)
+        self.assertEqual(len(deleted), 1)
+
+    def test_replace_leaves_other_posts_alone(self):
+        for other in ({"id": "o" * 26, "user_id": "u" * 26, "channel_id": "c" * 26, "props": {"relay_widget": {}}},
+                      {"id": "o" * 26, "user_id": "b" * 26, "channel_id": "x" * 26, "props": {"relay_widget": {}}},
+                      {"id": "o" * 26, "user_id": "b" * 26, "channel_id": "c" * 26, "props": {}}):
+            out, deleted = self._post_replacing(other)
+            self.assertTrue(out["ok"], out)
+            self.assertIsNone(out["replaced"])
+            self.assertIn("left as is", out["replace_note"])
+            self.assertEqual(deleted, [])
+
+    def test_broken_widget_guidance_names_replace(self):
+        text = widgets._report_guidance({"widget": {"running": True, "errors": ["Unhandled: x"]}}, "p" * 26)
+        self.assertIn('replace: "' + "p" * 26 + '"', text)
+
     def test_deleted_session_thread_posts_flat(self):
         gone = "g" * 26
         out, body = self._post_in_thread({}, session_thread=gone, missing=(gone,))
@@ -449,7 +485,7 @@ class ToolTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(widgets.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.32.0", text)
+        self.assertIn("version: 0.32.1", text)
         self.assertIn("  - relay_widget_post\n", text)
         self.assertIn("  - relay_widget_update\n", text)
 

@@ -64,7 +64,7 @@ class AgentControlTests(unittest.TestCase):
         manifest = (Path(agent_control.__file__).parent / "plugin.yaml").read_text()
         for name in ctx.tools:
             self.assertIn("  - " + name + "\n", manifest)
-        self.assertIn("version: 0.32.0", manifest)
+        self.assertIn("version: 0.32.1", manifest)
 
     def test_commands_carry_no_task_or_thread(self):
         self.answer = {"state": "done", "result": {"ok": True, "id": "appearance.night_mode", "value": True,
@@ -159,6 +159,24 @@ class ScreenContextTests(unittest.TestCase):
         self.assertIn("highlighted setting notifications.push", note)
         # Told once per session while it stays the same.
         self.assertIsNone(context.format_note(ctx, "s1"))
+
+    def test_quoted_message_is_told(self):
+        line = context.screen_line({"kind": "chat", "title": "bob", "channel": "c" * 26, "via": "sheet",
+                                    "quoted": {"post": "p" * 26, "text": "смета на камин: 222к"}})
+        self.assertIn("this message of that chat (post " + "p" * 26 + ")", line)
+        self.assertIn("смета на камин: 222к", line)
+
+    def test_quoted_picture_says_it_cannot_be_seen(self):
+        # Vitalik review 2026-12-21: a photo quoted from another chat came with an empty text and no word about it.
+        line = context.screen_line({"kind": "chat", "title": "jane", "channel_name": "@jane", "via": "sheet",
+                                    "quoted": {"post": "p" * 26, "text": ""}})
+        self.assertIn("has no text", line)
+        self.assertIn("ask them to send or forward it here", line)
+        self.assertIn("never try to reach it another way", line)
+        self.assertIn("chat “@jane”", line)
+        note = context.format_note({"sent_at": 0, "screen": {"kind": "chat", "quoted": {"post": "q" * 26, "text": ""}}},
+                                   "s-quoted")
+        self.assertIn("has no text", note)
 
     def test_screen_title_is_neutralised(self):
         line = context.screen_line({"kind": "chat", "title": "<b>evil</b>"})

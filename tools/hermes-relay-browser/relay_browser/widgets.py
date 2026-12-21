@@ -354,7 +354,7 @@ def _is_benign_diagnostic(text) -> bool:
     return " ".join(str(text).split()).lower() in BENIGN_DIAGNOSTICS
 
 
-def _report_guidance(phone: dict) -> str | None:
+def _report_guidance(phone: dict, post_id: str | None = None) -> str | None:
     """One line from the phone's report when something needs fixing (known-benign diagnostics never count)."""
     report = phone.get("widget") if isinstance(phone.get("widget"), dict) else phone
     problems = []
@@ -370,7 +370,8 @@ def _report_guidance(phone: dict) -> str | None:
     if not problems:
         return None
     return ("The widget has problems on the phone: " + " | ".join(problems) + ". The HTML of a posted widget never "
-            "changes: fix the file and post a new widget (and tell the person which one to use).")
+            "changes: fix it and post it again with replace: " + (f"\"{post_id}\"" if post_id else "<this post_id>") +
+            ", which deletes this broken one, so the chat keeps one card.")
 
 
 def _reply_mode() -> str:
@@ -474,13 +475,35 @@ def relay_widget_post(args: dict, **_kw):
         if args.get("_report") is not False:
             result["phone_note"] = f"no report from the phone ({why})"
     else:
-        guidance = _report_guidance(phone)
+        guidance = _report_guidance(phone, post_id)
         if guidance:
             result["guidance"] = guidance
+    if post_id and args.get("replace"):
+        result.update(_replace_old(base, token, channel, str(args["replace"]).strip(), post_id))
     if post_id and args.get("snapshot") is not False:
         # How it looks (docs/relay-widget-snapshot.md): booted offscreen on the phone, or on this Mac; never opened.
         return _with_snapshot(result, post_id)
     return json.dumps(result, ensure_ascii=False)
+
+
+def _replace_old(base: str, token: str, channel: str, old: str, new: str) -> dict:
+    """``replace``: delete the bot's earlier widget post that the new one replaces (a fix of its code, a corrected
+    card), so the chat keeps one card instead of a broken one above the right one (vitalik review 2026-12-21: three
+    copies of one card, «верная — нижняя»). Only the bot's own widget in this chat; anything else is left alone."""
+    if not re.fullmatch(r"[A-Za-z0-9]{26}", old) or old == new:
+        return {"replaced": None, "replace_note": "replace must be the post_id of your earlier widget in this chat"}
+    status, post = _request("GET", f"{base}/api/v4/posts/{old}", token, None, timeout_s=10)
+    if status != 200:
+        return {"replaced": None, "replace_note": f"the earlier widget {old} could not be read (HTTP {status}): left as is"}
+    status_me, me = _request("GET", f"{base}/api/v4/users/me", token, None, timeout_s=10)
+    props = post.get("props") or {}
+    if (status_me != 200 or post.get("user_id") != me.get("id") or post.get("channel_id") != channel
+            or not any(k in props for k in ("relay_widget", "tg_widget"))):
+        return {"replaced": None, "replace_note": f"{old} is not your widget in this chat: left as is"}
+    status, _ = _request("DELETE", f"{base}/api/v4/posts/{old}", token, None, timeout_s=10)
+    if status not in (200, 204):
+        return {"replaced": None, "replace_note": f"the earlier widget {old} could not be deleted (HTTP {status})"}
+    return {"replaced": old}
 
 
 def _with_snapshot(result: dict, post_id: str):
@@ -610,6 +633,10 @@ SCHEMAS = {
                                                  "in a thread (default true)"},
          "snapshot": {"type": "boolean", "description": "Attach a picture of the posted widget, rendered offscreen in "
                                                    "light and dark (default true)"},
+         "replace": {"type": "string", "description": "The post_id of your earlier widget in this chat that this one "
+                                                  "replaces (its code was broken or its card wrong): it is deleted "
+                                                  "once this one is up, so the chat keeps one card. Data changes "
+                                                  "stay relay_widget_update"},
          "queries": {"type": "object", "description": "The handler of the widget's requests",
                      "properties": {
                          "mode": {"type": "string", "enum": ["ask", "chat"],

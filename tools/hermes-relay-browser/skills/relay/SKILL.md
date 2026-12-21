@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay playbooks: the person's in-app browser, apps, Hub and Home Screen widgets. Not needed for chat cards (receipts, lists, comparisons…): the Relay turn note covers them."
-version: 0.15.0
+version: 0.15.1
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.32.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.32.1) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -44,6 +44,11 @@ belongs to: read it with that section.
   app since, and it is not a history. Do not reopen pages to find out.
 - "Open / show me / go to <site>": `client_browser_open`. They are on their phone: never the Mac's `open`, a desktop
   browser, `computer_use` or your own `browser_*` tools.
+- **Their other chats are closed to you.** You read only the chats you are in and what they show or send you. A
+  message they ask about from another chat («Спросить …», a permalink, a screen under the sheet) that you cannot read
+  (a picture, a file, a chat you are not in): ask them to send or forward it here, in one line, and wait. Never reach
+  it another way: not through the server (SSH, its database, an admin or another bot's token) and not through an
+  app's cache or database on a computer. That is their correspondence with someone else.
 
 ## 2. Driving their browser
 
@@ -112,6 +117,12 @@ belongs to: read it with that section.
   (items, total, recipient), the `effect` (what you will press and where you stop), the button's `index`; end your
   turn and act only on the `[relay_browser]` answer (allowed: exactly that step; declined: not at all). Payments,
   sign-ins and codes are never confirmed: hand them over.
+- A checkout's rows are what happens if they allow it: the total is what the page charges now with the chosen
+  delivery and payment (a lower price for a partner bank or card is a note, not the total), plus the delivery,
+  address and recipient. A gift or an order for someone else: ask for the recipient before the confirm. When they
+  put a condition on the order («закажи, если отзывы ок»), check it first and say what you found, then confirm. If
+  any confirmed row changes before the step (they ask for another delivery, the price moves), the yes is spent:
+  change it, then confirm again with the new rows.
 - `blockers` in a result are a hint, not a verdict: a public page can carry a login form. If the page already shows
   what was asked, answer from it.
 - **After they give it back:** fresh `client_browser_snapshot` (`full: true` if rows may be off screen), old indexes
@@ -229,7 +240,9 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
   `relay_widget_snapshot(post_id)` looks again later. Read the state back with `relay_widget_state`. A missing phone report (`phone_note`) is not a failure: keep the post.
   A report that says it is running proves rendering, not that a vote works. Do not cast votes on the person's behalf.
 - **New post only for new code.** Migrate the latest state (re-read just before), tell the person which widget to use
-  now and whether votes carried over. The old one stays as is.
+  now and whether votes carried over. The old one stays as is. A fix of a card that came out broken or wrong (the
+  phone reports an error, the person says it is wrong): post the fixed one with `replace: <old post_id>`, which
+  deletes the old one, so the chat never holds two versions of one card.
 - **Taps in `chat` mode** arrive as a `[relay_widget]` message with the current state: update with the tool it names,
   then answer exactly `[SILENT]` unless the person needs a message.
 
