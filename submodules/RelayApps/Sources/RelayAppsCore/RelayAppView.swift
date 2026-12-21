@@ -38,6 +38,9 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     private var morphAnimator: UIViewPropertyAnimator?
     /// When the running way back should have ended (`CACurrentMediaTime`); nil while the edge swipe scrubs it.
     private var closeDue: CFTimeInterval?
+    /// The edge swipe scrubs the way back it paused (from its `.began` to its end): only that animator is its own, never
+    /// the open's or a ✕ close's.
+    private var edgePanDrivesClose = false
     private var morphState: MorphState = .none
     /// The tile's rect at the tap, in this view's coordinates (set when the morph is set up).
     private var openRect: CGRect = .zero
@@ -1019,6 +1022,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         let animator = self.morphAnimator
         self.morphAnimator = nil
         self.morphState = .open
+        self.edgePanDrivesClose = false
         self.closeTarget = nil
         self.revealOnLoad = false
         animator?.stopAnimation(true)
@@ -1096,14 +1100,18 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         case .began:
             if let animator = self.makeCloseAnimator() {
                 self.closeDue = nil
+                self.edgePanDrivesClose = true
                 animator.pauseAnimation()
             } else if self.morphState == .open {
                 // No tab to go back into (the host could not put it under the app): the host's own transition.
                 self.finishClose(animated: true)
             }
         case .changed:
+            guard self.edgePanDrivesClose else { return }
             self.morphAnimator?.fractionComplete = max(0.0, min(1.0, x / width))
         case .ended, .cancelled, .failed:
+            guard self.edgePanDrivesClose else { return }
+            self.edgePanDrivesClose = false
             guard let animator = self.morphAnimator else { return }
             let velocity = recognizer.velocity(in: self).x
             let fraction = animator.fractionComplete
@@ -1246,8 +1254,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             case .closing:
                 // A way back past its time and not under the finger (its animator never completed): ✕ still closes
                 // the app, never one that ignores it.
-                let panning = (self.gestureRecognizers ?? []).contains { $0 is UIScreenEdgePanGestureRecognizer && ($0.state == .began || $0.state == .changed) }
-                guard !panning, self.closeDue.map({ CACurrentMediaTime() > $0 }) ?? true else {
+                guard !self.edgePanDrivesClose, self.closeDue.map({ CACurrentMediaTime() > $0 }) ?? true else {
                     return
                 }
                 self.manager.note("way back past its time: finished")

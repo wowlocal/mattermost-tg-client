@@ -944,6 +944,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
     /// DEBUG: a swipe down on the card, as the pan does it (`apps do=card-swipe`).
     func debugSwipe(fraction: CGFloat, release: Bool) {
         guard self.state == .open, let animator = self.makeCloseAnimator() else { return }
+        self.closeDue = nil
         animator.pauseAnimation()
         animator.fractionComplete = fraction
         if release {
