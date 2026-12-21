@@ -84,6 +84,8 @@ type cloudTask struct {
 	// PersonNote: what the person did before the page returned to the cloud ("The person had the page for 42s and
 	// tapped Done."), put before the move note of the first cloud result (docs/relay-cloud-first.md).
 	PersonNote string `json:"person_note,omitempty"`
+	// Lang: the conversation's language ("ru" or "en", from its commands' args.lang): the takeover note's.
+	Lang string `json:"lang,omitempty"`
 }
 
 func cloudTaskKey(user, bot, task string) string {
@@ -531,6 +533,7 @@ func (p *Plugin) noteTask(rec *commandRecord, cmd *newCommand) string {
 		set(&t.Root, rec.RootID)
 		set(&t.Title, rec.TaskTitle)
 		set(&t.BotName, botName)
+		set(&t.Lang, rec.Lang)
 		if rec.opens && (t.Site != rec.Site || t.URL != rec.openURL) {
 			t.Site, t.URL, changed = rec.Site, trimRunes(rec.openURL, 2048), true
 		}

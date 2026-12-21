@@ -817,7 +817,7 @@ func (p *Plugin) handleResult(w http.ResponseWriter, r *http.Request, actor, id,
 // afterResult: what a stored result causes once: the eval note, and a closed browser frees the chat's binding.
 func (p *Plugin) afterResult(rec *commandRecord, body []byte) {
 	if rec.Action == "eval" && p.config().postEvalNotes() {
-		if note := evalNote(rec.EvalLines, body); note != "" {
+		if note := evalNote(rec.EvalLines, body, rec.Lang); note != "" {
 			if _, err := p.createNote(rec.Bot, rec.Channel, rec.RootID, note); err != nil {
 				p.API.LogWarn("relay browser: eval note not posted", "error", err.Error())
 			}

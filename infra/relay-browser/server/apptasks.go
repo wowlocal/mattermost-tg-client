@@ -647,7 +647,26 @@ func appLabel(app *appRecord) string {
 	return app.Name
 }
 
+// taskLang: the task's language, from its own words (the app writes its title and steps in the person's language):
+// "ru" with Cyrillic letters, else "en" (vitalik review 2026-12-21: "Task from …, started by …, Status: ⚠️ Failed" on a
+// Russian task).
+func taskLang(t *appTaskRecord) string {
+	if hasCyrillic(t.Title + " " + t.Instructions) {
+		return "ru"
+	}
+	return "en"
+}
+
 func paymentLine(t *appTaskRecord, app *appRecord) string {
+	if taskLang(t) == "ru" {
+		switch {
+		case t.Confirm == confirmNone:
+			return "автоматически: без остановки перед оплатой (вы разрешили это для " + appLabel(app) + ")"
+		case t.ConfirmRequested == confirmNone:
+			return "остановлюсь перед оплатой и передам вам страницу (автопокупки для " + appLabel(app) + " выключены)"
+		}
+		return "остановлюсь перед оплатой и передам вам страницу"
+	}
 	if t.Confirm == confirmNone {
 		return "automatic: no stop before paying (you allowed it for " + appLabel(app) + ")"
 	}
@@ -662,29 +681,76 @@ var taskStateLine = map[string]string{
 	taskDone: "✅ Done", taskFailed: "⚠️ Failed", taskCancelled: "⛔ Cancelled",
 }
 
+var taskStateLineRu = map[string]string{
+	taskStarting: "⏳ Запускаю", taskQueued: "⏳ Запускаю", taskRunning: "🔄 В работе", taskNeedsYou: "🙋 Нужны вы",
+	taskDone: "✅ Готово", taskFailed: "⚠️ Не получилось", taskCancelled: "⛔ Отменено",
+}
+
+// taskErrorRu: the plugin's own error texts in Russian (a bot's error, in its own words, stays as written).
+var taskErrorRu = map[string]string{
+	"You stopped the agent": "вы остановили агента",
+}
+
+// taskStopped: the error of a task the person stopped while the agent was working.
+const taskStopped = "You stopped the agent"
+
 // taskCard: the topic's root post (the bot's), edited as the task moves.
 func (p *Plugin) taskCard(t *appTaskRecord, app *appRecord) string {
+	ru := taskLang(t) == "ru"
 	var b strings.Builder
 	fmt.Fprintf(&b, "**%s**\n", t.Title)
-	fmt.Fprintf(&b, "Task from %s, started by %s\n", appLabel(app), p.personName(t.User))
-	fmt.Fprintf(&b, "Start: %s\n", t.URL)
-	fmt.Fprintf(&b, "Payment: %s\n", paymentLine(t, app))
+	if ru {
+		fmt.Fprintf(&b, "Задача из %s, запустил(а) %s\n", appLabel(app), p.personName(t.User))
+		fmt.Fprintf(&b, "Начало: %s\n", t.URL)
+		fmt.Fprintf(&b, "Оплата: %s\n", paymentLine(t, app))
+	} else {
+		fmt.Fprintf(&b, "Task from %s, started by %s\n", appLabel(app), p.personName(t.User))
+		fmt.Fprintf(&b, "Start: %s\n", t.URL)
+		fmt.Fprintf(&b, "Payment: %s\n", paymentLine(t, app))
+	}
 	status := taskStateLine[t.State]
+	if ru {
+		status = taskStateLineRu[t.State]
+	}
 	switch {
 	case t.State == taskDone && len(t.Result) > 0:
 		status += ": " + resultSummary(t.Result)
 		if t.Confirm == confirmBeforePayment && !t.NeededYou {
-			status += " (finished without stopping at a payment step)"
+			if ru {
+				status += " (без остановки перед оплатой)"
+			} else {
+				status += " (finished without stopping at a payment step)"
+			}
 		}
 	case (t.State == taskFailed) && t.Error != "":
-		status += ": " + t.Error
+		status += ": " + taskErrorText(t)
 	case t.State == taskCancelled && t.CancelledBy != "":
-		status += " by " + p.personName(t.CancelledBy)
+		if ru {
+			status += ": " + p.personName(t.CancelledBy)
+		} else {
+			status += " by " + p.personName(t.CancelledBy)
+		}
+		if t.Progress != "" {
+			status += " (" + t.Progress + ")"
+		}
 	case t.Progress != "" && !t.terminal():
 		status += ": " + t.Progress
 	}
-	fmt.Fprintf(&b, "Status: %s", status)
+	if ru {
+		fmt.Fprintf(&b, "Статус: %s", status)
+	} else {
+		fmt.Fprintf(&b, "Status: %s", status)
+	}
 	return b.String()
+}
+
+func taskErrorText(t *appTaskRecord) string {
+	if taskLang(t) == "ru" {
+		if text, ok := taskErrorRu[t.Error]; ok {
+			return text
+		}
+	}
+	return t.Error
 }
 
 // resultSummary: a result object as one short line ("order_id A-1042 · total €24.90").
@@ -716,6 +782,9 @@ func resultSummary(raw json.RawMessage) string {
 
 // taskStartMessage: the person's start post, the brief in their words: what they asked the bot to do.
 func (p *Plugin) taskStartMessage(t *appTaskRecord, app *appRecord) string {
+	if taskLang(t) == "ru" {
+		return p.taskStartMessageRu(t, app)
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "▶️ %s (from my app %s)\n\n", t.Title, appLabel(app))
 	fmt.Fprintf(&b, "**Start at** %s\n\n", t.URL)
@@ -728,6 +797,23 @@ func (p *Plugin) taskStartMessage(t *appTaskRecord, app *appRecord) string {
 		b.WriteString("\n**Payment** Go ahead and pay: I allowed automatic purchases for this app.")
 	} else {
 		b.WriteString("\n**Payment** Stop before the final pay or order button and hand me the page; I'll confirm it myself.")
+	}
+	return b.String()
+}
+
+func (p *Plugin) taskStartMessageRu(t *appTaskRecord, app *appRecord) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "▶️ %s (из моего приложения %s)\n\n", t.Title, appLabel(app))
+	fmt.Fprintf(&b, "**Начало** %s\n\n", t.URL)
+	fmt.Fprintf(&b, "**Шаги**\n%s\n\n", t.Instructions)
+	fmt.Fprintf(&b, "**Готово, когда** %s\n", t.Success)
+	if len(t.Data) > 0 {
+		fmt.Fprintf(&b, "\n**Данные**\n```json\n%s\n```\n", prettyJSON(t.Data))
+	}
+	if t.Confirm == confirmNone {
+		b.WriteString("\n**Оплата** Плати сам: я разрешил автопокупки для этого приложения.")
+	} else {
+		b.WriteString("\n**Оплата** Остановись перед последней кнопкой оплаты или заказа и передай мне страницу: подтвержу сам.")
 	}
 	return b.String()
 }
@@ -937,7 +1023,11 @@ func (p *Plugin) handleCancelAppTask(w http.ResponseWriter, actor, id string) {
 		p.taskChanged(got, true)
 		p.refreshTaskCard(got, true)
 		if got.Root != "" {
-			_, _ = p.createNote(got.Bot, got.Channel, got.Root, "⛔ "+p.personName(actor)+" cancelled the task.")
+			note := "⛔ " + p.personName(actor) + " cancelled the task."
+			if taskLang(got) == "ru" {
+				note = "⛔ " + p.personName(actor) + " отменяет задачу."
+			}
+			_, _ = p.createNote(got.Bot, got.Channel, got.Root, note)
 		}
 		p.tellTaskCancelled(got)
 	}
@@ -1224,14 +1314,21 @@ func (p *Plugin) postTaskOutcome(t *appTaskRecord) {
 		return
 	}
 	var text string
+	ru := taskLang(t) == "ru"
 	switch t.State {
 	case taskDone:
 		text = "✅ Done"
+		if ru {
+			text = "✅ Готово"
+		}
 		if len(t.Result) > 0 {
 			text += ": " + resultSummary(t.Result)
 		}
 	case taskFailed:
 		text = "⚠️ Failed: " + t.Error
+		if ru {
+			text = "⚠️ Не получилось: " + taskErrorText(t)
+		}
 	default:
 		return
 	}
@@ -1372,8 +1469,19 @@ func (p *Plugin) appTaskHandOver(h *handOverRecord, result map[string]any) {
 				r.Progress = "You have the page"
 			}
 			r.Steps = appendStep(r.Steps, appTaskStep{At: now, Text: "Needs you: " + r.Progress})
+		case h.State == "stopped" && r.State == taskNeedsYou && r.Handover == h.ID:
+			// Stopped while the page was theirs (the agent had handed it over, at a payment step for one): they took
+			// it from there, which is no failure of the task (vitalik review 2026-12-21: «⚠️ Failed: You stopped the
+			// agent» on a top-up handed over at the payment page). Cancelled by them, with where it was.
+			r.State, r.Ended, r.Handover, r.CancelledBy = taskCancelled, now, "", r.User
+			if taskLang(r) == "ru" {
+				r.Progress = "страница была у вас"
+			} else {
+				r.Progress = "the page was yours"
+			}
+			r.Steps = appendStep(r.Steps, appTaskStep{At: now, Text: "Stopped while the page was the person's"})
 		case h.State == "stopped":
-			r.State, r.Error, r.Ended, r.Handover = taskFailed, "You stopped the agent", now, ""
+			r.State, r.Error, r.Ended, r.Handover = taskFailed, taskStopped, now, ""
 			r.Steps = appendStep(r.Steps, appTaskStep{At: now, Text: "Stopped"})
 		case r.Handover == h.ID || r.State == taskNeedsYou:
 			r.State, r.Handover = taskRunning, ""

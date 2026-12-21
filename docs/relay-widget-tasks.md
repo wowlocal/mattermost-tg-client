@@ -118,8 +118,8 @@ the title as a slug) and may name an `into` data key for its result. The plugin 
 | `<name>.progress` | a heartbeat while the bot works (its commands or progress lines), at most every 5 minutes | `{task_id, title, progress}` |
 | `<name>.needs_you` | a hand-over or Take over in its topic, or the bot ended a turn waiting on an answer | `{task_id, title, what}` |
 | `<name>.done` | the bot reported done | `{task_id, title, …result}` (the result is also in `data[into]`) |
-| `<name>.failed` | the bot reported failed, the person stopped the agent, or the liveness rule | `{task_id, title, error}` |
-| `<name>.cancelled` | the person cancelled it | `{task_id, title}` |
+| `<name>.failed` | the bot reported failed, the person stopped the agent while it worked, or the liveness rule | `{task_id, title, error}` |
+| `<name>.cancelled` | the person cancelled it, or stopped the agent while the page was handed to them (server plugin 0.23.1) | `{task_id, title}` |
 
 Each event's id is `<task id>:<record version>` (`<task id>:p:<ms>` for progress; a repeat is never appended twice),
 every event gets the log's next `seq`, and the same lifecycle event is never appended twice in a row for one task.
@@ -190,7 +190,9 @@ plugin → WS custom_org.relaychat.browser_app_task {id, app_id, state, version}
   the first command and records the task's page id (`page_task`, for `open`); names the site as progress on `open` /
   `navigate` ("On shop.example"); keeps the hand_over's message (`asked`). A hand-over stored from a result in that
   topic makes it `needs_you` (the request as progress); its end makes it `running` again ("You gave the page back"),
-  or `failed` when the person stopped the agent. A command from an **ended** task's topic is refused (409
+  or `failed` when the person stopped the agent (`cancelled` in their name when they stopped it while the page was
+  theirs, e.g. at the payment step: server plugin 0.23.1, vitalik review 2026-12-21). A task whose title and steps are
+  Russian has its card, start message and outcome notes in Russian. A command from an **ended** task's topic is refused (409
   `task_ended`; `close`, `status`, `page_text` pass), so a cancel holds even when the bot forgot it.
 - **Liveness (settled when read, as app calls are):** `queued` for 2 minutes → `failed` ("The agent did not start"),
   `running` with no command or update for 15 minutes → `failed` ("The agent stopped reporting"), `needs_you` for a

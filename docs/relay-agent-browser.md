@@ -330,9 +330,12 @@ are skipped (`parseSites`). Empty means off: `POST /v1/commands` with `eval` ans
 `{"ok":false,"error":"eval_disabled"}` and nothing is published. The plugin also answers 400 `bad_args` without
 `code` or `purpose`, and 413 `code_too_large` over 32 KB. `PostEvalNotes` (bool, default true): after an eval result
 the plugin posts a note in the command's channel as the calling bot: "Ran 14 lines of JavaScript on
-localhost:3000 — allowed once" / "— allowed on this site" / "— always allowed", "Asked to run 1 line of JavaScript on localhost:3000 —
-not allowed" / "— refused, the site is not allowed for scripts". Only results with `approval` get a note (not
-`client_unavailable`, `timeout`, or a bot the person did not let use the browser).
+localhost:3000 — allowed once" / "— allowed on this site", "Asked to run 1 line of JavaScript on localhost:3000 —
+not allowed" / "— refused, the site is not allowed for scripts"; in a Russian conversation (the command's
+`args.lang`) «JavaScript на localhost:3000 (14 строк) — разрешено один раз» and so on. Only results with `approval`
+get a note (not `client_unavailable`, `timeout`, or a bot the person did not let use the browser), and since server
+plugin 0.23.1 not a run of a bot the person always allows (`trusted`): they chose not to be asked, and those notes
+were most of the chat (vitalik review 2026-12-21).
 
 Args: `code` (the body of an async function: `await` and `return` work; at most 32 KB), `purpose` (one line, required;
 the person reads it), `world` (`isolated`, the default: the content world `relay-agent`, which shares the DOM but not

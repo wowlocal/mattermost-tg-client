@@ -414,7 +414,7 @@ func TestEvalRoundTripAndNote(t *testing.T) {
 			"Ran 1 line of JavaScript on a.example.com — allowed on this site"},
 		{"trusted", configuration{EvalAllowedSites: "*"},
 			`{"ok":true,"origin":"https://shop.example.org","lines":3,"approval":"trusted"}`,
-			"Ran 3 lines of JavaScript on shop.example.org — always allowed"},
+			""}, // always allowed: no note (vitalik review 2026-12-21)
 		{"denied, lines from the code", configuration{EvalAllowedSites: "localhost:3000"},
 			`{"ok":false,"error":"denied","origin":"http://localhost:3000","approval":"denied"}`,
 			"Asked to run 2 lines of JavaScript on localhost:3000 — not allowed"},
@@ -495,5 +495,24 @@ func TestAllowlistOnlyOnEval(t *testing.T) {
 	}
 	if len(api.posts) != 0 {
 		t.Fatalf("posted a note for navigate")
+	}
+}
+
+// The eval note in a Russian conversation, and none for a bot the person always allows.
+func TestEvalNoteLanguage(t *testing.T) {
+	for _, tc := range []struct {
+		result, lang, want string
+	}{
+		{`{"origin":"https://www.ozon.ru","lines":1,"approval":"once"}`, "ru", "JavaScript на www.ozon.ru (1 строка) — разрешено один раз"},
+		{`{"origin":"https://a.ru","lines":3,"approval":"site"}`, "ru", "JavaScript на a.ru (3 строки) — разрешено на этом сайте"},
+		{`{"origin":"https://a.ru","lines":12,"approval":"denied"}`, "ru", "JavaScript на a.ru (12 строк) — не разрешено"},
+		{`{"origin":"https://a.ru","lines":21,"approval":"refused"}`, "ru", "JavaScript на a.ru (21 строка) — отказ: на этом сайте скрипты запрещены"},
+		{`{"origin":"https://www.ozon.ru","lines":1,"approval":"trusted"}`, "ru", ""},
+		{`{"origin":"https://www.ozon.ru","lines":1,"approval":"trusted"}`, "", ""},
+		{`{"origin":"https://a.example","lines":2,"approval":"once"}`, "", "Ran 2 lines of JavaScript on a.example — allowed once"},
+	} {
+		if got := evalNote(1, json.RawMessage(tc.result), tc.lang); got != tc.want {
+			t.Errorf("%s %s: %q, want %q", tc.result, tc.lang, got, tc.want)
+		}
 	}
 }

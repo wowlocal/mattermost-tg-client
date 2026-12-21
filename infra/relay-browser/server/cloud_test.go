@@ -1771,3 +1771,43 @@ func TestCloudStoredGrantRidesPluginCommits(t *testing.T) {
 		t.Fatal("grant kept after the bot left the list")
 	}
 }
+
+// The takeover note in a Russian conversation goes into the task's thread, and a bot says it once per half hour for a
+// site however often the phone goes to the background (vitalik review 2026-12-21: twelve top-level notes in English).
+func TestCloudTakeoverNoteRussianInThreadOnce(t *testing.T) {
+	api, p, _ := cloudSetup(t)
+	root := strings.Repeat("r", 26)
+	p.updateCloudTask(personID, botID, "t1", func(ct *cloudTask) bool {
+		ct.Channel, ct.Root, ct.Lang, ct.BotName = channelID, root, "ru", "Виталик"
+		return true
+	})
+	route := &cloudRoute{User: personID, Site: "ozon.ru", Tasks: []routeTask{p.routeTaskFor(personID, botID, "t1", "", "")}}
+	p.takeoverNotes(route)
+	p.takeoverNotes(route) // the phone went to the background again
+	api.mu.Lock()
+	posts := append([]*model.Post{}, api.posts...)
+	api.mu.Unlock()
+	if len(posts) != 1 {
+		t.Fatalf("notes %d", len(posts))
+	}
+	if posts[0].Message != "Виталик продолжает в облаке на ozon.ru. Остановить: «Стоп» в Relay или /stop." || posts[0].RootId != root {
+		t.Fatalf("note %q in %q", posts[0].Message, posts[0].RootId)
+	}
+	// Another site is another note; English without a language.
+	p.updateCloudTask(personID, botID, "t2", func(ct *cloudTask) bool { ct.BotName = "Vitalik"; return true })
+	p.takeoverNotes(&cloudRoute{User: personID, Site: "example.com", Tasks: []routeTask{p.routeTaskFor(personID, botID, "t2", "", "")}})
+	if got := api.postMessages(); len(got) != 2 || got[1] != "Vitalik continues in the cloud on example.com. To stop it, tap Stop in Relay or send /stop." {
+		t.Fatalf("second note %q", got)
+	}
+}
+
+// A command's language is kept on its cloud task (the takeover note's).
+func TestCloudTaskKeepsTheLanguage(t *testing.T) {
+	_, p, _ := cloudSetup(t)
+	args := nav("example.com")
+	args["lang"] = "ru"
+	cloudCmd(p, cid(1), "navigate", "t1", args, 5000)
+	if ct := p.readCloudTask(personID, botID, "t1"); ct == nil || ct.Lang != "ru" {
+		t.Fatalf("task %+v", ct)
+	}
+}

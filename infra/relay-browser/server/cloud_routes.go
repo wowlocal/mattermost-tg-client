@@ -56,6 +56,7 @@ type routeTask struct {
 	Handover      *routeHandover `json:"handover"`
 	LastCommandAt int64          `json:"last_command_at,omitempty"`
 	Eval          *routeEval     `json:"eval,omitempty"`
+	Lang          string         `json:"lang,omitempty"`
 }
 
 type cloudRoute struct {
@@ -384,8 +385,15 @@ func (p *Plugin) clearRouteHandOver(user, id string) {
 	}
 }
 
-// takeoverNotes: "<bot> continues in the cloud on <site>" in each bot's DM with the person, once per takeover (only
-// the request that moved the route to cloud gets here).
+// takeoverNoteEvery: a bot's takeover note for one site at most this often. The phone goes to the background many
+// times during one task, and each time the page moved to the cloud (vitalik review 2026-12-21: twelve notes in two
+// orders, each a new top-level message).
+const takeoverNoteEvery = 30 * time.Minute
+
+// takeoverNotes: "<bot> continues in the cloud on <site>" for each bot with a task on the route, once per takeover
+// (only the request that moved the route to cloud gets here) and at most once per takeoverNoteEvery for the bot and
+// the site, in the conversation's language. It goes into the task's thread when the plugin knows it (a reply there
+// pushes like a DM), else into the bot's DM with the person.
 func (p *Plugin) takeoverNotes(r *cloudRoute) {
 	done := map[string]bool{}
 	for _, t := range r.Tasks {
@@ -393,12 +401,29 @@ func (p *Plugin) takeoverNotes(r *cloudRoute) {
 			continue
 		}
 		done[t.Bot] = true
+		if ok, err := p.kvSet(hashedKey("cloudnote:"+r.User+":"+t.Bot+":", r.Site), nil, []byte("1"), takeoverNoteEvery); err != nil || !ok {
+			continue // told within the last half hour (or the store is down: a missed note beats a stream of them)
+		}
 		name := t.BotName
 		if name == "" {
 			name = p.personName(t.Bot)
 		}
-		p.cloudDM(t.Bot, r.User, fmt.Sprintf("%s continues in the cloud on %s. To stop it, tap Stop in Relay or send /stop.", name, r.Site))
+		text := takeoverNoteText(name, r.Site, t.Lang)
+		if t.Channel != "" && t.Root != "" {
+			if _, appErr := p.createNote(t.Bot, t.Channel, t.Root, text); appErr != nil {
+				p.API.LogWarn("relay browser: cloud note not posted", "error", appErr.Error())
+			}
+			continue
+		}
+		p.cloudDM(t.Bot, r.User, text)
 	}
+}
+
+func takeoverNoteText(name, site, lang string) string {
+	if lang == "ru" {
+		return fmt.Sprintf("%s продолжает в облаке на %s. Остановить: «Стоп» в Relay или /stop.", name, site)
+	}
+	return fmt.Sprintf("%s continues in the cloud on %s. To stop it, tap Stop in Relay or send /stop.", name, site)
 }
 
 // cloudDM posts a note as the bot in its direct channel with the person (Mattermost's push reaches a suspended phone).
@@ -417,7 +442,7 @@ func (p *Plugin) cloudDM(bot, user, message string) {
 func (p *Plugin) routeTaskFor(user, bot, task, title, url string) routeTask {
 	rt := routeTask{Bot: bot, Task: task, Title: title, URL: url}
 	if t := p.readCloudTask(user, bot, task); t != nil {
-		rt.Channel, rt.Root, rt.BotName = t.Channel, t.Root, t.BotName
+		rt.Channel, rt.Root, rt.BotName, rt.Lang = t.Channel, t.Root, t.BotName, t.Lang
 		if rt.Title == "" {
 			rt.Title = t.Title
 		}
