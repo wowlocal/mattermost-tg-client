@@ -1,13 +1,36 @@
 {
  "language-list.rc-fresh.light.en": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-183159-ruf4c-142b"
+   "at": "2026-12-21T05:05:03",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261221-042938-gate-ruf4"
   },
-  "png": "d68289718ba5db916f804ee181585cf3b48d1ef49dd6944e06498ce61c34784d",
-  "tree": []
+  "png": "7a54e8b24fec27c320f667c2fa3af1fd114fb79bc02dff2a3f2226146ea47cca",
+  "tree": [
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
  },
  "login-server.rc-fresh.light.en": {
   "approved": {
