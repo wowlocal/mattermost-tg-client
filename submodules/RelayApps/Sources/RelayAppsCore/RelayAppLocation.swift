@@ -63,7 +63,7 @@ public final class RelayAppLocation: NSObject, CLLocationManagerDelegate {
             }
         }
 
-        var message: String {
+        public var message: String {
             switch self {
             case .denied:
                 return "User denied Geolocation"
