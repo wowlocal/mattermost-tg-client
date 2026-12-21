@@ -135,8 +135,14 @@ enum PostConverter {
             }
         }
         if post.editAt > 0 {
-            // A progress post is edited all the time: that is how it shows the steps, not an edit to mark.
-            commonAttributes.append(EditedMessageAttribute(date: mmSeconds(post.editAt), isHidden: progress != nil))
+            // A progress post is edited all the time: that is how it shows the steps, not an edit to mark. A bot's widget
+            // card is updated the same way (its caption patched on a tap, GENU-210): Telegram shows no «edited» there.
+            var hasWidgetProps = false
+            if let value = post.props[RelayWidgetProps.propsKey], value != .null {
+                hasWidgetProps = true
+            }
+            let hidden = EditedMark.isHidden(isBotAuthor: forwarded == nil && context.isBot(post.userId), hasProgress: progress != nil, hasWidgetProps: hasWidgetProps)
+            commonAttributes.append(EditedMessageAttribute(date: mmSeconds(post.editAt), isHidden: hidden))
         }
 
         // The primary message's extras: reply count, reactions, pinned flag.
