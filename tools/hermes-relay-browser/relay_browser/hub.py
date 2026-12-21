@@ -32,6 +32,7 @@ import time
 import urllib.parse
 
 from . import PLUGIN_ROOT, _credentials, _request, _schema, _target
+from . import links
 
 TOOLSET = "relay_apps"
 
@@ -98,7 +99,9 @@ HUB_GUIDANCE = (
     "so end the bottom line 30 px from the right. If a write answers muted: "
     "the person muted your Hub widgets (stored, not shown): do not post more or mention it unless they ask. "
     "removed_by_person: they removed that widget; do not bring it back unless they ask for it again (then "
-    "after_removal: true). A tap opens link: your chat (default), {post}, {app, path?} or {url}. To look at it, "
+    "after_removal: true). A tap opens link: your chat (default), {post}, {app, path?} or {url} (a web page opens in "
+    "Relay's own browser; add open: 'external' only when the person asked for their browser, open: 'app' for a deep "
+    "link into an installed app). To look at it, "
     "relay_widget_snapshot(hub=<slug>); never open anything on the phone to check it. "
     "Keep it true: update the same tile from verified status (the CI, the tracker, the person), never from your own "
     "estimate (an ETA that passed is not completion); while the template still fits, relay_hub_update its fields, and "
@@ -318,25 +321,42 @@ def parse_sizes(value) -> tuple[list | None, str | None]:
 
 
 def parse_link(value) -> tuple[dict | None, str | None]:
-    """{chat: true} | {post} | {app, path?} | {url}; also "chat", an http(s) URL, "post:<id>", "app:<id>[/path]"."""
+    """{chat: true} | {post} | {app, path?} | {url, open?}; also "chat", a URL, "post:<id>", "app:<id>[/path]".
+
+    open (links.py): in_app (default, Relay's browser), external (the system browser) or app (a deep link into another
+    app). An https URL with external or app also carries it in its fragment, for a server plugin before 0.23; a URL
+    that is not http(s) (tel:, mailto:, an app's scheme) opens in its app."""
     if value in (None, ""):
         return None, None
     value = _json_arg(value)
     if isinstance(value, dict):
         out = {k: value[k] for k in ("chat", "post", "app", "path", "url") if value.get(k) not in (None, "", False)}
+        mode, problem = links.parse_open(value.get("open"))
+        if problem:
+            return None, f"link.{problem}"
+        if mode and "url" not in out:
+            return None, "link.open goes with link.url"
+        if "url" in out:
+            url, mode, problem = links.card_link_url(str(out["url"]), mode)
+            if problem:
+                return None, problem
+            out["url"] = url
+            if mode and mode != links.DEFAULT_OPEN:
+                out["open"] = mode
         return out or {"chat": True}, None
     text = str(value).strip()
     if text.lower() in ("chat", "dm", "this chat"):
         return {"chat": True}, None
-    if re.match(r"^https?://", text, re.I):
-        return {"url": text}, None
     kind, _, rest = text.partition(":")
     if kind == "post" and rest:
         return {"post": rest.strip()}, None
-    if kind == "app" and rest:
+    if kind == "app" and rest and not rest.startswith("//"):
         app, slash, path = rest.strip().partition("/")
         return ({"app": app, "path": "/" + path} if slash else {"app": app}), None
-    return None, "link is chat (default), an http(s) URL, post:<post id>, app:<app id>[/path], or {chat|post|app,path|url}"
+    if links.scheme(text):
+        return parse_link({"url": text})
+    return None, ("link is chat (default), a URL, post:<post id>, app:<app id>[/path], or "
+                  "{chat|post|app,path|url, open?}")
 
 
 # The card's visual (server plugin 0.16.4): a chart drawn on the device from these templates' fields.
@@ -1164,6 +1184,8 @@ def relay_hub_list(args: dict | None = None, **_kw):
         item = {k: w[k] for k in ("slug", "title", "template", "size", "sizes", "link", "data_rev", "html_rev",
                                   "updated_at", "expires_at", "stale_after", "visual", "live", "checked_at")
                 if w.get(k) not in (None, "", [])}
+        if item.get("link"):
+            item["link"] = links.strip_for_report(item["link"])
         if w.get("live"):
             item["checked"] = f"checked {_ago(w['checked_at'])}" if w.get("checked_at") else "not checked by a phone yet"
         if w.get("template"):
@@ -1190,7 +1212,7 @@ _COMMON = {
     "title": {"type": "string", "description": "What the widget is about, short (at most 60 characters)."},
     "size": {"type": "string", "enum": list(SIZES), "description": "s = half width × 96 pt (default; list: m), m = full width × 96 pt"},
     "sizes": {"type": "array", "items": {"type": "string", "enum": list(SIZES)}, "description": "The sizes the person may switch it to (default both)"},
-    "link": {"type": ["object", "string"], "description": "What a tap opens: \"chat\" (your chat with them, default), an https URL, \"post:<post id>\", \"app:<app id>[/path]\", or {chat|post|app,path|url}"},
+    "link": {"type": ["object", "string"], "description": "What a tap opens: \"chat\" (your chat with them, default), an https URL (in Relay's own browser), \"post:<post id>\", \"app:<app id>[/path]\", or {chat|post|app,path|url, open}: open in_app (default) | external (the system browser, only when the person asked) | app (a deep link into an installed app: an https universal link, or an app's own scheme like spotify:)"},
     "visual": {"type": ["object", "string", "null"], "description": "Optional picture at the card's left: {\"icon\": \"📦\"} (one emoji: the topic at a glance), or {\"chart\": \"spark\"} (stat fields.spark), {\"chart\": \"ring\"} (progress percent, or a stat in %), {\"chart\": \"bars\"} (stat spark or a list's numeric rows), drawn in the tone's colour; shorthand \"ring\" / \"📦\". Leave it out when the value says it all; null or \"none\" drops it (update). Server plugin 0.16.4."},
     "expires_in": {"type": ["integer", "string"], "description": "Seconds (or 30m, 6h, 2d) until it disappears by itself: give every widget an end that is not removed when its topic is over"},
     "stale_after": {"type": ["integer", "string"], "description": "Seconds (or 15m, 1h) without an update after which the tile dims (it shows the data may be old)"},

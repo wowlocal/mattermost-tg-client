@@ -56,7 +56,9 @@ it is ambiguous). Numbers are written in full (1240, 2.5). There is no `chart` o
 
 `visual` (optional): `{"icon": "📦"}` (one emoji, the topic at a glance), or `{"chart": "spark" | "ring" | "bars"}`
 from a stat's spark, a progress percent or a list's numbers. `link`: what a tap opens (your chat by default, a post,
-an app path, a URL).
+an app path, a URL). A URL opens in Relay's own browser; `{url, open: "external"}` (the person asked for their
+browser) or `{url, open: "app"}` (a deep link into an installed app, also `tel:` or an app's scheme) opts out
+(inline-widgets.md §9).
 
 ## Write for each size
 

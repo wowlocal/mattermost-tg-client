@@ -254,7 +254,10 @@ func commandEvent(cmd *newCommand, rec *commandRecord) map[string]any {
 // PUT /v1/hub/widgets/{bot}/{slug}/live (plugin 0.16.6, docs/relay-hub-live.md).
 var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face", "app_tasks", "app_browse_debug", "app_log", "snapshot_browse", "hub_visual", "hub_live", "home_widgets",
 	// cloud-first (plugin 0.22.0, docs/relay-cloud-first.md): pages open in the cloud; hand_over takes done_url; take_back
-	"cloud_first", "handover_done_url"}
+	"cloud_first", "handover_done_url",
+	// link open modes (plugin 0.23.0, docs/relay-inline-widgets.md "Links"): a Hub / Home card link keeps open and takes
+	// an app's scheme
+	"link_open"}
 
 // featureFor names the device feature an action needs (docs/relay-widget-snapshot.md): a device whose ack does not
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's

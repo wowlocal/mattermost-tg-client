@@ -35,6 +35,7 @@ from decimal import Decimal
 
 from . import PLUGIN_ROOT, _credentials, _request, _schema, _target
 from . import hub
+from . import links
 
 TOOLSET = "relay_apps"
 
@@ -522,6 +523,8 @@ def _card(widget: dict) -> dict:
     fields = widget.get("fields") if isinstance(widget.get("fields"), dict) else {}
     out = {k: widget[k] for k in ("slug", "title", "template", "visual", "link", "live", "stale_after", "expires_at",
                                   "data_rev") if widget.get(k) not in (None, "", [])}
+    if out.get("link"):
+        out["link"] = links.strip_for_report(out["link"])
     out["line"] = home_line(template, fields)
     out["fields"] = fields
     if widget.get("updated_at"):
@@ -690,7 +693,7 @@ _FIELDS = {"type": ["object", "string"], "description": (
 _COMMON = {
     "slug": {"type": "string", "description": "The card's id, one per topic (a-z, 0-9, -; e.g. parcel, meeting, pickleball, weather). Posting the same slug replaces it."},
     "title": {"type": "string", "description": "What the widget is about, short (<= 60 characters; about 18 show whole on a small widget). The person picks it by this name in the widget gallery."},
-    "link": {"type": ["object", "string"], "description": "What a tap on the widget opens: \"chat\" (your chat with them, default), an https URL, \"post:<post id>\", \"app:<app id>[/path]\""},
+    "link": {"type": ["object", "string"], "description": "What a tap on the widget opens: \"chat\" (your chat with them, default), an https URL (in Relay's own browser), \"post:<post id>\", \"app:<app id>[/path]\", or {url, open}: open in_app (default) | external (the system browser, only when the person asked) | app (a deep link into an installed app)"},
     "visual": {"type": ["object", "string", "null"], "description": "Optional picture beside the title: {\"icon\": \"📦\"} (one emoji), or {\"chart\": \"spark\" | \"ring\" | \"bars\"} drawn from a stat's spark, a progress percent or a list's numbers; null or \"none\" drops it."},
     "stale_after": {"type": ["integer", "string"], "description": "Seconds (or 30m, 2h) without an update after which the widget shows its time in the warning colour"},
     "expires_in": {"type": ["integer", "string"], "description": "Seconds (or 6h, 2d) until it ends by itself (default: none; a Home Screen widget stays until removed)"},

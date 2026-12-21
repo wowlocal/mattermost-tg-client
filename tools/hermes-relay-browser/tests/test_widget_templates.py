@@ -177,7 +177,7 @@ class ValidationTests(unittest.TestCase):
         self.assertTrue(errors_of("annotated", {"rows": [[{"label": "a"}]]}))
         self.assertTrue(any("divide" in e or "above 1" in e for e in errors_of(
             "annotated", {"image": "data:image/png;base64,AA", "callouts": [{"x": 0.5, "y": 40, "label": "x"}]})))
-        self.assertTrue(any("https:// only" in e for e in errors_of(
+        self.assertTrue(any("an https:// URL" in e for e in errors_of(
             "details", {"title": "x", "link": {"label": "Open", "url": "javascript:alert(1)"}})))
         self.assertTrue(any("file line numbers 128..130" in e for e in errors_of(
             "code", {"code": "a\nb\nc", "start_line": 128, "highlight": [2]})))
@@ -686,7 +686,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(ctx.tools["relay_widget_template"].schema["parameters"]["properties"]["name"]["enum"],
                          list(T.TEMPLATES))
         manifest = (PLUGIN_DIR / "plugin.yaml").read_text()
-        self.assertIn("version: 0.31.3", manifest)
+        self.assertIn("version: 0.32.0", manifest)
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())

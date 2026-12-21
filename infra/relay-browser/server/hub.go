@@ -88,13 +88,21 @@ var (
 )
 
 // hubLink: what a tap on the tile opens; exactly one of chat (the bot's DM, the default), post, app (+path), url.
+// Open (plugin 0.23.0, feature link_open) says how a url opens on the device: in_app (Relay's browser, also when
+// absent), external (the system browser) or app (a deep link into another app); a url that is not http(s) (tel:,
+// mailto:, an app's own scheme) always opens in its app (docs/relay-inline-widgets.md, "Links").
 type hubLink struct {
 	Chat bool   `json:"chat,omitempty"`
 	Post string `json:"post,omitempty"`
 	App  string `json:"app,omitempty"`
 	Path string `json:"path,omitempty"`
 	URL  string `json:"url,omitempty"`
+	Open string `json:"open,omitempty"`
 }
+
+// hubLinkSchemesRefused: what a card's link may never open (code or local data in the client).
+var hubLinkSchemesRefused = map[string]bool{"javascript": true, "data": true, "file": true, "about": true, "blob": true,
+	"vbscript": true, "content": true, "intent": true, "ftp": true, "ws": true, "wss": true}
 
 // hubMeta: a widget in the person's index (no html, no data). Visual: the card's leading picture (plugin 0.16.4,
 // feature hub_visual): {icon: <emoji>} or {chart: spark | bars | ring} drawn by the device from the template's fields;
@@ -917,10 +925,30 @@ func parseHubLink(raw json.RawMessage) (hubLink, string) {
 		return l, "link.app must be one of your apps' ids"
 	case l.Path != "" && (l.App == "" || len(l.Path) > 512):
 		return l, "link.path goes with link.app (at most 512 characters)"
+	case l.Open != "" && l.URL == "":
+		return l, "link.open goes with link.url"
+	case l.Open != "" && l.Open != "in_app" && l.Open != "external" && l.Open != "app":
+		return l, "link.open is in_app (default), external or app"
 	case l.URL != "":
 		u, err := url.Parse(l.URL)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(l.URL) > hubMaxURL {
-			return l, "link.url must be an http(s) address of at most 2048 characters"
+		if err != nil || len(l.URL) > hubMaxURL {
+			return l, "link.url must be an address of at most 2048 characters"
+		}
+		scheme := strings.ToLower(u.Scheme)
+		switch {
+		case scheme == "https" || scheme == "http":
+			if u.Host == "" {
+				return l, "link.url must be an http(s) address with a host"
+			}
+		case scheme == "" || hubLinkSchemesRefused[scheme]:
+			return l, "link.url must be an http(s) address, or tel:, mailto: or an app's scheme with open app"
+		case l.Open == "in_app" || l.Open == "external":
+			return l, "link.url: a " + scheme + ": link opens in its app, not a browser (open app, or leave it out)"
+		default:
+			l.Open = "app"
+		}
+		if l.Open == "in_app" {
+			l.Open = ""
 		}
 	}
 	return l, ""

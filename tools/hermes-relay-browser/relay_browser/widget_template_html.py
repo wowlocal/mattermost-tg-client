@@ -23,6 +23,7 @@ import textwrap
 # The shared look comes from the one design system (widget_design.py): tokens, colours, status marks, components.
 # Status colours mean status only (genui-principles VIS-2), and status is never shown by colour alone: a mark
 # (✓ ! ✕ + −) goes with it.
+from . import links  # noqa: E402
 from . import widget_design as D  # noqa: E402
 
 BASE_CSS = D.BASE_CSS
@@ -661,7 +662,9 @@ def render_details(data, words):
     body += footer(data)
     if data.get("link"):
         body += f"<button class=lk id=lk>{esc(data['link']['label'])}</button>"
-        script = ("var TW=window.TelegramWidget,U=" + js_json(data["link"]["url"])
+        # open: in_app (default) opens in Relay's browser; external / app ride in the URL's fragment (links.py).
+        url = links.with_marker(data["link"]["url"], data["link"].get("open"))
+        script = ("var TW=window.TelegramWidget,U=" + js_json(url)
                   + ";document.getElementById('lk').addEventListener('click',function(){TW&&TW.openLink&&"
                   "TW.openLink(U)});TW&&TW.ready()")
         return body, DET_CSS, script

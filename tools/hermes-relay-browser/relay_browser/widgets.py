@@ -31,6 +31,7 @@ import zlib
 from pathlib import Path
 
 from . import PLUGIN_ROOT, _credentials, _request, _run_v2, _schema, _secret, _session, _target
+from . import links
 
 TOOLSET = "relay_widgets"
 
@@ -83,7 +84,11 @@ TG_WIDGET_GUIDANCE = (
     "off, a forward), BUSY (one in flight), RATE_LIMITED, TIMEOUT (15 s), FAILED or INVALID_ANSWER: show a pending "
     "state and every failure. The result does not change the state (the edit arrives as the change events; return "
     "the new state in result if the widget needs it at once). Also TW.setResizeAnchor?.('bottom') for content that "
-    "grows at the bottom, TW.HapticFeedback.impactOccurred('light'), TW.openLink(url) / TW.copyText(text) on a tap, "
+    "grows at the bottom, TW.HapticFeedback.impactOccurred('light'), TW.copyText(text) on a tap, links on a tap: "
+    "TW.openLink(url) (https only) or an <a href> opens the page in Relay's own browser, the default; only when the "
+    "person asked for their browser or the link is a deep link into an app use relay.openLink(url, {open: "
+    "'external'}) (the system browser) or {open: 'app'} (an https universal link into the installed app, e.g. maps, "
+    "a store; Relay's browser when there is none): the tool adds that helper, and it works in Telegram too; "
     "localStorage (4 KB) for this viewer's own choices (which option they voted). Requests reach you only with "
     "allow_queries: true and a handler in queries: {mode: 'ask', instructions, accept} answers each tap with one fast "
     "model completion (no tools, no chat, a few seconds) that sees your instructions, the current state, the request "
@@ -421,7 +426,9 @@ def relay_widget_post(args: dict, **_kw):
         html, problem, source = _read_html(str(args["path"]))
         if problem:
             return json.dumps({"ok": False, "error": "bad_path", "detail": problem})
-    checked = precheck(html or "", args.get("caption") or "", width=args.get("width"), height=args.get("height"),
+    # relay.openLink(url, {open}) in the widget: the helper that carries open to Relay (links.py) goes in with it.
+    html, helper = links.add_open_link_helper(html or "")
+    checked = precheck(html, args.get("caption") or "", width=args.get("width"), height=args.get("height"),
                        public_data=args.get("public_data"), chat_data=args.get("chat_data"),
                        allow_queries=args.get("allow_queries"), queries=args.get("queries"))
     if checked["errors"]:
@@ -452,6 +459,8 @@ def relay_widget_post(args: dict, **_kw):
               "zlib_bytes": answer.get("zlib_bytes", checked["zlib_bytes"]), "warnings": warnings}
     if source:
         result["path"] = source
+    if helper:
+        result["link_helper"] = "added relay.openLink (it opens the link through TelegramWidget.openLink with its open mode)"
     result["thread"] = root_id or None  # the thread it went into (None: the chat itself)
     if "queries" in checked["fields"]:
         result["queries"] = checked["fields"]["queries"]["mode"]

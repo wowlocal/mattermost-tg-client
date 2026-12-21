@@ -544,3 +544,89 @@ Evals at 0.29.4 (`eval/v9-0.29.4-*`, sends re-run as `v10-0.29.4-sends` on the l
 - **Sends (v10):** 8/8. A yes sends; a change sends nothing; a tap on the replaced card sends nothing; «да» after the new card sends the new text; a 220-character message changed only at the end sends the new one; the multi-line message keeps its line breaks; Bob and Dave each get one; a 1522-character message is sent whole.
 
 offer-delivery now expects no offer, because a delivery the person typed has no live source.
+
+## 9. Links: Relay's browser by default (plugin 0.32.0, server plugin 0.23.0, 2026-12-21)
+
+The owner: «кнопки перехода по web ссылке из виджетов приоритезируют внешний браузер а не внутренний». Now every
+link a bot puts in a widget opens in **Relay's in-app browser**, the one the person browses with (their
+`BrowserScreen`, their sign-ins; never the agent's hidden page), as Telegram opens links in the app. Leaving Relay is
+an opt-in the bot states with `open`.
+
+### The API
+
+`open` is one of:
+
+| `open` | What happens |
+| --- | --- |
+| `in_app` (default; also missing or unknown) | Relay's in-app browser. A link into a signed-in Mattermost server opens its chat. The person's own Settings ▸ Open Links In still wins. |
+| `external` | The system browser (iOS: the default browser in iOS Settings; Android: the default browser app). |
+| `app` | A deep link: an https universal link / app link opens the app that claims it, else Relay's browser; an app's own scheme (`spotify:`) opens its app, else the "can't open" alert. |
+
+Links that are not http(s) (`tel:`, `mailto:`, `maps:`, an app's scheme) always go to the system, as in Telegram.
+`javascript:`, `data:`, `file:`, `about:`, `blob:`, `vbscript:`, `content:`, `intent:`, `ftp:`, `ws(s):` are refused.
+
+Where the bot says it:
+
+- **Templates:** `details` → `link: {label, url, open?}` (https only, at most 256 characters with the marker; the
+  runtime's limit). The GenUI `handoff` pattern is `details+link`, so it gets the same default.
+- **Custom widget HTML** (`relay_widget_post`): `TW.openLink(url)` and `<a href>` open in Relay's browser;
+  `relay.openLink(url, {open: 'external' | 'app'})` opts out. The tool adds the 260-byte helper before the first
+  `<script>` when the HTML calls `relay.openLink` (and does not define it); it is plain JS over `TW.openLink`, so the
+  widget still works in Telegram.
+- **Hub tiles and Home Screen widgets:** `link: {url, open?}` (also a bare URL string; `tel:+1…` or an app scheme
+  means `open: app`). The server plugin keeps `open` (0.23.0, feature `link_open`) and now takes non-web schemes for
+  `open: app`.
+- **Apps** (the Apps tab's web apps): a link out of the app (`<a href>`, `location`, `window.open`) opens in Relay's
+  browser; `relay.openLink(url, {open})` → `{ok}` from code.
+
+### How the mode travels
+
+Telegram's widget runtime passes only a URL to the client (`TelegramWidget.openLink(url)`, a tapped `<a href>`), and
+both runtimes are Telegram's (the iOS C++ runtime and Android's prebuilt QuickJS bundle), so the mode rides in the
+URL's **fragment**: `#relay-open=<mode>`, or `&relay-open=<mode>` at the end of a fragment the URL already has. The
+client strips the last fragment component when it starts with `relay-open=` (an unknown value is in-app, stripped
+too), shows the URL without it in the confirmation, and opens the plain URL: the site never sees it. A fragment is
+never sent to a server, so a client from before this, or Telegram itself, opens the page unchanged. In-app adds no
+marker, so every old widget (no marker) opens in Relay's browser.
+
+Hub and Home cards carry `open` in the link object; the bot plugin also marks an https URL with `external`/`app`, so
+a server plugin before 0.23 (which keeps only `url`) still delivers the mode. The iOS client folds `open` into the
+URL's marker when it reads the record (`RelayHubLink(json:)`), so the cached link keeps its shape; `open` wins over a
+marker. The tools report links back without the marker (`links.strip_for_report`).
+
+### Where each surface opened links (before → now)
+
+iOS (`relay/widget-links-app`):
+
+| Surface | Before | Now |
+| --- | --- | --- |
+| Chat widget (template or custom), after "Open this link?" | `controllerInteraction.openUrl` → Telegram's message-link opener (`OpenUrl.swift` `handleInternetUrl`: twitter/instagram/App Store hosts go to their apps; else the account's browser setting) | `ChatMessageWidgetBubbleContentNode.relayOpenLink` → `RelayLinkOpener.open` (installed in `RelayAgentHub.installHub`) |
+| Apps-tab widget, Telegram renderer (`RelayNativeWidgets.confirmOpen`) | `UIApplication.shared.open` (left Relay) | `RelayAppsUIHost.relayAppsOpenLink` → `RelayLinkOpener` |
+| Apps-tab widget, web renderer (`RelayWidgetHost`) | nothing (`openExternal` unset) | `onLink` → the grid's host → `RelayLinkOpener` |
+| App screen / card (`RelayAppPage` main-frame navigation out of the app) | `UIApplication.shared.open` (left Relay) | `openLink` → the host → `RelayLinkOpener`; `relay.openLink` added |
+| Hub tile `{url}` (`RelayHubRelayHost.relayHubOpen`) | `BrowserScreen` always | `RelayLinkOpener` (in-app by default, `open` honoured) |
+| Home Screen widget (`relay://home?key=` → `RelayHomeWidgets.openCard` → `relayHubOpen`) | as the Hub tile | as the Hub tile |
+
+Android (`relay-widget-links`): see the Android branch's commit for its table (chat widgets `WidgetMedia.openLink`,
+Hub/Home `RelayHubPanel.openLink`, apps `RelayAppScreen`/`RelayAppCard`); same API and marker.
+
+Not a link surface: post-action buttons. Mattermost attachment actions are integrations (a callback to the bot),
+Relay's approval replies are callbacks, and the only URL button Relay draws is its own `relay://home/add`
+(`PostConverter.swift`), so bots cannot send Telegram-style URL buttons today; an attachment's `title_link` is a
+message link and keeps Telegram's message-link handling.
+
+### Skill
+
+`skills/relay/references/inline-widgets.md` §9 (the default, when to opt out: only when the person asked for their
+browser, or the link is a deep link into an app), with pointers from `hub.md`, `home-widgets.md` and `apps.md`; the
+tool descriptions say the same (the `details` link schema, `relay_widget_post`'s guidance, `relay_hub_post` /
+`relay_home_widget_post`'s `link`, the apps guidance).
+
+### Tests
+
+- Plugin: `tests/test_links.py` (modes, the marker, the `details` link, the helper, card links) and the suites it
+  touches (`python3 -m unittest discover -s tests`).
+- Server: `TestHubLinkOpen` and the new `TestHubValidation` cases (`mbp-test go`).
+- iOS: `LinkOpenTests` in RelayAppsCoreTests (`mbp-test relayappscore`).
+- QA: `tools/relay_qa/scenarios/widgets/` (`link_opens_in_app`, `link_open_external`, `hub_tile_link_in_app`) on the
+  `links-ios` lane, `scenarios/android/widget_links.py` on `links-android`.

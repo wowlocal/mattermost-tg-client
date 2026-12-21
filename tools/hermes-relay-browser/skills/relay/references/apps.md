@@ -169,6 +169,12 @@ as its `live` source (it calls `relay.widget.card(...)` with the card's fields).
   ignored and `relay.agent`, `relay.event` and `relay.state` writes do nothing (`references/hub.md`, "Live cards").
   A tile on screen that calls `card()` updates its card too.
 
+- Links: a link out of the app (`<a href>`, `location`, `window.open`) opens in Relay's own browser, the one the
+  person uses. From code, `relay.openLink(url, {open})` → `{ok}`: `open` is `in_app` (default), `external` (the
+  system browser: only when the person asked) or `app` (a deep link into an installed app; an https one opens in
+  Relay's browser when there is no app). `tel:`/`mailto:` go to the system. Guard it (`relay.openLink && …`) for
+  older Relay builds, falling back to `location.href = url` (inline-widgets.md §9).
+
 ## Task buttons (a widget that sends you on a job)
 
 A purchase or any multi-step job on a website ("buy my usual coffee beans") is an **app task**: the widget's button

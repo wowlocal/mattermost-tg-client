@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -263,6 +264,11 @@ func TestHubValidation(t *testing.T) {
 		"link two kinds":      {"link": map[string]any{"chat": true, "url": "https://x.y"}},
 		"link url":            {"link": map[string]any{"url": "javascript:alert(1)"}},
 		"link post":           {"link": map[string]any{"post": "nope"}},
+		"link open value":     {"link": map[string]any{"url": "https://x.y", "open": "popup"}},
+		"link open no url":    {"link": map[string]any{"chat": true, "open": "external"}},
+		"link scheme browser": {"link": map[string]any{"url": "spotify:track:42", "open": "external"}},
+		"link file":           {"link": map[string]any{"url": "file:///etc/hosts", "open": "app"}},
+		"link no scheme":      {"link": map[string]any{"url": "x.y/z"}},
 		"relevance array":     {"relevance": []int{1}},
 		"relevance big":       {"relevance": map[string]any{"x": strings.Repeat("y", 8300)}},
 		"expired":             {"expires_at": time.Now().Add(-time.Hour).UnixMilli()},
@@ -879,5 +885,44 @@ func TestHubVisual(t *testing.T) {
 	clock.advance(3 * time.Second)
 	if v := hubPost(p, botID, nil); v.code != 200 || visualOf() != nil {
 		t.Fatalf("a replace without visual has none: %d %v", v.code, visualOf())
+	}
+}
+
+// A card's link keeps how it opens (plugin 0.23.0): in_app is the default (not stored), external and app are kept,
+// and an app's own scheme or tel: opens in its app.
+func TestHubLinkOpen(t *testing.T) {
+	p, _, _ := hubPlugin(t)
+	cases := []struct {
+		slug string
+		link map[string]any
+		want map[string]any
+	}{
+		{"web", map[string]any{"url": "https://ci.example/7"}, map[string]any{"url": "https://ci.example/7"}},
+		{"inapp", map[string]any{"url": "https://ci.example/7", "open": "in_app"}, map[string]any{"url": "https://ci.example/7"}},
+		{"ext", map[string]any{"url": "https://ci.example/7#relay-open=external", "open": "external"}, map[string]any{"url": "https://ci.example/7#relay-open=external", "open": "external"}},
+		{"applink", map[string]any{"url": "https://maps.example/p", "open": "app"}, map[string]any{"url": "https://maps.example/p", "open": "app"}},
+		{"scheme", map[string]any{"url": "spotify:track:42"}, map[string]any{"url": "spotify:track:42", "open": "app"}},
+		{"tel", map[string]any{"url": "tel:+15550100", "open": "app"}, map[string]any{"url": "tel:+15550100", "open": "app"}},
+	}
+	for _, c := range cases {
+		if v := hubPost(p, botID, map[string]any{"slug": c.slug, "link": c.link}); v.code != 200 {
+			t.Fatalf("%s: %d %s", c.slug, v.code, v.raw)
+		}
+	}
+	r := do(p, personID, http.MethodGet, "/v1/hub", "")
+	var list struct {
+		Widgets []map[string]any `json:"widgets"`
+	}
+	if err := json.Unmarshal(r.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]map[string]any{}
+	for _, w := range list.Widgets {
+		got[w["slug"].(string)], _ = w["link"].(map[string]any)
+	}
+	for _, c := range cases {
+		if !reflect.DeepEqual(got[c.slug], c.want) {
+			t.Errorf("%s: link %v, want %v", c.slug, got[c.slug], c.want)
+		}
 	}
 }

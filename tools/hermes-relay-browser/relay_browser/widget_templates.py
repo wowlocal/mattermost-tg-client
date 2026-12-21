@@ -32,6 +32,7 @@ import urllib.request
 from pathlib import Path
 
 from . import _schema
+from . import links
 from . import widget_template_html as H
 
 TOOLSET = "relay_widgets"
@@ -380,6 +381,14 @@ def _check_ids(items, path) -> list[str]:
     return errors
 
 
+def _check_link(link, path) -> list[str]:
+    """A card's link button: an https URL that fits the widget runtime with its open marker (links.widget_link)."""
+    if not link:
+        return []
+    _, problem = links.widget_link(link.get("url") or "", link.get("open"))
+    return [f"{path}.url: {problem}"] if problem else []
+
+
 def _check_common(data) -> list[str]:
     return _check_ids(data.get("actions") or [], "data.actions")
 
@@ -630,18 +639,19 @@ _add(Template(
      "delta_tone": ENUM(["ok", "bad", "hint"], description="is the change good? default from its sign"),
      "status": OBJ({"text": S(40), "tone": TONE}, ["text"]),
      "rows": ARR(OBJ({"label": S(40), "value": VALUE, "tone": TONE}, ["label", "value"]), 0, 10),
-     "link": OBJ({"label": S(30), "url": S(256, description="https:// only")}, ["label", "url"])},
+     "link": OBJ({"label": S(30), "url": S(256, description="https:// only"),
+                  "open": ENUM(list(links.OPEN_MODES), description=links.OPEN_DESCRIPTION)}, ["label", "url"])},
     {"title": "Build 1.0.8 (412)", "subtitle": "Relay iOS", "status": {"text": "Ready to test", "tone": "ok"},
      "rows": [{"label": "Branch", "value": "relay/agent-browser"}, {"label": "Size", "value": "48.2 MB"},
               {"label": "Uploaded", "value": "Today 10:31"}]},
     H.render_details, H.text_details,
-    check=lambda d: (["data.link.url: https:// only"] if d.get("link") and not d["link"]["url"].startswith("https://")
-                     else []) + (["data.link and data.actions: one or the other"] if d.get("link") and d.get("actions")
+    check=lambda d: _check_link(d.get("link"), "data.link") + (["data.link and data.actions: one or the other"]
+                                                                if d.get("link") and d.get("actions")
                                  else []) + (["data.trend: needs value (the main number it belongs to)"]
                                              if d.get("trend") and d.get("value") is None else [])
                     + (["data.trend: needs at least two numbers"]
                        if d.get("trend") and sum(v is not None for v in d["trend"]) < 2 else []),
-    hint="title, value?, status? {text, tone}, rows [{label, value}]"))
+    hint="title, value?, status? {text, tone}, rows [{label, value}], link? {label, url, open?}"))
 
 _add(Template(
     "table", "a small table (at most 4 columns, 12 rows) that fits a phone without sideways scrolling",
