@@ -507,10 +507,13 @@ def cmd_run(args):
                 continue
             # META "run_on": a lane-limited scenario ({"size": ["ipad"]}, {"device": ["rc-fresh"]}, {"lang": ["en"]}) is not run, nor
             # recorded, elsewhere (rc-2: an iPhone run of an iPad-only scenario failed the gate's every-variant rule).
+            # {"person": [...]}: only where the device's person is one of them (rc-4: a scenario with the real dev bot
+            # needs a person on its Hermes allow-list; elsewhere the bot never answers and the run says nothing).
             run_on = meta.get("run_on") or {}
             if ("size" in run_on and dc.get("size") not in run_on["size"]) or \
                     ("device" in run_on and variant["device"] not in run_on["device"]) or \
-                    ("lang" in run_on and variant.get("lang") not in run_on["lang"]):
+                    ("lang" in run_on and variant.get("lang") not in run_on["lang"]) or \
+                    ("person" in run_on and dc.get("person") not in run_on["person"]):
                 print("  %s: skipped on %s (run_on %s)" % (meta["id"], variant["device"], json.dumps(run_on)))
                 continue
             attempts = 2 if args.retry else 1

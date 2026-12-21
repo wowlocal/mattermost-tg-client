@@ -3,6 +3,10 @@
 QA chat bugs 3 and 4 (~/relay-builds/qa/chat-agent-bugs.md): the confirmation was text-only ("reply `/approve`,
 `/always`, or `/cancel`") and a tap on a command only inserted it. Never tap «Always Approve» here: Hermes would write
 `approvals.destructive_slash_confirm: false` into the bot's config.yaml.
+
+The real dev bot (Hermes profile relaybrowser) answers only the people on its allow-list (carol, bob, dave): on a lane
+whose person is not one of them /new goes unanswered and the run proved nothing (rc-2/rc-3: red on every such lane,
+quarantined as «lane limit»). It runs only where the device's person is on the list (run_on person).
 """
 import os
 import sys
@@ -17,6 +21,7 @@ META = {
     "flows": ["CHAT-CMD-1"],
     "tags": ["chat", "regression", "real-bot"],
     "bugs": ["CHAT-005", "CHAT-006"],
+    "run_on": {"person": ["carol", "bob", "dave"]},   # the dev bot's Hermes allow-list
 }
 
 
