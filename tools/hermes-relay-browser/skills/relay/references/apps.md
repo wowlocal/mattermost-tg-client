@@ -173,7 +173,9 @@ as its `live` source (it calls `relay.widget.card(...)` with the card's fields).
   person uses. From code, `relay.openLink(url, {open})` → `{ok}`: `open` is `in_app` (default), `external` (the
   system browser: only when the person asked) or `app` (a deep link into an installed app; an https one opens in
   Relay's browser when there is no app). `tel:`/`mailto:` go to the system. Guard it (`relay.openLink && …`) for
-  older Relay builds, falling back to `location.href = url` (inline-widgets.md §9).
+  older Relay builds, falling back to `location.href = url` (inline-widgets.md §9). A widget's link asks the person
+  first («Открыть ссылку?»). A Telegram-renderer widget (`tg_entry`) has no `relay`: `TW.openLink(url)` opens in
+  Relay's browser there.
 
 ## Task buttons (a widget that sends you on a job)
 

@@ -899,6 +899,24 @@ func checkTemplateFields(template string, raw json.RawMessage, maxRows int) stri
 	return ""
 }
 
+// stripLinkOpenMarker: the URL without a trailing `relay-open=<mode>` fragment component (docs/relay-inline-widgets.md,
+// "Links").
+func stripLinkOpenMarker(raw string) string {
+	hash := strings.IndexByte(raw, '#')
+	if hash < 0 {
+		return raw
+	}
+	parts := strings.Split(raw[hash+1:], "&")
+	if !strings.HasPrefix(parts[len(parts)-1], "relay-open=") {
+		return raw
+	}
+	rest := strings.Join(parts[:len(parts)-1], "&")
+	if rest == "" {
+		return raw[:hash]
+	}
+	return raw[:hash+1] + rest
+}
+
 // parseHubLink: the link, or the problem; absent or null is {chat: true}.
 func parseHubLink(raw json.RawMessage) (hubLink, string) {
 	if !present(raw) || string(raw) == "null" {
@@ -915,6 +933,8 @@ func parseHubLink(raw json.RawMessage) (hubLink, string) {
 		}
 	}
 	switch {
+	case l.Open != "" && l.URL == "":
+		return l, "link.open goes with link.url"
 	case kinds == 0:
 		return hubLink{Chat: true}, ""
 	case kinds > 1:
@@ -925,11 +945,14 @@ func parseHubLink(raw json.RawMessage) (hubLink, string) {
 		return l, "link.app must be one of your apps' ids"
 	case l.Path != "" && (l.App == "" || len(l.Path) > 512):
 		return l, "link.path goes with link.app (at most 512 characters)"
-	case l.Open != "" && l.URL == "":
-		return l, "link.open goes with link.url"
 	case l.Open != "" && l.Open != "in_app" && l.Open != "external" && l.Open != "app":
 		return l, "link.open is in_app (default), external or app"
 	case l.URL != "":
+		if l.Open != "" {
+			// open wins over a marker the URL carries (the bot plugin adds one for servers before 0.23): the device
+			// reads open and marks the URL itself.
+			l.URL = stripLinkOpenMarker(l.URL)
+		}
 		u, err := url.Parse(l.URL)
 		if err != nil || len(l.URL) > hubMaxURL {
 			return l, "link.url must be an address of at most 2048 characters"

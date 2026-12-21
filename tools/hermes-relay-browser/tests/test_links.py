@@ -67,6 +67,13 @@ class MarkerTests(unittest.TestCase):
         long = "https://a.example/" + "x" * 230
         self.assertIsNone(links.widget_link(long, None)[1])
         self.assertIn("marker", links.widget_link(long, "external")[1])
+        # The runtime counts a non-ASCII character as its percent-encoded bytes (Москва = 6 letters, 36 characters).
+        self.assertEqual(links.runtime_length("https://a.example/Москва"), len("https://a.example/") + 36)
+        cyr = "https://ru.wikipedia.org/wiki/" + "Ж" * 40
+        self.assertLess(len(cyr), 256)
+        self.assertIsNotNone(links.widget_link(cyr, None)[1])
+        self.assertIsNotNone(links.widget_link("https://t.me/relay", None)[1])
+        self.assertIsNone(links.widget_link("https://not-t.me.example/", None)[1])
 
 
 class DetailsTemplateTests(unittest.TestCase):
@@ -119,6 +126,7 @@ class WidgetHelperTests(unittest.TestCase):
     def test_helper_marks_like_python(self):
         # The JS helper's marker logic, mirrored: a fragment gets &, none gets #, in_app nothing.
         helper = links.OPEN_LINK_HELPER
+        self.assertIn("replace(/([#&])relay-open=[^&#]*$/,'')", helper)
         self.assertIn("'relay-open='+m", helper)
         self.assertIn("m==='external'||m==='app'", helper)
 

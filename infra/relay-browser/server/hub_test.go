@@ -266,6 +266,7 @@ func TestHubValidation(t *testing.T) {
 		"link post":           {"link": map[string]any{"post": "nope"}},
 		"link open value":     {"link": map[string]any{"url": "https://x.y", "open": "popup"}},
 		"link open no url":    {"link": map[string]any{"chat": true, "open": "external"}},
+		"link only open":      {"link": map[string]any{"open": "external"}},
 		"link scheme browser": {"link": map[string]any{"url": "spotify:track:42", "open": "external"}},
 		"link file":           {"link": map[string]any{"url": "file:///etc/hosts", "open": "app"}},
 		"link no scheme":      {"link": map[string]any{"url": "x.y/z"}},
@@ -899,30 +900,22 @@ func TestHubLinkOpen(t *testing.T) {
 	}{
 		{"web", map[string]any{"url": "https://ci.example/7"}, map[string]any{"url": "https://ci.example/7"}},
 		{"inapp", map[string]any{"url": "https://ci.example/7", "open": "in_app"}, map[string]any{"url": "https://ci.example/7"}},
-		{"ext", map[string]any{"url": "https://ci.example/7#relay-open=external", "open": "external"}, map[string]any{"url": "https://ci.example/7#relay-open=external", "open": "external"}},
+		{"ext", map[string]any{"url": "https://ci.example/7#relay-open=external", "open": "external"}, map[string]any{"url": "https://ci.example/7", "open": "external"}},
+		{"wins", map[string]any{"url": "https://ci.example/7#top&relay-open=external", "open": "in_app"}, map[string]any{"url": "https://ci.example/7#top"}},
+		{"oldmark", map[string]any{"url": "https://ci.example/7#relay-open=app"}, map[string]any{"url": "https://ci.example/7#relay-open=app"}},
 		{"applink", map[string]any{"url": "https://maps.example/p", "open": "app"}, map[string]any{"url": "https://maps.example/p", "open": "app"}},
 		{"scheme", map[string]any{"url": "spotify:track:42"}, map[string]any{"url": "spotify:track:42", "open": "app"}},
 		{"tel", map[string]any{"url": "tel:+15550100", "open": "app"}, map[string]any{"url": "tel:+15550100", "open": "app"}},
 	}
+	// At most 6 cards per bot: each case replaces the one slug and is read from the post's answer.
 	for _, c := range cases {
-		if v := hubPost(p, botID, map[string]any{"slug": c.slug, "link": c.link}); v.code != 200 {
+		v := hubPost(p, botID, map[string]any{"slug": "link", "link": c.link})
+		if v.code != 200 {
 			t.Fatalf("%s: %d %s", c.slug, v.code, v.raw)
 		}
-	}
-	r := do(p, personID, http.MethodGet, "/v1/hub", "")
-	var list struct {
-		Widgets []map[string]any `json:"widgets"`
-	}
-	if err := json.Unmarshal(r.Body.Bytes(), &list); err != nil {
-		t.Fatal(err)
-	}
-	got := map[string]map[string]any{}
-	for _, w := range list.Widgets {
-		got[w["slug"].(string)], _ = w["link"].(map[string]any)
-	}
-	for _, c := range cases {
-		if !reflect.DeepEqual(got[c.slug], c.want) {
-			t.Errorf("%s: link %v, want %v", c.slug, got[c.slug], c.want)
+		got, _ := v.body["widget"].(map[string]any)["link"].(map[string]any)
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: link %v, want %v", c.slug, got, c.want)
 		}
 	}
 }

@@ -559,7 +559,7 @@ an opt-in the bot states with `open`.
 | `open` | What happens |
 | --- | --- |
 | `in_app` (default; also missing or unknown) | Relay's in-app browser. A link into a signed-in Mattermost server opens its chat. The person's own Settings ▸ Open Links In still wins. |
-| `external` | The system browser (iOS: the default browser in iOS Settings; Android: the default browser app). |
+| `external` | The system browser (iOS: the default browser in iOS Settings; Android: the default browser app). On iOS an installed app that claims the site by a universal link may still take it: iOS has no public way to skip one. |
 | `app` | A deep link: an https universal link / app link opens the app that claims it, else Relay's browser; an app's own scheme (`spotify:`) opens its app, else the "can't open" alert. |
 
 Links that are not http(s) (`tel:`, `mailto:`, `maps:`, an app's scheme) always go to the system, as in Telegram.
@@ -602,13 +602,21 @@ iOS (`relay/widget-links-app`):
 | --- | --- | --- |
 | Chat widget (template or custom), after "Open this link?" | `controllerInteraction.openUrl` → Telegram's message-link opener (`OpenUrl.swift` `handleInternetUrl`: twitter/instagram/App Store hosts go to their apps; else the account's browser setting) | `ChatMessageWidgetBubbleContentNode.relayOpenLink` → `RelayLinkOpener.open` (installed in `RelayAgentHub.installHub`) |
 | Apps-tab widget, Telegram renderer (`RelayNativeWidgets.confirmOpen`) | `UIApplication.shared.open` (left Relay) | `RelayAppsUIHost.relayAppsOpenLink` → `RelayLinkOpener` |
-| Apps-tab widget, web renderer (`RelayWidgetHost`) | nothing (`openExternal` unset) | `onLink` → the grid's host → `RelayLinkOpener` |
+| Apps-tab widget, web renderer (`RelayWidgetHost`) | nothing (`openExternal` unset) | only from a tile on screen, after «Open link?» with the whole address (as the Telegram renderer asks), then `RelayLinkOpener` |
+| Apps drawer's live widgets (`RelayAppsDrawerLive`) | nothing | only from a shown page, after «Open link?», then `RelayLinkOpener` (`RelayAppsDrawerRelayHost.relayAppsDrawerOpenLink`) |
 | App screen / card (`RelayAppPage` main-frame navigation out of the app) | `UIApplication.shared.open` (left Relay) | `openLink` → the host → `RelayLinkOpener`; `relay.openLink` added |
 | Hub tile `{url}` (`RelayHubRelayHost.relayHubOpen`) | `BrowserScreen` always | `RelayLinkOpener` (in-app by default, `open` honoured) |
 | Home Screen widget (`relay://home?key=` → `RelayHomeWidgets.openCard` → `relayHubOpen`) | as the Hub tile | as the Hub tile |
 
 Android (`relay-widget-links`): see the Android branch's commit for its table (chat widgets `WidgetMedia.openLink`,
 Hub/Home `RelayHubPanel.openLink`, apps `RelayAppScreen`/`RelayAppCard`); same API and marker.
+
+Review fixes (the independent review, 2026-12-21): a web widget's link needs its tile on screen and the person's Open
+(a page parked off screen, or code on load, can no longer open anything); both JS helpers drop an earlier marker
+before adding theirs; the `details` check counts the URL as the runtime does (non-ASCII as percent-encoded bytes) and
+refuses t.me hosts, which `openLink` refuses; the server drops a marker when `open` is given (`open` wins); iOS
+encodes a non-ASCII URL instead of refusing it on iOS 15–16. Known break: a Relay build from before this, given a Hub
+or Home card whose link is `tel:` or an app scheme, opens it as a web page that does not load.
 
 Not a link surface: post-action buttons. Mattermost attachment actions are integrations (a callback to the bot),
 Relay's approval replies are callbacks, and the only URL button Relay draws is its own `relay://home/add`

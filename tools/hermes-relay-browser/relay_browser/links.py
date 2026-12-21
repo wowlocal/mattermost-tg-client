@@ -86,14 +86,30 @@ def with_marker(url: str, mode: str | None) -> str:
     return f"{url}{'' if url.endswith('#') else '&'}{MARKER}{mode}"
 
 
+TELEGRAM_HOSTS = ("t.me", "telegram.me", "telegram.dog")
+
+
+def runtime_length(url: str) -> int:
+    """The length the widget runtime checks (Links.cpp checkLink): ASCII as is, every other character as its UTF-8
+    bytes percent-encoded (3 characters a byte)."""
+    return sum(1 if ord(c) < 0x80 else 3 * len(c.encode("utf-8", "surrogatepass")) for c in url)
+
+
 def widget_link(url: str, mode: str | None) -> tuple[str | None, str | None]:
     """The URL a Telegram-format widget hands ``TelegramWidget.openLink`` for ``mode``, or the problem: https only (the
-    runtime's rule), at most 256 characters with the marker."""
-    if not re.match(r"^https://[^/?#@\s]+", url or "", re.I):
+    runtime's rule), not a Telegram host (openLink refuses them), at most 256 characters as the runtime counts them,
+    with the marker."""
+    m = re.match(r"^https://([^/?#@\s:]+)", url or "", re.I)
+    if not m:
         return None, "a widget's link is an https:// URL (tel:, mailto: and app schemes cannot open from a widget)"
+    host = m.group(1).lower()
+    if any(host == h or host.endswith("." + h) for h in TELEGRAM_HOSTS):
+        return None, "a widget cannot open t.me / telegram.me links (the runtime refuses them)"
     marked = with_marker(url, mode)
-    if len(marked) > MAX_WIDGET_LINK:
-        return None, f"the link is longer than {MAX_WIDGET_LINK} characters" + (" with its open marker" if marked != url else "")
+    if runtime_length(marked) > MAX_WIDGET_LINK:
+        return None, (f"the link is longer than {MAX_WIDGET_LINK} characters as the widget runtime counts them "
+                      "(each non-ASCII character as its percent-encoded bytes)"
+                      + (", with its open marker" if marked != url else ""))
     return marked, None
 
 
@@ -137,8 +153,8 @@ def strip_for_report(link: dict | None) -> dict | None:
 # fragment Telegram leaves alone).
 OPEN_LINK_HELPER = (
     "<script>window.relay=window.relay||{};relay.openLink=function(u,o){var m=o&&o.open,T=window.TelegramWidget;"
-    "u=String(u);if(m==='external'||m==='app'){var i=u.indexOf('#');u+=(i<0?'#':i===u.length-1?'':'&')+"
-    "'relay-open='+m}T&&T.openLink&&T.openLink(u)}</script>")
+    "u=String(u).replace(/([#&])relay-open=[^&#]*$/,'');if(m==='external'||m==='app'){var i=u.indexOf('#');"
+    "u+=(i<0?'#':i===u.length-1?'':'&')+'relay-open='+m}T&&T.openLink&&T.openLink(u)}</script>")
 _CALLS_HELPER = re.compile(r"\brelay\s*\.\s*openLink\s*\(")
 
 
