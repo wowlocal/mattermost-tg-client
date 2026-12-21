@@ -784,6 +784,14 @@
    "scenario": "strip/waves-settle",
    "bad": "d8f0d3a1f7",
    "stage_should_have_caught": "perf (no heat check before the selftest harness)"
+  },
+  "APPS-001": {
+   "title": "A card opened from the Apps drawer stops answering after a slow short drag on it (tap outside, swipe and ⤢ ignored, the drawer frozen)",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "apps/drawer-card-slow-drag",
+   "bad": "46b08064d3",
+   "stage_should_have_caught": "3 (the card's swipe was only checked as a full swipe; no short or returning drag)"
   }
  },
  "quarantine": {

@@ -1,0 +1,14 @@
+{
+  "show_icon": false,
+  "open_mode": "expand",
+  "card_height": 520,
+  "widgets": [
+    {
+      "id": "tile",
+      "name": "Карточка QA",
+      "entry": "tile.html",
+      "sizes": ["s", "m"],
+      "default": "s"
+    }
+  ]
+}

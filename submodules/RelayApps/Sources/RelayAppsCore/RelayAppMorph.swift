@@ -179,6 +179,51 @@ final class RelayAfterFrames: NSObject {
     }
 }
 
+/// Ends an interactive animator (paused and scrubbed by a pan) when the finger lifts: `finish` runs it on to its end,
+/// otherwise back to its start. UIKit never runs the completion of a paused animator continued toward the end it
+/// already sits at (fraction 0 reversed, fraction 1 forward): it stays active for good. A slow short drag on an
+/// expanded card ended at 0 % and was reversed there, so the card stayed `.closing` with every tap outside, swipe and
+/// ⤢ ignored and the Apps drawer frozen under it (the owner's «дедлочит rich виджет … из apps», 2026-12-21). At that
+/// end it is finished at once; otherwise it is continued, and a watchdog finishes it should its completion still not
+/// have come a moment after its duration. Every interactive animator ends through here.
+@MainActor
+enum RelayInteractiveAnimator {
+    /// How close to an end counts as at it.
+    nonisolated static let atEndTolerance: CGFloat = 0.001
+    /// The watchdog's margin past the animator's remaining duration.
+    nonisolated static let watchdogMargin: TimeInterval = 0.6
+
+    /// Whether continuing would never complete: the animator sits at the end it would run toward.
+    nonisolated static func sitsAtTarget(fraction: CGFloat, finish: Bool) -> Bool {
+        return finish ? fraction >= 1.0 - self.atEndTolerance : fraction <= self.atEndTolerance
+    }
+
+    static func end(_ animator: UIViewPropertyAnimator, finish: Bool, durationFactor: CGFloat) {
+        let fraction = animator.fractionComplete
+        animator.isReversed = !finish
+        let position: UIViewAnimatingPosition = finish ? .end : .start
+        if self.sitsAtTarget(fraction: fraction, finish: finish) {
+            self.finishNow(animator, at: position)
+            return
+        }
+        animator.continueAnimation(withTimingParameters: nil, durationFactor: durationFactor)
+        let limit = animator.duration * Double(durationFactor) + self.watchdogMargin
+        DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak animator] in
+            MainActor.assumeIsolated {
+                guard let animator, animator.state == .active else { return }
+                self.finishNow(animator, at: position)
+            }
+        }
+    }
+
+    /// Finishes an active animator at `position` now, running its completion with it.
+    static func finishNow(_ animator: UIViewPropertyAnimator, at position: UIViewAnimatingPosition) {
+        guard animator.state == .active else { return }
+        animator.stopAnimation(false)
+        animator.finishAnimation(at: position)
+    }
+}
+
 /// The morph's mask: a rounded rect whose top and bottom corners have their own radii (at full size the top corners
 /// are the display's, the bottom ones too unless something sits below the view). Two halves that overlap in the
 /// middle, so frames and radii animate like any view's.

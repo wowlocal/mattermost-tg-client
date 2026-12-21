@@ -111,6 +111,8 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
     private var hostLayout: RelayAppsHostLayout?
     private var keyboardTop: CGFloat?
     private var pan: UIPanGestureRecognizer?
+    /// When the running close should have ended (`CACurrentMediaTime`); nil while the swipe scrubs it.
+    private var closeDue: CFTimeInterval?
     let tappedAt = Date()
     /// ms since the tap: `start`, `first_load`, `open_done`, `close_start`, `close_done`, `fullscreen`.
     private(set) var marks: [String: Int] = [:]
@@ -582,18 +584,42 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         case .opening:
             self.animator?.stopAnimation(true)
             self.animator = nil
-            self.makeCloseAnimator(interactive: false)?.startAnimation()
+            if let animator = self.makeCloseAnimator(interactive: false) {
+                self.closeDue = CACurrentMediaTime() + animator.duration + RelayInteractiveAnimator.watchdogMargin
+                animator.startAnimation()
+            }
         case .open:
             // Started once the set-up frame is on screen: its first frame is the card at rest (an 88 ms gap showed).
             if let animator = self.makeCloseAnimator(interactive: false) {
+                self.closeDue = CACurrentMediaTime() + animator.duration + RelayInteractiveAnimator.watchdogMargin + 0.1
                 CATransaction.flush()
                 RelayAfterFrames.run(after: 1) {
                     animator.startAnimation()
                 }
             }
-        case .closing, .closed:
+        case .closing:
+            // A close past its time and not under the finger (its animator never completed): a tap outside still
+            // closes the card. Never a card that ignores every tap (apps-hang 2026-12-21).
+            guard !self.isPanning, self.closeDue.map({ CACurrentMediaTime() > $0 }) ?? true else {
+                return
+            }
+            self.appView.manager.note("card close past its time: finished")
+            if let animator = self.animator {
+                RelayInteractiveAnimator.finishNow(animator, at: .end)
+            }
+            if self.state == .closing {
+                self.animator = nil
+                self.handOver()
+            }
+        case .closed:
             break
         }
+    }
+
+    /// The swipe is under the finger now.
+    private var isPanning: Bool {
+        guard let pan = self.pan else { return false }
+        return pan.state == .began || pan.state == .changed
     }
 
     /// Instantly, no animation (the tab went away, the app was deleted).
@@ -716,6 +742,8 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
 
     /// The end of the way back: the real tile shows, the card and its app go, in one turn of the run loop.
     private func handOver() {
+        // Once (a close finished by its watchdog may still hear from its animator).
+        guard self.state != .closed else { return }
         self.state = .closed
         self.mark("close_done")
         #if DEBUG
@@ -751,12 +779,12 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
                 return
             }
             if self.state == .open, let animator = self.makeCloseAnimator() {
+                self.closeDue = nil
                 animator.pauseAnimation()
             }
         case .changed:
             guard self.state == .closing, let animator = self.animator else { return }
             RelayHighFrameRate.hold(for: 0.3)
-            // Never exactly 1: a paused animator scrubbed to its end may never run its completion when continued.
             animator.fractionComplete = max(0.0, min(0.99, translation / distance))
         case .ended, .cancelled, .failed:
             guard self.state == .closing, let animator = self.animator else { return }
@@ -764,8 +792,11 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             let fraction = animator.fractionComplete
             let finish = recognizer.state == .ended && (velocity > 500.0 || (fraction > 0.3 && velocity > -150.0))
             self.appView.manager.note("card swipe \(recognizer.state == .ended ? "ended" : "cancelled") at \(Int(fraction * 100))% v=\(Int(velocity)) → \(finish ? "collapse" : "stay")")
-            animator.isReversed = !finish
-            animator.continueAnimation(withTimingParameters: nil, durationFactor: max(0.25, finish ? 1.0 - fraction : fraction))
+            // At 0 % (the finger back where it started, or no move after the swipe began) a reversed continue never
+            // completed and the card stayed `.closing`: RelayInteractiveAnimator finishes it there.
+            let factor = max(0.25, finish ? 1.0 - fraction : fraction)
+            self.closeDue = CACurrentMediaTime() + animator.duration * Double(factor) + RelayInteractiveAnimator.watchdogMargin
+            RelayInteractiveAnimator.end(animator, finish: finish, durationFactor: factor)
         default:
             break
         }
@@ -916,7 +947,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         animator.pauseAnimation()
         animator.fractionComplete = fraction
         if release {
-            animator.continueAnimation(withTimingParameters: nil, durationFactor: 1.0 - fraction)
+            RelayInteractiveAnimator.end(animator, finish: true, durationFactor: max(0.25, 1.0 - fraction))
         }
     }
     #endif
