@@ -96,6 +96,8 @@ class FakePlugin:
                  "_html": body["html"]}
             if body.get("live"):
                 w["live"] = dict({"every": 900}, **body["live"])  # a re-post has no checked_at
+            if body.get("relevance"):
+                w["relevance"] = body["relevance"]
             self.widgets[slug] = w
             out = {"ok": True, "widget": w, "created": old is None, "visible": not self.muted, "muted": self.muted}
             if self.live_warning(body.get("live")):
@@ -119,7 +121,7 @@ class FakePlugin:
             refusal = self.live_refusal(body.get("live"))
             if refusal:
                 return refusal
-            for key in ("title", "size", "sizes", "link", "stale_after", "template"):
+            for key in ("title", "size", "sizes", "link", "stale_after", "template", "relevance"):
                 if key in body:
                     w[key] = body[key] or None
             if "live" in body:
@@ -144,6 +146,9 @@ class FakePlugin:
         if method == "DELETE" and path.startswith("/v1/hub/widgets/"):
             slug = path.split("/v1/hub/widgets/", 1)[1].split("?", 1)[0]
             return 200, {"ok": True, "removed": self.widgets.pop(slug, None) is not None}
+        if method == "GET" and path.startswith("/v1/relevance?user_id="):
+            return 200, {"targets": [], "devices": [{"device": "ios-1", "name": "iPhone", "form": "phone", "platform": "ios",
+                                                     "tz": "Europe/Minsk", "reported_at": 1}]}
         if method == "GET" and path == "/v2/config":
             return 200, {"features": ["widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot"]
                          + (["hub_visual", "hub_live"] if self.live else ["hub_visual"])}
@@ -1066,6 +1071,52 @@ class HubBotTests(unittest.TestCase):
             self.assertEqual(json.loads(out.getvalue())["error"], "hub_widget_not_found")
         out = io.StringIO()
         self.assertEqual(self.bot.main(["--url", "", "--token", "", "list"], stdout=out), 2)
+
+
+RAIN_SPEC = {"v": 1, "track": {}, "lets": {}, "rules": [{"id": "now", "when": ["==", ["get", ["var", "data"], "now"], 1], "do": "show",
+             "priority": 88, "size": "m", "reason": ["Дождь идет сейчас"]}],
+             "otherwise": {"id": "otherwise", "do": "hide", "reason": ["Дождь не идет"]}, "group": None}
+
+
+class ShowsNowTests(Base):
+    """``visible`` says whether the card shows now under its own rules (owner report 2026-12-21: the rain card)."""
+
+    def rain(self, now):
+        return {"soon": 0, "wet": now, "now": now, "title": "Дождь · 16:56", "value": "идёт" if now else "нет", "caption": "Минск", "tone": "neutral"}
+
+    def test_a_rain_card_hidden_by_its_rule_says_so(self):
+        out = self.call(hub.relay_hub_post, {"slug": "rain", "title": "Дождь", "template": "stat", "fields": self.rain(0),
+                                             "relevance": RAIN_SPEC, "live": {"app": "zont", "widget": "pressure", "every": 600}})
+        self.assertTrue(out["ok"], out)
+        self.assertIs(out["visible"], False)
+        self.assertEqual(out["relevance"]["rule"], "otherwise")
+        self.assertEqual(out["relevance"]["reason"], "Дождь не идет")
+        self.assertIn("hide it now", out["hidden_now"])
+        out = self.call(hub.relay_hub_update, {"slug": "rain", "fields": self.rain(1)})
+        self.assertIs(out["visible"], True, out)
+        self.assertEqual(out["relevance"]["rule"], "now")
+        self.assertNotIn("hidden_now", out)
+        out = self.call(hub.relay_hub_update, {"slug": "rain", "fields": self.rain(0)})
+        self.assertIs(out["visible"], False, out)
+
+    def test_the_source_form_an_agent_writes(self):
+        spec = {"rules": [{"id": "now", "when": "data.now == 1", "do": "show", "reason": "Дождь идет сейчас"}],
+                "otherwise": {"do": "hide", "reason": "Дождь не идет"}}
+        out = self.call(hub.relay_hub_post, {"slug": "rain", "title": "Дождь", "template": "stat", "fields": self.rain(0), "relevance": spec})
+        self.assertIs(out["visible"], False, out)
+        self.assertEqual(out["relevance"]["reason"], "Дождь не идет")
+        self.assertTrue(any("/v1/relevance?user_id=" in c[1] for c in self.plugin.calls), "the person's device zone is asked")
+        out = self.call(hub.relay_hub_update, {"slug": "rain", "fields": self.rain(1)})
+        self.assertIs(out["visible"], True, out)
+
+    def test_without_rules_or_when_muted_nothing_changes(self):
+        out = self.call(hub.relay_hub_post, {"slug": "plain", "title": "P", "template": "stat", "fields": {"value": 1}})
+        self.assertIs(out["visible"], True)
+        self.assertNotIn("relevance", out)
+        self.plugin.muted = True
+        out = self.call(hub.relay_hub_post, {"slug": "rain", "title": "Дождь", "template": "stat", "fields": self.rain(1), "relevance": RAIN_SPEC})
+        self.assertIs(out["visible"], False)
+        self.assertNotIn("relevance", out)  # muted: the rules are not the reason
 
 
 if __name__ == "__main__":
