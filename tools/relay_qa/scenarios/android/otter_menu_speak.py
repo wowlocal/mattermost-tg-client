@@ -17,7 +17,7 @@ META = {
     "platforms": ["android"],
 }
 
-CANCEL = ("Cancel", "Отмена")
+CANCEL = ("Cancel", "Отмена", "CANCEL", "ОТМЕНА")   # Telegram-Android writes the recorder's in capitals
 
 
 def run(q):
