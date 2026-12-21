@@ -249,8 +249,9 @@ theirs. The person's Smart Hub switch governs only ranking:
 | Scenes (`by: "scene"`), new-card placement, stickiness | yes | no |
 
 A verdict that changes while a surface shows applies at once to that surface: a shown card whose verdict turns to
-hide leaves it (it goes to "Hidden for now"), the same as a removed, muted or expired one. Only a card that becomes
-visible waits for the next appearance (nothing new comes in under the person's eyes). A surface composes with the
+hide leaves it (it goes to "Hidden for now"), the same as a removed, muted or expired one. A card that becomes
+visible joins an open chat-list band at its end (nothing already there moves); the open panel takes it at its next
+appearance. A surface composes with the
 verdicts of the widgets as they are now: the engine takes a new or changed Hub widget (its spec, data, a live card's
 local value) before any surface composes on that change, so a new card whose rules hide it never flashes as "no
 spec". Owner report 2026-12-21 (rc-3): a rain card with `otherwise: hide` and `data.now = 0` stayed on the chat
