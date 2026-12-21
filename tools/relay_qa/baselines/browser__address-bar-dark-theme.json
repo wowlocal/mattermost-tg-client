@@ -1,56 +1,23 @@
 {
  "bar-dark-switched.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:35:26",
-   "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-213415-b338-rc2"
+   "at": "2026-12-21T03:58:24",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261221-033057-qa-final-iphone-focus"
   },
-  "png": "c85e0eb5bf9929a9103a92ab5b2a9d5ed1966bf6e0ede2fc551c451d4d1458cb",
+  "png": "a3f55175c9feba7864c97bcde6a990e12992d76f8f4db84a85715852272b54c9",
   "tree": [
    {
     "frame": [
      0,
      64,
      402,
-     734
+     24
     ],
-    "key": "relay-browser-start-typing",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     12,
-     109,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-0",
-    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     165,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-1",
-    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     221,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-2",
-    "label": "127.0.0.1/github.html, wowlocal · сегодня",
-    "type": "Link"
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
    },
    {
     "frame": [
@@ -95,6 +62,94 @@
     "key": "relay-browser-address-cancel",
     "label": "Закрыть",
     "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     133,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     189,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/github.html, wowlocal · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     245,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-2",
+    "label": "127.0.0.1/long.html, Длинная страница · вчера",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     301,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-3",
+    "label": "127.0.0.1/roveband.html, Roveband · вчера",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     357,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-4",
+    "label": "localhost/dhl.html, DHL Tracking · вчера",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -221,56 +276,23 @@
  },
  "bar-dark.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:35:26",
-   "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-213415-b338-rc2"
+   "at": "2026-12-21T03:58:24",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261221-033057-qa-final-iphone-focus"
   },
-  "png": "5515ff12bc0a5bf39717efc5d81281bef49c1798de2f05281dd5762484ec3c5a",
+  "png": "1958744b7b2f4571a7a5620f2fbdc30a00ef83b2d8e776a16afc2feed7913cd8",
   "tree": [
    {
     "frame": [
      0,
      64,
      402,
-     734
+     24
     ],
-    "key": "relay-browser-start-typing",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     12,
-     109,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-0",
-    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     165,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-1",
-    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     221,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-2",
-    "label": "127.0.0.1/github.html, wowlocal · сегодня",
-    "type": "Link"
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
    },
    {
     "frame": [
@@ -315,6 +337,94 @@
     "key": "relay-browser-address-cancel",
     "label": "Закрыть",
     "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     133,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     189,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/github.html, wowlocal · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     245,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-2",
+    "label": "127.0.0.1/long.html, Длинная страница · вчера",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     301,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-3",
+    "label": "127.0.0.1/roveband.html, Roveband · вчера",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     357,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-4",
+    "label": "localhost/dhl.html, DHL Tracking · вчера",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -441,56 +551,23 @@
  },
  "bar-light.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:35:26",
-   "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-213415-b338-rc2"
+   "at": "2026-12-21T03:58:24",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261221-033057-qa-final-iphone-focus"
   },
-  "png": "830cfa106e6d30634f6d326024ba31cfe3c93f891cfdbe85bdfa44f64ea27312",
+  "png": "46ae3c9522a64be3728f636e805d0347a1d05e0d1fbebf053b3785302c8bc079",
   "tree": [
    {
     "frame": [
      0,
      64,
      402,
-     734
+     24
     ],
-    "key": "relay-browser-start-typing",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     12,
-     109,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-0",
-    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     165,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-1",
-    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     221,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-2",
-    "label": "127.0.0.1/github.html, wowlocal · сегодня",
-    "type": "Link"
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
    },
    {
     "frame": [
@@ -535,6 +612,94 @@
     "key": "relay-browser-address-cancel",
     "label": "Закрыть",
     "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     133,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     189,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/github.html, wowlocal · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     245,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-2",
+    "label": "127.0.0.1/long.html, Длинная страница · вчера",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     301,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-3",
+    "label": "127.0.0.1/roveband.html, Roveband · вчера",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     357,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-4",
+    "label": "localhost/dhl.html, DHL Tracking · вчера",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
