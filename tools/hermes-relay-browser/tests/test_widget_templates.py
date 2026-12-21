@@ -467,7 +467,7 @@ class CardsAndCalculatorTests(unittest.TestCase):
         self.assertNotIn("overflow-x", car)
 
     def test_cards_validate_urls_and_refuse_too_tall(self):
-        self.assertIn("http:// or https:// only", T._check_cards(
+        self.assertIn("https:// URL", T._check_cards(
             {"items": [{"title": "x", "url": "javascript:alert(1)"}]})[0])
         data = {"items": [{"title": "A product with a rather long name", "subtitle": "s " * 30, "detail": "d " * 50,
                            "value": "9 999 ₽"} for _ in range(6)]}
@@ -1024,6 +1024,25 @@ class ToolTests(unittest.TestCase):
         self.assertNotIn("queries", seen)
         self.assertEqual(out["note"], T.TEMPLATE_NOTE)
         self.assertIn("Your reply is the answer", out["note"])
+
+    def test_the_same_card_twice_is_posted_once(self):
+        # the owner's stamps thread: a list posted, «changed» in place (not_live), then posted again as it was
+        posts = []
+        T._RECENT_POSTS.clear()
+        data = {"title": "Печати в Минске", "items": [{"title": "Ратуша", "subtitle": "пр. Дзержинского, 34"},
+                                                     {"title": "Троицкое", "subtitle": "Заборского, 3"}]}
+        with mock.patch.object(widgets, "relay_widget_post",
+                               lambda a, **k: posts.append(a) or json.dumps({"ok": True, "post_id": "p" * 26})):
+            first = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": "Обе печати рядом с центром, по пути можно зайти в обе."}))
+            again = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": "Обе печати рядом с центром, по пути можно зайти в обе."}))
+            other = json.loads(T.relay_widget_template({"name": "list", "data": dict(data, title="Печати в Мозыре"),
+                                                        "caption": "Обе печати рядом с центром, по пути можно зайти в обе."}))
+        self.assertTrue(first["ok"])
+        self.assertTrue(again["already_posted"])
+        self.assertEqual(again["post_id"], "p" * 26)
+        self.assertNotIn("already_posted", other)
+        self.assertEqual(len(posts), 2)
+        T._RECENT_POSTS.clear()
 
     def test_choice_post_carries_its_handler(self):
         seen = {}

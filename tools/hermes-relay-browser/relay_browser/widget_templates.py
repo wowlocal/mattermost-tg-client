@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 import copy
 import difflib
+import hashlib
 import io
 import json
 import threading
@@ -103,7 +104,10 @@ def _req(schema: dict) -> dict:
 CARD = OBJ({"title": _req(S(60)), "subtitle": S(80), "detail": S(120, description="a short line under the subtitle"),
             "image": IMAGE, "value": VALUE, "unit": S(8, description="a unit for value, e.g. ₽ or a year"),
             "badge": S(24, description="a short tag, e.g. 'Best value' or '-15%'"), "tone": ENUM(["ok", "warn", "bad", "neutral"]),
-            "url": S(256, description="http(s) link opened when the card is tapped")}, ["title"])
+            "url": S(256, description="https link opened when the card is tapped (a route, the item's page)"),
+            "open": ENUM(list(links.OPEN_MODES), description=links.OPEN_DESCRIPTION),
+            "action": OBJ({"id": ID, "label": S(16)}, ["id", "label"],
+                          description="a small button on the card: the tap comes to you as row:<id>")}, ["title"])
 CARD_LAYOUT = ENUM(["list", "grid", "carousel"], description="list (default): thumbnail left, facts right; grid: two "
                                                        "columns of cards with the photo on top; carousel: large cards "
                                                        "swiped sideways with prev/next arrows and dots, for a sequence")
@@ -410,7 +414,8 @@ def estimate_height(name: str, data: dict) -> int:
         h += 56 + (42 if len(data.get("outputs") or []) > 1 else 0)
         if data.get("chart"):
             h += 138
-        h += 50 * len(data.get("inputs") or []) + 36 * len(data.get("toggles") or []) + 42
+        # measured against Mac renders (rc-4): a slider row is ~54 px with its label and value
+        h += 54 * len(data.get("inputs") or []) + 36 * len(data.get("toggles") or []) + 46
     elif name == "progress":
         h += 8 + 21 * _lines(data["title"], 22) + 40 + (20 * _lines(data.get("current"), 36) if data.get("current") else 0)
         h += 22 * len(data.get("items") or []) + 24
@@ -745,10 +750,17 @@ def check_expr(expr: str, names: set[str]) -> str | None:
 
 def _check_cards(data):
     errors = []
+    ids = []
     for i, item in enumerate(data["items"]):
         url = item.get("url")
-        if url and not re.match(r"^https?://", url):
-            errors.append(f"data.items[{i}].url: http:// or https:// only")
+        if url:
+            _, problem = links.widget_link(url, item.get("open"))
+            if problem:
+                errors.append(f"data.items[{i}].url: {problem}")
+        if item.get("action"):
+            ids.append(item["action"].get("id"))
+    if len(set(ids)) != len(ids):
+        errors.append("data.items: each card's action.id must be unique (the tap says which card: row:<id>)")
     return errors
 
 
@@ -1703,13 +1715,7 @@ def build(name: str, data, caption: str | None = None) -> dict:
                 "schema": compact_schema(tpl.schema), "example": tpl.example}
     data = copy.deepcopy(data)
     data, accepted = G.normalize(tpl.name, data)  # common field-name variants and shapes (widget_genui.normalize)
-    hidden_rows: list[str] = []
-    if tpl.name == "list" and isinstance(data.get("items"), list) and len(data["items"]) > 10:
-        extra = len(data["items"]) - 8  # past the 8 rows a list draws: counted in «Ещё N», not refused
-        hidden_rows += [str(i.get("title")) for i in data["items"][8:] if isinstance(i, dict)]
-        data["items"] = data["items"][:8]
-        data["more"] = (data["more"] if isinstance(data.get("more"), int) else 0) + extra
-        accepted = list(accepted or []) + [f"items: the first 8 kept, {extra} more counted in more"]
+    hidden_rows: list[str] = []  # (a list keeps all its rows: it pages them inside the card)
 
     def bad(errors):
         out = {"ok": False, "error": "bad_data", "template": tpl.name, "errors": errors[:10],
@@ -1734,20 +1740,6 @@ def build(name: str, data, caption: str | None = None) -> dict:
         if estimate_height(tpl.name, compact) <= MAX_HEIGHT_PX:
             data, height = compact, estimate_height(tpl.name, compact)
             fitted = "drawn compact (smaller labels, tighter rows) to fit the bubble"
-    if height > MAX_HEIGHT_PX and tpl.name == "list" and len(data.get("items") or []) > 1:
-        # A long list keeps the rows that fit and counts the rest in «Ещё N» (a refusal cost a model round, ~10 s):
-        # the count pill still shows them all, so the card and a number in the text agree.
-        # GENU-207: never for fewer than 3 hidden rows (the row the caption talks about went under «Ещё 1»: shorter
-        # subtitles fit them), and the result names the hidden rows.
-        items, more = data["items"], int(data.get("more") or 0)
-        for k in range(len(items) - 3, 0, -1):
-            probe = dict(data, items=items[:k], more=more + len(items) - k)
-            if estimate_height(tpl.name, probe) <= MAX_HEIGHT_PX:
-                data, height = probe, estimate_height(tpl.name, probe)
-                hidden_rows += [str(i.get("title")) for i in items[k:] if isinstance(i, dict)]
-                fitted = (f"kept the first {k} of {len(items)} rows (the rest are counted in «more»): put the rows "
-                          "that matter first")
-                break
     if height > MAX_HEIGHT_PX:
         if tpl.name == "sequence":  # the refusal counts what fits drawn compact, as it says
             data = dict(data, _compact=True)
@@ -1812,6 +1804,16 @@ def build(name: str, data, caption: str | None = None) -> dict:
         if data.get("actions"):
             state = actions_state(data)
             out["queries"] = actions_queries(data)
+            out["allow_queries"] = True
+        rows = G.row_action_ids(data.get({"list": "items", "compare": "options", "cards": "items"}.get(tpl.name, "")))
+        if rows:
+            # a row's button (list, compare, cards): row:<id> comes to the bot, as a card's buttons do; the card is
+            # not settled by it (the person may tap several rows)
+            if state is None:
+                state = {"tpl": "rows"}
+            q = out.get("queries") or {"mode": "chat", "accept": []}
+            q["accept"] = list(q.get("accept") or []) + [f"row:{r}" for r in rows]
+            out["queries"] = q
             out["allow_queries"] = True
         body, css, script = tpl.render(data, words)
     if state is not None and state.get("tpl") == "actions":
@@ -1932,8 +1934,10 @@ def _update(tpl: Template, post_id: str, data) -> str:
     if not tpl.live:
         if old.get("tpl") != "actions" or not set(data) <= {"closed", "done"} or not data:
             return json.dumps({"ok": False, "error": "not_live", "template": tpl.name,
-                               "detail": f"{tpl.name} is drawn once: post a new one to change it. In place you can only "
-                                         "close its buttons: data {\"closed\": \"<why>\"} (or {\"done\": \"<id>\"})."})
+                               "detail": f"{tpl.name} is drawn once and is already in the chat as you posted it: do not post "
+                                         "the same card again. Post a new one only when its content changes (a list "
+                                         "shows all its rows and pages them itself). In place you can only close its "
+                                         "buttons: data {\"closed\": \"<why>\"} (or {\"done\": \"<id>\"})."})
         if data.get("done") is not None and data["done"] not in (old.get("a") or []):
             return json.dumps({"ok": False, "error": "bad_data", "errors": [f"data.done: not one of {old.get('a')}"]})
         new = dict(old, **{k: (str(v)[:60] if v is not None else None) for k, v in data.items()})
@@ -2034,6 +2038,13 @@ def _relay_widget_template(args: dict, **kw):
     if name == "screen_offer":
         return _post_offer(built, args)
     from . import widgets
+    # The same card twice in a row (the owner saw a list posted twice: the model posted it, tried to change it in place,
+    # was refused not_live and posted it again): the second call answers with the first post, nothing is posted.
+    same = _recent_same(name, built, args)
+    if same:
+        return json.dumps({"ok": True, "post_id": same, "template": name, "already_posted": True,
+                           "note": "This exact card is already in the chat (posted a moment ago): nothing was posted "
+                                   "again. Your reply is the answer in a sentence."}, ensure_ascii=False)
     post_args = {"html": built["html"], "caption": built["caption"]}
     for key in ("public_data", "chat_data", "allow_queries", "queries"):
         if key in built:
@@ -2048,6 +2059,7 @@ def _relay_widget_template(args: dict, **kw):
         post_args["snapshot"] = False
         post_args["_report"] = False
     result = widgets.relay_widget_post(post_args, **kw)
+    _remember_post(name, built, args, result)
     _remember_caption(result, built["caption"], args)
     extra = {"template": name, "text_fallback": built["text_fallback"], "note": TEMPLATE_NOTES.get(name, TEMPLATE_NOTE)}
     if built.get("hidden"):
@@ -2068,6 +2080,46 @@ def _relay_widget_template(args: dict, **kw):
             + ("<same data + closed: 'Answered in the chat'>)" if name in ("choice", "quick_replies")
                else "{closed: 'Answered in the chat'})"))
     return _attach(result, extra, {"template": name, "text_fallback": built["text_fallback"]})
+
+
+# The cards posted in the last minutes, by where they went and what they show: (target, thread, digest) -> (post id,
+# when). A card the same as one posted there within SAME_CARD_S is not posted again.
+SAME_CARD_S = 600
+_RECENT_POSTS: dict[tuple, tuple[str, float]] = {}
+_RECENT_LOCK = threading.Lock()
+
+
+def _card_key(name, built, args):
+    try:
+        from . import _target
+        user, channel, _ = _target()
+    except Exception:
+        user, channel = "", ""
+    digest = hashlib.sha256((name + "\0" + built["html"] + "\0" + str(built.get("caption") or "")).encode("utf-8")).hexdigest()
+    return (user, channel, str(args.get("root_id") or ""), str(args.get("thread")), digest)
+
+
+def _recent_same(name, built, args) -> str | None:
+    key = _card_key(name, built, args)
+    now = time.time()
+    with _RECENT_LOCK:
+        for k in [k for k, (_, t) in _RECENT_POSTS.items() if now - t > SAME_CARD_S]:
+            _RECENT_POSTS.pop(k, None)
+        hit = _RECENT_POSTS.get(key)
+    return hit[0] if hit else None
+
+
+def _remember_post(name, built, args, result):
+    try:
+        post_id = json.loads(result).get("post_id") if isinstance(result, str) else (result or {}).get("post_id")
+    except (TypeError, ValueError, AttributeError):
+        post_id = None
+    if post_id:
+        with _RECENT_LOCK:
+            _RECENT_POSTS[_card_key(name, built, args)] = (str(post_id), time.time())
+            if len(_RECENT_POSTS) > 500:
+                for k in sorted(_RECENT_POSTS, key=lambda k: _RECENT_POSTS[k][1])[:250]:
+                    _RECENT_POSTS.pop(k, None)
 
 
 # GENU-105: the caption a model wrote for a card this turn, to compare with the turn's reply when it ends.

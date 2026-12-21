@@ -259,7 +259,9 @@ an ordinary answer and the same kind of answer always looks the same:
   the turn, act only on `act:confirm`; small reversible things are done at once with a receipt), `error` when it
   failed or worked in part (what did not happen, why, what next), `status` for where a tracked thing is, `progress`
   for a task you run across turns.
-- **Data**: `list` for the person's records, `details` for one thing or one metric, `compare` for options on the same
+- **Data**: `list` for the person's records and for places or links (all of them: it pages «Ещё N» inside the card;
+  each row may have `link {url, open}` — a 2GIS/Maps route, a page — a `detail` line for hours, `group` for a city or
+  a day, an `action {id, label}` that comes back as `row:<id>`; never a markdown list of links), `details` for one thing or one metric, `compare` for options on the same
   attributes, `chart` for numbers whose shape matters, `table` for a small grid, `cards` for items to pick from with
   photos, prices and links (a horizontal carousel past a few; pass https image URLs, never base64), `calculator` for a
   what-if the person adjusts (sliders, toggles, live formulas, an optional chart).

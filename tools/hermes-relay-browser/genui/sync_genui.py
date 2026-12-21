@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.dirname(HERE)
 GUIDE = os.path.join(PLUGIN, "relay_browser", "genui_guide.json")
 REFERENCE = os.path.join(PLUGIN, "skills", "relay", "references", "genui.md")
-GUIDE_MAX_BYTES = 1900  # UTF-8 bytes of the always-on text (Cyrillic rule titles take 2 bytes a letter)
+GUIDE_MAX_BYTES = 2150  # UTF-8 bytes of the always-on text (Cyrillic rule titles take 2 bytes a letter)
 
 # The oracle's presentation patterns (taxonomy.yaml patterns) → the Relay template that draws each. The only table
 # here that is ours: it says how Relay renders the oracle's vocabulary.
@@ -43,6 +43,8 @@ RELAY_MECHANICS = (
     "Card: tool_call relay_widget_template {{intent, data, caption}} (no describe). Reply only what the card lacks "
     "(source, caveat) in one line; never its rows or caption; not a bare [SILENT]. No markdown tables. "
     "«Текстом»/«карточкой» wins. Russian: «ты», «Хаб».\n"
+    "Records with links or places (routes, addresses, hours) → one list: all rows, link {{url, open}} per row, group "
+    "for sections; it pages «Ещё N» itself. Text only for 1-3 or when asked.\n"
     "Guessing (a reminder's time)? Ask: quick_replies {{question, options: [\"…\"]}}; a usual default ("
     "price in $) is no guess. A message to others: relay_message_send (it draws the card and asks).\n"
     "Screen offer: they keep checking it and it can stay current (a rate, a countdown, a polled job) → once per "

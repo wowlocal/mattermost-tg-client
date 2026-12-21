@@ -1153,6 +1153,15 @@ CARDS_CSS = (
     ".cddot i.on{background:var(--btn)}"
 )
 
+# A card's own button (row:<id> to the bot), registered first: it stops the tap there, so the card's link does not
+# open as well.
+ROW_BUTTON_CSS = (".lra{font:inherit;font-size:13px;font-weight:600;border:0;border-radius:8px;background:var(--fill);"
+                  "color:var(--acc);padding:5px 9px;min-height:30px;margin-top:6px;cursor:pointer}.lra:disabled{color:var(--sec)}")
+ROW_BUTTON_JS = ("document.addEventListener('click',function(ev){var t=ev.target&&ev.target.closest&&ev.target.closest('[data-r]');"
+                 "if(!t)return;ev.stopImmediatePropagation();ev.preventDefault();var TW=window.TelegramWidget;"
+                 "if(t.disabled||!TW||!TW.request)return;t.disabled=true;var l=t.textContent;t.textContent='\u2026';"
+                 "TW.request('row:'+t.getAttribute('data-r')).then(function(){t.textContent='\u2713 '+l},"
+                 "function(){t.disabled=false;t.textContent=l})},true);\n")
 CARD_CLICK_JS = (
     "var TW=window.TelegramWidget;document.addEventListener('click',function(ev){var t=ev.target&&ev.target.closest&&"
     "ev.target.closest('[data-u]');if(!t)return;var u=t.getAttribute('data-u');if(u&&TW&&TW.openLink)TW.openLink(u)});"
@@ -1211,10 +1220,15 @@ def render_cards(data, words):
     items_html = []
     has_url = False
     for item in data["items"]:
-        url = item.get("url") or ""
-        has_url = has_url or bool(url)
+        url = ""
+        if item.get("url"):
+            url, _problem = links.widget_link(item["url"], item.get("open"))
+            url = url or ""
+        has_url = has_url or bool(url) or bool(item.get("action"))
         ua = f" data-u=\"{esc(url)}\"" if url else ""
-        arrow = "<span class=cda>\u203a</span>" if url else ""
+        arrow = ("<span class=cda>" + ("\u2197" if item.get("open") in ("external", "app") else "\u203a") + "</span>") if url else ""
+        act = (f"<button type=button class=lra data-r=\"{esc(item['action']['id'])}\">{esc(item['action']['label'])}</button>"
+               if isinstance(item.get("action"), dict) and item["action"].get("id") else "")
         badge = _card_badge(item)
         title = f"<span class=cdn>{esc(item['title'])}</span>"
         sub = f"<div class=cds>{esc(item['subtitle'])}</div>" if item.get("subtitle") else ""
@@ -1224,11 +1238,11 @@ def render_cards(data, words):
         if grid or carousel:
             image = (f"<div class=cdgi>{img_tag(item['image'], (180, 150) if carousel else (120, 88))}</div>"
                      if item.get("image") else "")
-            inner = f"<div class=cdgb><div class=cdt>{title}{badge}</div>{sub}{detail}{value}</div>"
+            inner = f"<div class=cdgb><div class=cdt>{title}{badge}</div>{sub}{detail}{value}{act}</div>"
             items_html.append(f"<div class=cdgc{ua}>{image}{inner}</div>")
         else:
             image = (f"<div class=cdim>{img_tag(item['image'], (56, 56))}</div>" if item.get("image") else "")
-            inner = f"<div class=cdt>{title}{badge}</div>{sub}{detail}{value}"
+            inner = f"<div class=cdt>{title}{badge}</div>{sub}{detail}{value}{act}"
             items_html.append(f"<div class=cdi{ua}>{image}<div class=cdb>{inner}</div>{arrow}</div>")
     if carousel:
         dots = "".join("<i class=on></i>" if i == 0 else "<i></i>" for i in range(len(data["items"])))
@@ -1241,11 +1255,12 @@ def render_cards(data, words):
     else:
         list_html = "".join(items_html)
     body = header(data) + list_html + footer(data)
-    body, css, script = with_actions(body, CARDS_CSS, None, data, words)
+    body, css, script = with_actions(body, CARDS_CSS + ROW_BUTTON_CSS, None, data, words)
+    row_js = ROW_BUTTON_JS if any(isinstance(i.get("action"), dict) for i in data["items"]) else ""
     if carousel:
-        script = (script + CAROUSEL_JS) if script else (CAROUSEL_JS + READY_SCRIPT)
+        script = row_js + ((script + CAROUSEL_JS) if script else (CAROUSEL_JS + READY_SCRIPT))
     elif has_url:
-        script = (script + CARD_CLICK_JS) if script else (CARD_CLICK_JS + READY_SCRIPT)
+        script = row_js + ((script + CARD_CLICK_JS) if script else (CARD_CLICK_JS + READY_SCRIPT))
     return body, css, script
 
 

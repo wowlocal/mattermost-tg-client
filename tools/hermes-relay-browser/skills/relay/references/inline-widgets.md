@@ -22,6 +22,11 @@ will keep checking it. Explanations: `steps`, `before_after`, `diff`, `flow`, `s
 - **You report a change you just made**: a receipt; for a file or settings you edited, `diff`; a layout or a list
   you changed, `before_after`.
 - **Items to pick from, with photos, prices or links**: `cards` (a horizontal carousel past a few).
+- **Places, addresses, routes or other links to open**: `list` with a `link {url, open}` on each row (a 2GIS or Maps
+  route, the place's page), `subtitle` for the address, `detail` for the hours, `group` for a city or a day. Give all
+  the rows (up to 60): the card shows a page and «Ещё N» shows the next one, so the person never has to ask for more.
+  A row may also carry `action {id, label}` (e.g. «Отметить»): the tap comes back as `row:<id>`. Markdown link lists
+  are for 1-3 links or when the person asks for text.
 - **A calculation the person can adjust**: deposits, loans, savings, budgets, unit conversions, calorie or cost
   estimates (`calculator`; live sliders/toggles, computed outputs, optional chart; the formulas are expressions in
   the data, so nothing is hardcoded to one scenario).

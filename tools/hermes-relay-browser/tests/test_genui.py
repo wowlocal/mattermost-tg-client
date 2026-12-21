@@ -8,6 +8,7 @@ card tap guidance (agent_bridge.py).
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -231,14 +232,51 @@ class TurnEndTests(unittest.TestCase):
 
 
 class ListFitTests(unittest.TestCase):
-    def test_a_long_list_keeps_what_fits_and_counts_the_rest(self):
+    def test_a_long_list_pages_inside_the_card(self):
+        # rc-4 (owner: «вывел все списком»): every row is on the card, page by page, «Ещё N» shows the next page
         items = [{"title": f"Приложение {i}", "subtitle": "Описание приложения в одну строку"} for i in range(14)]
         out = T.build("list", {"title": "Ваши приложения", "items": items}, "У вас 14 приложений.")
         self.assertTrue(out["ok"], out)
         self.assertLessEqual(out["estimated_height"], T.MAX_HEIGHT_PX)
-        self.assertIn("kept the first", out["fitted"])
-        self.assertIn("<span class=cnt>14</span>", out["html"])  # the count still says all of them
-        self.assertIn("Ещё ", out["html"])
+        self.assertNotIn("hidden", out)
+        self.assertIn("<span class=cnt>14</span>", out["html"])
+        for i in range(14):
+            self.assertIn(f"Приложение {i}<", out["html"])
+        self.assertIn("id=lmore", out["html"])
+        self.assertIn("id=pg1 style=\"display:none\"", out["html"])
+
+    def test_rows_with_links_actions_and_groups(self):
+        items = [{"title": f"Печать {i}", "subtitle": "ул. Немига, 5", "detail": "9:00–22:00",
+                  "group": "Минск" if i < 7 else "Мозырь",
+                  "link": {"url": f"https://2gis.by/directions/points/%7C27.5{i}%2C53.9", "open": "app"},
+                  "action": {"id": f"got{i}", "label": "Есть"}} for i in range(12)]
+        out = T.build("list", {"title": "Где ставят печати", "items": items}, "Девять печатей в Минске и три в Мозыре.")
+        self.assertTrue(out["ok"], out)
+        html = out["html"]
+        self.assertIn("data-u=\"https://2gis.by/directions/points/%7C27.50%2C53.9#relay-open=app\"", html)
+        self.assertIn("<div class=lg>Минск</div>", html)
+        self.assertIn("<div class=lg>Мозырь</div>", html)
+        self.assertIn("data-r=\"got3\"", html)
+        self.assertIn("9:00–22:00", html)
+        self.assertIn("row:got0", out["queries"]["accept"])
+        self.assertTrue(out["allow_queries"])
+        self.assertEqual(json.loads(out["public_data"]), {"tpl": "rows"})
+        self.assertIn("https://2gis.by/directions/points/%7C27.50%2C53.9", out["text_fallback"])
+        bad = T.build("list", {"title": "x", "items": [{"title": "a", "link": {"url": "tel:+375291112233"}}]}, "Один.")
+        self.assertFalse(bad["ok"])
+        dup = T.build("list", {"title": "x", "items": [{"title": "a", "action": {"id": "a", "label": "A"}},
+                                                      {"title": "b", "action": {"id": "a", "label": "B"}}]}, "Две.")
+        self.assertFalse(dup["ok"])
+
+    def test_compare_options_open_their_links(self):
+        data = copy.deepcopy(T.TEMPLATES["compare"].example)
+        data["options"][0]["link"] = {"url": "https://www.hetzner.com/cloud"}
+        data["options"][1]["action"] = {"id": "pick_do", "label": "Выбрать"}
+        out = T.build("compare", data, "Hetzner даёт больше памяти за те же деньги.")
+        self.assertTrue(out["ok"], out)
+        self.assertIn("data-u=\"https://www.hetzner.com/cloud\"", out["html"])
+        self.assertIn("data-r=\"pick_do\"", out["html"])
+        self.assertIn("row:pick_do", out["queries"]["accept"])
 
 
 class ScreenOfferTests(unittest.TestCase):
@@ -592,13 +630,14 @@ class GuideTests(unittest.TestCase):
         data = genui_hints.guide_data()
         self.assertEqual(data["oracle_version"], "0.10.0")  # genui-principles 81ceac0, its last commit
         self.assertFalse(data["oracle_dirty"])
-        self.assertLessEqual(data["chars"], 1520)
-        self.assertLessEqual(data["bytes"], 1900)
+        self.assertLessEqual(data["chars"], 1720)  # rc-4: + the records-with-links line (~180 characters)
+        self.assertLessEqual(data["bytes"], 2150)
         text = data["text"]
         for words in ("act-done → receipt", "act-high → confirm", "clarify → choice | quick_replies",
                       "failure → error", "[ACT-1]", "[ASK-1]", "[TRUST-1]", "[CARE-1]", "screen_offer",
                       "not a bare [SILENT]", "No markdown tables", "quick_replies {question", "draws the card and asks", "«ты», «Хаб»",
-                      "relay_message_send", "it follows your reply", "can stay current", "is no guess"):
+                      "relay_message_send", "it follows your reply", "can stay current", "is no guess",
+                      "link {url, open} per row", "pages «Ещё N» itself", "Text only for 1-3"):
             self.assertIn(words, text)
         oracle = Path(os.path.expanduser("~/Developer/genui-principles"))
         if not (oracle / "oracle" / "taxonomy.yaml").exists():

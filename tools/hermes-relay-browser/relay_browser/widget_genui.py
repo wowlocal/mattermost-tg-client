@@ -42,7 +42,7 @@ H.WORDS["en"].update({
     "add_screen": "Add to screen", "not_now": "No thanks", "adding": "Added to your screen",
     "no_more_offers": "I won't offer this again", "where_hub": "On your screen · Hub",
     "where_home": "On your Home Screen", "recommended": "Recommended", "offer_q": "Keep «{t}» on your screen?",
-    "value": "Value", "sent_to": "Sent", "not_sent": "Not sent",
+    "value": "Value", "sent_to": "Sent", "not_sent": "Not sent", "show_more": "{n} more", "to_start": "Back to the start",
 })
 H.WORDS["ru"].update({
     "st_done": "Готово", "st_scheduled": "Запланировано", "st_processing": "В обработке", "st_cancelled": "Отменено",
@@ -53,7 +53,7 @@ H.WORDS["ru"].update({
     "add_screen": "Добавить на экран", "not_now": "Не надо", "adding": "Добавлено на экран",
     "no_more_offers": "Больше не предложу", "where_hub": "На экран · Хаб", "where_home": "На главный экран",
     "recommended": "Рекомендую", "offer_q": "Показывать «{t}» на экране?", "value": "Значение",
-    "sent_to": "Отправлено", "not_sent": "Не отправлено",
+    "sent_to": "Отправлено", "not_sent": "Не отправлено", "show_more": "Ещё {n}", "to_start": "В начало",
 })
 
 KV_ROWS = lambda hi: ARR(OBJ({"label": S(32), "value": VALUE, "tone": TONE}, ["label", "value"]), 0, hi,  # noqa: E731
@@ -428,17 +428,175 @@ _add(Template(
     hint="title, state, tone?, eta?, stages [{label, status, time?}], updated?"))
 
 
+# MARK: rows with links and actions (list, compare, cards): shared by the templates whose rows are records
+
+from . import links as L  # noqa: E402
+
+ROW_LINK = OBJ({"url": S(256, description="https:// only: a route (2GIS, Google/Yandex Maps), the record's page"),
+                "open": ENUM(list(L.OPEN_MODES), description=L.OPEN_DESCRIPTION)}, ["url"],
+               description="the row opens this link when tapped (a › at its end)")
+ROW_ACTION = OBJ({"id": ID, "label": S(16, description="a verb: 'Отметить', 'Маршрут'")}, ["id", "label"],
+                 description="a small button on the row: the tap comes to you as row:<id>")
+
+
+def row_link_attr(link) -> str:
+    """The row's data-u (the URL with its open marker), '' without a link."""
+    if not isinstance(link, dict) or not link.get("url"):
+        return ""
+    url, _problem = L.widget_link(link["url"], link.get("open"))
+    return f" data-u=\"{D.esc(url)}\"" if url else ""
+
+
+def row_go(link) -> str:
+    """The row's trailing mark: › opens in Relay, ↗ leaves it (external, app)."""
+    if not isinstance(link, dict) or not link.get("url"):
+        return ""
+    return f"<span class=lgo>{'↗' if link.get('open') in ('external', 'app') else '›'}</span>"
+
+
+def row_action_button(action) -> str:
+    if not isinstance(action, dict) or not action.get("id"):
+        return ""
+    return f"<button type=button class=lra data-r=\"{D.esc(action['id'])}\">{D.esc(action['label'])}</button>"
+
+
+def check_row_links(rows, path, link_key="link") -> list[str]:
+    errors = []
+    ids = []
+    for i, r in enumerate(rows or []):
+        if not isinstance(r, dict):
+            continue
+        if r.get(link_key):
+            errors += W._check_link(r[link_key], f"{path}[{i}].{link_key}")
+        if r.get("action"):
+            ids.append(r["action"].get("id"))
+    if len(set(ids)) != len(ids):
+        errors.append(f"{path}: each row's action.id must be unique (the tap says which row: row:<id>)")
+    return errors
+
+
+def row_action_ids(rows) -> list[str]:
+    return [r["action"]["id"] for r in rows or [] if isinstance(r, dict) and isinstance(r.get("action"), dict)
+            and r["action"].get("id")]
+
+
+ROW_CSS = (
+    ".lk{cursor:pointer}.lgo{flex:none;color:var(--sec);font-size:18px;margin-left:2px}"
+    ".lra{font:inherit;font-size:13px;font-weight:600;border:0;border-radius:8px;background:var(--fill);color:var(--acc);"
+    "padding:5px 9px;min-height:30px;margin-top:4px;cursor:pointer}.lra:disabled{color:var(--sec)}"
+    ".lg{font-size:13px;font-weight:600;color:var(--sec);text-transform:none;margin:10px 0 0;padding-bottom:2px}"
+    ".lg:first-child{margin-top:2px}"
+    ".lmore{width:100%;margin-top:8px;background:var(--fill);color:var(--fg);min-height:40px}"
+    ".li .lt em{display:block;font-style:normal;color:var(--sec);" + D._font("sub") + "}"
+)
+
+# The pager and the taps on rows: «Ещё N» shows the next page inside the card (the height stays that of the tallest
+# page), a row with a link opens it, a row's button asks the bot (row:<id>), the same way a card's buttons do.
+ROWS_JS = r"""(function(){var TW=window.TelegramWidget,P=__PAGES__,LEFT=__LEFT__,WM=__WMORE__,WT=__WTOP__,k=0;
+function show(i){for(var j=0;j<P;j++){var e=document.getElementById('pg'+j);if(e)e.style.display=j==i?'':'none'}k=i;
+var b=document.getElementById('lmore');if(b)b.textContent=LEFT[i]>0?WM.replace('{n}',LEFT[i]):WT}
+document.addEventListener('click',function(ev){var t=ev.target;if(!t||!t.closest)return;
+var m=t.closest('#lmore');if(m){show((k+1)%P);TW&&TW.HapticFeedback&&TW.HapticFeedback.selectionChanged&&TW.HapticFeedback.selectionChanged();return}
+var r=t.closest('[data-r]');if(r){if(r.disabled||!TW||!TW.request)return;r.disabled=true;var lab=r.textContent;r.textContent='…';
+TW.request('row:'+r.getAttribute('data-r')).then(function(){r.textContent='✓ '+lab},function(){r.disabled=false;r.textContent=lab});return}
+var u=t.closest('[data-u]');if(u&&TW&&TW.openLink)TW.openLink(u.getAttribute('data-u'))});
+show(0)})();"""
+
+
+def rows_script(pages: int, left: list, words) -> str:
+    return H.fill(ROWS_JS, {"PAGES": str(pages), "LEFT": H.js_json(left), "WMORE": H.js_json(words["show_more"]),
+                            "WTOP": H.js_json(words["to_start"])})
+
+
+def join_scripts(rows_js: str | None, script: str | None) -> str | None:
+    if not rows_js:
+        return script
+    return rows_js + "\n" + (script or H.READY_SCRIPT)
+
+
 # MARK: list (data-lookup)
 
-LIST_ITEM = OBJ({"title": S(60), "subtitle": S(80), "value": VALUE, "value_sub": S(30),
+LIST_PAGE_ROWS = 60
+
+LIST_ITEM = OBJ({"title": S(60), "subtitle": S(80, description="the secondary line: an address, a date"),
+                 "detail": S(80, description="a second small line: opening hours, where exactly"),
+                 "value": VALUE, "value_sub": S(30),
                  "status": OBJ({"text": S(24), "tone": TONE}, ["text"]),
-                 "icon": S(2, description="1-2 letters for the round mark (default: the title's initials)")},
+                 "icon": S(2, description="1-2 letters for the round mark (default: the title's initials)"),
+                 "group": S(40, description="a section header: rows with the same group go together (a city, a day)"),
+                 "link": ROW_LINK, "action": ROW_ACTION},
                 ["title"])
 
 
 def list_count(data) -> int:
     """How many records the list stands for: its rows and the ones left out (the number the text may give)."""
     return len(data.get("items") or []) + int(data.get("more") or 0)
+
+
+def _row_height(it) -> int:
+    return 17 + max(34, 20 * _lines(it["title"], 24) + (17 * _lines(it.get("subtitle"), 30) if it.get("subtitle") else 0)
+                    + (17 * _lines(it.get("detail"), 30) if it.get("detail") else 0)
+                    + (18 if it.get("status") and it.get("value") is not None else 0)
+                    + (34 if it.get("action") else 0))
+
+
+def _list_frame_height(data) -> int:
+    return _base_height(data) + (26 if data.get("more") else 0) + (36 if data.get("total") else 0)
+
+
+def list_pages(data) -> list[list[int]]:
+    """The rows' indexes, page by page: as many rows as fit the bubble with the pager under them (a group's header
+    counts, and a page that starts inside a group repeats its header)."""
+    items = data.get("items") or []
+    if not items:
+        return [[]]
+    frame = _list_frame_height(data)
+    budget = W.MAX_HEIGHT_PX - frame - 48  # the «Ещё N» button
+    if frame + sum(_row_height(i) for i in items) + sum(24 for g in _groups(items)) <= W.MAX_HEIGHT_PX:
+        return [list(range(len(items)))]
+    pages, cur, h, last_group = [], [], 0, None
+    for n, it in enumerate(items):
+        g = it.get("group")
+        need = _row_height(it) + (24 if g and (g != last_group or not cur) else 0)
+        if cur and h + need > budget:
+            pages.append(cur)
+            cur, h = [], 0
+            need = _row_height(it) + (24 if g else 0)
+        cur.append(n)
+        h += need
+        last_group = g
+    if cur:
+        pages.append(cur)
+    return pages
+
+
+def _groups(items):
+    out, last = [], None
+    for it in items:
+        g = it.get("group")
+        if g and g != last:
+            out.append(g)
+        last = g
+    return out
+
+
+def _list_row(it, avatars) -> str:
+    av = f"<div class=av>{D.esc(it.get('icon') or D.initials(it['title']))}</div>" if avatars else ""
+    sub = f"<small>{D.esc(it['subtitle'])}</small>" if it.get("subtitle") else ""
+    det = f"<em>{D.esc(it['detail'])}</em>" if it.get("detail") else ""
+    right = ""
+    if it.get("value") is not None:
+        right = D.esc(H.fmt_num(it["value"])) + (f"<small class=hint>{D.esc(it['value_sub'])}</small>"
+                                                 if it.get("value_sub") else "")
+    if it.get("status"):
+        right += ("<br>" if right else "") + D.tone_word(it["status"].get("tone"), it["status"]["text"])
+    act = row_action_button(it.get("action"))
+    if act:
+        right += ("<br>" if right else "") + act
+    rv = f"<div class=lv>{right}</div>" if right else ""
+    link = it.get("link")
+    cls = "li lk" if row_link_attr(link) else "li"
+    return f"<div class=\"{cls}\"{row_link_attr(link)}>{av}<div class=lt><b>{D.esc(it['title'])}</b>{sub}{det}</div>{rv}{row_go(link)}</div>"
 
 
 def render_list(data, words):
@@ -450,21 +608,25 @@ def render_list(data, words):
     items = data.get("items") or []
     avatars = data.get("avatars")
     if avatars is None:
-        avatars = len(items) > 1 and not any(i.get("value") is not None for i in items)
-    rows = []
-    for it in items:
-        av = f"<div class=av>{D.esc(it.get('icon') or D.initials(it['title']))}</div>" if avatars else ""
-        sub = f"<small>{D.esc(it['subtitle'])}</small>" if it.get("subtitle") else ""
-        right = ""
-        if it.get("value") is not None:
-            right = D.esc(H.fmt_num(it["value"])) + (f"<small class=hint>{D.esc(it['value_sub'])}</small>"
-                                                     if it.get("value_sub") else "")
-        if it.get("status"):
-            right += ("<br>" if right else "") + D.tone_word(it["status"].get("tone"), it["status"]["text"])
-        rv = f"<div class=lv>{right}</div>" if right else ""
-        rows.append(f"<div class=li>{av}<div class=lt><b>{D.esc(it['title'])}</b>{sub}</div>{rv}</div>")
-    if rows:
-        body += "<div>" + "".join(rows) + "</div>"
+        avatars = len(items) > 1 and not any(i.get("value") is not None for i in items) and \
+            not any(i.get("group") for i in items)
+    pages = list_pages(data)
+    if items:
+        html_pages = []
+        for p, idx in enumerate(pages):
+            rows, last_group = [], None
+            for n in idx:
+                it = items[n]
+                g = it.get("group")
+                if g and g != last_group:
+                    rows.append(f"<div class=lg>{D.esc(g)}</div>")
+                last_group = g
+                rows.append(_list_row(it, avatars))
+            hide = "" if p == 0 else " style=\"display:none\""
+            html_pages.append(f"<div id=pg{p}{hide}>" + "".join(rows) + "</div>")
+        body += "".join(html_pages)
+        if len(pages) > 1:
+            body += f"<button type=button class=lmore id=lmore>{D.esc(words['show_more'].format(n=len(items) - len(pages[0])))}</button>"
     else:
         body += f"<div class=empty>{D.esc(data.get('empty') or words['empty'])}</div>"
     if data.get("more"):
@@ -473,16 +635,27 @@ def render_list(data, words):
         body += (f"<div class=tot><span>{D.esc(data['total']['label'])}</span>"
                  f"<span>{D.esc(H.fmt_num(data['total']['value']))}</span></div>")
     body += H.footer(data)
-    return H.with_actions(body, D.COMPONENT_CSS, None, data, words, plain_first=True)
+    body, css, script = H.with_actions(body, D.COMPONENT_CSS + ROW_CSS, None, data, words, plain_first=True)
+    needs_js = len(pages) > 1 or any(row_link_attr(i.get("link")) or i.get("action") for i in items)
+    if needs_js:
+        left = [len(items) - sum(len(p) for p in pages[:k + 1]) for k in range(len(pages))]
+        script = join_scripts(rows_script(len(pages), left, words), script)
+    return body, css, script
 
 
 def text_list(data, words):
     lines = [data["title"]]
+    last_group = None
     for it in data.get("items") or []:
+        if it.get("group") and it["group"] != last_group:
+            lines.append(it["group"] + ":")
+        last_group = it.get("group")
         extra = [x for x in (H.fmt_num(it["value"]) if it.get("value") is not None else None,
                              (it.get("status") or {}).get("text")) if x]
         lines.append(f"- {it['title']}" + (f" ({it['subtitle']})" if it.get("subtitle") else "")
-                     + (": " + ", ".join(extra) if extra else ""))
+                     + (f", {it['detail']}" if it.get("detail") else "")
+                     + (": " + ", ".join(extra) if extra else "")
+                     + (f" — {it['link']['url']}" if isinstance(it.get("link"), dict) and it["link"].get("url") else ""))
     if not data.get("items"):
         lines.append(data.get("empty") or words["empty"])
     if data.get("more"):
@@ -494,30 +667,49 @@ def text_list(data, words):
 
 def height_list(data):
     items = data.get("items") or []
-    h = _base_height(data)
-    h += sum(17 + max(34, 20 * _lines(i["title"], 24) + (17 * _lines(i.get("subtitle"), 30) if i.get("subtitle") else 0)
-                      + (18 if i.get("status") and i.get("value") is not None else 0)) for i in items) or 50
-    return h + (26 if data.get("more") else 0) + (36 if data.get("total") else 0)
+    pages = list_pages(data)
+    if not items:
+        return _list_frame_height(data) + 50
+    heights = []
+    for idx in pages:
+        h, last = 0, None
+        for n in idx:
+            g = items[n].get("group")
+            if g and g != last:
+                h += 24
+            last = g
+            h += _row_height(items[n])
+        heights.append(h)
+    return _list_frame_height(data) + max(heights) + (48 if len(pages) > 1 else 0)
+
+
+def _check_list(data):
+    return check_row_links(data.get("items"), "data.items")
 
 
 _add(Template(
-    "list", "a list of the person's records: uniform rows (a round mark, title, detail, a value or status), a total, "
-            "an empty state",
-    "'what apps do I have', 'my reminders', 'what is in my Hub', search results: several records of one kind (the "
-    "turn type data-lookup). Up to 8 rows: the ones that matter, and more = how many were left out; one list per "
+    "list", "a list of records: uniform rows (a round mark, title, an address or detail line, a value or status), "
+            "each row optionally a link (a route, a page) and a button, grouped under headers; long lists page inside "
+            "the card («Ещё N»)",
+    "'what apps do I have', 'my reminders', search results, places with addresses and hours, links to open: several "
+    "records of one kind (the turn type data-lookup, and discover when the options are places or links). Give ALL "
+    f"the records (up to {LIST_PAGE_ROWS}): the card pages them itself, never ask the person to say «more»; a "
+    "link per row (link.url, link.open) instead of markdown links; group for sections (a city, a day); one list per "
     "answer, never split into several posts",
-    "one record (details); options to choose between by attributes (compare); a single fact (text)",
-    {"title": REQ(TITLE), "subtitle": S(120), "items": ARR(LIST_ITEM, 0, 8),
-     "more": INT(0, description="how many more records there are beyond these"),
+    "one record (details); options to choose between by attributes (compare); a single fact (text); 1-3 links (text)",
+    {"title": REQ(TITLE), "subtitle": S(120), "items": ARR(LIST_ITEM, 0, LIST_PAGE_ROWS),
+     "more": INT(0, description="how many more records exist beyond these (not given here)"),
      "total": OBJ({"label": S(30), "value": VALUE}, ["label", "value"], description="{label: 'Итого', value}"),
      "empty": S(80, description="what to say when there are none"),
-     "avatars": dict(BOOL, description="round marks with initials (default: when no row has a value)"),
+     "avatars": dict(BOOL, description="round marks with initials (default: when no row has a value or group)"),
      "actions": ACTIONS},
     {"title": "Твои приложения в Relay", "items": [
         {"title": "Трекер воды", "subtitle": "Виджет на экране «Домой»", "status": {"text": "Обновлено", "tone": "ok"}},
         {"title": "Курс валют", "subtitle": "Хаб · обновляется каждый час"},
         {"title": "Список покупок", "subtitle": "12 пунктов"}], "more": 2},
-    render_list, text_list, hint="title, items [{title, subtitle?, value?, status?}], more?, total?, empty?"))
+    render_list, text_list, check=_check_list,
+    hint="title, items [{title, subtitle?, detail?, value?, status?, group?, link? {url, open?}, action? {id, label}}] "
+         "(all of them: it pages), more?, total?"))
 
 
 # MARK: compare (discover, FORM-1)
@@ -526,7 +718,7 @@ COMPARE_OPTION = OBJ({"id": ID, "name": S(30), "badge": S(24, description="a sho
                       "value": dict(VALUE, description="the headline value (price) as your results give it"),
                       "cells": ARR(VALUE, 1, 6, description="one value per key, in order, only as your tool results "
                                                             "give it; '–' when you did not find it (never an estimate)"),
-                      "note": S(80)}, ["name", "cells"])
+                      "note": S(80), "link": ROW_LINK, "action": ROW_ACTION}, ["name", "cells"])
 
 
 def _compare_fits_table(data) -> bool:
@@ -574,7 +766,9 @@ def render_compare(data, words):
     opts = data["options"]
     if _compare_fits_table(data):
         head = "<tr><th></th>" + "".join(
-            f"<th{' class=r' if i == rec else ''}>{D.esc(o['name'])}"
+            f"<th{' class=r' if i == rec else ''}{row_link_attr(o.get('link'))}>{D.esc(o['name'])}"
+            + (f" <span class=lgo>{'↗' if (o.get('link') or {}).get('open') in ('external', 'app') else '›'}</span>"
+               if row_link_attr(o.get('link')) else "")
             + (f"<small style=\"color:var(--acc)\">\u2713 {D.esc(words['recommended'])}</small>" if i == rec else "")
             + (f"<small style=\"color:var(--sec)\">{D.esc(o['badge'])}</small>" if o.get("badge") else "")
             + "</th>" for i, o in enumerate(opts)) + "</tr>"
@@ -587,6 +781,8 @@ def render_compare(data, words):
             rows.append(f"<tr><td>{D.esc(key)}</td>" + "".join(
                 f"<td>{D.esc(H.fmt_num(o['cells'][k]))}</td>" for i, o in enumerate(opts))
                 + "</tr>")
+        if any(o.get("action") for o in opts):
+            rows.append("<tr><td></td>" + "".join(f"<td>{row_action_button(o.get('action'))}</td>" for o in opts) + "</tr>")
         body += f"<table class=ct>{head}{''.join(rows)}</table>"
     else:
         blocks = []
@@ -598,12 +794,18 @@ def render_compare(data, words):
             cells = "".join(f"<div><small>{D.esc(key)}</small><b>{D.esc(H.fmt_num(o['cells'][k]))}</b></div>"
                             for k, key in enumerate(data["keys"]))
             note = f"<div class=meta>{D.esc(o['note'])}</div>" if o.get("note") else ""
-            blocks.append(f"<div class=co><div class=cn><div><b>{D.esc(o['name'])}</b>{badge}</div>{val}</div>"
+            act = row_action_button(o.get("action"))
+            blocks.append(("<div class=\"co lk\"" + row_link_attr(o.get('link')) + ">" if row_link_attr(o.get('link'))
+                           else "<div class=co>")
+                          + f"<div class=cn><div><b>{D.esc(o['name'])}</b>{badge}</div>{val}{row_go(o.get('link'))}</div>"
                           f"<div class=cg style=\"grid-template-columns:repeat({cols},minmax(0,1fr))\">{cells}</div>"
-                          f"{note}</div>")
+                          f"{note}{act}</div>")
         body += "<div>" + "".join(blocks) + "</div>"
     body += H.footer(data)
-    return H.with_actions(body, D.COMPONENT_CSS + CMP_CSS, None, data, words)
+    body, css, script = H.with_actions(body, D.COMPONENT_CSS + CMP_CSS + ROW_CSS, None, data, words)
+    if any(row_link_attr(o.get("link")) or o.get("action") for o in opts):
+        script = join_scripts(rows_script(1, [0], words), script)
+    return body, css, script
 
 
 def text_compare(data, words):
@@ -614,6 +816,8 @@ def text_compare(data, words):
             (f" (✓ {words['recommended']})" if i == rec else (f" ({o['badge']})" if o.get("badge") else ""))
         lines.append(head)
         lines += [f"  {key}: {H.fmt_num(o['cells'][k])}" for k, key in enumerate(data["keys"])]
+        if isinstance(o.get("link"), dict) and o["link"].get("url"):
+            lines.append(f"  {o['link']['url']}")
     return "\n".join(lines)
 
 
@@ -621,6 +825,7 @@ def height_compare(data):
     h = _base_height(data)
     if _compare_fits_table(data):
         h += 30 + (30 if any(o.get("value") is not None for o in data["options"]) else 0)
+        h += 44 if any(o.get("action") for o in data["options"]) else 0
         per = max(8, 34 // (len(data["options"]) + 1))
         h += sum(16 + 19 * max([_lines(k, per)] + [_lines(H.fmt_num(o["cells"][i]), per) for o in data["options"]])
                  for i, k in enumerate(data["keys"]))
@@ -628,7 +833,7 @@ def height_compare(data):
     cols = 2 if len(data["keys"]) in (2, 4) else 3
     width = 34 if cols == 3 else 52  # characters per grid cell row at a 320 px bubble, per column: 96 px / 148 px
     for o in data["options"]:
-        h += 18 + 22 * _lines(o["name"], 22) + (18 if o.get("note") else 0)
+        h += 18 + 22 * _lines(o["name"], 22) + (18 if o.get("note") else 0) + (38 if o.get("action") else 0)
         for r in range(0, len(data["keys"]), cols):
             h += 6 + 16 + 19 * max(_lines(H.fmt_num(c), width // cols) for c in o["cells"][r:r + cols])
     return h
@@ -642,7 +847,7 @@ def _check_compare(data):
             errors.append(f"data.options[{i}].cells: {len(o['cells'])} values for {n} keys (one per key, '–' for none)")
     if data.get("recommended") is not None and _recommended(data) is None:
         errors.append("data.recommended: not an option's id or name")
-    return errors
+    return errors + check_row_links(data["options"], "data.options")
 
 
 _add(Template(
@@ -660,7 +865,8 @@ _add(Template(
                  {"id": "do", "name": "DigitalOcean", "value": "$6/мес", "cells": ["1 ГБ", "25 ГБ", "1 ТБ"]},
                  {"id": "tw", "name": "Timeweb", "value": "от 350 ₽", "cells": ["1 ГБ", "15 ГБ", "без лимита"]}]},
     render_compare, text_compare, check=_check_compare,
-    hint="title, keys [..], options [{id?, name, value?, cells [one per key], badge?}], recommended?"))
+    hint="title, keys [..], options [{id?, name, value?, cells [one per key], badge?, link? {url, open?}, "
+         "action? {id, label}}], recommended?"))
 
 
 # MARK: quick replies (clarify): drawn as chips, kept as a choice's state (the same taps, the same answer_tap)
