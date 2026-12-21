@@ -27,6 +27,11 @@ public struct AgentBrowserCommand: Equatable {
     /// The arguments that are objects or arrays (`args` keeps only scalars), each as its JSON text: e.g.
     /// relevance_snapshot's `with` (SPEC.md §8).
     public var jsonArgs: [String: String] = [:]
+    /// Cloud-first (plugin 0.22.0, docs/relay-cloud-first.md): the plugin sent this command to the phone only for the
+    /// person's consent (`cloud_first`): after it, the phone returns the page to the cloud; or because the cloud could
+    /// not take the page (`cloud_fallback`: cloud_unavailable, cloud_full, refused, kept_on_phone, site_on_phone).
+    public var cloudFirst = false
+    public var cloudFallback: String?
 
     public init(id: String, action: String, args: [String: AgentBrowserValue], botUserId: String, botUsername: String, botDisplayName: String, channelId: String, deadline: Date, contractVersion: Int, evalAllowedSites: [String], features: [String] = [], task: String = "", taskTitle: String? = nil) {
         self.id = id
@@ -122,6 +127,8 @@ public struct AgentBrowserCommand: Equatable {
             taskTitle: object["task_title"] as? String
         )
         command.jsonArgs = jsonArgs
+        command.cloudFirst = object["cloud_first"] as? Bool ?? false
+        command.cloudFallback = (object["cloud_fallback"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(40)) }
         return command
     }
 

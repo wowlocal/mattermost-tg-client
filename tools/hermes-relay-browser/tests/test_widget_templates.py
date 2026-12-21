@@ -47,7 +47,7 @@ FORBIDDEN = [
 
 def built(name, data=None, caption=None):
     if caption is None and not T.TEMPLATES[name].live:
-        caption = T.EXAMPLE_CAPTIONS[name]
+        caption = T.EXAMPLE_CAPTIONS.get(name)  # action cards (receipt, confirm…) make their own
     result = T.build(name, T.TEMPLATES[name].example if data is None else data, caption)
     assert result["ok"], result
     return result
@@ -63,7 +63,7 @@ def errors_of(name, data, caption=CAP):
 class ExamplesTests(unittest.TestCase):
     def test_every_example_builds_within_the_profile_and_telegram_size(self):
         self.assertGreaterEqual(len(T.TEMPLATES), 8)
-        self.assertLessEqual(len(T.TEMPLATES), 12)
+        self.assertLessEqual(len(T.TEMPLATES), 21)  # 12 explanation templates + 9 GenUI ones (widget_genui.py)
         for name, tpl in T.TEMPLATES.items():
             with self.subTest(name):
                 self.assertEqual(T.validate(tpl.schema, tpl.example), [], "the example must match the schema")
@@ -105,11 +105,11 @@ class ExamplesTests(unittest.TestCase):
         self.assertIn("did you mean diff", bad["detail"])
         for name in T.TEMPLATES:
             self.assertIn(name + ":", T.TEMPLATE_GUIDANCE)
-        self.assertIn("Show when showing beats telling", T.TEMPLATE_GUIDANCE)
-        self.assertIn("never send one", T.TEMPLATE_GUIDANCE)  # no markdown tables (skill 0.8.0)
+        self.assertIn("Pick by the turn", T.TEMPLATE_GUIDANCE)
+        self.assertIn("does not render markdown tables", T.TEMPLATE_GUIDANCE)  # (skill 0.8.0)
 
     def test_live_templates_keep_their_state_and_static_ones_need_none(self):
-        self.assertEqual({n for n, t in T.TEMPLATES.items() if t.live}, {"progress", "choice"})
+        self.assertEqual({n for n, t in T.TEMPLATES.items() if t.live}, {"progress", "choice", "quick_replies"})
         self.assertNotIn("public_data", built("table"))
 
 
@@ -177,7 +177,7 @@ class ValidationTests(unittest.TestCase):
         self.assertTrue(errors_of("annotated", {"rows": [[{"label": "a"}]]}))
         self.assertTrue(any("divide" in e or "above 1" in e for e in errors_of(
             "annotated", {"image": "data:image/png;base64,AA", "callouts": [{"x": 0.5, "y": 40, "label": "x"}]})))
-        self.assertTrue(any("https:// only" in e for e in errors_of(
+        self.assertTrue(any("an https:// URL" in e for e in errors_of(
             "details", {"title": "x", "link": {"label": "Open", "url": "javascript:alert(1)"}})))
         self.assertTrue(any("file line numbers 128..130" in e for e in errors_of(
             "code", {"code": "a\nb\nc", "start_line": 128, "highlight": [2]})))
@@ -547,18 +547,19 @@ class NoSilenceAfterWidgetTests(unittest.TestCase):
         with mock.patch.object(widgets, "relay_widget_post", lambda a, **k: json.dumps({"ok": True, "post_id": POST})):
             out = json.loads(T.relay_widget_template({"name": "steps", "data": T.TEMPLATES["steps"].example,
                                                       "caption": "Four taps add the widget."}))
-        self.assertIn("Still reply, in one short line", out["note"])
+        self.assertIn("Your reply is the answer", out["note"])  # GENU-005: no forced filler line
+        self.assertIn("Not a bare [SILENT]", out["note"])
         self._assert_never_asks_for_silence(out["note"], "note")
         self.assertNotRegex(out["note"], r"(?i)(or|answer|reply)( exactly)? \[SILENT\] when")
 
     def test_the_turn_hint_asks_for_a_line(self):
-        self.assertIn("reply in one short line", T.SHOW_HINT)
+        self.assertIn("your reply adds only what the card lacks", T.SHOW_HINT)
         self._assert_never_asks_for_silence(T.SHOW_HINT, "hint")
         self.assertNotIn("reply [SILENT] or", T.SHOW_HINT)
 
     def test_the_skill_never_asks_for_silence_after_a_widget(self):
         skill = (self.SKILL / "SKILL.md").read_text()
-        section = skill[skill.index("### Inline widgets: show what you mean"):skill.index("## 4. Topics")]
+        section = skill[skill.index("### Chat cards: text or a card (GenUI)"):skill.index("## 4. Topics")]
         self._assert_never_asks_for_silence(section, "SKILL.md inline widgets")
         ref = (self.SKILL / "references" / "inline-widgets.md").read_text()
         self._assert_never_asks_for_silence(ref, "inline-widgets.md")
@@ -685,7 +686,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(ctx.tools["relay_widget_template"].schema["parameters"]["properties"]["name"]["enum"],
                          list(T.TEMPLATES))
         manifest = (PLUGIN_DIR / "plugin.yaml").read_text()
-        self.assertIn("version: 0.29.0", manifest)
+        self.assertIn("version: 0.32.1", manifest)
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())
@@ -729,7 +730,7 @@ class ToolTests(unittest.TestCase):
         self.assertFalse(seen["thread"])
         self.assertNotIn("queries", seen)
         self.assertEqual(out["note"], T.TEMPLATE_NOTE)
-        self.assertIn("one short line", out["note"])
+        self.assertIn("Your reply is the answer", out["note"])
 
     def test_choice_post_carries_its_handler(self):
         seen = {}
@@ -756,7 +757,8 @@ class ToolTests(unittest.TestCase):
             self.assertEqual(out["error"], "bad_data")
             self.assertIn("Nothing was posted", out["detail"])
             out = json.loads(T.relay_widget_template({"name": "tabel", "data": {}}))
-            self.assertEqual(out["error"], "unknown_template")
+            self.assertEqual(out["error"], "bad_args")
+            self.assertIn("did you mean table", out["detail"])
             out = json.loads(T.relay_widget_template({"name": "table"}))
             self.assertEqual(out["error"], "bad_args")
             self.assertIn("schema", out)

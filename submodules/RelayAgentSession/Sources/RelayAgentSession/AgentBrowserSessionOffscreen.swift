@@ -975,7 +975,7 @@ extension AgentBrowserSession {
             state.site = url.port.map { "\(host):\($0)" } ?? host
         }
         state.working = task.executing
-        state.activity = task.executing ? task.activity : ""
+        state.activity = task.executing ? task.activity : (task.cloudFallback.map { self.strings(task).cloudFallback($0) } ?? "")
         state.awake = task.keepAwake != nil
         state.attention = task.handOver != nil ? task.handOverMessage : nil
         state.personHasPage = task.takenOverSince != nil

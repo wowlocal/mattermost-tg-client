@@ -734,3 +734,22 @@ func TestHomeExpiryMovesTheRev(t *testing.T) {
 		t.Fatalf("post purge events %v", events)
 	}
 }
+
+// The announcement goes into the bot's conversation thread when the bot names it (vitalik review 2026-12-21: «нажми
+// под сообщением выше» pointed at a new top-level post outside the topic).
+func TestHomeAnnounceInTheThread(t *testing.T) {
+	p, api, _ := hubPlugin(t)
+	root := strings.Repeat("r", 26)
+	v := homePost(p, map[string]any{"root_id": root})
+	if v.code != 200 || v.str("post_id") == "" {
+		t.Fatalf("post: %d %s", v.code, v.raw)
+	}
+	if len(api.posts) != 1 || api.posts[0].RootId != root {
+		t.Fatalf("announce %v", api.posts)
+	}
+	// Without one: the chat itself, as before.
+	v = homePost(p, map[string]any{"slug": "other", "title": "Other"})
+	if len(api.posts) != 2 || api.posts[1].RootId != "" {
+		t.Fatalf("flat announce %v", api.posts)
+	}
+}

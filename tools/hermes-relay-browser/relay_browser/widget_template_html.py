@@ -20,26 +20,13 @@ import textwrap
 
 # MARK: shared look
 
-# Colours only from the theme (accent, hint, separator), plus the status colours (green, red, amber) and a neutral
-# fill that reads in both themes. Status colours mean status only (genui-principles VIS-2), and status is never shown
-# by colour alone: a mark (✓ ! ✕ + −) goes with it.
-BASE_CSS = (
-    ":root{--fg:var(--tg-theme-text-color,#000);--hint:var(--tg-theme-hint-color,#8e8e93);"
-    "--acc:var(--tg-theme-accent-text-color,#007aff);--btn:var(--tg-theme-button-color,#007aff);"
-    "--btnt:var(--tg-theme-button-text-color,#fff);--sep:var(--tg-theme-section-separator-color,#c8c7cc);"
-    "--fill:rgba(128,128,128,.13);--ok:#248a3d;--bad:var(--tg-theme-destructive-text-color,#d70015);--warn:#b25000;"
-    "--okb:rgba(52,199,89,.16);--badb:rgba(255,59,48,.13);--warnb:rgba(255,149,0,.16)}"
-    "@media(prefers-color-scheme:dark){:root{--ok:#30d158;--warn:#ff9f0a;--okb:rgba(48,209,88,.2);"
-    "--badb:rgba(255,69,58,.22);--warnb:rgba(255,159,10,.2)}}"
-    "body{margin:0;padding:10px 12px 12px;font:15px/1.35 system-ui,sans-serif;color:var(--fg)}"
-    "h1{font-size:16px;font-weight:600;margin:0 0 6px;line-height:1.25}"
-    ".sub{color:var(--hint);font-size:13px;margin:-3px 0 8px}"
-    ".note{color:var(--hint);font-size:13px;margin-top:8px}.note.warn{color:var(--warn);font-weight:500}"
-    ".ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.hint{color:var(--hint)}"
-    "svg{display:block;width:100%;max-width:400px}"
-    "button{font:inherit;font-weight:600;border:0;border-radius:10px;background:var(--btn);color:var(--btnt);"
-    "padding:9px 12px;min-height:40px}button.sec{background:var(--fill);color:var(--fg)}"
-)
+# The shared look comes from the one design system (widget_design.py): tokens, colours, status marks, components.
+# Status colours mean status only (genui-principles VIS-2), and status is never shown by colour alone: a mark
+# (✓ ! ✕ + −) goes with it.
+from . import links  # noqa: E402
+from . import widget_design as D  # noqa: E402
+
+BASE_CSS = D.BASE_CSS
 
 READY_SCRIPT = "window.TelegramWidget&&TelegramWidget.ready()"
 
@@ -51,20 +38,22 @@ WORDS = {
            "answered": "Answered", "vote": "votes", "eta": "left", "closed": "Closed",
            "failed_send": "Could not send: tap again or answer in the chat",
            "not_here": "Answer in the chat: taps do not reach the bot here", "of": "of", "lines": "lines",
-           "updated": "Updated", "files": "files", "now": "you are here"},
+           "updated": "Updated", "files": "files", "now": "you are here", "chosen": "Chosen"},
     "ru": {"before": "Было", "after": "Стало", "added": "добавлено", "removed": "удалено", "changed": "изменено",
            "done": "Готово", "running": "Выполняется", "failed": "Ошибка", "waiting": "Ожидает", "paused": "Пауза",
            "todo": "Дальше", "skipped": "Пропущено", "target": "Цель", "total": "Итого",
-           "other": "Или ответьте в чате", "sent": "Отправлено. Жду ответа", "sending": "Отправляю…",
+           "other": "Или ответь в чате", "sent": "Отправлено. Жду ответа", "sending": "Отправляю…",
            "answered": "Ответ получен", "vote": "голосов", "eta": "осталось", "closed": "Закрыто",
-           "failed_send": "Не отправилось: нажмите ещё раз или ответьте в чате",
-           "not_here": "Ответьте в чате: здесь нажатия не доходят до бота", "of": "из", "lines": "строк",
-           "updated": "Обновлено", "files": "файлов", "now": "вы здесь"},
+           "failed_send": "Не отправилось: нажми ещё раз или ответь в чате",
+           "not_here": "Ответь в чате: здесь нажатия не доходят до бота", "of": "из", "lines": "строк",
+           "updated": "Обновлено", "files": "файлов", "now": "ты здесь", "chosen": "Выбрано"},
 }
 
 # The words a template's own text is in: the data's prose fields (titles, labels, notes), not its code or file names.
 PROSE_KEYS = {"title", "subtitle", "note", "label", "detail", "text", "question", "caption", "current", "status_text",
-              "value_label", "key", "via", "labels", "name", "items", "lanes", "status"}
+              "value_label", "key", "via", "labels", "name", "items", "lanes", "status", "state", "kicker", "effect",
+              "reason", "next", "not_done", "why", "empty", "confirm_label", "keys", "badge", "cells", "options",
+              "rows", "stages", "preview", "sub", "value"}
 
 
 def _prose(value, key=None, out=None) -> list:
@@ -165,8 +154,16 @@ def fill(js: str, values: dict) -> str:
 # MARK: action buttons (any template but choice, which is all buttons)
 
 ACT_CSS = (
-    ".acts{display:flex;gap:8px;margin-top:10px}.acts button{flex:1}.actd{margin-top:10px;font-size:14px;font-weight:600}"
-    ".actn{font-size:13px;color:var(--hint);margin-top:6px}.actn.bad{color:var(--bad)}"
+    # Buttons size to their labels (a long label never wraps inside a half-width button) and wrap to a new row when
+    # the row is full.
+    ".acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.acts button{flex:1 1 auto;padding:10px 14px;"
+    "white-space:nowrap}.actd{margin-top:12px;font-size:14px;font-weight:600}"
+    ".actd.hint{color:var(--sec);font-weight:500}"
+    ".actn{font-size:13px;color:var(--sec);margin-top:6px}.actn.bad{color:var(--bad)}"
+    # A cancelled, undone, declined or replaced card settles (GENU-102): a grey «–» line with what happened, the
+    # subject (its first row) and nothing that still reads as done or pending.
+    ".cx .st:not(#cxs),.cx .hero,.cx .hl,.cx .para,.cx .tile,.cx .meta,.cx .kick,.cx .note,.cx .tot,.cx .sub,"
+    ".cx .tl,.cx .li,.cx h1{display:none}.cx .kv>div:not(:first-child){display:none}.cx .kv{opacity:.75}"
 )
 
 # Draws the buttons from the state: {tpl, done (the id tapped, set by the plugin when the tap arrives), closed}.
@@ -174,16 +171,22 @@ ACT_JS = r"""var A=__ACTS__,AW=__AWORDS__,AP=__APLAIN__,abusy=0,aerr=0;
 function ae(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function ast(){try{return JSON.parse(window.TelegramWidget&&TelegramWidget.publicData)||{}}catch(x){return{}}}
 function als(v){try{if(v===undefined)return localStorage.getItem('act');localStorage.setItem('act',v)}catch(x){}return null}
-function alab(id){for(var i=0;i<A.length;i++)if(A[i].id==id)return A[i].label;return id}
+function aof(id){for(var i=0;i<A.length;i++)if(A[i].id==id)return A[i];return{id:id,label:id}}
+function asettle(t){var b=document.body,e=document.getElementById('cxs');if(!t){b.classList.remove('cx');if(e)e.remove();return}
+b.classList.add('cx');if(!e){e=document.createElement('div');e.id='cxs';e.className='st wait';var p=document.getElementById('acts').parentNode;p.insertBefore(e,p.firstChild)}
+e.innerHTML='<i>\u2013</i><span>'+ae(t)+'</span>'}
 function arender(){var d=ast(),h='',mine=als();
-if(d.done!=null)h='<div class=actd>\u2713 '+ae(alab(d.done))+'</div>';
-else if(d.closed)h='<div class=actn>'+ae(d.closed)+'</div>';
+var x=d.done!=null?aof(d.done):null,cx=d.closed||(x&&(x.kind=='no'||x.id=='undo')&&!d.res);
+asettle(cx?(d.closed||x.after||x.label):'');
+if(d.res)h='<div class=actd>'+ae(d.res)+'</div>';
+else if(cx)h='';
+else if(x)h='<div class=actd>\u2713 '+ae(x.after||(AW.chosen+': '+x.label))+'</div>';
 else if(d.s=='done'||d.s=='failed')h='';
-else{h='<div class=acts>';for(var i=0;i<A.length;i++)h+='<button data-a="'+ae(A[i].id)+'"'+(i||AP?' class=sec':'')+'>'+ae(A[i].label)+'</button>';h+='</div>';
+else{h='<div class=acts>';for(var i=0;i<A.length;i++){var k=A[i].kind,c=k=='dst'?' class=dst':k=='main'?'':(i||AP||k=='no'?' class=sec':'');h+='<button data-a="'+ae(A[i].id)+'"'+c+'>'+ae(A[i].label)+'</button>'}h+='</div>';
 if(abusy)h+='<div class=actn>'+ae(AW.sending)+'</div>';else if(aerr)h+='<div class="actn'+(aerr>1?'':' bad')+'">'+ae(aerr>1?AW.not_here:AW.failed_send)+'</div>';else if(mine)h+='<div class=actn>'+ae(AW.sent)+'</div>'}
 document.getElementById('acts').innerHTML=h}
 document.addEventListener('click',function(ev){var TW=window.TelegramWidget,b=ev.target&&ev.target.closest&&ev.target.closest('button[data-a]');if(!b||abusy||!TW||!TW.request)return;var d=ast();if(d.done!=null||d.closed)return;
-var id=b.getAttribute('data-a');abusy=1;aerr=0;arender();TW.request('act:'+id).then(function(){abusy=0;als(id);arender()},function(x){abusy=0;aerr=x&&x.code=='NOT_ALLOWED'?2:1;arender()})});
+var id=b.getAttribute('data-a');abusy=1;aerr=0;arender();TW.HapticFeedback&&TW.HapticFeedback.impactOccurred('light');TW.request('act:'+id).then(function(){abusy=0;als(id);arender()},function(x){abusy=0;aerr=x&&x.code=='NOT_ALLOWED'?2:1;arender()})});
 if(window.TelegramWidget)TelegramWidget.onEvent('publicDataChanged',arender);arender();window.TelegramWidget&&TelegramWidget.ready()"""
 
 
@@ -194,8 +197,8 @@ def with_actions(body: str, css: str, script, data: dict, words: dict, plain_fir
     if not acts:
         return body, css, script
     js = fill(ACT_JS, {"APLAIN": "1" if plain_first else "0",
-                       "AWORDS": js_json({k: words[k] for k in ("sending", "sent", "failed_send", "not_here")}),
-                       "ACTS": js_json([{"id": a["id"], "label": a["label"]} for a in acts])})
+                       "AWORDS": js_json({k: words.get(k, k) for k in ("sending", "sent", "failed_send", "not_here", "chosen")}),
+                       "ACTS": js_json([{k: a[k] for k in ("id", "label", "after", "kind") if a.get(k)} for a in acts])})
     return body + "<div id=acts></div>", css + ACT_CSS, js
 
 
@@ -207,7 +210,7 @@ WF_CSS = (
     "line-height:1.2;padding:6px 3px;text-align:center;position:relative;border:1.5px solid transparent;"
     "overflow-wrap:break-word}"
     ".wb.add{border-color:var(--ok);background:var(--okb)}.wb.rem{border:1.5px dashed var(--bad);background:none;"
-    "color:var(--hint);text-decoration:line-through}.wb.chg{border-color:var(--warn);background:var(--warnb)}"
+    "color:var(--sec);text-decoration:line-through}.wb.chg{border-color:var(--warn);background:var(--warnb)}"
     ".wb.hl{border-color:var(--acc)}"
     ".wn{position:absolute;top:3px;right:3px;min-width:16px;height:16px;border-radius:8px;background:var(--btn);"
     "color:var(--btnt);font-size:10px;line-height:16px;font-weight:700;text-align:center;text-decoration:none}"
@@ -243,13 +246,13 @@ def wireframe(rows, numbers: dict | None = None) -> str:
 
 BA_CSS = (
     ".ba{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ba.st1{display:block}"
-    ".bs{text-align:center;color:var(--hint);font-size:16px;line-height:1;margin:4px 0 2px}"
-    ".pl{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;color:var(--hint);margin-bottom:5px}"
+    ".bs{text-align:center;color:var(--sec);font-size:16px;line-height:1;margin:4px 0 2px}"
+    ".pl{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;color:var(--sec);margin-bottom:5px}"
     ".pa .pl{color:var(--acc)}"
     ".it{list-style:none;margin:0;padding:0}.it li{padding:3px 0 3px 15px;position:relative;font-size:14px;"
     "line-height:1.3;overflow-wrap:break-word}"
     ".it i{position:absolute;left:0;top:3px;font-style:normal;font-weight:700;width:12px;text-align:center}"
-    ".it .add i{color:var(--ok)}.it .rem{color:var(--hint);text-decoration:line-through}.it .rem i{color:var(--bad)}"
+    ".it .add i{color:var(--ok)}.it .rem{color:var(--sec);text-decoration:line-through}.it .rem i{color:var(--bad)}"
     ".it .chg i{color:var(--warn)}"
     ".tx{font-size:14px;overflow-wrap:break-word}.ba img{width:100%;height:auto;border-radius:8px;display:block}"
 ) + WF_CSS
@@ -362,18 +365,18 @@ DIFF_CSS = (
     ".dh{font:600 13px ui-monospace,monospace;margin:0 0 6px;overflow-wrap:anywhere}"
     ".dc{font-size:13px;font-weight:600;margin-left:6px}"
     ".dd{font:12.5px/1.45 ui-monospace,monospace;border-radius:8px;overflow:hidden;background:var(--fill);padding:3px 0}"
-    ".dl{display:flex}.dl i{font-style:normal;width:18px;flex:none;text-align:center;color:var(--hint)}"
+    ".dl{display:flex}.dl i{font-style:normal;width:18px;flex:none;text-align:center;color:var(--sec)}"
     ".dl>span{white-space:pre-wrap;overflow-wrap:anywhere;flex:1;min-width:0;padding-right:6px}"
     ".dl.a{background:var(--okb)}.dl.a i{color:var(--ok);font-weight:700}"
     ".dl.r{background:var(--badb)}.dl.r i{color:var(--bad);font-weight:700}"
-    ".dl.h{color:var(--hint);font-size:11px;padding:3px 8px}"
+    ".dl.h{color:var(--sec);font-size:11px;padding:3px 8px}"
     ".kv{padding:7px 0;border-top:1px solid var(--sep)}.kv:first-of-type{border-top:0;padding-top:0}"
-    ".kk{font-size:13px;color:var(--hint);overflow-wrap:break-word}.vv{font-size:15px;overflow-wrap:anywhere}"
-    ".vv s{color:var(--hint)}.vv b{font-weight:600}.tag{font-size:12px;font-weight:600;margin-left:4px}"
+    ".kk{font-size:13px;color:var(--sec);overflow-wrap:break-word}.vv{font-size:15px;overflow-wrap:anywhere}"
+    ".vv s{color:var(--sec)}.vv b{font-weight:600}.tag{font-size:12px;font-weight:600;margin-left:4px}"
     ".fr{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid var(--sep);font-size:14px}"
     ".fr:first-of-type{border-top:0}.fm{font:700 12px ui-monospace,monospace;width:14px;flex:none;text-align:center}"
     ".fp{flex:1;min-width:0;font:13px ui-monospace,monospace;overflow-wrap:anywhere}"
-    ".fp s{color:var(--hint)}.fn2{font:12px ui-monospace,monospace;white-space:nowrap}"
+    ".fp s{color:var(--sec)}.fn2{font:12px ui-monospace,monospace;white-space:nowrap}"
 )
 
 FILE_MARK = {"added": ("A", "ok"), "modified": ("M", "warn"), "deleted": ("D", "bad"), "renamed": ("R", "hint")}
@@ -542,14 +545,14 @@ STEP_CSS = (
     ".ic{position:absolute;left:0;top:0;width:22px;height:22px;border-radius:11px;box-sizing:border-box;"
     "font:700 12px/22px system-ui,sans-serif;text-align:center;font-style:normal}"
     ".done .ic{background:var(--ok);color:#fff}.failed .ic{background:var(--bad);color:#fff}"
-    ".todo .ic,.skipped .ic{border:2px solid var(--sep);color:var(--hint);line-height:18px}"
+    ".todo .ic,.skipped .ic{border:2px solid var(--sep);color:var(--sec);line-height:18px}"
     ".current .ic{border:2px solid var(--acc);color:var(--acc);line-height:18px;font-size:16px}"
     ".current .sw{color:var(--acc);font-weight:600}"
     ".info .ic{background:var(--fill);color:var(--fg)}"
     ".sh{display:flex;gap:8px;align-items:baseline}.sh b{font-weight:600;flex:1;min-width:0;overflow-wrap:break-word}"
-    ".todo .sh b{font-weight:500}.skipped .sh b{color:var(--hint);text-decoration:line-through;font-weight:500}"
-    ".sw{font-size:12px;color:var(--hint);white-space:nowrap}.failed .sw{color:var(--bad);font-weight:600}"
-    ".sd{font-size:13px;color:var(--hint);margin-top:2px;overflow-wrap:break-word}.failed .sd{color:var(--bad)}"
+    ".todo .sh b{font-weight:500}.skipped .sh b{color:var(--sec);text-decoration:line-through;font-weight:500}"
+    ".sw{font-size:12px;color:var(--sec);white-space:nowrap}.failed .sw{color:var(--bad);font-weight:600}"
+    ".sd{font-size:13px;color:var(--sec);margin-top:2px;overflow-wrap:break-word}.failed .sd{color:var(--bad)}"
 )
 
 STEP_ICON = {"done": "\u2713", "failed": "\u2715", "todo": "", "skipped": "\u2013", "current": "\u2022"}
@@ -583,12 +586,12 @@ def text_steps(data, words):
 
 DET_CSS = (
     ".hero{font-size:28px;font-weight:700;line-height:1.15;margin:2px 0 0;font-variant-numeric:tabular-nums;"
-    "overflow-wrap:break-word}.hl{font-size:13px;color:var(--hint);margin-bottom:6px}"
+    "overflow-wrap:break-word}.hl{font-size:13px;color:var(--sec);margin-bottom:6px}"
     ".pill{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:10px;margin:2px 0 6px;"
     "background:var(--fill)}.pill.ok{background:var(--okb)}.pill.bad{background:var(--badb)}"
     ".pill.warn{background:var(--warnb)}"
     ".row{display:flex;gap:10px;justify-content:space-between;padding:7px 0;border-top:1px solid var(--sep);"
-    "font-size:14px}.row span{color:var(--hint);flex:none;max-width:45%}"
+    "font-size:14px}.row span{color:var(--sec);flex:none;max-width:45%}"
     ".row b{font-weight:500;text-align:right;overflow-wrap:anywhere;min-width:0;font-variant-numeric:tabular-nums}"
     ".rows{margin-top:4px}.lk{display:block;width:100%;margin-top:10px}"
     ".kp{display:flex;align-items:center;gap:12px;margin:2px 0 6px}.kp>div{flex:1;min-width:0}.kp svg{width:44%;flex:none}"
@@ -659,7 +662,9 @@ def render_details(data, words):
     body += footer(data)
     if data.get("link"):
         body += f"<button class=lk id=lk>{esc(data['link']['label'])}</button>"
-        script = ("var TW=window.TelegramWidget,U=" + js_json(data["link"]["url"])
+        # open: in_app (default) opens in Relay's browser; external / app ride in the URL's fragment (links.py).
+        url = links.with_marker(data["link"]["url"], data["link"].get("open"))
+        script = ("var TW=window.TelegramWidget,U=" + js_json(url)
                   + ";document.getElementById('lk').addEventListener('click',function(){TW&&TW.openLink&&"
                   "TW.openLink(U)});TW&&TW.ready()")
         return body, DET_CSS, script
@@ -669,7 +674,7 @@ def render_details(data, words):
 def text_details(data, words):
     lines = [data.get("title") or "", data.get("subtitle") or ""]
     if data.get("value") is not None:
-        lines.append(f"{data.get('value_label') or 'Value'}: {fmt_num(data['value'], data.get('unit') or '')}"
+        lines.append(f"{data.get('value_label') or data.get('title') or words.get('value', 'Value')}: {fmt_num(data['value'], data.get('unit') or '')}"
                      + (f" ({data['delta']})" if data.get("delta") else ""))
     if data.get("status"):
         lines.append(f"Status: {data['status']['text']}")
@@ -684,7 +689,7 @@ def text_details(data, words):
 
 TABLE_CSS = (
     "table{width:100%;border-collapse:collapse;font-size:14px}"
-    "th{font-weight:500;color:var(--hint);font-size:12px;text-align:left;padding:0 5px 5px;vertical-align:bottom}"
+    "th{font-weight:500;color:var(--sec);font-size:12px;text-align:left;padding:0 5px 5px;vertical-align:bottom}"
     "td{padding:6px 5px;border-top:1px solid var(--sep);vertical-align:top;overflow-wrap:break-word}"
     "th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}"
     ".n{text-align:right;font-variant-numeric:tabular-nums}"
@@ -752,15 +757,15 @@ def text_table(data, words):
 CHART_CSS = (
     ".bar{margin:0 0 9px}.bar:last-child{margin:0}.bl{display:flex;justify-content:space-between;gap:8px;font-size:14px;"
     "margin-bottom:3px}.bl span{overflow-wrap:break-word;min-width:0}.bl b{font-weight:500;"
-    "font-variant-numeric:tabular-nums;white-space:nowrap}.bn{font-size:12px;color:var(--hint);margin-top:2px}"
+    "font-variant-numeric:tabular-nums;white-space:nowrap}.bn{font-size:12px;color:var(--sec);margin-top:2px}"
     ".tr{height:8px;border-radius:4px;background:var(--fill);position:relative}.tr.t2{height:5px;margin-top:2px}"
     ".fi{position:absolute;top:0;bottom:0;border-radius:4px;background:var(--acc)}.t2 .fi{background:var(--hint)}"
     ".dim .fi{background:var(--hint)}.hlb .bl{font-weight:600}.hlb .bl b{font-weight:700}"
     ".tg{position:absolute;top:-3px;width:2px;height:14px;background:var(--fg);border-radius:1px}"
     ".zr{position:absolute;top:-2px;width:1px;height:12px;background:var(--hint)}"
-    ".lg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--hint);margin-bottom:4px}"
+    ".lg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--sec);margin-bottom:4px}"
     ".lg svg{display:inline-block;width:16px;height:6px;vertical-align:middle;margin-right:5px}"
-    ".gl{stroke:var(--sep);stroke-width:1}.ax{fill:var(--hint);font-size:10px}"
+    ".gl{stroke:var(--sep);stroke-width:1}.ax{fill:var(--sec);font-size:10px}"
     ".s0{stroke:var(--acc)}.s1{stroke:var(--hint)}.s2{stroke:var(--fg);stroke-dasharray:2 3}.d0{fill:var(--acc)}"
     ".d1{fill:var(--hint)}.d2{fill:var(--fg)}.vl{fill:var(--fg);font-size:11px;font-weight:600}"
 )
@@ -909,11 +914,11 @@ def text_chart(data, words):
 
 FLOW_CSS = (
     ".fn{border:1.5px solid var(--sep);border-radius:10px;padding:7px 10px}.fn b{font-weight:600;display:block;"
-    "overflow-wrap:break-word}.fn span{display:block;font-size:13px;color:var(--hint);overflow-wrap:break-word}"
+    "overflow-wrap:break-word}.fn span{display:block;font-size:13px;color:var(--sec);overflow-wrap:break-word}"
     ".fn.accent{border-color:var(--acc)}.fn.ok{border-color:var(--ok)}.fn.bad{border-color:var(--bad)}"
     ".fn.warn{border-color:var(--warn)}.fn.ok b i{color:var(--ok)}.fn.bad b i{color:var(--bad)}"
     ".fn.warn b i{color:var(--warn)}.fn b i{font-style:normal}"
-    ".fa{display:flex;align-items:center;gap:8px;margin-left:13px;min-height:26px;font-size:12px;color:var(--hint)}"
+    ".fa{display:flex;align-items:center;gap:8px;margin-left:13px;min-height:26px;font-size:12px;color:var(--sec)}"
     ".fa svg{width:16px;height:26px;flex:none}.fa .al{stroke:var(--hint);stroke-width:2}.fa .ah{fill:var(--hint)}"
 )
 
@@ -1065,7 +1070,7 @@ ANN_CSS = (
     ".lg2{list-style:none;margin:8px 0 0;padding:0}.lg2 li{position:relative;padding:3px 0 3px 28px;font-size:14px;"
     "overflow-wrap:break-word}.lg2 i{position:absolute;left:0;top:3px;width:20px;height:20px;border-radius:10px;"
     "background:var(--btn);color:var(--btnt);font:700 11px/20px system-ui,sans-serif;text-align:center;"
-    "font-style:normal}.lg2 span{color:var(--hint);font-size:13px;display:block}"
+    "font-style:normal}.lg2 span{color:var(--sec);font-size:13px;display:block}"
 ) + WF_CSS
 
 
@@ -1116,10 +1121,10 @@ def text_annotated(data, words):
 CODE_CSS = (
     ".cf{font:600 13px ui-monospace,monospace;margin:0 0 6px;overflow-wrap:anywhere}"
     ".cb{font:12.5px/1.45 ui-monospace,monospace;background:var(--fill);border-radius:8px;padding:5px 0}"
-    ".cl{display:flex}.cl i{font-style:normal;color:var(--hint);width:28px;flex:none;text-align:right;"
+    ".cl{display:flex}.cl i{font-style:normal;color:var(--sec);width:28px;flex:none;text-align:right;"
     "padding-right:8px}.cl>span{white-space:pre-wrap;overflow-wrap:anywhere;flex:1;min-width:0;"
     "padding-right:8px}.cl.hi{background:var(--fill);box-shadow:inset 3px 0 0 var(--acc)}.cl.hi i{color:var(--fg);font-weight:700}"
-    ".k{font-weight:700}.c{color:var(--hint)}.s,.n{color:#0b6e99}.a{color:#7a3e9d}"
+    ".k{font-weight:700}.c{color:var(--sec)}.s,.n{color:#0b6e99}.a{color:#7a3e9d}"
     "@media(prefers-color-scheme:dark){.s,.n{color:#6cc7e6}.a{color:#d0a8ff}}"
 )
 
@@ -1266,14 +1271,14 @@ PROGRESS_CSS = (
     ".pb{height:8px;border-radius:4px;background:var(--fill);margin:10px 0 6px;position:relative;overflow:hidden}"
     ".pf{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--acc)}"
     ".done .pf{background:var(--ok)}.failed .pf{background:var(--bad)}.paused .pf,.waiting .pf{background:var(--hint)}"
-    ".pm{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--hint)}"
+    ".pm{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--sec)}"
     ".pm b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}"
     ".pc{font-size:14px;margin-top:6px;overflow-wrap:break-word}"
     ".pi{list-style:none;margin:8px 0 0;padding:0}.pi li{display:flex;gap:8px;font-size:14px;padding:2px 0}"
     ".pi i{font-style:normal;width:16px;flex:none;text-align:center;font-weight:700}"
     ".pi .d i{color:var(--ok)}.pi .f i{color:var(--bad)}.pi .c i{color:var(--acc)}.pi .c span{font-weight:600}"
-    ".pi .t,.pi .s{color:var(--hint)}.pi .s span{text-decoration:line-through}"
-    ".pi span{flex:1;min-width:0;overflow-wrap:break-word}.pu{font-size:12px;color:var(--hint);margin-top:8px}"
+    ".pi .t,.pi .s{color:var(--sec)}.pi .s span{text-decoration:line-through}"
+    ".pi span{flex:1;min-width:0;overflow-wrap:break-word}.pu{font-size:12px;color:var(--sec);margin-top:8px}"
 )
 
 # The progress card, drawn from its state (widget_templates.progress_state: short keys).
@@ -1293,13 +1298,13 @@ CHOICE_CSS = (
     ".op{display:flex;align-items:center;gap:8px;width:100%;margin:0 0 6px;text-align:left;font-weight:500;"
     "min-height:44px;box-sizing:border-box}"
     ".op:last-child{margin-bottom:0}.op .ol{flex:1;min-width:0}.op small{display:block;font-size:13px;font-weight:400}"
-    ".op.sec small{color:var(--hint)}"
+    ".op.sec small{color:var(--sec)}"
     ".op .vc{font-variant-numeric:tabular-nums;font-weight:600}"
     ".op .vb{display:block;height:4px;border-radius:2px;background:var(--acc);margin-top:4px}"
-    ".ch{border:1.5px solid var(--sep);border-radius:10px;padding:8px 11px;margin:0 0 6px;color:var(--hint)}"
+    ".ch{border:1.5px solid var(--sep);border-radius:10px;padding:8px 11px;margin:0 0 6px;color:var(--sec)}"
     ".ch.on{border-color:var(--acc);color:var(--fg);font-weight:600}.ch small{display:block;font-size:12px;"
-    "font-weight:400;color:var(--hint)}"
-    ".cs{font-size:13px;color:var(--hint);margin-top:8px}.cs.bad{color:var(--bad)}.cs.ok{color:var(--ok)}"
+    "font-weight:400;color:var(--sec)}"
+    ".cs{font-size:13px;color:var(--sec);margin-top:8px}.cs.bad{color:var(--bad)}.cs.ok{color:var(--ok)}"
 )
 
 # The choice card, drawn from its state (widget_templates.choice_state: q, o [[id, label, detail]], m answer|poll,
@@ -1313,7 +1318,8 @@ if(poll){for(i=0;i<o.length;i++)tot+=(d.v&&d.v[o[i][0]])||0}
 for(i=0;i<o.length;i++){x=o[i];var det=x[2]?'<small>'+e(x[2])+'</small>':'',on=(c!=null?x[0]==c:mine==x[0]);
 if(shut){h+='<div class="ch'+(on?' on':'')+'">'+(on?'\u2713 ':'')+e(x[1])+det+'</div>';continue}
 var n=poll?((d.v&&d.v[x[0]])||0):0;
-h+='<button class="op'+(d.r!=x[0]||poll?' sec':'')+'" data-i="'+e(x[0])+'"><span class=ol>'+(poll&&mine==x[0]?'\u2713 ':'')+e(x[1])+det+(poll&&tot?'<span class=vb style="width:'+(100*n/tot).toFixed(1)+'%"></span>':'')+'</span>'+(poll?'<span class=vc>'+n+'</span>':'')+'</button>'}
+if(d.r==x[0]&&!poll)det+='<small style="color:var(--acc)">\u2713 '+e(W.recommended)+'</small>';
+h+='<button class="op sec" data-i="'+e(x[0])+'"><span class=ol>'+(poll&&mine==x[0]?'\u2713 ':'')+e(x[1])+det+(poll&&tot?'<span class=vb style="width:'+(100*n/tot).toFixed(1)+'%"></span>':'')+'</span>'+(poll?'<span class=vc>'+n+'</span>':'')+'</button>'}
 if(d.z)h+='<div class=cs>'+e(d.z)+'</div>';
 else if(!poll&&c!=null)h+='<div class="cs ok">'+e(W.answered)+'</div>';
 else if(busy)h+='<div class=cs>'+e(W.sending)+'</div>';
@@ -1356,8 +1362,8 @@ def text_progress(data, words):
 
 
 def render_choice(state, words, data):
-    keys = ("other", "sent", "sending", "answered", "vote", "failed_send", "not_here")
-    return "<div id=o></div>", CHOICE_CSS, live_script(CHOICE_JS, state, {k: words[k] for k in keys})
+    keys = ("other", "sent", "sending", "answered", "vote", "failed_send", "not_here", "recommended")
+    return "<div id=o></div>", CHOICE_CSS, live_script(CHOICE_JS, state, {k: words.get(k, "") for k in keys})
 
 
 def text_choice(data, words):
@@ -1375,5 +1381,6 @@ def text_choice(data, words):
 
 def page(body: str, css: str, script: str | None) -> str:
     """The widget file: the shared look, the template's CSS, its body and its script (or the ready call)."""
-    return ("<!doctype html><html><head><meta charset=utf-8><style>" + BASE_CSS + css + "</style></head><body>"
+    return ("<!doctype html><html><head><meta charset=utf-8><style>" + BASE_CSS + css + D.SECONDARY_CSS
+            + "</style></head><body>"
             + body + "<script>" + (script or READY_SCRIPT) + "</script></body></html>")

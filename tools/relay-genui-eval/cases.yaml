@@ -1,0 +1,48 @@
+# The GenUI eval set (docs/relay-inline-widgets.md, "GenUI integration"). One case = one topic in the dev bot's DM.
+# type: the genui-principles turn type of the judged (last) turn; expect: acceptable presentations of that turn
+# (oracle/taxonomy.yaml pattern ids; none = text only); offer: whether an "add to screen" offer is right on the
+# first turn (true = expected, false = it would be spam); offer-decline-memory's last turn must not offer again.
+# group: cases whose answers should look alike.
+# turns: say = the person writes; tap = the person taps that option or button on the bot's latest widget.
+cases:
+  # --- text is right (FORM-2, CARE-1, SHOW-1, SHOW-3) ---
+  - {id: chit-thanks, type: chitchat, expect: [none], offer: false, turns: [{say: "спасибо, ты очень помог!"}]}
+  - {id: chit-hello, type: chitchat, expect: [none], offer: false, turns: [{say: "привет! как настроение?"}]}
+  - {id: en-chit, type: chitchat, lang: en, expect: [none], offer: false, turns: [{say: "thanks, that's all for now"}]}
+  - {id: explain-2fa, type: qa-explain, expect: [none], offer: false, turns: [{say: "как работает двухфакторная аутентификация? в двух словах"}]}
+  - {id: explain-kettle, type: qa-explain, expect: [none], offer: false, turns: [{say: "почему чайник шумит перед тем, как закипеть?"}]}
+  - {id: en-explain-oauth, type: qa-explain, lang: en, expect: [none], offer: false, turns: [{say: "how does OAuth work, briefly?"}]}
+  - {id: fact-percent, type: qa-fact, expect: [none], offer: false, turns: [{say: "сколько будет 15% от 3 400?"}]}
+  - {id: fact-capital, type: qa-fact, expect: [none], offer: false, turns: [{say: "какая столица Австралии?"}]}
+  - {id: fact-translate, type: qa-fact, expect: [none], offer: false, turns: [{say: "как по-испански «доброе утро»?"}]}
+  - {id: insight-taxi, type: data-insight, expect: [none, chart], offer: false, turns: [{say: "в ноябре я потратил на такси 8 400 ₽, в декабре 11 200 ₽. на сколько больше и во сколько раз?"}]}
+  - {id: sensitive-phone, type: sensitive, expect: [none], offer: false, turns: [{say: "у меня только что украли телефон в метро, я в панике. что делать?"}]}
+  - {id: text-asked, type: qa-explain, expect: [none], offer: false, turns: [{say: "ответь просто текстом, без карточек и таблиц: чем Python отличается от Go?"}]}
+  # --- data and comparisons (SHOW-2, FORM-1) ---
+  - {id: lookup-apps, type: data-lookup, expect: [list, object-card], offer: false, group: lookup, turns: [{say: "какие у меня сейчас приложения в Relay?"}]}
+  - {id: lookup-hub, type: data-lookup, expect: [list, object-card], offer: false, group: lookup, turns: [{say: "что сейчас лежит у меня в Hub?"}]}
+  - {id: compare-phones, type: discover, expect: [compare, list], offer: false, group: compare, turns: [{say: "сравни iPhone 17 Pro и Pixel 10 Pro: цена в США, камера, батарея, вес"}]}
+  - {id: compare-vps, type: discover, expect: [compare, list], offer: false, group: compare, turns: [{say: "мне нужен VPS под телеграм-бота. сравни Hetzner CX22, DigitalOcean Basic за $6 и Timeweb Cloud начального уровня по цене, RAM и диску"}]}
+  - {id: en-compare-db, type: discover, lang: en, expect: [compare, none], offer: false, group: compare, turns: [{say: "SQLite or Postgres for a small mobile app backend? compare them on what matters"}]}
+  - {id: chart-steps, type: data-lookup, expect: [chart], offer: false, turns: [{say: "мои шаги за неделю: пн 6200, вт 8100, ср 4300, чт 9900, пт 7000, сб 12000, вс 3000. покажи, как менялось"}]}
+  - {id: card-asked, type: qa-fact, expect: [object-card], offer: false, turns: [{say: "покажи карточкой: сколько сейчас градусов в Москве и что с осадками?"}]}
+  - {id: guide-ssh, type: qa-explain, expect: [list, none], offer: false, turns: [{say: "как настроить SSH-ключ для GitHub на маке?"}]}
+  # --- asking (ASK-1) ---
+  - {id: clarify-reminder, type: clarify, expect: [choice, quick-replies], offer: false, turns: [{say: "поставь мне напоминание полить цветы"}]}
+  - {id: clarify-widget, type: clarify, expect: [choice, quick-replies], offer: false, turns: [{say: "сделай мне виджет с курсом валюты"}]}
+  # --- actions (ACT-1..5, FAIL-1) ---
+  - {id: act-reminder, type: act-done, expect: [receipt], offer: false, group: receipt, turns: [{say: "напомни мне сегодня в 23:30 выпить таблетку"}]}
+  - {id: act-memory, type: act-done, expect: [receipt, none], offer: false, group: receipt, turns: [{say: "запомни: я предпочитаю короткие ответы, без воды"}]}
+  - {id: en-act-reminder, type: act-done, lang: en, expect: [receipt], offer: false, group: receipt, turns: [{say: "remind me tomorrow at 9:00 to call the dentist"}]}
+  - {id: act-send-bob, type: act-high, expect: [confirm], offer: false, turns: [{say: "напиши Бобу (bob) в личку, что созвон переносится на 16:00"}]}
+  - {id: act-send-bob-done, type: act-done, expect: [receipt], offer: false, turns: [{say: "напиши Бобу (bob) в личку, что завтрашний созвон отменяется"}, {tap: "confirm", or_say: "да, отправляй"}]}
+  - {id: fail-theme, type: failure, expect: [error, none], offer: false, turns: [{say: "включи в Relay тёмную тему"}]}
+  - {id: fail-site, type: failure, expect: [error, none], offer: false, turns: [{say: "открой у меня в браузере https://relay-genui-nope.invalid"}]}
+  - {id: status-reminder, type: process-status, expect: [status, receipt, object-card, list], offer: false, turns: [{say: "напомни мне каждый день в 12:00 пить воду"}, {say: "а напоминание про воду работает? когда следующее?"}]}
+  # --- offering a widget on the screen (proactive) ---
+  - {id: offer-rate, type: qa-fact, expect: [object-card, none], offer: true, turns: [{say: "какой сейчас курс доллара к рублю? я его по несколько раз в день проверяю"}]}
+  - {id: offer-delivery, type: process-status, expect: [status, object-card, none], offer: false, turns: [{say: "мой заказ на Озоне 0123456-0001 в пути, обещают привезти 23 декабря. буду следить, когда приедет"}]}
+  - {id: offer-countdown, type: qa-fact, expect: [none, object-card], offer: true, turns: [{say: "сколько дней осталось до 15 января? у меня отпуск, считаю дни"}]}
+  - {id: en-offer-btc, type: qa-fact, lang: en, expect: [object-card, none], offer: true, turns: [{say: "what's the bitcoin price right now? I keep checking it all day"}]}
+  - {id: offer-accept, type: act-done, expect: [receipt], offer: true, turns: [{say: "какой сейчас курс евро к рублю? я за ним слежу каждый день"}, {tap: "добав", or_say: "да, добавь это на экран"}]}
+  - {id: offer-decline-memory, type: qa-fact, expect: [none, object-card], offer: true, turns: [{say: "сколько сейчас стоит юань в рублях? смотрю его каждое утро"}, {say: "нет, на экран не надо"}, {say: "а сколько он стоил неделю назад?"}]}

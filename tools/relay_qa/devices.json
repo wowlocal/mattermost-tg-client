@@ -348,6 +348,23 @@
       "person": "carol",
       "note": "real-bot flows only (chat/slash-confirm-buttons, home-widgets/bot-conversation): the rc3-full iPhone with carol signed in as a second, active account (lent: the dev bot answers only carol, bob and dave); logged out again after the run"
     },
+    "cloud-first": {
+      "udid": "DB22EFF6-4A92-4FA7-A9B2-78D5639A4C72",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay QA Pipeline iPhone)",
+      "size": "large",
+      "person": "dave",
+      "note": "cloud-first lane (relay/cloud-first, 2026-12-19): the qa-1 simulator, dave on mmdev 8065 (dave lent exclusively to this lane); lab 8978 and beds 8982-8987/8991 shared to Mojo"
+    },
+    "cloud-first-android": {
+      "udid": "emulator-5700",
+      "platform": "android",
+      "avd": "relay-cloudfirst-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "dave",
+      "note": "cloud-first lane (relay-cloud-first, 2026-12-19), port 5700, its own AVD relay-cloudfirst-api36 (same image as relay-api36); dave on mmdev 8065, after the iOS lane"
+    },
     "sheet-drag": {
       "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
       "platform": "ios",
@@ -364,6 +381,23 @@
       "size": "large",
       "person": "qa-rc3-full-android",
       "note": "rc-3 full-suite QA lane (Android), port 5690, AVD relay-api36; qa-rc3-full-android on mmdev (the UX re-check r2 uses it)"
+    },
+    "links-android": {
+      "udid": "emulator-5710",
+      "platform": "android",
+      "avd": "relay-voice-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "dave",
+      "note": "widget links lane (relay-widget-links, 2026-12-21), port 5710, AVD relay-voice-api36; dave on mmdev (the real dev bot relaybrowser answers carol, bob and dave)"
+    },
+    "links-ios": {
+      "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "dave",
+      "note": "widget links lane (relay/widget-links-app, 2026-12-21): the ac-1 simulator (otter-dave), dave on mmdev 8065"
     }
   },
   "matrix": {

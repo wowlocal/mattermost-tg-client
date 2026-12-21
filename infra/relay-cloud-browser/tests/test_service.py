@@ -287,6 +287,50 @@ async def main():
             async with http.get(f"{base}/v1/mailbox/{site}?ticket={ticket()}") as r:
                 t.check("the mailbox is empty after the ack", r.status == 404, r.status)
 
+            # cloud-first (docs/relay-cloud-first.md): a start the plugin committed waits for the phone's seed, opens a
+            # fresh page with the phone's cookie and no address, and the held open navigates there in the cloud
+            fsite, furl = site, url
+            fep = plugin.routes[fsite]["epoch"] + 1
+            plugin.routes[fsite] = {"site": fsite, "state": "committed", "device": "", "epoch": fep}
+            t0 = time.time()
+            await http.post(f"{base}/v1/committed", json={"user_id": USER, "site": fsite, "epoch": fep, "device": "", "need": True,
+                                                          "hide_at": (time.time() - 10) * 1000, "cloud_first": True, "fresh": ["bot1/f1"],
+                                                          "seed_wait_ms": 2500, "tasks": [{"bot": "bot1", "task": "f1", "url": furl}]}, headers=H)
+            await asyncio.sleep(0.8)
+            t.check("a cloud-first start waits for the seed", plugin.routes[fsite]["state"] == "committed", plugin.routes[fsite])
+            seed = {"epoch": fep, "applied_gen": 0, "cookies": [{"name": "sid", "value": "good", "domain": "127.0.0.1", "path": "/",
+                                                               "secure": False, "httpOnly": True, "session": True, "hostOnly": True}]}
+            async with http.post(f"{base}/v1/seed/{fsite}?ticket={ticket()}", json=seed) as r:
+                ans = await r.json()
+            t.check("the seed is taken", r.status == 200 and ans.get("cookies", 0) >= 1, (r.status, ans))
+            for _ in range(80):
+                if plugin.routes[fsite]["state"] == "cloud":
+                    break
+                await asyncio.sleep(0.25)
+            t.check("taken over right after the seed", plugin.routes[fsite]["state"] == "cloud", plugin.routes[fsite])
+            print(f"       cloud-first start (seed after 0.8 s) took {time.time() - t0:.2f} s")
+            e = event("open", task="f1", url=furl)
+            await http.post(f"{base}/v1/commands", json={"user_id": USER, "site": fsite, "epoch": plugin.routes[fsite]["epoch"], "command": e}, headers=H)
+            for _ in range(80):
+                if e["id"] in plugin.results:
+                    break
+                await asyncio.sleep(0.25)
+            res = plugin.results.get(e["id"]) or {}
+            t.check("the open ran in the cloud, signed in with the phone's cookie", res.get("runs_on") == "cloud" and
+                    "Welcome back" in json.dumps(res), json.dumps(res)[:300])
+            async with http.post(f"{base}/v1/seed/{fsite}?ticket={ticket()}", json=seed) as r:
+                t.check("a seed after the takeover is refused", r.status == 409, r.status)
+            await http.post(f"{base}/v1/giveback", json={"user_id": USER, "site": fsite, "epoch": plugin.routes[fsite]["epoch"],
+                                                         "device": "", "reason": "handover"}, headers=H)
+            for _ in range(80):
+                if plugin.routes[fsite]["state"] == "phone":
+                    break
+                await asyncio.sleep(0.25)
+            async with http.get(f"{base}/v1/mailbox/{fsite}?ticket={ticket()}") as r:
+                fmail = await r.json() if r.status == 200 else {}
+            t.check("the hand-over's mailbox has the cookie and a generation", "sid" in {c["name"] for c in fmail.get("cookies", [])} and fmail.get("gen"),
+                    (fmail.get("cookies"), fmail.get("gen")))
+
             # a site that refuses the cloud (the phone was signed in, the cloud is not): kept on the phone
             await ws.send_str(json.dumps({"t": "sync", "site": site, "page": "bot1/t2", "seq": 1, "full": True,
                                           "d": {**d, "cookies_up": [], "url": url}}))

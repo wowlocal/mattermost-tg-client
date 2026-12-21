@@ -580,6 +580,10 @@ type homeInput struct {
 	Announce     *bool           `json:"announce"`
 	Lang         string          `json:"lang"`
 	HTML         json.RawMessage `json:"html"`
+	// RootID: the thread the bot's conversation is in (Hermes plugin 0.32.1): the announcement goes there, next to
+	// the bot's reply that points at it (vitalik review 2026-12-21: «нажми под сообщением выше» while the message was
+	// a new top-level post outside the topic).
+	RootID string `json:"root_id"`
 }
 
 func decodeHomeInput(w http.ResponseWriter, r *http.Request) (*homeInput, bool) {
@@ -860,9 +864,16 @@ func homeAnnounceText(title string, visual json.RawMessage, lang string) string 
 
 // homeAnnounce posts the card's announcement as the bot; its props carry relay_home (Relay's «На экран «Домой»»
 // button) and the plugin's note mark (the Live Activity's post hook never takes it for the bot's answer).
-func (p *Plugin) homeAnnounce(bot, channel string, m *homeMeta, lang string) (string, error) {
-	props := model.StringInterface{noteProp: true, homeAnnounceProp: map[string]any{"slug": m.Slug, "bot": bot, "title": m.Title}}
-	post, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: channel, Message: homeAnnounceText(m.Title, m.Visual, lang), Props: props})
+func (p *Plugin) homeAnnounce(bot, channel, root string, m *homeMeta, lang string) (string, error) {
+	props := func() model.StringInterface {
+		return model.StringInterface{noteProp: true, homeAnnounceProp: map[string]any{"slug": m.Slug, "bot": bot, "title": m.Title}}
+	}
+	text := homeAnnounceText(m.Title, m.Visual, lang)
+	post, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: channel, RootId: root, Message: text, Props: props()})
+	if appErr != nil && root != "" {
+		// a thread that is gone or in another channel: the chat itself, as before
+		post, appErr = p.API.CreatePost(&model.Post{UserId: bot, ChannelId: channel, Message: text, Props: props()})
+	}
 	if appErr != nil {
 		return "", appErr
 	}
@@ -1070,7 +1081,7 @@ func (p *Plugin) handleHomePost(w http.ResponseWriter, r *http.Request, actor st
 		// The message with the «На экран «Домой»» button goes with a new card, or one the person asked back; a replace
 		// posts it again only when the bot says announce: true.
 		if in.Announce == nil && (created || revived) || in.Announce != nil && *in.Announce {
-			if id, err := p.homeAnnounce(actor, in.ChannelID, next, in.Lang); err != nil {
+			if id, err := p.homeAnnounce(actor, in.ChannelID, in.RootID, next, in.Lang); err != nil {
 				out["announce_error"] = err.Error()
 			} else {
 				out["post_id"] = id

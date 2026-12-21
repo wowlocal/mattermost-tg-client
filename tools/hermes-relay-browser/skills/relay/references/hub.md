@@ -13,7 +13,7 @@ it is a Home Screen widget, `relay_home_widget_post` (`references/home-widgets.m
 |---|---|---|---|
 | What | one fact read at a glance | part of an app, or a bigger view | the answer to this message |
 | Size | one compact card: a short title and one value line (56 pt) | S/M/L tiles, taller | a bubble in the chat |
-| Interaction | none (a tap opens its link) | taps, pages, its app | taps, requests to you |
+| Interaction | none (a tap opens its link: a URL in Relay's browser, `open` opts out: inline-widgets.md §9) | taps, pages, its app | taps, requests to you |
 | Life | kept current by your updates, and it has an end | as long as the app | frozen code, live state |
 | Tool | `relay_hub_post` | `relay_app_push` (`relay.json` widgets) | `relay_widget_post` |
 

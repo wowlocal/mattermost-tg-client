@@ -41,6 +41,11 @@ cards → still true: the hint stays where it was; the tap target is 44 pt.
 **HUB-F2.** Person taps each card in the band → sees the bot's chat (the card's link) → goes back: still true: the band
 shows every card it showed before.
 
+**HUB-F2a.** Person taps a card whose link is a web page → sees it in Relay's in-app browser (not Safari, not an
+app that claims the site) → goes back: still true: the band is as it was. A card with `link.open: external` leaves
+Relay for the system browser; `app` opens the installed app, else the page in Relay's browser
+(docs/relay-inline-widgets.md §9). The same holds for a link inside an app or an Apps-tab widget.
+
 **HUB-F3.** Person long-presses a card → sees Telegram's context menu with the card lifted, its title and «from
 <bot>» as the header → dismisses it: still true: the card is back in its place, nothing changed.
 

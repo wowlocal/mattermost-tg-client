@@ -163,7 +163,8 @@ Who can move a widget's data, and how the widget learns of it:
 ### D6. Interactivity (iOS 17+; App Intents in the extension)
 
 - **Tap anywhere:** `widgetURL(relay://home?account=…&key=…)` → the source's link: a card's `link` (bot DM, post, app
-  path, URL — the Hub's `RelayHubRelayHost.open` code path); an Apps widget's `open` route, or for a widget-only app
+  path, URL — the Hub's `RelayHubRelayHost.open` code path; a URL opens in Relay's browser unless the card's
+  `link.open` says `external` or `app`: docs/relay-inline-widgets.md §9); an Apps widget's `open` route, or for a widget-only app
   the Apps tab scrolled to that widget. Routed in `openCheckedExternalUrl` next to `relayOpenAgentActivityLink`,
   after the passcode lock; the account in the link selects the account first.
 - **↻ in the stamp row** (medium and large): for a bot-fed card `RelayHomeRefreshIntent` runs in the extension (fetch

@@ -1,7 +1,8 @@
 # Inline widgets: show what you mean
 
-`relay_widget_template(name, data, caption)` posts a ready-made chat widget filled with your data: no HTML, no
-script. It draws natively in the person's chat (light and dark, phone width) and comes back with a picture of how it
+`relay_widget_template(intent or name, data, caption)` posts a ready-made chat widget filled with your data: no HTML,
+no script. `intent` is what the turn is (act-done, act-high, failure, process-status, data-lookup, discover, clarify,
+proactive, screen-offer…) or the template's name; the turn-type rules are in `references/genui.md`. It draws natively in the person's chat (light and dark, phone width) and comes back with a picture of how it
 looks and a `text_fallback` (the same content as text). `relay_widget_templates()` lists the templates;
 `relay_widget_templates(name)` gives one's schema, example data and an example caption. Wrong data posts nothing and
 comes back with the errors, the schema and the example: fix it and call again. After two failed tries, answer in
@@ -9,37 +10,49 @@ text.
 
 ## 1. Show or tell?
 
-**Show when showing beats telling.** Use a template when one of these holds:
+**Pick by the turn** (genui-principles, `references/genui.md`): act-done → `receipt`; act-high → `confirm`; failure
+→ `error`; process-status → `status`; a task you run → `progress`; data-lookup → `list` (or `details`, `chart`);
+discover → `compare`; clarify → `choice` or `quick_replies`; proactive → `proactive`, and `screen_offer` when they
+will keep checking it. Explanations: `steps`, `before_after`, `diff`, `flow`, `sequence`, `annotated`, `code`, when:
 
 - **They ask to see it**: "show me", "draw", "visually", "compare them side by side", "what does it look like".
-- **The answer is rows or numbers**: a comparison of options (`table`), numbers over time (`chart`), one item's facts
-  (`details`), even when they did not say "table" or "chart". Relay does not render markdown tables: never send one.
-- **You report a change you just made**: a file or settings you edited (`diff`), a layout or a list you changed
-  (`before_after`).
+- **The answer is rows or numbers**: a comparison of options (`compare` or `table`), numbers over time (`chart`), one
+  item's facts (`details`), even when they did not say "table" or "chart". Relay does not render markdown tables:
+  never send one.
+- **You report a change you just made**: a receipt; for a file or settings you edited, `diff`; a layout or a list
+  you changed, `before_after`.
 - **A multi-step guide they will follow** (set up, migrate, release): `steps`.
-- **A task that runs across turns** (`progress`), or **an answer you need from a short list** (`choice`).
 
-Text, not a widget: small talk, thanks, a single fact or number, a short "how does X work", anything sensitive (an
-error that worries them, money trouble). "How does the hand-off work?" is text unless they ask to see it. If they ask
-for text, give text. One widget per reply.
+Text, not a widget: small talk, thanks, a single fact or number, a short "how does X work", a conclusion from numbers
+("на сколько больше": say the difference with the numbers), anything sensitive (an error that worries them, money
+trouble, a loss: a human answer first, a card only for one protective action). "How does the hand-off work?" is text
+unless they ask to see it. If they ask for text, give text. One widget per reply.
 
 | Don't | Do |
 | --- | --- |
 | "Thanks!" → a details card | "You're welcome." |
-| A widget, then a reply that lists its rows again | The caption says the conclusion; the reply adds one short line: a next step or a question |
+| A reminder set, then "Готово, напомню" | A `receipt` with the time, the text and Undo |
+| "Напишите да, и я отправлю" | A `confirm` with the recipient and the text, then act on `act:confirm` |
+| "Какой вариант: 1, 2 или 3?" in text | `choice` or `quick_replies` |
+| A widget, then a reply that lists its rows again | The caption (or the reply) says the conclusion; the card holds the rows |
 | A widget, then `[SILENT]` (or no reply) | One short line: a bare `[SILENT]` on a person's message posts an error |
 | "Here it is:" as the caption | "Notes moved into the app list and Water is new." |
 | Made-up numbers to fill a chart | Only values you read, ran or were told |
+| "I could not check how it looks" | Nothing: a missing picture is yours to know |
 
 ## 2. Caption and reply
 
-- **The caption is your conclusion, in one sentence.** It shows under the widget, in the chat list, in search and in
-  clients that draw no widgets. Static templates refuse a missing caption or one that only repeats the title. Live
-  templates (progress, choice) keep their title or question, because a caption cannot change later.
-- **Your reply does not repeat the caption or the rows.** Say only what the widget does not: the next step, or one
-  question, in one short line. Always write that line: on a person's message a bare `[SILENT]` makes Hermes post a
-  "returned only a silence marker" error instead, and an empty reply a "no response" error. `[SILENT]` is only for
-  injected turns (a widget tap, an app event).
+- **Data and explanation cards: the caption is your conclusion, in one sentence.** It shows under the card, in the
+  chat list, in search and in clients that draw no widgets. Those templates refuse a missing caption or one that only
+  repeats the title.
+- **Action cards (receipt, confirm, error, status, proactive, screen offer, quick replies): no caption.** The card's
+  headline becomes the caption and the card leaves it out, so it reads once. Quick replies never repeat their chips
+  as text.
+- **Your reply is the answer**, in a sentence («Напомню сегодня в 23:30», «В Хабе 4 плитки»), not the card's rows,
+  caption or buttons again. Not a bare `[SILENT]`: on a person's message Hermes posts a "returned only a silence
+  marker" error instead. `[SILENT]` is only for injected turns (a widget tap, an app event).
+- **Messages to other people** go only through `relay_message_send(to, text)`: it shows the person a confirm card
+  and sends on their tap (call it again with `confirm_post_id`); scripts with the bot's token are refused.
 
 ## 3. Which template
 
@@ -56,10 +69,19 @@ for text, give text. One widget per reply.
 | Options compared | `table` | Options are columns (at most 4 columns, ~40 characters across); `recommended` marks yours with ✓. |
 | Magnitudes | `chart` (bar) | `labels` + `series[0].values`; `highlight` one bar (the others go grey), `target` draws a line; 2 series = before/after numbers. |
 | A trend | `chart` with `kind: "line"` | 1-3 named series over `labels` (dates). |
-| One object, or one metric and its trend | `details` | `value` (+ `trend` sparkline, `delta`), `status` with a tone, rows, an https `link` button. |
+| One object, or one metric and its trend | `details` | `value` (+ `trend` sparkline, `delta`), `status` with a tone, rows, an https `link` button (§9: in Relay's browser unless `open` says otherwise). |
 | A task you are doing | `progress` | Live: post once, update in place at milestones, end at `done` or `failed`. Give it a Stop button: `actions: [{"id": "stop", "label": "Stop"}]`. |
 | A decision you need | `choice` | 2-5 options; `recommended` is the only filled button. `mode: "poll"` for a group vote (counted for you). |
 | The lines an explanation is about | `code` | At most 28 lines; `start_line` keeps the file's numbers, `highlight` takes those numbers. |
+| A change you just made | `receipt` | `title` in the past tense, `value` (the key value), `rows` from the tool result, `time`, `ref`, `actions` Undo/Change (an action's `after` says what shows once tapped). `status: processing` when it is not finished. |
+| An action that needs their yes | `confirm` | `title` as the question, `rows` with the exact parameters, `effect`, `irreversible`, `destructive`, `confirm_label` naming the action ("Отправить", "Удалить 3 файла"). The tap: `act:confirm` / `act:cancel`. |
+| A failure or a partial result | `error` | `title`, `not_done`, `reason`, `next`; `items` with done/failed for a partial one; `status: unknown` (no retry button) when you do not know. |
+| Where a tracked thing is | `status` | `title`, `state` (big), `tone`, `eta`, `stages` done/current/todo, `updated`. |
+| The person's records | `list` | `items` (title, subtitle, value, status), `more`, `total`, `empty` for none. |
+| Options to choose between | `compare` | `keys` (the attributes) and `options` with one `cells` value per key, `value` (price), `recommended`. Drawn as a table when it fits a phone, else one block per option. |
+| Short likely answers | `quick_replies` | 2-4 chips; the tap is `choice:<id>`. |
+| Something you bring by yourself | `proactive` | `kicker`, `title`, `value`, `delta`, `text`, `basis` (what it is based on), one action. |
+| Offer to put it on their screen | `screen_offer` | `subject` (a stable key), `title` as the question, `preview` {title, value, sub} (the tile now), `where` hub/home, `why`. |
 
 Any template but `choice` can carry up to two **action buttons** (`actions`), for "here is what I would change:
 [Apply] [Not now]". The first is the main one.
@@ -141,3 +163,41 @@ Relay on iOS draws widgets natively, and Relay on Android draws them too, but th
 button) does not reach you yet: the card tells them to answer in the chat, so read their text answer and close the
 card. Other Mattermost clients show only the caption (a choice's caption lists its options), so when everyone must see
 the content, put the gist in the caption.
+
+## 8. Offering a widget on the screen
+
+When the conversation shows they will keep checking something that can stay current on the screen (a rate or a
+price you can re-read, a countdown, a job you poll, a delivery with a tracking source), answer, then offer once with
+`screen_offer {preview: {title, value, sub?}, where?, why?, source?}`. Your reply is the answer itself (the value,
+the fact); the card goes out right after it, with the question «Показывать «…» на экране?» made from the preview.
+Not for one-off answers, not for a value that would never change on the tile (a delivery you know only from their
+words: offer a reminder on the day instead), not twice in a topic.
+
+The plugin keys the offer itself (a currency pair, a tracking number, a date; never your name for it) and refuses it
+when that thing is already on their Hub or Home Screen, was added, or was declined in the last 30 days. A Home Screen
+widget is seen without unlocking the phone: never balances, debts, health results or other private values there
+(MOD-3); those go to the Hub. On `act:add`, or a yes in words (first `relay_widget_template(name='screen_offer',
+data={answer: 'add'})`, which marks the card), post it with `relay_hub_post` (with `expires_in`, or `permanent` when
+it has no natural end) or `relay_home_widget_post`, then a `receipt`. On `act:no`, or a no in words
+(`data={answer: 'no'}`), nothing more about it. Closing a card with `closed` records nothing: it is not a decline.
+
+## 9. Links: where a tap goes
+
+A link in a widget opens in **Relay's own browser** by default, the one the person browses with (as Telegram opens
+links in the app): a `details` link `{label, url}`, a Hub or Home Screen card's `link: {url}`, an `<a href>` or
+`TW.openLink(url)` in your own HTML, a link in an app. That is right almost always: leave `open` out.
+
+Opt out only for a reason the person gave or the link itself has:
+
+- `open: "external"`: the system browser. Only when the person asked for it («открой в Safari», «в моём браузере»)
+  or the page will not work in an in-app browser (a site that refuses embedded browsers, a file download).
+- `open: "app"`: a deep link into an installed app (a route in maps, a store page, a track in a music app, a ticket in
+  an airline app). An https universal link opens in Relay's browser when the app is not installed; an app's own
+  scheme (`spotify:`, `yandexmaps://`) shows an error then, so prefer the https link where one exists. A widget in the
+  chat takes https only; a Hub or Home Screen card's link also takes an app's scheme.
+- `tel:`, `mailto:`, `sms:` and other non-web links always go to the system (a card's link; not a chat widget).
+
+How: `details` → `link: {label, url, open}`; a card → `link: {url, open}`; your own widget HTML →
+`relay.openLink(url, {open: 'external'})` in a tap handler (the tool adds the helper; plain `TW.openLink(url)` is
+in-app); an app → `relay.openLink(url, {open})`. Do not tell the person where it will open: it simply opens.
+

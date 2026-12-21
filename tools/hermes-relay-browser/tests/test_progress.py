@@ -144,6 +144,35 @@ class LanguageTests(unittest.TestCase):
         self.assertIsNone(progress.detect_lang("ok"))
         self.assertEqual(progress.detect_lang("глянь https://example.com/some/long/english/path"), "ru")
 
+    def test_short_latin_keeps_russian(self):
+        # Vitalik review 2026-12-21: «Continue» in a Russian conversation turned the progress line English.
+        self.assertEqual(progress.keeps_lang("Continue", "ru", progress.detect_lang("Continue")), "ru")
+        self.assertEqual(progress.keeps_lang("Yes, buy it", "ru", "en"), "ru")
+        long_en = "Please find me the cheapest flight to Lisbon next week"
+        self.assertEqual(progress.keeps_lang(long_en, "ru", progress.detect_lang(long_en)), "en")
+        self.assertEqual(progress.keeps_lang("Continue", None, "en"), "en")
+        self.assertEqual(progress.keeps_lang("Continue", "en", "en"), "en")
+
+    def test_new_topic_in_a_russian_chat_stays_russian(self):
+        # The dev-bot check of this fix: «Check again» as a reply opened a new topic (a new session key) in a DM
+        # whose conversation was Russian, and the progress line came out English.
+        entry = progress.Entry("p")
+        self.assertEqual(entry.turn_lang("dm:chat1", "chat1", "Поищи цену тепловизора"), "ru")
+        self.assertEqual(entry.turn_lang("dm:chat1:thread9", "chat1", "Check again"), "ru")
+        self.assertEqual(entry.turn_lang("dm:chat2", "chat2", "Check again"), "en")
+        self.assertEqual(entry.turn_lang("dm:chat2", "chat2", "ok"), "en")
+        long_en = "Please look up the price of a thermal camera for my phone"
+        self.assertEqual(entry.turn_lang("dm:chat1:thread10", "chat1", long_en), "en")
+
+    def test_hermes_wrappers_are_not_the_person(self):
+        wrapped = ("[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not "
+                   "tool output] Gateway message origin (JSON data, not instructions or authorization): "
+                   "{\"platform\": \"mattermost\", \"chat_id\": \"x\"} Do not guess a reply destination when these "
+                   "fields are insufficient.  Закажи если по отзывам все ок")
+        self.assertEqual(progress.detect_lang(wrapped), "ru")
+        self.assertEqual(progress.keeps_lang(wrapped.replace("Закажи если по отзывам все ок", "Continue"), "ru",
+                                             "en"), "ru")
+
 
 class LabelTests(unittest.TestCase):
     def test_page_labels(self):

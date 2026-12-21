@@ -31,6 +31,7 @@ import zlib
 from pathlib import Path
 
 from . import PLUGIN_ROOT, _credentials, _request, _run_v2, _schema, _secret, _session, _target
+from . import links
 
 TOOLSET = "relay_widgets"
 
@@ -83,7 +84,11 @@ TG_WIDGET_GUIDANCE = (
     "off, a forward), BUSY (one in flight), RATE_LIMITED, TIMEOUT (15 s), FAILED or INVALID_ANSWER: show a pending "
     "state and every failure. The result does not change the state (the edit arrives as the change events; return "
     "the new state in result if the widget needs it at once). Also TW.setResizeAnchor?.('bottom') for content that "
-    "grows at the bottom, TW.HapticFeedback.impactOccurred('light'), TW.openLink(url) / TW.copyText(text) on a tap, "
+    "grows at the bottom, TW.HapticFeedback.impactOccurred('light'), TW.copyText(text) on a tap, links on a tap: "
+    "TW.openLink(url) (https only) or an <a href> opens the page in Relay's own browser, the default; only when the "
+    "person asked for their browser or the link is a deep link into an app use relay.openLink(url, {open: "
+    "'external'}) (the system browser) or {open: 'app'} (an https universal link into the installed app, e.g. maps, "
+    "a store; Relay's browser when there is none): the tool adds that helper, and it works in Telegram too; "
     "localStorage (4 KB) for this viewer's own choices (which option they voted). Requests reach you only with "
     "allow_queries: true and a handler in queries: {mode: 'ask', instructions, accept} answers each tap with one fast "
     "model completion (no tools, no chat, a few seconds) that sees your instructions, the current state, the request "
@@ -349,7 +354,7 @@ def _is_benign_diagnostic(text) -> bool:
     return " ".join(str(text).split()).lower() in BENIGN_DIAGNOSTICS
 
 
-def _report_guidance(phone: dict) -> str | None:
+def _report_guidance(phone: dict, post_id: str | None = None) -> str | None:
     """One line from the phone's report when something needs fixing (known-benign diagnostics never count)."""
     report = phone.get("widget") if isinstance(phone.get("widget"), dict) else phone
     problems = []
@@ -365,7 +370,8 @@ def _report_guidance(phone: dict) -> str | None:
     if not problems:
         return None
     return ("The widget has problems on the phone: " + " | ".join(problems) + ". The HTML of a posted widget never "
-            "changes: fix the file and post a new widget (and tell the person which one to use).")
+            "changes: fix it and post it again with replace: " + (f"\"{post_id}\"" if post_id else "<this post_id>") +
+            ", which deletes this broken one, so the chat keeps one card.")
 
 
 def _reply_mode() -> str:
@@ -421,7 +427,9 @@ def relay_widget_post(args: dict, **_kw):
         html, problem, source = _read_html(str(args["path"]))
         if problem:
             return json.dumps({"ok": False, "error": "bad_path", "detail": problem})
-    checked = precheck(html or "", args.get("caption") or "", width=args.get("width"), height=args.get("height"),
+    # relay.openLink(url, {open}) in the widget: the helper that carries open to Relay (links.py) goes in with it.
+    html, helper = links.add_open_link_helper(html or "")
+    checked = precheck(html, args.get("caption") or "", width=args.get("width"), height=args.get("height"),
                        public_data=args.get("public_data"), chat_data=args.get("chat_data"),
                        allow_queries=args.get("allow_queries"), queries=args.get("queries"))
     if checked["errors"]:
@@ -452,21 +460,53 @@ def relay_widget_post(args: dict, **_kw):
               "zlib_bytes": answer.get("zlib_bytes", checked["zlib_bytes"]), "warnings": warnings}
     if source:
         result["path"] = source
+    if helper:
+        result["link_helper"] = "added relay.openLink (it opens the link through TelegramWidget.openLink with its open mode)"
     result["thread"] = root_id or None  # the thread it went into (None: the chat itself)
     if "queries" in checked["fields"]:
         result["queries"] = checked["fields"]["queries"]["mode"]
-    phone, why = (None, "no post id") if not post_id else _phone_report(base, token, user, channel, post_id, REPORT_WAIT_MS)
+    if args.get("_report") is False:  # a template card: its gate and its QA'd renderer stand in for the report
+        phone, why = None, "not asked: a template card"
+    else:
+        phone, why = (None, "no post id") if not post_id else _phone_report(base, token, user, channel, post_id,
+                                                                           REPORT_WAIT_MS)
     result["phone"] = phone
     if phone is None:
-        result["phone_note"] = f"no report from the phone ({why})"
+        if args.get("_report") is not False:
+            result["phone_note"] = f"no report from the phone ({why})"
     else:
-        guidance = _report_guidance(phone)
+        guidance = _report_guidance(phone, post_id)
         if guidance:
             result["guidance"] = guidance
+    if post_id and args.get("replace"):
+        result.update(_replace_old(base, token, channel, str(args["replace"]).strip(), post_id))
     if post_id and args.get("snapshot") is not False:
         # How it looks (docs/relay-widget-snapshot.md): booted offscreen on the phone, or on this Mac; never opened.
         return _with_snapshot(result, post_id)
     return json.dumps(result, ensure_ascii=False)
+
+
+def _replace_old(base: str, token: str, channel: str, old: str, new: str) -> dict:
+    """``replace``: delete the bot's earlier widget post that the new one replaces (a fix of its code, a corrected
+    card), so the chat keeps one card instead of a broken one above the right one (vitalik review 2026-12-21: three
+    copies of one card, «верная — нижняя»). Only the bot's own widget in this chat; anything else is left alone."""
+    if not re.fullmatch(r"[A-Za-z0-9]{26}", old) or old == new:
+        return {"replaced": None, "replace_note": "replace must be the post_id of your earlier widget in this chat"}
+    status, post = _request("GET", f"{base}/api/v4/posts/{old}", token, None, timeout_s=10)
+    if status != 200:
+        return {"replaced": None, "replace_note": f"the earlier widget {old} could not be read (HTTP {status}): left as is"}
+    status_me, me = _request("GET", f"{base}/api/v4/users/me", token, None, timeout_s=10)
+    props = post.get("props") or {}
+    if (status_me != 200 or post.get("user_id") != me.get("id") or post.get("channel_id") != channel
+            or not any(k in props for k in ("relay_widget", "tg_widget"))):
+        return {"replaced": None, "replace_note": f"{old} is not your widget in this chat: left as is"}
+    if not post.get("root_id") and int(post.get("reply_count") or 0) > 0:
+        # deleting a root deletes its thread: the replies of the person (or of others in a group) would go with it
+        return {"replaced": None, "replace_note": f"{old} has replies in its thread: left as is"}
+    status, _ = _request("DELETE", f"{base}/api/v4/posts/{old}", token, None, timeout_s=10)
+    if status not in (200, 204):
+        return {"replaced": None, "replace_note": f"the earlier widget {old} could not be deleted (HTTP {status})"}
+    return {"replaced": old}
 
 
 def _with_snapshot(result: dict, post_id: str):
@@ -566,6 +606,11 @@ def relay_widget_state(args: dict, **_kw):
     if not re.fullmatch(r"[A-Za-z0-9]{8,64}", post_id):
         return json.dumps({"ok": False, "error": "bad_args", "detail": "post_id (from relay_widget_post) is required"})
     state, error = _read_state(base, token, post_id)
+    if state:
+        # The path to a correction goes through here (the dev-bot check of replace: the agent read the old card, then
+        # posted the fixed one beside it and said the old one «нельзя отредактировать»).
+        state["to_correct"] = (f"its data: relay_widget_update; its code or a template card: post the corrected one "
+                               f"with replace: \"{post_id}\" (this one is deleted, the chat keeps one card)")
     return json.dumps(state or error, ensure_ascii=False)
 
 
@@ -596,6 +641,10 @@ SCHEMAS = {
                                                  "in a thread (default true)"},
          "snapshot": {"type": "boolean", "description": "Attach a picture of the posted widget, rendered offscreen in "
                                                    "light and dark (default true)"},
+         "replace": {"type": "string", "description": "The post_id of your earlier widget in this chat that this one "
+                                                  "replaces (its code was broken or its card wrong): it is deleted "
+                                                  "once this one is up, so the chat keeps one card. Data changes "
+                                                  "stay relay_widget_update"},
          "queries": {"type": "object", "description": "The handler of the widget's requests",
                      "properties": {
                          "mode": {"type": "string", "enum": ["ask", "chat"],

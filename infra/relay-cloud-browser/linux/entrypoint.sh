@@ -51,7 +51,7 @@ if [ "${RELAY_CLOUD_EGRESS_FIREWALL:-0}" = "1" ]; then
 fi
 
 if [ "${RELAY_CLOUD_DEV_FORWARDS:-0}" = "1" ]; then
-  for p in 8065 8893 8977 8978 8981 8982 8983 8984 8985 8986 8987; do
+  for p in 8065 8893 8977 8978 8981 8982 8983 8984 8985 8986 8987 8991; do
     socat TCP-LISTEN:$p,bind=127.0.0.1,fork,reuseaddr TCP:host.docker.internal:$p &
   done
 fi

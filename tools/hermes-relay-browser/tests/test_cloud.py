@@ -25,7 +25,7 @@ class CloudResults(unittest.TestCase):
         self.assertIn("client_browser_hand_over", out["guidance"])
 
     def test_back_on_phone(self):
-        for code in ("cloud_full", "cloud_restarted", "refused"):
+        for code in ("cloud_full", "refused"):
             out = json.loads(rb._format("click", {"ok": False, "error": code}))
             self.assertIn("back on the person's phone", out["guidance"])
         out = json.loads(rb._format("click", {"ok": False, "error": "interrupted", "outcome": "the page moved"}))
@@ -68,11 +68,83 @@ class CloudResults(unittest.TestCase):
 
     def test_versions(self):
         here = os.path.join(os.path.dirname(__file__), "..")
-        self.assertIn("version: 0.29.0", open(os.path.join(here, "relay_browser", "plugin.yaml")).read())
+        self.assertIn("version: 0.32.1", open(os.path.join(here, "relay_browser", "plugin.yaml")).read())
         skill = open(os.path.join(here, "skills", "relay", "SKILL.md")).read()
-        self.assertIn("version: 0.12.0", skill)
+        self.assertIn("version: 0.15.1", skill)
         self.assertIn("cloud browser", skill)
 
+
+
+
+class CloudFirst(unittest.TestCase):
+    """Cloud-first (plugin 0.22.0, docs/relay-cloud-first.md)."""
+
+    def test_where_says_default(self):
+        out = json.loads(rb._format("snapshot", {"ok": True, "observation": "URL: x", "runs_on": "cloud", "cloud_tier": "standard"}))
+        self.assertIn("the default", out["where"])
+        self.assertIn("Hand over only", out["where"])
+
+    def test_fallback_says_phone(self):
+        out = json.loads(rb._format("open", {"ok": True, "observation": "URL: x", "runs_on": "phone", "cloud_fallback": "cloud_unavailable"}))
+        self.assertIn("on the person's phone", out["where"])
+        self.assertIn("cloud_unavailable", out["where"])
+
+    def test_pending_hand_over_ends_the_turn(self):
+        out = json.loads(rb._format("snapshot", {"ok": False, "error": "needs_person", "handover_pending": True, "handover_id": "h1"}))
+        self.assertIn("end your turn", out["guidance"])
+        self.assertIn("Do not ask again", out["guidance"])
+
+    def test_restart_reopens(self):
+        out = json.loads(rb._format("click", {"ok": False, "error": "cloud_restarted"}))
+        self.assertIn("reopens the page", out["guidance"])
+        self.assertNotIn("end your turn", out["guidance"])
+
+    def test_take_back_answers(self):
+        out = json.loads(rb._format("take_back", {"ok": True, "runs_on": "cloud", "moved": True}))
+        self.assertIn("back in the person's cloud browser", out["guidance"])
+        out = json.loads(rb._format("take_back", {"ok": False, "error": "person_in_control"}))
+        self.assertIn("do not take it from them", out["guidance"])
+        out = json.loads(rb._format("take_back", {"ok": False, "error": "not_moved", "runs_on": "phone"}))
+        self.assertIn("tap Done", out["guidance"])
+
+    def test_take_back_ended_request(self):
+        out = json.loads(rb._format("take_back", {"ok": False, "error": "not_moved", "runs_on": "phone", "handover_ended": True}))
+        self.assertIn("next command reopens the page", out["guidance"])
+        self.assertNotIn("tap Done", out["guidance"])
+
+    def test_cloud_full_in_the_cloud_retries(self):
+        out = json.loads(rb._format("click", {"ok": False, "error": "cloud_full", "runs_on": "cloud"}))
+        self.assertIn("about a minute", out["guidance"])
+        self.assertNotIn("end your turn", out["guidance"])
+
+    def test_agent_take_back_injects_nothing(self):
+        watch = {"id": "w-agent-1", "kind": "handover", "session_key": "s1", "end_view": {"auto": "agent", "runs_on": "cloud"}}
+        with rb._watch_lock:
+            rb._watches[watch["id"]] = watch
+        injected = []
+        saved, saved_save = rb._ctx, rb._save_watches
+        rb._ctx = type("C", (), {"inject_message": staticmethod(lambda text, session_key=None: injected.append(text) or True)})()
+        rb._save_watches = lambda: None
+        try:
+            rb._finish_watch(watch, "done")
+        finally:
+            rb._ctx, rb._save_watches = saved, saved_save
+        self.assertEqual(injected, [])
+
+    def test_tools(self):
+        self.assertIn("client_browser_take_back", rb.SCHEMAS)
+        self.assertIn(("client_browser_take_back", "take_back", "☁️"), rb._TOOLS)
+        props = rb.SCHEMAS["client_browser_hand_over"]["parameters"]["properties"]
+        self.assertIn("done_url", props)
+        self.assertIn("I need the person", rb.SCHEMAS["client_browser_hand_over"]["description"])
+        self.assertIn("client_browser_take_back", rb.browser_call_line())
+
+    def test_watch_end_says_where(self):
+        self.assertIn("gone back to their cloud browser", rb._where_after("done", {"runs_on": "cloud"}))
+        self.assertIn("done_url", rb._where_after("done", {"runs_on": "cloud", "auto": "done_url"}))
+        self.assertIn("stays on their phone", rb._where_after("declined", {"runs_on": "phone"}))
+        self.assertEqual(rb._where_after("stopped", {"runs_on": "cloud"}), "")
+        self.assertEqual(rb._where_after("done", {}), "")
 
 if __name__ == "__main__":
     unittest.main()

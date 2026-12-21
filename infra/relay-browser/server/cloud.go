@@ -74,7 +74,17 @@ type cloudConfig struct {
 	CloudAllowedUsers         string
 	CloudAutoOnUsers          string
 	CloudStandardRunsCommands bool
+	// CloudOffByDefault (docs/relay-cloud-first.md, plugin 0.22.0): false (the zero value, so no admin edit is needed)
+	// turns the cloud browser on for every person the allowlist admits until they turn it off themselves; true keeps
+	// it off unless the auto-on list names them.
+	CloudOffByDefault bool
+	// CloudPhoneFirst: false (the zero value) runs cloud-first: new agent task pages open in the cloud and come to the
+	// phone only for a hand-over. True restores the phone-first model of docs/relay-cloud-handoff.md exactly.
+	CloudPhoneFirst bool
 }
+
+// cloudFirst: the plugin opens new agent task pages in the cloud (docs/relay-cloud-first.md).
+func (c cloudConfig) cloudFirst() bool { return !c.CloudPhoneFirst }
 
 // cloudAvailable: the server offers the feature (enabled, a secret, at least one tier).
 func (c cloudConfig) cloudAvailable() bool {
@@ -253,13 +263,19 @@ func (p *Plugin) readCloudPref(user string) cloudPref {
 type cloudPerson struct {
 	cfg                                               configuration
 	available, allowed, adminOn, enabled, setByPerson bool
-	pref                                              cloudPref
+	// defaultOn: the setting is on for this person until they turn it off (CloudOffByDefault false, or the auto-on
+	// list names them).
+	defaultOn bool
+	pref      cloudPref
 	// tier: the configured tier the person's choice resolves to.
 	tier string
 }
 
 // active: the person's pages may move (the server offers it, the person is allowed and has it on).
 func (cp cloudPerson) active() bool { return cp.available && cp.allowed && cp.enabled }
+
+// cloudFirst: the person's new agent task pages open in the cloud.
+func (cp cloudPerson) cloudFirst() bool { return cp.active() && cp.cfg.cloudFirst() }
 
 func (cp cloudPerson) keptOnPhone(site string) bool {
 	for _, s := range cp.pref.KeptOnPhone {
@@ -280,7 +296,8 @@ func (p *Plugin) cloudPersonFor(user string) cloudPerson {
 	cp.adminOn = p.userListed(cfg.CloudAutoOnUsers, user)
 	cp.pref = p.readCloudPref(user)
 	cp.setByPerson = cp.pref.Enabled != nil
-	cp.enabled = cp.adminOn
+	cp.defaultOn = cp.adminOn || !cfg.CloudOffByDefault
+	cp.enabled = cp.defaultOn
 	if cp.setByPerson {
 		cp.enabled = *cp.pref.Enabled
 	}
@@ -300,7 +317,8 @@ func (p *Plugin) cloudFeatures(base []string) []string {
 func (p *Plugin) cloudConfigView(user string) map[string]any {
 	cp := p.cloudPersonFor(user)
 	return map[string]any{"available": cp.available, "allowed": cp.available && cp.allowed, "auto_on": cp.adminOn,
-		"tiers": cp.cfg.cloudTiers(), "standard_runs_commands": cp.cfg.CloudStandardRunsCommands}
+		"tiers": cp.cfg.cloudTiers(), "standard_runs_commands": cp.cfg.CloudStandardRunsCommands,
+		"default_on": cp.available && cp.allowed && cp.defaultOn, "cloud_first": cp.cfg.cloudFirst()}
 }
 
 func (p *Plugin) settingsView(cp cloudPerson) map[string]any {
@@ -311,6 +329,7 @@ func (p *Plugin) settingsView(cp cloudPerson) map[string]any {
 	return map[string]any{"enabled": cp.enabled, "tier": cp.pref.Tier, "kept_on_phone": kept, "admin_on": cp.adminOn,
 		"set_by_person": cp.setByPerson, "available": cp.available, "allowed": cp.available && cp.allowed,
 		"active": cp.active(), "resolved_tier": cp.tier,
+		"default_on": cp.available && cp.allowed && cp.defaultOn, "cloud_first": cp.cfg.cloudFirst(),
 		// reachable: the person's tier answers now (false: "Cloud unreachable · pages stay on the phone")
 		"reachable": cp.available && cp.allowed && p.cloudReachable(cp.tier)}
 }

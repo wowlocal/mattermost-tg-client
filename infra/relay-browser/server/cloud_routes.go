@@ -34,6 +34,8 @@ type routeHandover struct {
 	ID      string `json:"id"`
 	Message string `json:"message,omitempty"`
 	Index   *int   `json:"index,omitempty"`
+	// DoneURL: the hand-over's done_url (cloud-first): the phone ends it when the page gets there.
+	DoneURL string `json:"done_url,omitempty"`
 }
 
 // routeEval: what the task's bot may run without asking, as the phone decided it at the commit (the service's eval
@@ -54,6 +56,7 @@ type routeTask struct {
 	Handover      *routeHandover `json:"handover"`
 	LastCommandAt int64          `json:"last_command_at,omitempty"`
 	Eval          *routeEval     `json:"eval,omitempty"`
+	Lang          string         `json:"lang,omitempty"`
 }
 
 type cloudRoute struct {
@@ -81,6 +84,54 @@ type cloudRoute struct {
 	// BringBackBy: the device whose Bring back the service is answering; its give-back is not a pending take-back
 	// (that device takes the site back itself). Cleared by any change of state.
 	BringBackBy string `json:"bring_back_by,omitempty"`
+	// CloudFirst (docs/relay-cloud-first.md): the route was committed while the person's cloud browser runs
+	// cloud-first: the phone never pulls it back on its own (no un-fence of a start or a return, no idle bring-back), a
+	// failed move publishes its held commands to the phone instead of answering them, and a give-back for any reason
+	// but a hand-over or the person's Bring back returns the state without reopening pages on the phone.
+	CloudFirst bool `json:"cloud_first,omitempty"`
+	// RefusedAt: when the site last refused the cloud (a failed move with "refused"): new tasks on it start on the
+	// phone for 24 hours.
+	RefusedAt int64 `json:"refused_at,omitempty"`
+	// FullAt: when the service last answered cloud_full for the site: starts wait a minute.
+	FullAt int64 `json:"full_at,omitempty"`
+	// Seed: a start commit while a device of the person is there: the device sends the site's cookies to the
+	// service (POST /v1/seed/{site}) before the takeover.
+	Seed bool `json:"seed,omitempty"`
+	// Origin: what committed the site last: hide (a phone's commit at the hide), return (a phone's immediate commit
+	// after the person's part), start (cloud-first), away (the person's devices were gone). A failed move leaves pages
+	// on the phone only after hide and return.
+	Origin string `json:"origin,omitempty"`
+	// Fresh: "<bot>/<task>" of tasks a start commit opened for the first time (no move note on their first result).
+	Fresh []string `json:"fresh,omitempty"`
+	// Arriving, ArrivingAt: "<bot>/<task>" of pages a device is restoring for the person (a hand-over or Bring back
+	// gave the site back, or a device adopted it) before any page report names them (review 2, #1).
+	Arriving   []string `json:"arriving,omitempty"`
+	ArrivingAt int64    `json:"arriving_at,omitempty"`
+}
+
+const (
+	// refusedMemory: a site that refused the cloud starts its new tasks on the phone this long.
+	refusedMemory = 24 * time.Hour
+	// fullBackoff: after cloud_full, new tasks of the site start on the phone this long.
+	fullBackoff = time.Minute
+	// Route reasons of the plugin's cloud-first commits.
+	reasonStart  = "start"
+	reasonReturn = "return"
+)
+
+// refusedRecently: the site refused the cloud in the last 24 hours.
+func (r *cloudRoute) refusedRecently(now int64) bool {
+	return r.RefusedAt > 0 && now-r.RefusedAt < refusedMemory.Milliseconds()
+}
+
+// fullRecently: the service was full for this site in the last minute.
+func (r *cloudRoute) fullRecently(now int64) bool {
+	return r.FullAt > 0 && now-r.FullAt < fullBackoff.Milliseconds()
+}
+
+// handOverPending: a give-back for a hand-over no device took yet: the site is about to be a phone's.
+func (r *cloudRoute) handOverPending() bool {
+	return r.State == routePhone && r.PendingTakeback && anyHandOver(r.Tasks)
 }
 
 func routeKey(user, site string) string { return hashedKey("route:"+user+":", site) }
@@ -169,8 +220,24 @@ func (p *Plugin) updateRoute(user, site string, change func(r *cloudRoute) bool)
 // give-back).
 func (r *cloudRoute) setState(state, device string, now int64) {
 	r.State, r.Device, r.Epoch, r.Since = state, device, r.Epoch+1, now
-	r.PendingTakeback, r.BringBackBy = false, ""
+	r.PendingTakeback, r.BringBackBy, r.Seed = false, "", false
+	r.Arriving, r.ArrivingAt = nil, 0
 }
+
+// noteArriving: the route's tasks are being restored on a phone now (kept past the emptying of Tasks).
+func (r *cloudRoute) noteArriving(now int64) {
+	if len(r.Tasks) == 0 {
+		return
+	}
+	r.Arriving, r.ArrivingAt = nil, now
+	for _, t := range r.Tasks {
+		r.Arriving = append(r.Arriving, t.Bot+"/"+t.Task)
+	}
+}
+
+// stateOnlyReason: a cloud-first give-back for this reason returns the site's state without reopening its pages on
+// the phone (the next command starts the task in the cloud again): anything but a hand-over or the person's Bring back.
+func stateOnlyReason(reason string) bool { return reason != "handover" && reason != "person" }
 
 // publishRoute: the route as JSON-shaped maps. The payload crosses the plugin RPC by gob, which cannot encode a struct
 // it has not registered: a *cloudRoute there broke the plugin's RPC connection (every later API call failed, and the
@@ -218,20 +285,40 @@ func (p *Plugin) afterRouteChange(old, cur *cloudRoute, failed string) {
 		moved = routePhone
 	}
 	if cur.State == routePhone {
-		// The route's tasks are on the phone now (given back, un-fenced, or a takeover that failed).
+		// The route's tasks are on the phone now (given back, un-fenced, or a takeover that failed). Cloud-first: not
+		// after a give-back of the state alone, nor after a failed start (no phone page: the phone's first result
+		// marks it).
+		onPhone := true
+		if old.CloudFirst && old.State != routePhone {
+			failedMove := cur.Failed != "" && (old.State == routeCommitted || old.State == routeMoving)
+			switch {
+			case failedMove:
+				onPhone = old.Origin == "hide" || old.Origin == reasonReturn
+			case old.State == routeCommitted:
+				onPhone = old.Origin != reasonStart && old.Origin != "away" // un-fenced
+			default:
+				onPhone = !stateOnlyReason(cur.Reason)
+			}
+		}
 		for _, t := range old.Tasks {
-			p.markTaskOnPhone(cur.User, t.Bot, t.Task, true)
+			p.markTaskOnPhone(cur.User, t.Bot, t.Task, onPhone)
 		}
 	}
 	seen := map[string]bool{}
 	f := failedAt{epoch: cur.Epoch, code: failed}
+	if failed != "" && old.CloudFirst && (old.State == routeCommitted || old.State == routeMoving) {
+		// Cloud-first, a move that failed: the person is there; their phone runs what the cloud could not (the event
+		// says why). A give-back from the cloud with a failure (a restart) keeps the code for the command it cut, and
+		// its held ones start the task in the cloud again (reconcileStep).
+		f = failedAt{epoch: cur.Epoch, fallback: failed}
+	}
 	for _, t := range append(append([]routeTask{}, old.Tasks...), cur.Tasks...) {
 		key := t.Bot + ":" + t.Task
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
-		if moved != "" {
+		if moved != "" && !(moved == routeCloud && contains(cur.Fresh, key2(t.Bot, t.Task))) {
 			p.markTaskMoved(cur.User, t.Bot, t.Task, moved)
 		}
 		p.reconcileTask(cur.User, t.Bot, t.Task, f)
@@ -248,9 +335,22 @@ func (p *Plugin) afterRouteChange(old, cur *cloudRoute, failed string) {
 		}
 		p.cloudReconcile(id, f)
 	}
-	if moved == routeCloud {
+	if moved == routeCloud && !(cur.CloudFirst && (cur.Origin == reasonStart || cur.Origin == reasonReturn)) {
+		// cloud-first starts and returns are where pages run by default (the person just tapped Готово, or sees the
+		// cloud glyph): no DM each time; the note stays for a page that moved while the person was away
 		p.takeoverNotes(cur)
 	}
+}
+
+func key2(bot, task string) string { return bot + "/" + task }
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 // clearRouteHandOver: the person ended hand-over id (on any device): the route tasks that carry it drop it, so a later
@@ -285,8 +385,16 @@ func (p *Plugin) clearRouteHandOver(user, id string) {
 	}
 }
 
-// takeoverNotes: "<bot> continues in the cloud on <site>" in each bot's DM with the person, once per takeover (only
-// the request that moved the route to cloud gets here).
+// takeoverNoteEvery: a bot's takeover note for one site at most this often. The phone goes to the background many
+// times during one task, and each time the page moved to the cloud (vitalik review 2026-12-21: twelve notes in two
+// orders, each a new top-level message).
+const takeoverNoteEvery = 30 * time.Minute
+
+// takeoverNotes: "<bot> continues in the cloud on <site>" for each bot with a task on the route, once per takeover
+// (only the request that moved the route to cloud gets here) and at most once per takeoverNoteEvery for the bot and
+// the site, in the conversation's language. It goes into the task's thread when the plugin knows it (a reply there
+// notifies the person in a DM channel), else into the bot's DM with the person; a note that could not be posted
+// frees the half hour for the next takeover.
 func (p *Plugin) takeoverNotes(r *cloudRoute) {
 	done := map[string]bool{}
 	for _, t := range r.Tasks {
@@ -294,31 +402,56 @@ func (p *Plugin) takeoverNotes(r *cloudRoute) {
 			continue
 		}
 		done[t.Bot] = true
+		if ok, err := p.kvSet(hashedKey("cloudnote:"+r.User+":"+t.Bot+":", r.Site), nil, []byte("1"), takeoverNoteEvery); err != nil || !ok {
+			continue // told within the last half hour (or the store is down: a missed note beats a stream of them)
+		}
 		name := t.BotName
 		if name == "" {
 			name = p.personName(t.Bot)
 		}
-		p.cloudDM(t.Bot, r.User, fmt.Sprintf("%s continues in the cloud on %s. To stop it, tap Stop in Relay or send /stop.", name, r.Site))
+		text := takeoverNoteText(name, r.Site, t.Lang)
+		posted := false
+		if t.Channel != "" && t.Root != "" {
+			if _, appErr := p.createNote(t.Bot, t.Channel, t.Root, text); appErr != nil {
+				p.API.LogWarn("relay browser: cloud note not posted", "error", appErr.Error())
+			} else {
+				posted = true
+			}
+		} else {
+			posted = p.cloudDM(t.Bot, r.User, text)
+		}
+		if !posted {
+			_ = p.API.KVDelete(hashedKey("cloudnote:"+r.User+":"+t.Bot+":", r.Site)) // the next takeover tries again
+		}
 	}
 }
 
+func takeoverNoteText(name, site, lang string) string {
+	if lang == "ru" {
+		return fmt.Sprintf("%s продолжает в облаке на %s. Остановить: «Стоп» в Relay или /stop.", name, site)
+	}
+	return fmt.Sprintf("%s continues in the cloud on %s. To stop it, tap Stop in Relay or send /stop.", name, site)
+}
+
 // cloudDM posts a note as the bot in its direct channel with the person (Mattermost's push reaches a suspended phone).
-func (p *Plugin) cloudDM(bot, user, message string) {
+func (p *Plugin) cloudDM(bot, user, message string) bool {
 	ch, appErr := p.API.GetDirectChannel(bot, user)
 	if appErr != nil || ch == nil {
 		p.API.LogWarn("relay browser: no direct channel for a cloud note", "bot", bot)
-		return
+		return false
 	}
 	if _, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: ch.Id, Message: message}); appErr != nil {
 		p.API.LogWarn("relay browser: cloud note not posted", "error", appErr.Error())
+		return false
 	}
+	return true
 }
 
 // routeTaskFor builds a route's task entry from what the plugin keeps of the task.
 func (p *Plugin) routeTaskFor(user, bot, task, title, url string) routeTask {
 	rt := routeTask{Bot: bot, Task: task, Title: title, URL: url}
 	if t := p.readCloudTask(user, bot, task); t != nil {
-		rt.Channel, rt.Root, rt.BotName = t.Channel, t.Root, t.BotName
+		rt.Channel, rt.Root, rt.BotName, rt.Lang = t.Channel, t.Root, t.BotName, t.Lang
 		if rt.Title == "" {
 			rt.Title = t.Title
 		}
@@ -341,7 +474,8 @@ func (p *Plugin) committedBody(r *cloudRoute, need bool) map[string]any {
 		}
 	}
 	return map[string]any{"user_id": r.User, "site": r.Site, "epoch": r.Epoch, "device": r.PhoneDevice, "hide_at": r.HideAt,
-		"tier": r.Tier, "tasks": r.Tasks, "need": need, "away": r.Away, "eval": eval}
+		"tier": r.Tier, "tasks": r.Tasks, "need": need, "away": r.Away, "eval": eval, "cloud_first": r.CloudFirst,
+		"fresh": append([]string{}, r.Fresh...)}
 }
 
 // MARK: device → plugin
@@ -441,8 +575,13 @@ type commitInput struct {
 			Title string     `json:"title"`
 			URL   string     `json:"url"`
 			Eval  *routeEval `json:"eval"`
+			// Note: what the person did before an immediate commit (cloud-first), put before the move note.
+			Note string `json:"note"`
 		} `json:"tasks"`
 	} `json:"sites"`
+	// Immediate (cloud-first, docs/relay-cloud-first.md): the phone returns the sites to the cloud while Relay is
+	// open (the person's part is over): no 10 s wait, the service takes them over at once.
+	Immediate   bool `json:"immediate"`
 	Interrupted []struct {
 		ID    string `json:"id"`
 		Phase string `json:"phase"`
@@ -452,6 +591,10 @@ type commitInput struct {
 	// task keys "<bot>/<task>" that may carry on. Each replaces the stored list; an absent field keeps it.
 	AllowedBots   *[]string `json:"allowed_bots"`
 	ContinueTasks *[]string `json:"continue_tasks"`
+	// Pages, VisibleSites, Features: the device's report of its pages (cloud_first.go).
+	Pages        *[]reportedPage `json:"pages"`
+	VisibleSites *[]string       `json:"visible_sites"`
+	Features     []string        `json:"features"`
 }
 
 // POST /v2/cloud/commit: the phone hides. Each site phone → committed (this device); interrupted commands are
@@ -471,6 +614,7 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the allowed bots could not be stored")
 		return
 	}
+	p.storePhoneReport(actor, in.DeviceID, in.Pages, in.VisibleSites, in.Features)
 	consent := p.consent(actor)
 	grants := map[string]routeEval{}
 	reachable := p.cloudReachable(cp.tier) // an unreachable tier takes no site: they stay on the phone
@@ -479,6 +623,11 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 	if hideAt <= 0 || hideAt > now+time.Minute.Milliseconds() || hideAt < now-10*time.Minute.Milliseconds() {
 		hideAt = now
 	}
+	origin := "hide"
+	if in.Immediate {
+		hideAt, origin = now-10_000, reasonReturn
+	}
+	notes := map[string]string{}
 	// The sites first, then the interrupted commands (answered app_backgrounded, with cloud_continues when their site
 	// is now committed) and the released ones (re-targeting after the commit settles them either way).
 	routes := []*cloudRoute{}
@@ -496,6 +645,9 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 				continue // a task the person's consent does not cover never moves to the cloud
 			}
 			rt := p.routeTaskFor(actor, t.Bot, t.Task, cleanTaskTitle(t.Title), trimRunes(t.URL, 2048))
+			if note := strings.TrimSpace(t.Note); note != "" {
+				notes[key2(t.Bot, t.Task)] = trimRunes(note, 500)
+			}
 			if t.Eval != nil {
 				ev := &routeEval{Trusted: t.Eval.Trusted, Origins: []string{}}
 				for _, o := range t.Eval.Origins {
@@ -546,6 +698,10 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			}
 			rt.setState(routeCommitted, in.DeviceID, now)
 			rt.PhoneDevice, rt.HideAt, rt.Tier, rt.Away, rt.Reason, rt.Failed = in.DeviceID, hideAt, cp.tier, false, "commit", ""
+			rt.CloudFirst, rt.Origin, rt.Fresh = cp.cloudFirst(), origin, nil
+			if in.Immediate {
+				rt.Reason = reasonReturn
+			}
 			// The committed tasks are the route's tasks: older ones (closed or gone since an earlier move) leave it.
 			next := make([]routeTask, 0, len(tasks))
 			for _, t := range tasks {
@@ -564,8 +720,15 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			for _, t := range tasks {
 				p.setTaskSite(actor, t.Bot, t.Task, site, nil)
 				p.markTaskOnPhone(actor, t.Bot, t.Task, false) // committed: its page moves with the site
+				if note := notes[key2(t.Bot, t.Task)]; note != "" {
+					p.updateCloudTask(actor, t.Bot, t.Task, func(ct *cloudTask) bool {
+						ct.PersonNote = note
+						return true
+					})
+				}
 			}
-			p.cloudSend(cur.Tier, "/v1/committed", p.committedBody(cur, false))
+			body := p.committedBody(cur, in.Immediate)
+			p.cloudSend(cur.Tier, "/v1/committed", body)
 			p.afterRouteChange(old, cur, "")
 		}
 		view := cur.clone()
@@ -615,6 +778,9 @@ func (p *Plugin) handleCloudAdopted(w http.ResponseWriter, r *http.Request, acto
 		}
 		rt.PendingTakeback = false
 		rt.Device, rt.PhoneDevice = in.DeviceID, in.DeviceID
+		if rt.CloudFirst {
+			rt.noteArriving(p.clock().UnixMilli())
+		}
 		rt.Tasks = []routeTask{} // the device has them now
 		return true
 	})
@@ -645,7 +811,14 @@ func (p *Plugin) handleCloudUnfence(w http.ResponseWriter, r *http.Request, acto
 		if i >= maxCommitSites {
 			break
 		}
-		if cur := p.unfence(actor, in.DeviceID, cleanSiteName(s), "unfence", false); cur != nil {
+		site := cleanSiteName(s)
+		if rt, _, _ := p.readRoute(actor, site); rt != nil && rt.State == routeCommitted && rt.CloudFirst &&
+			(rt.Origin == reasonStart || rt.Origin == reasonReturn || rt.Origin == "away") {
+			// Cloud-first: a start or a return is the cloud's from the commit (review #5); only Bring back pulls it.
+			routes = append(routes, rt)
+			continue
+		}
+		if cur := p.unfence(actor, in.DeviceID, site, "unfence", false); cur != nil {
 			routes = append(routes, cur)
 		}
 	}
@@ -759,6 +932,7 @@ func (p *Plugin) handleCloudStop(w http.ResponseWriter, r *http.Request, actor s
 		fail(w, http.StatusBadRequest, "bad_request", "bot (a user id) and task are required")
 		return
 	}
+	p.endTaskHandOver(actor, in.Bot, in.Task, "stopped", "")
 	stopped := p.endCloudTask(actor, in.Bot, in.Task, "stopped")
 	p.markAskNext(actor, in.Bot)
 	p.forgetContinueTask(actor, in.Bot, in.Task) // the task ended: its key no longer carries it on
@@ -936,8 +1110,22 @@ func (p *Plugin) handleSvcRoute(w http.ResponseWriter, r *http.Request) {
 			// unavailable) left the phone's pages alive: nothing to take back.
 			gaveBack := from == routeCloud || (from == routeMoving && rt.Failed == "")
 			rt.PendingTakeback = gaveBack && !(askedBy != "" && askedBy == device)
+			if rt.CloudFirst && gaveBack && !stateOnlyReason(in.Reason) && !rt.PendingTakeback {
+				// the asking device restores it now (its Bring back); a pending give-back arrives at its adoption
+				rt.noteArriving(now)
+			}
 			if !rt.PendingTakeback {
 				rt.Tasks = []routeTask{} // no device needs them: a later commit names the tasks again
+			} else if rt.CloudFirst && stateOnlyReason(in.Reason) && !anyHandOver(rt.Tasks) {
+				// Cloud-first (docs/relay-cloud-first.md): idle, the task's end, a restart: the state comes back to the
+				// person's store, no page reopens on the phone; the next command starts the task in the cloud again.
+				rt.Tasks = []routeTask{}
+			}
+			switch rt.Failed {
+			case "refused":
+				rt.RefusedAt = now // new tasks on this site start on the phone for 24 hours
+			case "cloud_full":
+				rt.FullAt = now
 			}
 		}
 		rt.Reason = trimRunes(in.Reason, 64)
@@ -957,6 +1145,15 @@ func (p *Plugin) handleSvcRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	p.afterRouteChange(old, cur, failed)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "route": cur})
+}
+
+func anyHandOver(tasks []routeTask) bool {
+	for _, t := range tasks {
+		if t.Handover != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // cloudHolderCheck: the command may be acked or answered by device at epoch only while its site's route is cloud,

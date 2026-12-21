@@ -24,6 +24,7 @@ import copy
 import difflib
 import io
 import json
+import threading
 import math
 import re
 import time
@@ -31,6 +32,7 @@ import urllib.request
 from pathlib import Path
 
 from . import _schema
+from . import links
 from . import widget_template_html as H
 
 TOOLSET = "relay_widgets"
@@ -88,7 +90,9 @@ NOTE_TONE = ENUM(["warn"], description="warn: the note is a warning (marked !)")
 LANG = ENUM(["en", "ru"], description="the language of the template's own words (Before/After, Done...); default: "
                                       "the language most of the data's text is in")
 ID = S(12, description="a short id: letters, digits, - or _")
-ACTIONS = ARR(OBJ({"id": ID, "label": S(24)}, ["id", "label"]), 1, 2,
+ACTIONS = ARR(OBJ({"id": ID, "label": S(24), "after": S(40, description="shown instead of the buttons once this one "
+                                                                         "is tapped (default: ✓ and its label)")},
+                  ["id", "label"]), 0, 2,
               description="up to 2 buttons under the widget (the first is the main one): a tap comes to you in this "
                           "chat as act:<id> and the buttons show what was tapped")
 IMAGE = S(4_000_000, description="an image: a data: URI (PNG/JPEG/GIF/WebP), an https URL (fetched now), or a file "
@@ -132,6 +136,11 @@ def validate(schema: dict, value, path: str = "data") -> list[str]:
         for option in schema["anyOf"]:
             if not validate(option, value, path):
                 return []
+        # One branch has the value's type: its own errors say what is wrong (a string too long, not "expected
+        # string, got str").
+        typed = [o for o in schema["anyOf"] if o.get("type") and _type_ok(value, o["type"])]
+        if len(typed) == 1:
+            return validate(typed[0], value, path)
         kinds = " or ".join(sorted({o.get("type", "?") for o in schema["anyOf"]}))
         objects = [o for o in schema["anyOf"] if o.get("type") == "object"]
         if isinstance(value, dict) and len(objects) == 1:
@@ -254,6 +263,9 @@ def _legend_height(items) -> int:
 
 def estimate_height(name: str, data: dict) -> int:
     """A conservative height in CSS px at a 320 px bubble (the narrowest common one), for the 600 px gate."""
+    tpl = TEMPLATES.get(name)
+    if tpl is not None and tpl.estimate is not None:
+        return tpl.estimate(data)
     h = _chrome(data)
     if name == "before_after":
         before, after = H.ba_panes(data)
@@ -329,7 +341,8 @@ def estimate_height(name: str, data: dict) -> int:
         h += 22 * len(data.get("items") or []) + 24
     elif name == "choice":
         h += 22 * _lines(data["question"], 30) + 8
-        h += sum(6 + max(44, 20 + 20 * _lines(o["label"], 30) + (17 * _lines(o.get("detail"), 36) if o.get("detail") else 0))
+        h += sum(6 + max(44, 20 + 20 * _lines(o["label"], 30) + (17 * _lines(o.get("detail"), 36) if o.get("detail") else 0)
+                         + (17 if data.get("recommended") is not None and data.get("recommended") == o.get("id") else 0))
                  for o in data["options"]) + 28
     return h
 
@@ -349,6 +362,8 @@ class Template:
         self.schema = OBJ(props, required)
         self.example, self.render, self.text = example, render, text
         self.live, self.check, self.hint = live, check, hint
+        self.estimate = None  # a height function of its own (widget_genui.py)
+        self.default_caption = None  # (data, words) -> caption, for cards whose caption may be left out
 
 
 def REQ(schema: dict) -> dict:
@@ -364,6 +379,14 @@ def _check_ids(items, path) -> list[str]:
     if len(set(ids)) != len(ids):
         errors.append(f"{path}: ids must be unique")
     return errors
+
+
+def _check_link(link, path) -> list[str]:
+    """A card's link button: an https URL that fits the widget runtime with its open marker (links.widget_link)."""
+    if not link:
+        return []
+    _, problem = links.widget_link(link.get("url") or "", link.get("open"))
+    return [f"{path}.url: {problem}"] if problem else []
 
 
 def _check_common(data) -> list[str]:
@@ -616,18 +639,19 @@ _add(Template(
      "delta_tone": ENUM(["ok", "bad", "hint"], description="is the change good? default from its sign"),
      "status": OBJ({"text": S(40), "tone": TONE}, ["text"]),
      "rows": ARR(OBJ({"label": S(40), "value": VALUE, "tone": TONE}, ["label", "value"]), 0, 10),
-     "link": OBJ({"label": S(30), "url": S(256, description="https:// only")}, ["label", "url"])},
+     "link": OBJ({"label": S(30), "url": S(256, description="https:// only"),
+                  "open": ENUM(list(links.OPEN_MODES), description=links.OPEN_DESCRIPTION)}, ["label", "url"])},
     {"title": "Build 1.0.8 (412)", "subtitle": "Relay iOS", "status": {"text": "Ready to test", "tone": "ok"},
      "rows": [{"label": "Branch", "value": "relay/agent-browser"}, {"label": "Size", "value": "48.2 MB"},
               {"label": "Uploaded", "value": "Today 10:31"}]},
     H.render_details, H.text_details,
-    check=lambda d: (["data.link.url: https:// only"] if d.get("link") and not d["link"]["url"].startswith("https://")
-                     else []) + (["data.link and data.actions: one or the other"] if d.get("link") and d.get("actions")
+    check=lambda d: _check_link(d.get("link"), "data.link") + (["data.link and data.actions: one or the other"]
+                                                                if d.get("link") and d.get("actions")
                                  else []) + (["data.trend: needs value (the main number it belongs to)"]
                                              if d.get("trend") and d.get("value") is None else [])
                     + (["data.trend: needs at least two numbers"]
                        if d.get("trend") and sum(v is not None for v in d["trend"]) < 2 else []),
-    hint="title, value?, status? {text, tone}, rows [{label, value}]"))
+    hint="title, value?, status? {text, tone}, rows [{label, value}], link? {label, url, open?}"))
 
 _add(Template(
     "table", "a small table (at most 4 columns, 12 rows) that fits a phone without sideways scrolling",
@@ -766,7 +790,7 @@ _add(Template(
 
 # Example captions: the conclusion the widget shows (static templates require one).
 EXAMPLE_CAPTIONS = {
-    "before_after": "Notes moved into the app list and Water is new; Weather now spans the row.",
+    "before_after": "Notes is gone and Water is new; Weather now spans the row.",
     "diff": "relay.json: Today grew to M and a Water widget was added.",
     "steps": "Four taps add the Water widget to your Apps tab.",
     "details": "Build 412 is uploaded and ready to test.",
@@ -777,6 +801,13 @@ EXAMPLE_CAPTIONS = {
     "annotated": "Tap Weather to expand it; Water is the new widget.",
     "code": "zlib_size measures what Telegram's server counts: level-9 zlib.",
 }
+
+
+# The GenUI templates (receipt, confirm, error, status, list, compare, quick_replies, proactive, screen_offer) and the
+# intents that pick a template by turn type: widget_genui.py, drawn with widget_design.py.
+# Imported first, widget_genui imports this module, which then gets it half-initialised here: widget_genui finishes
+# afterwards, registers its templates and calls _tool_texts() again. So nothing here reads G's names at import time.
+from . import widget_genui as G  # noqa: E402
 
 
 # MARK: images
@@ -938,6 +969,8 @@ def choice_state(data: dict) -> dict:
         s["x"] = 0
     elif data.get("other_text"):
         s["x"] = data["other_text"]
+    if data.get("style") == "chips":
+        s["y"] = "k"
     if s["m"] == "poll":
         votes = data.get("votes") or {}
         s["v"] = {i: int(votes.get(i, 0)) if isinstance(votes.get(i, 0), (int, float)) else 0 for i in ids}
@@ -1011,6 +1044,10 @@ def answer_tap(data: str, from_: dict, public_data: str | None, chat_data: str |
         state["c"] = m.group(1)
         return None, {"public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":"))}
     m = re.fullmatch(r"act:([A-Za-z0-9_-]{1,12})", data)
+    if m and state.get("closed") and state.get("snd"):
+        return None, {}  # a replaced confirm card (GENU-101): its tap changes nothing (the bot is told it was closed)
+    if m and (state.get("snd") or {}).get("by") and str((from_ or {}).get("id") or "") != state["snd"]["by"]:
+        return None, {}  # GENU-206: only the person who asked can confirm a message to others
     if not m or state.get("done") is not None or state.get("closed"):
         return None
     if state["tpl"] == "actions" and m.group(1) not in (state.get("a") or []):
@@ -1019,15 +1056,39 @@ def answer_tap(data: str, from_: dict, public_data: str | None, chat_data: str |
                                        or state.get("s") in ("done", "failed")):
         return None
     state["done"] = m.group(1)
-    return None, {"public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":"))}
+    if state.get("so") and m.group(1) in ("add", "no"):  # a screen offer: remember the answer (no model)
+        from . import screen_offers
+        screen_offers.record_answer(state["so"], str((from_ or {}).get("id") or ""),
+                                    "added" if m.group(1) == "add" else "declined")
+    changes = {"public_data": json.dumps(state, ensure_ascii=False, separators=(",", ":"))}
+    if (state.get("cap") or {}).get(m.group(1)):
+        changes["message"] = state["cap"][m.group(1)]  # the caption settles with the card (agent_bridge edits it)
+    return None, changes
 
 
 # MARK: building
 
 
+def _same_text(a: str, b: str) -> bool:
+    norm = lambda x: re.sub(r"[\W_]+", " ", str(x or "").lower()).strip()  # noqa: E731
+    return norm(a) == norm(b)
+
+
+def _caption_repeats(name: str, data: dict, caption: str) -> bool:
+    """A caption that only restates the card: its title or question, or (quick replies) its options."""
+    if any(_same_text(caption, data.get(k)) for k in ("title", "question")):
+        return True
+    if name == "quick_replies":
+        labels = [o.get("label") if isinstance(o, dict) else o for o in data.get("options") or []]
+        return sum(1 for l in labels if l and str(l).lower() in caption.lower()) >= 2
+    return False
+
+
 def _caption_problem(tpl: Template, data: dict, caption) -> str | None:
     if tpl.live:
         return None
+    if tpl.default_caption is not None:  # an action card: its caption may be left out (made from its data)
+        return "caption: one or two sentences, at most 300 characters" if len(str(caption or "")) > 300 else None
     caption = str(caption or "").strip()
     if not caption:
         return ("caption is required: one sentence stating your conclusion (what changed, what it means), e.g. "
@@ -1043,7 +1104,8 @@ def _caption_problem(tpl: Template, data: dict, caption) -> str | None:
 # The list a template's height grows with, and how to say what to do when it is too long.
 FIT_KEYS = {"steps": ("steps", "steps"), "table": ("rows", "rows"), "flow": ("nodes", "boxes"),
             "sequence": ("messages", "messages"), "diff": ("changes", "settings"), "chart": ("labels", "bars"),
-            "choice": ("options", "options"), "details": ("rows", "rows")}
+            "choice": ("options", "options"), "details": ("rows", "rows"), "list": ("items", "rows"),
+            "receipt": ("rows", "rows"), "status": ("stages", "stages"), "compare": ("options", "options")}
 TOO_TALL_FIX = {
     "sequence": "merge messages that go the same way, shorten labels (a few words each), or split it into two "
                 "sequence posts (the first {fit}, then the rest); for stages without parties use flow",
@@ -1051,6 +1113,8 @@ TOO_TALL_FIX = {
     "table": "keep the {fit} rows that matter (say the rest in the caption), or split it into two tables",
     "flow": "merge boxes or shorten details, or use steps",
     "chart": "keep {fit} bars, or use a line chart",
+    "list": "keep the {fit} rows that matter (shorter subtitles fit more) and put how many are left in more",
+    "compare": "keep {fit} options or fewer keys, and shorter cells",
 }
 
 
@@ -1109,6 +1173,14 @@ def build(name: str, data, caption: str | None = None) -> dict:
         return {"ok": False, "error": "bad_data", "template": tpl.name, "errors": ["data must be an object"],
                 "schema": compact_schema(tpl.schema), "example": tpl.example}
     data = copy.deepcopy(data)
+    data, accepted = G.normalize(tpl.name, data)  # common field-name variants and shapes (widget_genui.normalize)
+    hidden_rows: list[str] = []
+    if tpl.name == "list" and isinstance(data.get("items"), list) and len(data["items"]) > 10:
+        extra = len(data["items"]) - 8  # past the 8 rows a list draws: counted in «Ещё N», not refused
+        hidden_rows += [str(i.get("title")) for i in data["items"][8:] if isinstance(i, dict)]
+        data["items"] = data["items"][:8]
+        data["more"] = (data["more"] if isinstance(data.get("more"), int) else 0) + extra
+        accepted = list(accepted or []) + [f"items: the first 8 kept, {extra} more counted in more"]
 
     def bad(errors):
         out = {"ok": False, "error": "bad_data", "template": tpl.name, "errors": errors[:10],
@@ -1133,6 +1205,20 @@ def build(name: str, data, caption: str | None = None) -> dict:
         if estimate_height(tpl.name, compact) <= MAX_HEIGHT_PX:
             data, height = compact, estimate_height(tpl.name, compact)
             fitted = "drawn compact (smaller labels, tighter rows) to fit the bubble"
+    if height > MAX_HEIGHT_PX and tpl.name == "list" and len(data.get("items") or []) > 1:
+        # A long list keeps the rows that fit and counts the rest in «Ещё N» (a refusal cost a model round, ~10 s):
+        # the count pill still shows them all, so the card and a number in the text agree.
+        # GENU-207: never for fewer than 3 hidden rows (the row the caption talks about went under «Ещё 1»: shorter
+        # subtitles fit them), and the result names the hidden rows.
+        items, more = data["items"], int(data.get("more") or 0)
+        for k in range(len(items) - 3, 0, -1):
+            probe = dict(data, items=items[:k], more=more + len(items) - k)
+            if estimate_height(tpl.name, probe) <= MAX_HEIGHT_PX:
+                data, height = probe, estimate_height(tpl.name, probe)
+                hidden_rows += [str(i.get("title")) for i in items[k:] if isinstance(i, dict)]
+                fitted = (f"kept the first {k} of {len(items)} rows (the rest are counted in «more»): put the rows "
+                          "that matter first")
+                break
     if height > MAX_HEIGHT_PX:
         if tpl.name == "sequence":  # the refusal counts what fits drawn compact, as it says
             data = dict(data, _compact=True)
@@ -1146,8 +1232,37 @@ def build(name: str, data, caption: str | None = None) -> dict:
     out: dict = {"ok": True, "template": tpl.name, "estimated_height": height}
     if fitted:
         out["fitted"] = fitted
+    if hidden_rows:
+        out["hidden"] = hidden_rows[:20]
+        out["hidden_note"] = ("These rows are not on the card (only «Ещё N»): your caption and reply speak only of the "
+                              "rows shown, or say how many more there are.")
+    if accepted:
+        out["accepted"] = accepted
+    # An action card's caption is its headline (title or question) unless you write one that adds something: then the
+    # card leaves the headline out, so the person reads it once, under the card (GENU-002).
+    final_caption = str(caption or "").strip()
+    if tpl.default_caption is not None:
+        headline = tpl.default_caption(data, words).strip()
+        if (not final_caption or tpl.name == "screen_offer" or _same_text(final_caption, headline)
+                or _caption_repeats(tpl.name, data, final_caption)):  # an offer is a question until answered (GENU-208)
+            final_caption = headline[:300]
+            data["_hide_title"] = True
     state = None
-    if tpl.name == "choice":
+    if tpl.name == "quick_replies":
+        state = choice_state(G.quick_choice(data))
+        out["queries"] = choice_queries(state)
+        out["allow_queries"] = True
+        body, css, script = tpl.render(state, words, data)
+    elif tpl.name in ("confirm", "screen_offer"):
+        acts = G.confirm_actions(data, words) if tpl.name == "confirm" else G.offer_actions(data, words)
+        state = {"tpl": "actions", "a": [a["id"] for a in acts], "done": None}
+        if tpl.name == "screen_offer":
+            from . import screen_offers
+            state["so"] = screen_offers.offer_key(data)
+        out["queries"] = {"mode": "chat", "accept": [f"act:{a['id']}" for a in acts]}
+        out["allow_queries"] = True
+        body, css, script = tpl.render(data, words)
+    elif tpl.name == "choice":
         state = choice_state(data)
         out["queries"] = choice_queries(state)
         out["allow_queries"] = True
@@ -1168,6 +1283,15 @@ def build(name: str, data, caption: str | None = None) -> dict:
             out["queries"] = actions_queries(data)
             out["allow_queries"] = True
         body, css, script = tpl.render(data, words)
+    if state is not None and state.get("tpl") == "actions":
+        # The caption follows the card when a tap settles it (GENU-102): «Напоминание создано» → «Напоминание
+        # отменено». Kept in the state so a tap decided without a model can edit the post's message.
+        acts_now = (acts if tpl.name in ("confirm", "screen_offer") else data.get("actions")) or []
+        cap = {a["id"]: str(a.get("after") or (words.get("cancelled_by_you") if a.get("kind") == "no" or a["id"] == "undo"
+                                               else ""))[:60] for a in acts_now}
+        cap = {k: v for k, v in cap.items() if v}
+        if cap:
+            state["cap"] = cap
     if state is not None:
         encoded = json.dumps(state, ensure_ascii=False, separators=(",", ":"))
         size = len(encoded.encode("utf-8"))
@@ -1181,7 +1305,9 @@ def build(name: str, data, caption: str | None = None) -> dict:
         return {"ok": False, "error": "too_large", "template": tpl.name,
                 "detail": f"the widget is {size} bytes, at most {MAX_HTML_BYTES}: less data (fewer rows or lines)"}
     out["html"] = html
-    if tpl.live:
+    if tpl.default_caption is not None:
+        out["caption"] = final_caption
+    elif tpl.live:
         default = data.get("title") or data.get("question")
         if tpl.name == "choice":
             default = data["question"] + " " + " · ".join(f"{i + 1}) {o['label']}" for i, o in enumerate(data["options"]))
@@ -1220,12 +1346,12 @@ def _attach(result, extra: dict, failed_extra: dict):
 
 # A person's message always needs a written reply: Hermes turns a bare [SILENT] on a human turn into a "returned only
 # a silence marker" error in the chat (gateway/response_filters.py silence_allowed), and an empty reply into a "no
-# response" one. [SILENT] is only for injected turns (widget taps, app tells), so the widget's own guidance asks for
-# one short line instead.
-TEMPLATE_NOTE = ("The caption is your conclusion and shows under the widget: do not repeat it or the widget's rows in "
-                 "your reply. Still reply, in one short line, with what they do not say: a next step, one question, or "
-                 "where to look first. Never answer [SILENT] or nothing to the person's message: Hermes posts an "
-                 "error in its place.")
+# response" one. [SILENT] is only for injected turns (widget taps, app tells). The reply is the answer itself, not a
+# line about the card (GENU-005).
+TEMPLATE_NOTE = ("The card is posted and was checked by the template's gate: no need to read it back "
+                 "(relay_widget_state) or to look again. Your reply is the answer in a sentence (or nothing more than "
+                 "a fact the card lacks, a source or a caveat), never the card's rows, caption or buttons again. Not a "
+                 "bare [SILENT]: on the person's message Hermes posts an error in its place.")
 
 
 def _preview(built: dict, width: int | None):
@@ -1280,7 +1406,24 @@ def _update(tpl: Template, post_id: str, data) -> str:
         if data.get("done") is not None and data["done"] not in (old.get("a") or []):
             return json.dumps({"ok": False, "error": "bad_data", "errors": [f"data.done: not one of {old.get('a')}"]})
         new = dict(old, **{k: (str(v)[:60] if v is not None else None) for k, v in data.items()})
+        if old.get("so") and data.get("done") in ("add", "no") and old.get("done") is None:  # answered in words
+            from . import _target, screen_offers
+            screen_offers.record_answer(old["so"], _target()[0], "added" if data["done"] == "add" else "declined")
+        # Closing an offer (closed) records nothing: it is not a decline.
         update["public_data"] = json.dumps(new, ensure_ascii=False, separators=(",", ":"))
+        answer = json.loads(widgets.relay_widget_update(update))
+        settled = (old.get("cap") or {}).get(data.get("done")) if data.get("done") is not None else None
+        if answer.get("ok") and (settled or data.get("closed")):
+            from . import relay_send
+            relay_send.set_caption(post_id, settled or str(data["closed"]))
+        return json.dumps(dict(answer, template=tpl.name), ensure_ascii=False)
+    if tpl.name == "quick_replies" and old.get("tpl") == "choice" and old.get("y") == "k":
+        if old.get("c") is not None and "chosen" not in data:
+            data = dict(data, chosen=old["c"])
+        built = build(tpl.name, data)
+        if not built["ok"]:
+            return json.dumps(built, ensure_ascii=False)
+        update["public_data"] = built["public_data"]
         answer = json.loads(widgets.relay_widget_update(update))
         return json.dumps(dict(answer, template=tpl.name), ensure_ascii=False)
     if old.get("tpl") != tpl.name:
@@ -1317,11 +1460,29 @@ def relay_widget_template(args: dict, **kw):
                            "Nothing was posted; simplify the data or answer in text."})
 
 
+def resolve_name(args: dict) -> tuple[str, str | None]:
+    """(template name, problem): ``name`` (a template, or an intent given as a name) or ``intent`` (a turn type or a
+    presentation: act-done, receipt, clarify, data-lookup...)."""
+    name = str(args.get("name") or "").strip()
+    intent = str(args.get("intent") or "").strip().lower().replace(" ", "-")
+    if name in TEMPLATES:
+        return name, None
+    for key in (name.lower().replace(" ", "-"), intent):
+        if key and key in G.INTENTS:
+            return G.INTENTS[key], None
+        if key and key.replace("-", "_") in TEMPLATES:
+            return key.replace("-", "_"), None
+    if not name and not intent:
+        return "", "name or intent is required"
+    near = difflib.get_close_matches(name or intent, list(TEMPLATES) + list(G.INTENTS), n=1)
+    return "", (f"no template or intent {name or intent!r}" + (f"; did you mean {near[0]}?" if near else ""))
+
+
 def _relay_widget_template(args: dict, **kw):
     args = dict(args or {})
-    name = str(args.get("name") or "").strip()
-    if not name:
-        return json.dumps({"ok": False, "error": "bad_args", "detail": "name is required",
+    name, problem = resolve_name(args)
+    if problem:
+        return json.dumps({"ok": False, "error": "bad_args", "detail": problem, "intents": INTENT_LINE,
                            "templates": catalogue()}, ensure_ascii=False)
     tpl = TEMPLATES.get(name)
     if "data" not in args:
@@ -1329,36 +1490,153 @@ def _relay_widget_template(args: dict, **kw):
                            **(describe(tpl) if tpl else {})}, ensure_ascii=False)
     post_id = str(args.get("post_id") or "").strip()
     if post_id:
-        if tpl is None:
-            return json.dumps(build(name, {}), ensure_ascii=False)
         if not re.fullmatch(r"[A-Za-z0-9]{26}", post_id):
             return json.dumps({"ok": False, "error": "bad_args", "detail": "post_id is the widget's post id"})
         return _update(tpl, post_id, args["data"])
+    if name == "screen_offer" and isinstance(args["data"], dict) and args["data"].get("answer"):
+        return _offer_answer(str(args["data"]["answer"]))
     built = build(name, args["data"], args.get("caption"))
     if not built["ok"]:
         return json.dumps(built, ensure_ascii=False)
     if args.get("preview"):
         return _preview(built, None)
+    if name == "screen_offer":
+        return _post_offer(built, args)
     from . import widgets
     post_args = {"html": built["html"], "caption": built["caption"]}
     for key in ("public_data", "chat_data", "allow_queries", "queries"):
         if key in built:
             post_args[key] = built[key]
-    for key in ("root_id", "thread", "snapshot"):
+    for key in ("root_id", "thread", "snapshot", "replace"):
         if key in args:
             post_args[key] = args[key]
+    # Latency (docs/relay-inline-widgets.md §8.6): a template card is checked by its gate and drawn by a renderer QA'd
+    # on devices, so it does not wait for the phone's report (up to 8 s when the phone is away) nor for a picture,
+    # unless asked (snapshot: true) or the card carries a picture of its own that may need looking at.
+    if not _has_image(name, args["data"]):  # even when asked: the picture cost 3-8 s a card (GENU-006)
+        post_args["snapshot"] = False
+        post_args["_report"] = False
     result = widgets.relay_widget_post(post_args, **kw)
-    extra = {"template": name, "text_fallback": built["text_fallback"], "note": TEMPLATE_NOTE}
+    _remember_caption(result, built["caption"], args)
+    extra = {"template": name, "text_fallback": built["text_fallback"], "note": TEMPLATE_NOTES.get(name, TEMPLATE_NOTE)}
+    if built.get("hidden"):
+        extra["hidden"] = built["hidden"]
+        extra["note"] = built["hidden_note"] + " " + extra["note"]
+    if name == "list":
+        extra["count"] = G.list_count(args["data"])
+        extra["note"] = (f"The list stands for {extra['count']} records (its rows and more): if your text gives a "
+                         "number, give this one. " + extra["note"])
     if TEMPLATES[name].live:
         extra["update"] = (f"change it in place: relay_widget_template(name='{name}', post_id=<post_id>, data=<the "
                            "whole new data>)")
     if built.get("queries", {}).get("mode") == "chat":
-        extra["on_tap"] = ("a tap comes into this chat as a [relay_widget] message (choice:<id> or act:<id>); the card "
-                           "already shows it as chosen: act on the answer. If they answer in text instead, close it: "
-                           f"relay_widget_template(name='{name}', post_id=<post_id>, data=" +
-                           ("<same data + closed: 'Answered in the chat'>)" if name == "choice"
-                            else "{closed: 'Answered in the chat'})"))
+        extra["on_tap"] = TAP_NOTES.get(name) or (
+            "a tap comes into this chat as a [relay_widget] message (choice:<id> or act:<id>); the card already shows "
+            "it as chosen: act on the answer. If they answer in text instead, close it: "
+            f"relay_widget_template(name='{name}', post_id=<post_id>, data="
+            + ("<same data + closed: 'Answered in the chat'>)" if name in ("choice", "quick_replies")
+               else "{closed: 'Answered in the chat'})"))
     return _attach(result, extra, {"template": name, "text_fallback": built["text_fallback"]})
+
+
+# GENU-105: the caption a model wrote for a card this turn, to compare with the turn's reply when it ends.
+_TURN_CAPTIONS: dict[str, list[tuple[str, str, str]]] = {}
+_TURN_LOCK = threading.Lock()
+
+
+def _remember_caption(result, caption: str, args: dict) -> None:
+    try:
+        model_caption = str(args.get("caption") or "").strip()
+        data = args.get("data") if isinstance(args.get("data"), dict) else {}
+        title = str(data.get("title") or data.get("question") or "").strip()
+        parsed = json.loads(result) if isinstance(result, str) else (result or {})
+        if isinstance(parsed, dict) and "text_summary" in parsed:
+            parsed = json.loads(parsed["text_summary"] or "{}")
+        if not (model_caption and title and caption == model_caption and parsed.get("post_id")):
+            return
+        from . import screen_offers
+        topic = screen_offers._where()[1]
+        with _TURN_LOCK:
+            _TURN_CAPTIONS.setdefault(topic, []).append((parsed["post_id"], model_caption, title))
+    except Exception as e:
+        logger.info("relay_browser: caption memo failed: %s", e)
+
+
+def _words(text: str) -> set[str]:
+    # 5-letter stems: Russian endings change between a caption and a reply («виджета» / «виджетов»)
+    return {w[:5] for w in re.findall(r"[\wё]+", str(text or "").lower()) if len(w) > 2 or w.isdigit()}
+
+
+def caption_repeats_reply(caption: str, reply: str) -> bool:
+    """The reply says what the caption says (most of the caption's words are in it)."""
+    cap = _words(caption)
+    return len(cap) >= 3 and len(cap & _words(reply)) / len(cap) >= 0.7
+
+
+def on_turn_end(assistant_response=None, **_kw):
+    """``post_llm_call``: a card's caption that the reply repeats becomes the card's title (GENU-105: the person reads
+    the sentence once); a screen offer waiting for this turn's reply is released (GENU-112)."""
+    try:
+        from . import relay_send, screen_offers
+        topic = screen_offers._where()[1]
+        reply = assistant_response if isinstance(assistant_response, str) else ""
+        screen_offers.reply_ready(topic, reply)
+        with _TURN_LOCK:
+            cards = _TURN_CAPTIONS.pop(topic, [])
+        for post_id, caption, title in cards:
+            if reply and caption_repeats_reply(caption, reply):
+                relay_send.set_caption(post_id, title)
+    except Exception as e:
+        logger.info("relay_browser: turn end for cards failed: %s", e)
+    return None
+
+
+def _post_offer(built: dict, args: dict) -> str:
+    """A screen offer: refused when it was already offered in the topic, declined, or is on the screen already;
+    otherwise posted right after the turn's reply (the answer first), and remembered for the topic."""
+    from . import screen_offers
+    data = json.loads(built["public_data"])
+    key = data["so"]
+    refused = screen_offers.check(G.normalize("screen_offer", copy.deepcopy(args["data"]))[0])
+    if refused:
+        return json.dumps(dict(refused, template="screen_offer", posted=False), ensure_ascii=False)
+    post_args = {"html": built["html"], "caption": built["caption"], "public_data": built["public_data"],
+                 "allow_queries": True, "queries": built["queries"]}
+    for k in ("root_id", "thread"):
+        if k in args:
+            post_args[k] = args[k]
+    screen_offers.record_offer(key)
+    screen_offers.post_after_reply(post_args, key)
+    return json.dumps({"ok": True, "template": "screen_offer", "key": key, "caption": built["caption"],
+                       "posted": "right after your reply", "note": TEMPLATE_NOTES["screen_offer"],
+                       "on_tap": TAP_NOTES["screen_offer"]}, ensure_ascii=False)
+
+
+def _offer_answer(answer: str) -> str:
+    """The person answered the topic's offer in words: mark the card and remember (add | no)."""
+    from . import _target, screen_offers
+    answer = {"yes": "add", "да": "add", "add": "add", "no": "no", "нет": "no", "decline": "no"}.get(
+        answer.strip().lower(), answer.strip().lower())
+    if answer not in ("add", "no"):
+        return json.dumps({"ok": False, "error": "bad_args", "detail": "answer is add or no"})
+    offer = screen_offers.topic_offer()
+    if not offer:
+        return json.dumps({"ok": False, "error": "no_offer", "detail": "no screen offer in this topic"})
+    screen_offers.record_answer(offer["key"], _target()[0], "added" if answer == "add" else "declined")
+    out = {"ok": True, "key": offer["key"], "recorded": "added" if answer == "add" else "declined"}
+    if offer.get("post"):
+        marked = json.loads(_update(TEMPLATES["screen_offer"], offer["post"], {"done": answer}))
+        out["card"] = "marked" if marked.get("ok") else marked.get("error")
+    out["next"] = ("put it on their screen now (relay_hub_post with an end, or relay_home_widget_post), then a receipt"
+                   if answer == "add" else "nothing more about it")
+    return json.dumps(out, ensure_ascii=False)
+
+
+def _has_image(name: str, data) -> bool:
+    if not isinstance(data, dict):
+        return False
+    return bool(data.get("image") or any(isinstance(data.get(k), dict) and data[k].get("image")
+                                         for k in ("before", "after")))
 
 
 def catalogue() -> list[dict]:
@@ -1369,68 +1647,108 @@ def catalogue() -> list[dict]:
 def describe(tpl: Template) -> dict:
     out = {"template": tpl.name, "shows": tpl.summary, "use_for": tpl.use, "not_for": tpl.avoid,
            "live": tpl.live, "schema": compact_schema(tpl.schema), "example": tpl.example,
-           "common": "title, note, note_tone, lang and actions (up to 2 buttons) are optional on every template; "
+           "common": "title, note, note_tone, lang and actions (up to 2 buttons) are optional on most templates; "
                      "! marks a required field"}
-    if not tpl.live:
+    if not tpl.live and tpl.default_caption is None:
         out["example_caption"] = EXAMPLE_CAPTIONS.get(tpl.name)
     return out
 
 
 def relay_widget_templates(args: dict, **_kw):
-    name = str((args or {}).get("name") or "").strip()
-    if not name:
-        return json.dumps({"ok": True, "templates": catalogue(),
-                           "next": "relay_widget_templates(name) for one template's schema and example data; "
-                                   "relay_widget_template(name, data, caption) to post"}, ensure_ascii=False)
-    tpl = TEMPLATES.get(name)
-    if tpl is None:
-        return json.dumps(build(name, {}), ensure_ascii=False)
-    return json.dumps(dict({"ok": True}, **describe(tpl)), ensure_ascii=False)
+    args = dict(args or {})
+    if not (args.get("name") or args.get("intent")):
+        return json.dumps({"ok": True, "intents": INTENT_LINE, "templates": catalogue(),
+                           "next": "relay_widget_templates(name or intent) for one template's schema and example data; "
+                                   "relay_widget_template(intent, data, caption) to post"}, ensure_ascii=False)
+    name, problem = resolve_name(args)
+    if problem:
+        return json.dumps({"ok": False, "error": "unknown_template", "detail": problem}, ensure_ascii=False)
+    return json.dumps(dict({"ok": True}, **describe(TEMPLATES[name])), ensure_ascii=False)
 
 
-TEMPLATE_GUIDANCE = (
-    "Inline widget templates: you give data, a template draws a native chat widget (light and dark, phone width); no "
-    "code from you. Show when showing beats telling. Use a template when (a) the person asks to see, show, draw or "
-    "compare something; (b) the answer is rows or numbers: a comparison (table), numbers over time (chart), one "
-    "item's facts (details), even unasked (Relay does not render markdown tables: never send one); (c) you report a "
-    "change you just made (diff, before_after); (d) you give a multi-step guide they will follow (steps); (e) a task "
-    "runs across turns (progress) or you need an answer from a short list (choice). "
-    "Not for small talk, a single fact or a short explanation. One widget per reply. Every value comes from what "
-    "you know or your tools returned. The caption (required for static templates) is your conclusion in one "
-    "sentence; it shows under the widget, so your reply must not repeat it. Templates: "
-    + " ".join(f"{t.name}: {t.summary} [{t.hint}]." for t in TEMPLATES.values())
-    + " relay_widget_templates(name) gives a template's exact schema and an example. Wrong data posts nothing and "
-    "comes back with the errors and the schema. The result attaches a picture of the posted widget: check it. "
-    "preview: true renders on your Mac without posting. After two failed tries, answer in text. For a shape no "
-    "template fits, write custom HTML with relay_widget_post.")
-
-SCHEMAS = {
-    "relay_widget_template": _schema(
-        "relay_widget_template",
-        "Relay does not render markdown tables: post tables, charts, steps, diffs and diagrams with this. Use it for "
-        "any comparison, numbers over time or steps, and when the person asks to see, show, draw or compare "
-        "something: a ready-made widget filled with your data, no code. "
-        + TEMPLATE_GUIDANCE,
-        {"name": {"type": "string", "enum": list(TEMPLATES), "description": "The template"},
-         "data": {"type": "object", "description": "The template's data (relay_widget_templates(name) shows its "
-                                                   "schema and an example)"},
-         "caption": {"type": "string", "description": "Your conclusion in one sentence, shown under the widget and in "
-                                                      "clients without widgets (required for static templates; live "
-                                                      "ones default to their title or question)"},
-         "preview": {"type": "boolean", "description": "Render on your Mac and return the picture; post nothing"},
-         "post_id": {"type": "string", "description": "Change this posted widget in place: progress or choice with "
-                                                      "the whole new data; any other only {closed} for its buttons"},
-         "root_id": {"type": "string", "description": "Post into this thread (default: where your replies go)"},
-         "thread": {"type": "boolean", "description": "false: post in the chat itself"},
-         "snapshot": {"type": "boolean", "description": "Attach a picture of the posted widget (default true)"}},
-        ["name", "data"]),
-    "relay_widget_templates": _schema(
-        "relay_widget_templates",
-        "The inline widget templates for showing things visually in chat: without name, the list (what each shows, "
-        "when to use it); with name, its data "
-        "schema, example data and an example caption for relay_widget_template.",
-        {"name": {"type": "string", "description": "One template's name for its schema and example"}}, []),
+# What the model reads when it first meets the tool (tool_describe): the decision first, then the shapes.
+INTENT_LINE = ("act-done→receipt · act-high→confirm · failure→error · process-status→status · task→progress · "
+               "data-lookup→list · object/metric→details · discover→compare · numbers→chart · clarify→choice or "
+               "quick_replies · proactive→proactive · screen-offer→screen_offer · guide→steps · change→diff · "
+               "layout→before_after · pipeline→flow · protocol→sequence")
+TEMPLATE_NOTES = {
+    "receipt": "Posted (no need to read it back). Your reply is the answer in a sentence («Напомню сегодня в 23:30»), "
+               "not the receipt's rows again.",
+    "confirm": "Posted (no need to read it back): end your turn in a few words (not the card again). Do not do the action "
+               "yet: a tap comes back as [relay_widget] … act:confirm (do exactly that, then post a receipt) or "
+               "act:cancel (do nothing, say so). Never [SILENT] to the person's message.",
+    "screen_offer": "The card goes out right after your reply: your reply is the answer itself (the value, the "
+                    "fact), not a word about the card. On act:add or a yes in words put it on their screen "
+                    "(relay_hub_post with expires_in or permanent, or relay_home_widget_post) and confirm with a "
+                    "receipt; a yes in words first: relay_widget_template(name='screen_offer', data={answer: 'add'}); "
+                    "a no in words: data={answer: 'no'}. Do not offer again in this topic.",
 }
+TAP_NOTES = {
+    "confirm": "a tap comes into this chat as [relay_widget] … act:confirm or act:cancel; the card already shows the "
+               "answer and takes no more taps. If they answer in text, close it: relay_widget_template(name='confirm', "
+               "post_id=<post_id>, data={closed: 'Ответ в чате'}) and act on their words only if they clearly confirm "
+               "these exact parameters.",
+    "screen_offer": "a tap comes as [relay_widget] … act:add (put it on the screen now) or act:no (remembered: it is not "
+                    "offered again). An answer in words: relay_widget_template(name='screen_offer', data={answer: "
+                    "'add' | 'no'}) marks the card and remembers it.",
+}
+
+def _tool_texts() -> None:
+    """The tool's guidance and schemas, from the templates registered so far (again once widget_genui has added its
+    templates, when it was imported first)."""
+    global TEMPLATE_GUIDANCE, SCHEMAS
+    TEMPLATE_GUIDANCE = (
+        "Pick by the turn, then fill data: no HTML from you. " + INTENT_LINE + ". Text, no widget: small talk, a simple "
+        "fact, a short explanation, a conclusion from numbers (say it, numbers in words), anything sensitive (a human "
+        "answer first). Rules: every value comes from your tools or the person; after a change a receipt with the real "
+        "values; before money, sending to other people or anything irreversible a confirm, then act only on the "
+        "act:confirm tap; a finite set of 2-5 options is a choice (or quick_replies for short answers), not a typed "
+        "question; a failure says what did not happen and what next. One widget per reply. The caption of a data or "
+        "explanation card is your conclusion in one sentence; action cards (receipt, confirm, error, status, "
+        "proactive, offers, quick replies) need none. Your reply is the answer, never the card's rows or buttons "
+        "again, and not a bare [SILENT]. Messages to other people only through relay_message_send. "
+        "Relay does not render markdown tables. Templates: "
+        + " ".join(f"{t.name}: {t.summary} [{t.hint}]." for t in TEMPLATES.values())
+        + " relay_widget_templates(name) gives a template's exact schema and an example; wrong data posts nothing and "
+        "comes back with the errors, the schema and an example: fix it and call again (after two failed tries, answer in "
+        "text). preview: true renders on your Mac without posting. Custom HTML (relay_widget_post) only when no template "
+        "fits.")
+
+    SCHEMAS = {
+        "relay_widget_template": _schema(
+            "relay_widget_template",
+            "Post a chat card: receipt, confirm, choice, list, compare, chart, status, error. "
+            "Relay does not render markdown tables: tables, charts, steps and diagrams go through this too. "
+            + TEMPLATE_GUIDANCE,
+            {"intent": {"type": "string", "description": "What the turn is, e.g. act-done, act-high, failure, "
+                                                         "process-status, data-lookup, discover, clarify, proactive, "
+                                                         "screen-offer (or a template name): picks the template"},
+             "name": {"type": "string", "enum": list(TEMPLATES), "description": "The template (instead of intent)"},
+             "data": {"type": "object", "description": "The template's data (relay_widget_templates(name) shows its "
+                                                       "schema and an example)"},
+             "caption": {"type": "string", "description": "Your answer or conclusion in one sentence, shown under the card "
+                                                          "and in clients without widgets (required for explanation "
+                                                          "templates; action cards make one from their data)"},
+             "preview": {"type": "boolean", "description": "Render on your Mac and return the picture; post nothing"},
+             "post_id": {"type": "string", "description": "Change this posted card in place: progress, choice or "
+                                                          "quick_replies with the whole new data; any other only {closed}"},
+             "root_id": {"type": "string", "description": "Post into this thread (default: where your replies go)"},
+             "replace": {"type": "string", "description": "The post_id of your earlier card in this chat that this "
+                                                      "one corrects: it is deleted once this one is up (not for screen_offer)"},
+             "thread": {"type": "boolean", "description": "false: post in the chat itself"},
+             "snapshot": {"type": "boolean", "description": "Attach a picture of the posted card (default: only for "
+                                                           "cards with an image; the gate checks the rest)"}},
+            ["data"]),
+        "relay_widget_templates": _schema(
+            "relay_widget_templates",
+            "The chat card templates (receipt, confirm, list, compare, chart, steps…): without name, the list; with name "
+            "or intent, its data schema, example data and an example caption for relay_widget_template.",
+            {"name": {"type": "string", "description": "One template's name for its schema and example"},
+             "intent": {"type": "string", "description": "Or the turn type (act-done, discover…)"}}, []),
+    }
+
+
+_tool_texts()
 
 # MARK: the turn hint (pre_llm_call)
 
@@ -1447,13 +1765,13 @@ SHOW_RE = re.compile(
     r"проведи меня)(?![а-яё])", re.I)
 
 SHOW_HINT = (
-    "[relay_widgets] If a picture explains this better than words, relay_widget_template posts a native chat widget "
-    "from your data (no code): before_after for what changed in a layout or list, diff for code or settings, table "
-    "for a side-by-side comparison, sequence or flow for how parts work together, chart for numbers, steps for a "
-    "guide (how do I…, set up…, walk me through…: post the usual steps now with current on the step they are at, "
-    "then ask what differs). To explain how something works, show it in the chat; do not run a live demo in their "
-    "browser unless they ask for one. Its caption is your conclusion: then reply in one short line with a next step "
-    "or a question, never [SILENT] to their message.")
+    "[relay_widgets] If a picture explains this better than words, relay_widget_template posts a native chat card "
+    "from your data (no code): before_after for what changed in a layout or list, diff for code or settings, compare "
+    "for options side by side, sequence or flow for how parts work together, chart for numbers, steps for a guide "
+    "(how do I…, set up…, walk me through…: post the usual steps now with current on the step they are at, then ask "
+    "what differs). To explain how something works, show it in the chat; do not run a live demo in their browser "
+    "unless they ask for one. A short 'how does X work' or 'briefly' stays text, and code goes in a native ``` "
+    "block. Its caption is your conclusion; your reply adds only what the card lacks; never [SILENT] to their message (it posts an error).")
 
 # Turns the plugin injects (a widget tap, an app tell, a task or browser event) open with one of these. They may stay
 # silent and carry their own [SILENT] guidance; a caption or tap data matching SHOW_RE must not add the hint there.
@@ -1492,3 +1810,4 @@ def register(ctx) -> None:
     for name, handler, emoji in TOOLS:
         ctx.register_tool(name=name, toolset=TOOLSET, schema=SCHEMAS[name], handler=handler, emoji=emoji)
     ctx.register_hook("pre_llm_call", on_llm_call)
+    ctx.register_hook("post_llm_call", on_turn_end)

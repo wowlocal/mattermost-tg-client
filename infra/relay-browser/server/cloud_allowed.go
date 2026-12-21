@@ -219,6 +219,13 @@ func (p *Plugin) handleCloudAllowedBots(w http.ResponseWriter, r *http.Request, 
 		DeviceID string    `json:"device_id"`
 		Bots     *[]string `json:"bots"`
 		Tasks    *[]string `json:"tasks"`
+		// The device's report of its pages (cloud-first, cloud_first.go).
+		Pages        *[]reportedPage `json:"pages"`
+		VisibleSites *[]string       `json:"visible_sites"`
+		Features     []string        `json:"features"`
+		// Grants: the eval grant of each bot the person allowed (Always Allow for code, its site grants): a task that
+		// starts in the cloud without a phone commit runs code as on the phone (cloud-first).
+		Grants map[string]routeEval `json:"grants"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil || !validID(in.DeviceID) {
 		fail(w, http.StatusBadRequest, "bad_request", "device_id is required")
@@ -233,6 +240,23 @@ func (p *Plugin) handleCloudAllowedBots(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the lists could not be stored")
 		return
+	}
+	p.storePhoneReport(actor, in.DeviceID, in.Pages, in.VisibleSites, in.Features)
+	if len(in.Grants) > 0 {
+		grants := map[string]routeEval{}
+		for bot, g := range in.Grants {
+			if !model.IsValidId(bot) || len(grants) >= maxAllowedBots {
+				continue
+			}
+			ev := routeEval{Trusted: g.Trusted, Origins: []string{}}
+			for _, o := range g.Origins {
+				if o = strings.TrimSpace(o); o != "" && len(o) <= 300 && len(ev.Origins) < 64 {
+					ev.Origins = append(ev.Origins, o)
+				}
+			}
+			grants[bot] = ev
+		}
+		p.rememberGrants(actor, grants)
 	}
 	writeJSON(w, http.StatusOK, view(a))
 }

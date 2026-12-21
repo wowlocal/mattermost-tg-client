@@ -345,8 +345,10 @@ func TestAppTaskAutomaticStates(t *testing.T) {
 	}
 }
 
-func TestAppTaskStopFails(t *testing.T) {
-	p, _, app := taskPlugin(t)
+// Stop while the page was handed to the person (a payment step) cancels the task in their name: they took it from
+// there, which is no failure (vitalik review 2026-12-21: «⚠️ Failed: You stopped the agent» on a top-up).
+func TestAppTaskStopWhileHandedOverCancels(t *testing.T) {
+	p, api, app := taskPlugin(t)
 	v := startTask(p, "task-stop-1", app, nil)
 	ho := "tttttttt-aaaa-4bbb-8ccc-0000000b0001"
 	b, _ := json.Marshal(map[string]any{"id": ho, "user_id": personID, "channel_id": channelID, "action": "hand_over",
@@ -356,8 +358,13 @@ func TestAppTaskStopFails(t *testing.T) {
 	result(p, ho, deviceA, `{"ok":true,"handover_id":"`+ho+`","handover_kind":"hand_over"}`)
 	decode(do(p, personID, "POST", "/v2/handovers/"+ho+"/end", `{"state":"stopped"}`))
 	got := decode(do(p, personID, http.MethodGet, "/v2/app-tasks/task-stop-1", ""))
-	if got.str("state") != taskFailed || got.str("error") != "You stopped the agent" {
+	if got.str("state") != taskCancelled || got.str("error") != "" {
 		t.Fatalf("after Stop: %s", got.raw)
+	}
+	for _, m := range api.postMessages() {
+		if strings.Contains(m, "Failed") {
+			t.Fatalf("a failure note: %q", m)
+		}
 	}
 }
 
@@ -499,5 +506,59 @@ func TestAppTaskEventSeqAndProgress(t *testing.T) {
 	after := decode(do(p, personID, http.MethodGet, "/v2/app-tasks/events?app_id="+app+"&after=1", ""))
 	if l, _ := after.body["events"].([]any); len(l) != 1 {
 		t.Fatalf("after=1: %s", after.raw)
+	}
+}
+
+// A Russian task (its title and steps) has a Russian card and start message (vitalik review 2026-12-21).
+func TestAppTaskCardRussian(t *testing.T) {
+	p, _, _ := taskPlugin(t)
+	app := &appRecord{Name: "PSN Турция", Icon: "🎮"}
+	task := &appTaskRecord{Title: "🎮 PSN Турция 1500 ₺", URL: "https://plati.market/x", User: personID,
+		Instructions: "1) Открой страницу товара", Success: "Открыта страница оплаты", Confirm: confirmBeforePayment,
+		ConfirmRequested: confirmBeforePayment, State: taskCancelled, CancelledBy: personID, Progress: "страница была у вас"}
+	card := p.taskCard(task, app)
+	for _, want := range []string{"Задача из PSN Турция 🎮", "Оплата: остановлюсь перед оплатой и передам вам страницу",
+		"Статус: ⛔ Отменено: ", "(страница была у вас)"} {
+		if !strings.Contains(card, want) {
+			t.Fatalf("card %q lacks %q", card, want)
+		}
+	}
+	if strings.Contains(card, "Task from") || strings.Contains(card, "Status:") {
+		t.Fatalf("English in a Russian card: %q", card)
+	}
+	task.State, task.Error = taskFailed, taskStopped
+	if card := p.taskCard(task, app); !strings.Contains(card, "⚠️ Не получилось: вы остановили агента") {
+		t.Fatalf("failed card %q", card)
+	}
+	start := p.taskStartMessage(task, app)
+	if !strings.Contains(start, "**Шаги**") || !strings.Contains(start, "**Оплата** Остановись перед") {
+		t.Fatalf("start %q", start)
+	}
+	english := &appTaskRecord{Title: "Buy beans", Instructions: "Open the shop", State: taskRunning, User: personID}
+	if card := p.taskCard(english, &appRecord{Name: "Coffee"}); !strings.Contains(card, "Task from Coffee") {
+		t.Fatalf("english card %q", card)
+	}
+}
+
+// The plugin's own progress and timeout texts on a Russian card (review of the vitalik fixes).
+func TestAppTaskRussianProgressAndTimeouts(t *testing.T) {
+	p, _, _ := taskPlugin(t)
+	app := &appRecord{Name: "PSN"}
+	task := &appTaskRecord{Title: "Пополнение", Instructions: "Открой страницу", User: personID, State: taskNeedsYou,
+		Progress: "You have the page"}
+	if card := p.taskCard(task, app); !strings.Contains(card, "Статус: 🙋 Нужны вы: страница у вас") {
+		t.Fatalf("card %q", card)
+	}
+	task.State, task.Progress = taskRunning, "On plati.market"
+	if card := p.taskCard(task, app); !strings.Contains(card, "🔄 В работе: На plati.market") {
+		t.Fatalf("card %q", card)
+	}
+	task.Progress = "Выбрано 1500 TL" // the bot's own words stay
+	if card := p.taskCard(task, app); !strings.Contains(card, ": Выбрано 1500 TL") {
+		t.Fatalf("card %q", card)
+	}
+	task.State, task.Error = taskFailed, "The agent stopped reporting"
+	if card := p.taskCard(task, app); !strings.Contains(card, "Не получилось: агент перестал отвечать") {
+		t.Fatalf("card %q", card)
 	}
 }

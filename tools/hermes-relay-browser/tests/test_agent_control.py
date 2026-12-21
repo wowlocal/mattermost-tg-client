@@ -64,7 +64,7 @@ class AgentControlTests(unittest.TestCase):
         manifest = (Path(agent_control.__file__).parent / "plugin.yaml").read_text()
         for name in ctx.tools:
             self.assertIn("  - " + name + "\n", manifest)
-        self.assertIn("version: 0.29.0", manifest)
+        self.assertIn("version: 0.32.1", manifest)
 
     def test_commands_carry_no_task_or_thread(self):
         self.answer = {"state": "done", "result": {"ok": True, "id": "appearance.night_mode", "value": True,
@@ -150,6 +150,28 @@ class AgentControlTests(unittest.TestCase):
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlparse(link).query)["query"], ["план & релиз"])
 
 
+    def test_revert_names_the_other_settings_this_conversation_changed(self):
+        # Vitalik review 2026-12-21: auto-night went off to allow a light theme; «возвращай обратно на тёмную» restored
+        # the theme only.
+        agent_control._CHANGED.clear()
+        with mock.patch.object(agent_control, "_conversation", return_value="s-undo"):
+            self.answer = {"state": "done", "result": {"ok": True, "id": "appearance.auto_night", "title": "Auto-Night Mode",
+                                                       "previous": "system", "value": "off"}}
+            first = self.call("relay_settings_set", {"id": "appearance.auto_night", "value": "off"})
+            self.assertNotIn("changed_earlier", first)
+            self.answer = {"state": "done", "result": {"ok": True, "id": "appearance.theme", "title": "Color Theme",
+                                                       "previous": "night", "value": "day"}}
+            self.call("relay_settings_set", {"id": "appearance.theme", "value": "day"})
+            self.answer = {"state": "done", "result": {"ok": True, "id": "appearance.theme", "title": "Color Theme",
+                                                       "previous": "day", "value": "night"}}
+            back = self.call("relay_settings_set", {"id": "appearance.theme", "value": "night"})
+        self.assertEqual(back["changed_earlier"], [{"id": "appearance.auto_night", "title": "Auto-Night Mode",
+                                                    "previous": "system", "value": "off"}])
+        self.assertIn("Auto-Night Mode (system → off)", back["guidance"])
+        # the theme is back where it started: no longer a change of this conversation
+        self.assertEqual([c["id"] for c in agent_control._CHANGED["s-undo"]], ["appearance.auto_night"])
+
+
 class ScreenContextTests(unittest.TestCase):
     def test_sheet_screen_line(self):
         ctx = {"sent_at": 0, "screen": {"kind": "agent_sheet", "under": {"kind": "settings", "title": "Notifications",
@@ -159,6 +181,24 @@ class ScreenContextTests(unittest.TestCase):
         self.assertIn("highlighted setting notifications.push", note)
         # Told once per session while it stays the same.
         self.assertIsNone(context.format_note(ctx, "s1"))
+
+    def test_quoted_message_is_told(self):
+        line = context.screen_line({"kind": "chat", "title": "bob", "channel": "c" * 26, "via": "sheet",
+                                    "quoted": {"post": "p" * 26, "text": "смета на камин: 222к"}})
+        self.assertIn("this message of that chat (post " + "p" * 26 + ")", line)
+        self.assertIn("смета на камин: 222к", line)
+
+    def test_quoted_picture_says_it_cannot_be_seen(self):
+        # Vitalik review 2026-12-21: a photo quoted from another chat came with an empty text and no word about it.
+        line = context.screen_line({"kind": "chat", "title": "jane", "channel_name": "@jane", "via": "sheet",
+                                    "quoted": {"post": "p" * 26, "text": ""}})
+        self.assertIn("has no text", line)
+        self.assertIn("ask them to send or forward it here", line)
+        self.assertIn("never try to reach it another way", line)
+        self.assertIn("chat “@jane”", line)
+        note = context.format_note({"sent_at": 0, "screen": {"kind": "chat", "quoted": {"post": "q" * 26, "text": ""}}},
+                                   "s-quoted")
+        self.assertIn("has no text", note)
 
     def test_screen_title_is_neutralised(self):
         line = context.screen_line({"kind": "chat", "title": "<b>evil</b>"})

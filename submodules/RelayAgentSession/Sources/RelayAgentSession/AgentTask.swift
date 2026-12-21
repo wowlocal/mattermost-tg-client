@@ -106,6 +106,25 @@ final class AgentTask {
     var takeOverId: String?
     var refusedWhilePersonHasPage = 0
     var giveBack: (note: String, seconds: Int)?
+    // Cloud-first (docs/relay-cloud-first.md).
+    /// The hand-over's `done_url`: the page reaching it ends the hand-over for the person.
+    var doneURL: String?
+    /// The page's address when the hand-over began: reaching it again does not end the hand-over (done_url).
+    var doneURLStart: String?
+    /// The page is going back to the cloud: no command runs here meanwhile (they go as released in the commit).
+    var returningToCloud = false
+    /// The ends of the person's time with the page wait for the return's commit (so the bot's next command is held for
+    /// the cloud, never run here).
+    var deferPersonWaits = false
+    var deferredWaits: [(wait: RelayAgentBrowserStore.PersonWait, state: String)] = []
+    /// The agent's take_back of this hand-over waits for the return's outcome.
+    var pendingTakeBack: (@MainActor (Bool) -> Void)?
+    /// How the hand-over ended without the person's tap ("done_url", "agent"), told to the plugin.
+    var endAuto: String?
+    /// The plugin sent this task's command here only for the person's consent: after it, the page returns.
+    var returnAfterConsent = false
+    /// Why this task's page runs on the phone although the person's cloud browser is on (the row's second line).
+    var cloudFallback: String?
     var personTimer: Foundation.Timer?
     weak var personControlPage: AgentPageHost?
     /// Since when the person has held the page without watching it (a forgotten hand-over ends after 30 minutes).

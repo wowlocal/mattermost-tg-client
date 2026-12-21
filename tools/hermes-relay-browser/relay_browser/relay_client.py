@@ -1,7 +1,8 @@
-"""The Relay platform hint (docs/relay-inline-widgets.md, "Discovery"): Hermes's Mattermost platform prompt says
-markdown tables render, but Relay (the person's Mattermost client) does not render them, and the template tools are
-deferred, so a first chat answer never sees them. On every turn of a person who uses Relay, ``pre_llm_call`` adds
-one short line that says so and names ``relay_widget_template``.
+"""The Relay platform hint (docs/relay-inline-widgets.md, "Discovery" and "GenUI integration"): on every turn of a
+person who uses Relay, ``pre_llm_call`` adds the GenUI guide (genui_hints.guide(): turn type → card, the key rules of
+genui-principles, how to call ``relay_widget_template`` without discovering it first, the screen offer; Relay does
+not render markdown tables) and the browser tools' arguments. The card tools are deferred in Hermes, so without it a
+first chat answer never sees them.
 
 Who uses Relay (``RELAY_BROWSER_RELAY_CLIENTS``, from the environment or the profile's ``.env``):
 
@@ -34,9 +35,7 @@ logger = logging.getLogger(__name__)
 SETTING = "RELAY_BROWSER_RELAY_CLIENTS"
 MODES = ("all", "auto", "off")
 
-RELAY_HINT = (
-    "This person uses Relay: markdown tables do not render. For a comparison, numbers over time or steps, use "
-    "relay_widget_template (table / chart / steps) and caption the conclusion.")
+RELAY_HINT = "This person uses Relay (their Mattermost client, which draws chat cards natively)."
 
 LOOKUP_TIMEOUT_S = 1.5
 NEGATIVE_TTL_S = 6 * 3600
@@ -168,8 +167,8 @@ def _person_of_turn(platform: str) -> str:
 def hint() -> str:
     """The turn's line: the Relay hint and the browser tools' arguments (docs/relay-browser-speed.md: with them in
     view the model calls a browser tool without a tool_describe round trip first)."""
-    from . import browser_call_line
-    return RELAY_HINT + " " + browser_call_line()
+    from . import browser_call_line, genui_hints
+    return RELAY_HINT + "\n" + genui_hints.guide() + "\n" + browser_call_line()
 
 
 def on_llm_call(platform: str = "", parent_session_id=None, sender_id: str = "", **_kw):

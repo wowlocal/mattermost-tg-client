@@ -330,9 +330,12 @@ are skipped (`parseSites`). Empty means off: `POST /v1/commands` with `eval` ans
 `{"ok":false,"error":"eval_disabled"}` and nothing is published. The plugin also answers 400 `bad_args` without
 `code` or `purpose`, and 413 `code_too_large` over 32 KB. `PostEvalNotes` (bool, default true): after an eval result
 the plugin posts a note in the command's channel as the calling bot: "Ran 14 lines of JavaScript on
-localhost:3000 — allowed once" / "— allowed on this site" / "— always allowed", "Asked to run 1 line of JavaScript on localhost:3000 —
-not allowed" / "— refused, the site is not allowed for scripts". Only results with `approval` get a note (not
-`client_unavailable`, `timeout`, or a bot the person did not let use the browser).
+localhost:3000 — allowed once" / "— allowed on this site", "Asked to run 1 line of JavaScript on localhost:3000 —
+not allowed" / "— refused, the site is not allowed for scripts"; in a Russian conversation (the command's
+`args.lang`) «JavaScript на localhost:3000 (14 строк) — разрешено один раз» and so on. Only results with `approval`
+get a note (not `client_unavailable`, `timeout`, or a bot the person did not let use the browser), and since server
+plugin 0.23.1 not a run of a bot the person always allows (`trusted`): they chose not to be asked, and those notes
+were most of the chat (vitalik review 2026-12-21).
 
 Args: `code` (the body of an async function: `await` and `return` work; at most 32 KB), `purpose` (one line, required;
 the person reads it), `world` (`isolated`, the default: the content world `relay-agent`, which shares the DOM but not
@@ -355,8 +358,8 @@ On the device, in order:
 2. The page's origin must match `eval_allowed_sites`; otherwise `site_not_allowed` (`approval: refused`) and the
    person sees nothing.
 3. A bot the person always allows (Always Allow, and not stopped since) is fully trusted: its code runs at once on
-   every site the server allows, with `approval: trusted`, no sheet, and the plugin's note per run ("— always
-   allowed"). While it drives, the bar says "</> Always allowed to run code on <site>" on a site the server allows
+   every site the server allows, with `approval: trusted`, no sheet, and no note in the chat (server plugin 0.23.1; before it, a note per
+   run "— always allowed"). While it drives, the bar says "</> Always allowed to run code on <site>" on a site the server allows
    ("… on allowed sites" before the device has seen the list in an eval command); the DEBUG
    state lists it in `trustedBots` and the last list in `evalAllowedSites`.
 4. Otherwise a sheet (`RelayAgentEvalSheet`, over the window like Telegram's action sheets, action-sheet theme): the

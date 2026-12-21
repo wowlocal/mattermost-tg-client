@@ -98,6 +98,19 @@ def in_site(c, site):
     return host_in_site(c.get("domain"), site)
 
 
+PLAY_HOSTS_LIMIT = 16
+
+
+def cookie_in_play(c, site, play_hosts=()):
+    """A cookie the hand-off carries: the site's, or one the main frame's own hosts in play get (an identity provider
+    the page went through: its session is what a silent sign-in needs; the phone's import filter names those hosts and
+    never a public suffix). A bare top-level domain never counts."""
+    if in_site(c, site):
+        return True
+    d = (c.get("domain") or "").lstrip(".").lower()
+    return "." in d and any(host_matches(d, h) for h in play_hosts)
+
+
 def origin_in_site(origin, site):
     u = urlparse(origin or "")
     return u.scheme in ("http", "https") and host_in_site(u.hostname, site)
@@ -145,7 +158,7 @@ def probe_for(url):
     return None
 
 
-async def import_state(es, bundle, page_url, page_state=None, site=None):
+async def import_state(es, bundle, page_url, page_state=None, site=None, play_hosts=()):
     """Cookies of the site (the import filter: only the hand-off's site), storage of its origins (from a blank document of
     each), then the page and its scroll/fields. Returns timings and counts, no values."""
     t0 = time.time()
@@ -154,7 +167,7 @@ async def import_state(es, bundle, page_url, page_state=None, site=None):
     ok, why = await NP.check_url(page_url)
     if not ok:
         return {"blocked": why}
-    cookies = [c for c in bundle.get("cookies", []) if site is None or in_site(c, site)]
+    cookies = [c for c in bundle.get("cookies", []) if site is None or cookie_in_play(c, site, play_hosts)]
     res = await es.set_cookies(cookies)
     t_ck = time.time()
     seeded = {}
@@ -180,11 +193,18 @@ async def import_state(es, bundle, page_url, page_state=None, site=None):
                         "state_ms": ms(t_ld, time.time())}}
 
 
-async def export_state(es, site, partitions=None):
-    """The site's cookies, the current page's origin storage and page state, from a live engine session."""
+async def export_state(es, site, partitions=None, play_hosts=()):
+    """The site's cookies, the current page's origin storage and page state, from a live engine session. A page whose
+    main frame is on another registrable domain (an identity provider, a payment or 3-D Secure page) brings that site's
+    cookies too (`extra_site`; docs/relay-cloud-first.md, review #11): the person continues the flow there on the phone."""
     u = await es.url()
     url = u.get("url") or ""
-    cookies = [c for c in await es.cookies() if in_site(c, site)]
+    here = site_of_url(url) if url.startswith("http") else ""
+    extra = here if here and here != site and not host_in_site(here, site) else ""
+    # the other site's cookies: only those the main frame's own host gets (the service's site rule is rough: a page on
+    # x.github.io must not bring every github.io cookie; review 2, #18)
+    host = (urlparse(url).hostname or "") if extra else ""
+    cookies = [c for c in await es.cookies() if cookie_in_play(c, site, play_hosts) or (extra and host_matches(c.get("domain"), host))]
     for c in cookies:
         if not c.get("partition") and partitions and cookie_key(c) in partitions:
             c["partition"] = partitions[cookie_key(c)]
@@ -195,7 +215,8 @@ async def export_state(es, site, partitions=None):
         except Exception as e:
             origins[E.origin_of(url)] = {"error": type(e).__name__}
     page_state = (origins.get(E.origin_of(url)) or {}).get("pageState") if url.startswith("http") else None
-    return {"url": url, "title": u.get("title"), "cookies": cookies, "origins": origins, "pageState": page_state}
+    return {"url": url, "title": u.get("title"), "cookies": cookies, "origins": origins, "pageState": page_state,
+            "extra_site": extra or None}
 
 
 def fingerprint(state):

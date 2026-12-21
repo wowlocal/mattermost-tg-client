@@ -241,6 +241,19 @@ class PostTests(Base):
         self.assertNotIn("expires_in", body)  # no default end
         self.assertNotIn("announce", body)  # the server's default: announce
 
+    def test_post_names_the_conversation_thread(self):
+        # Vitalik review 2026-12-21: the «На экран «Домой»» message landed outside the topic the reply pointed from.
+        from relay_browser import widgets
+        with mock.patch.object(widgets, "_thread_root", return_value=("r" * 26, None)):
+            out = self.call(home.relay_home_widget_post, {"slug": "rain", "title": "Дождь", "template": "note",
+                                                         "fields": {"text": "Дождь через 20 минут"}})
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(self.sent("POST")[0][2]["root_id"], "r" * 26)
+        with mock.patch.object(widgets, "_thread_root", return_value=(None, None)):
+            self.call(home.relay_home_widget_post, {"slug": "rain2", "title": "Дождь", "template": "note",
+                                                   "fields": {"text": "Дождь"}})
+        self.assertNotIn("root_id", self.sent("POST")[-1][2])
+
     def test_post_without_announce_and_unchanged(self):
         args = {"slug": "weather", "title": "Погода", "template": "stat", "fields": {"value": -3, "unit": "°C"}, "announce": False}
         out = self.call(home.relay_home_widget_post, args)
@@ -434,7 +447,7 @@ class GuidanceTests(unittest.TestCase):
         self.assertEqual({t["toolset"] for t in ctx.tools}, {"relay_apps"})
         self.assertIn("home_widgets.register(ctx)", Path(relay_browser.__file__).read_text())
         manifest = (Path(home.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.29.0", manifest)
+        self.assertIn("version: 0.32.1", manifest)
         for name in names:
             self.assertIn(f"  - {name}\n", manifest)
             for lang in ("ru", "en"):
@@ -465,7 +478,7 @@ class GuidanceTests(unittest.TestCase):
                       "«На экран «Домой»»", "Add Widget", "2048 bytes", "≤ 600 characters", "0.18.0"):
             self.assertIn(" ".join(words.split()), " ".join(ref.split()), words)
         main = (skill / "SKILL.md").read_text()
-        self.assertRegex(main, r"(?m)^version: 0\.12\.0$")
+        self.assertRegex(main, r"(?m)^version: 0\.15\.1$")
         self.assertIn("references/home-widgets.md", main)
         for name in ("relay_home_widget_post", "relay_home_widget_update", "relay_home_widget_remove", "relay_home_widget_list"):
             self.assertIn(name, main)

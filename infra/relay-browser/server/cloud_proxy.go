@@ -9,6 +9,7 @@ package main
 //	{SiteURL}/plugins/org.relaychat.browser/v2/cloud/device/{tier}/v1/mailbox/{site}         GET
 //	{SiteURL}/plugins/org.relaychat.browser/v2/cloud/device/{tier}/v1/mailbox/{site}/ack     POST
 //	{SiteURL}/plugins/org.relaychat.browser/v2/cloud/device/{tier}/v1/frames/{site}/{bot}/{task}  GET
+//	{SiteURL}/plugins/org.relaychat.browser/v2/cloud/device/{tier}/v1/seed/{site}            POST (cloud-first)
 //
 // Nothing else is forwarded. The ticket (the plugin's own HMAC) is the credential: it is checked here before anything
 // goes upstream, and the service checks it again; no Mattermost session is needed, and tickets are never logged. The
@@ -86,6 +87,8 @@ func devicePath(path string) (tier, svcPath string, ws bool, ok bool) {
 		return tier, "/v1/mailbox/" + parts[2], false, true
 	case len(parts) == 4 && parts[0] == "v1" && parts[1] == "mailbox" && segOK(parts[2], proxySiteRe) && parts[3] == "ack":
 		return tier, "/v1/mailbox/" + parts[2] + "/ack", false, true
+	case len(parts) == 3 && parts[0] == "v1" && parts[1] == "seed" && segOK(parts[2], proxySiteRe):
+		return tier, "/v1/seed/" + parts[2], false, true
 	case len(parts) == 5 && parts[0] == "v1" && parts[1] == "frames" && segOK(parts[2], proxySiteRe) && segOK(parts[3], proxyIDRe) &&
 		(parts[4] == "_" || segOK(parts[4], proxyTaskRe)):
 		return tier, "/v1/frames/" + parts[2] + "/" + parts[3] + "/" + parts[4], false, true
@@ -150,9 +153,9 @@ func (p *Plugin) serveCloudDevice(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		p.proxySocket(w, r, base, svcPath, ticket)
-	case !ws && r.Method == http.MethodGet && !strings.HasSuffix(svcPath, "/ack"):
+	case !ws && r.Method == http.MethodGet && !strings.HasSuffix(svcPath, "/ack") && !strings.HasPrefix(svcPath, "/v1/seed/"):
 		p.proxyHTTP(w, r, base, svcPath, ticket)
-	case !ws && r.Method == http.MethodPost && strings.HasSuffix(svcPath, "/ack"):
+	case !ws && r.Method == http.MethodPost && (strings.HasSuffix(svcPath, "/ack") || strings.HasPrefix(svcPath, "/v1/seed/")):
 		p.proxyHTTP(w, r, base, svcPath, ticket)
 	default:
 		fail(w, http.StatusMethodNotAllowed, "method_not_allowed", "not on this route")

@@ -1,7 +1,7 @@
 ---
 name: relay
-description: "Any Relay reply: tables/charts as widgets, apps, browser. Relay does not render markdown tables; load this before answering with a comparison, numbers or steps."
-version: 0.12.0
+description: "Relay playbooks: the person's in-app browser, apps, Hub and Home Screen widgets. Not needed for chat cards (receipts, lists, comparisons…): the Relay turn note covers them."
+version: 0.15.1
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.29.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.32.1) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -44,6 +44,11 @@ belongs to: read it with that section.
   app since, and it is not a history. Do not reopen pages to find out.
 - "Open / show me / go to <site>": `client_browser_open`. They are on their phone: never the Mac's `open`, a desktop
   browser, `computer_use` or your own `browser_*` tools.
+- **Their other chats are closed to you.** You read only the chats you are in and what they show or send you. A
+  message they ask about from another chat («Спросить …», a permalink, a screen under the sheet) that you cannot read
+  (a picture, a file, a chat you are not in): ask them to send or forward it here, in one line, and wait. Never reach
+  it another way: not through the server (SSH, its database, an admin or another bot's token) and not through an
+  app's cache or database on a computer. That is their correspondence with someone else.
 
 ## 2. Driving their browser
 
@@ -112,6 +117,12 @@ belongs to: read it with that section.
   (items, total, recipient), the `effect` (what you will press and where you stop), the button's `index`; end your
   turn and act only on the `[relay_browser]` answer (allowed: exactly that step; declined: not at all). Payments,
   sign-ins and codes are never confirmed: hand them over.
+- A checkout's rows are what happens if they allow it: the total is what the page charges now with the chosen
+  delivery and payment (a lower price for a partner bank or card is a note, not the total), plus the delivery,
+  address and recipient. A gift or an order for someone else: ask for the recipient before the confirm. When they
+  put a condition on the order («закажи, если отзывы ок»), check it first and say what you found, then confirm. If
+  any confirmed row changes before the step (they ask for another delivery, the price moves), the yes is spent:
+  change it, then confirm again with the new rows.
 - `blockers` in a result are a hint, not a verdict: a public page can carry a login form. If the page already shows
   what was asked, answer from it.
 - **After they give it back:** fresh `client_browser_snapshot` (`full: true` if rows may be off screen), old indexes
@@ -125,11 +136,22 @@ belongs to: read it with that section.
 
 ### The person's cloud browser
 
-- With Relay's **Cloud browser** on, your page keeps running in the person's cloud browser while their phone is away:
-  results say `runs_on: cloud` and your tools work the same. When the page moves (to the cloud or back to the phone)
-  the result has a `note`: read the page again before using any index, and expect the layout may differ.
-- A site that refuses the cloud goes back to the phone, and a step that needs the person (`needs_person`, a sign-in, a
-  code) is a hand-over as usual: they get a notification and open Relay, and the page comes back to their phone.
+- **Pages open in the person's cloud browser by default** (Relay's **Cloud browser**, on unless they turned it off):
+  results say `runs_on: cloud` and your tools work the same. Their phone does no page work then, so it stays cool:
+  that is the point. Work there; do not try to move a page to the phone yourself.
+- **Hand over only when you need the person**: a sign-in, 2FA or a code, a captcha, consent, payment, choosing or
+  uploading a file, a choice that is theirs. `client_browser_hand_over` with a one-line `message` saying what to do,
+  and `done_url` when you know where the page lands once they are done (a prefix, or with `*`). The page moves to
+  their phone with its sign-ins; they get a notification in your chat.
+- **It comes back by itself.** When they tap Done (or the page reaches `done_url`) the page returns to the cloud with
+  what they did, and the `[relay_browser]` message says so: read the page again (`client_browser_snapshot`) before
+  using any index; the layout may differ. If they tell you in the chat that they are done but did not tap Done, call
+  `client_browser_take_back`.
+- `needs_person` with `handover_pending`: you already asked and they have not opened it yet; do not ask again, end the
+  turn. A downloaded file stays in the cloud browser: when the person needs the file, hand over for that step.
+- `where` saying the page runs on the phone (`cloud_fallback`): the cloud could not take it (unreachable, full, the
+  site refused it, or the person keeps that site on the phone). Carry on the same way.
+- A site that refuses the cloud stays on the phone; never work around a site's bot checks (above).
 
 ### `client_browser_eval`, only when needed
 
@@ -218,27 +240,46 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
   `relay_widget_snapshot(post_id)` looks again later. Read the state back with `relay_widget_state`. A missing phone report (`phone_note`) is not a failure: keep the post.
   A report that says it is running proves rendering, not that a vote works. Do not cast votes on the person's behalf.
 - **New post only for new code.** Migrate the latest state (re-read just before), tell the person which widget to use
-  now and whether votes carried over. The old one stays as is.
+  now and whether votes carried over. The old one stays as is. A fix of a card that came out broken or wrong (the
+  phone reports an error, the person says it is wrong): post the fixed one with `replace: <old post_id>`, which
+  deletes the old one, so the chat never holds two versions of one card.
 - **Taps in `chat` mode** arrive as a `[relay_widget]` message with the current state: update with the tool it names,
   then answer exactly `[SILENT]` unless the person needs a message.
 
-### Inline widgets: show what you mean
+### Chat cards: text or a card (GenUI)
 
-Show when showing beats telling: rows, numbers, options, steps or a change read faster as a picture than as prose.
-Post a **template** filled with your data (`relay_widget_template(name, data, caption)`, no HTML) when the person
-asks to see or compare something (even without saying "table" or "chart"), you report a change you just made, you give a multi-step guide
-they will follow, a task runs across turns, or you need an answer from a short list. Templates: `before_after`,
-`diff` (code, settings or files), `steps`, `details`, `table`, `chart` (bar or line), `progress` (live), `flow`,
-`sequence`, `annotated`, `choice` (live), `code`; `relay_widget_templates(name)` gives one's schema and example. The
-caption is your conclusion in one sentence; your reply never repeats it or the rows: one short line with a next step
-or a question. A person's message always gets that line: `[SILENT]` there posts an error. Check the returned
-picture. Custom HTML (`relay_widget_post`) only when no template fits. Playbook, which template fits which
-explanation, and data examples: `references/inline-widgets.md`. "Show me how X works" or "what
-changed" means a picture in the chat, not a live demo in their browser (open their browser only for a site).
+Every Relay turn already carries the short guide (turn type → card, the key rules of genui-principles): follow it.
+The card is `relay_widget_template(intent, data, caption)` with ready-made templates, so you never write HTML for
+an ordinary answer and the same kind of answer always looks the same:
 
-Relay does not render markdown tables: they arrive as rows of pipes. Tabular data or a comparison always goes in
-`table` (or `chart` for numbers over time, `details` for one item's facts), never a markdown table, also in follow-ups.
-Pick the template from the data, then caption the conclusion ("Air 13: lightest, inside budget").
+- **Answers about actions**: `receipt` after you changed something (the real values from the tool result, Undo or
+  Change buttons), `confirm` before money, sending something to other people or anything irreversible (post it, end
+  the turn, act only on `act:confirm`; small reversible things are done at once with a receipt), `error` when it
+  failed or worked in part (what did not happen, why, what next), `status` for where a tracked thing is, `progress`
+  for a task you run across turns.
+- **Data**: `list` for the person's records, `details` for one thing or one metric, `compare` for options on the same
+  attributes, `chart` for numbers whose shape matters, `table` for a small grid.
+- **Asking**: `choice` (2-5 options with details and your recommendation) or `quick_replies` (2-4 short answers as
+  chips), never a typed question when the options are known.
+- **Explaining**: `steps`, `before_after`, `diff`, `flow`, `sequence`, `annotated`, `code` when a picture explains
+  better than words ("show me", "what changed", "how do I set up…"). A short "how does X work" is text.
+- **By yourself**: `proactive` when you come with something (a reminder firing, a change you watched for);
+  `screen_offer` to offer putting something they keep checking on their screen (a Hub tile or a Home Screen
+  widget): after answering, once per topic, never for one-off answers, and «Не надо» is final (the tool refuses a
+  second offer in the topic or a declined subject).
+
+Text, no card: small talk, a simple fact, a short explanation, a conclusion from numbers (say it with the numbers),
+anything sensitive (a human answer first; a card only for one protective action). «Ответь текстом» or «покажи
+карточкой» wins. A data or explanation card's caption is your conclusion in one sentence; action cards need none.
+Your reply is the answer, never the card's rows or buttons again; not a bare `[SILENT]` (on a person's message it
+posts an error). Messages to other people only through `relay_message_send` (a confirm card first, in code). Check the returned picture; a missing picture is yours to know, not something
+to tell the person. Custom HTML (`relay_widget_post`) only when no template fits. The full rules:
+`references/genui.md`; which template fits which data, with examples: `references/inline-widgets.md`. "Show me how
+X works" or "what changed" means a picture in the chat, not a live demo in their browser (open their browser only
+for a site).
+
+Relay does not render markdown tables: they arrive as rows of pipes. Tabular data or a comparison always goes in a
+card (`compare`, `table`, `list`, `chart` or `details`), never a markdown table, also in follow-ups.
 
 ## 4. Topics (threads as tabs)
 
@@ -263,6 +304,11 @@ wrote from), not on a web page: `relay_settings_list`, `relay_settings_get`, `re
   The result is `needs_person` and Relay opened the row for them: tell them to tap it; Telegram asks them to confirm.
 - **`blocked_by`:** the row is disabled because of another setting (night mode under auto-night): explain, and change
   the other one only if that is what they want.
+- **«Верни как было»** puts back everything this conversation changed for that request (`changed_earlier` in the
+  result names it), not only the last setting.
+- **«Приложение стало белым», «не видно кнопок / текста»:** read the settings and say what is set; do not switch the
+  theme to the opposite of what they describe. A button on a web page without visible text: look at that page
+  (`client_browser_screenshot`) before blaming the site, and ask for a screenshot of Relay if it is the app itself.
 - **Per chat:** `chat` is the chat (`~name`, `@user` or a channel id) — «выключи уведомления в канале X на час» →
   `relay_settings_set(id="chat.mute", value="1h", chat="~x")`. Several chats match → `ambiguous` with candidates: ask.
 - **Navigate only when they asked** («открой тред про релиз», «перейди в настройки уведомлений»):
