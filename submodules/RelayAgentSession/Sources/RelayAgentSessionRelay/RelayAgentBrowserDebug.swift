@@ -959,7 +959,8 @@ extension UIResponder {
 }
 
 /// DEBUG: the layers with animations in the app's windows (PERF-004): `<views up the tree> <key>: <animation>
-/// <seen|unseen>`, unseen when a layer above it is hidden or (nearly) transparent. At most 40.
+/// <seen|unseen>`, unseen when a layer above it is hidden or (nearly) transparent; UIKit's own `match*` animations
+/// left out. At most 40.
 @MainActor
 enum RelayDebugAnimations {
     static func running() -> [String] {
@@ -986,7 +987,9 @@ enum RelayDebugAnimations {
             path = Array((path + [name]).suffix(4))
         }
         for key in layer.animationKeys() ?? [] {
-            guard let animation = layer.animation(forKey: key) else {
+            // UIKit's glass keeps `match*` animations of infinite duration on its layers: they follow another layer
+            // and draw nothing by themselves.
+            guard let animation = layer.animation(forKey: key), !animation.duration.isInfinite else {
                 continue
             }
             let keyPath = (animation as? CAPropertyAnimation)?.keyPath ?? ""
