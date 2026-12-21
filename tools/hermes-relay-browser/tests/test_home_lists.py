@@ -289,7 +289,7 @@ class LocationTests(unittest.TestCase):
         action, args = cmd.call_args[0][:2]
         self.assertEqual(action, "location")
         self.assertEqual(args, {"accuracy": "approximate", "max_age_ms": 60000, "timeout_ms": 30000})
-        self.assertIn("do not store", out["guidance"])
+        self.assertIn("do not send it to other services", out["guidance"])
         with mock.patch.object(relay_browser, "_command_result", return_value={"ok": False, "error": "location_denied"}):
             out = json.loads(location.client_location({}))
         self.assertIn("Settings", out["guidance"])
