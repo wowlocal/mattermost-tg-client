@@ -356,6 +356,8 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.serveTopics(w, r, actor, path)
 	case path == "/v2/app-tasks" || strings.HasPrefix(path, "/v2/app-tasks/"):
 		p.serveAppTasks(w, r, actor, path)
+	case path == "/v2/agent-settings" || strings.HasPrefix(path, "/v2/agent-settings/"):
+		p.serveAgentSettings(w, r, actor, path) // the agent's own settings: its model (agentsettings.go)
 	case strings.HasPrefix(path, "/v2/cloud/"):
 		p.serveCloud(w, r, actor, path)
 	case path == "/v2/mute-until":

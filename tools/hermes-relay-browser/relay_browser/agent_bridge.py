@@ -421,6 +421,10 @@ class Bridge:
                               (call.get("remaining_ms") or 60000) / 1000.0)
         if kind == "ask":
             return self._ask(call, request, (call.get("remaining_ms") or 60000) / 1000.0)
+        if kind == "agent_settings":
+            # The person's Relay Settings read or change this agent's own settings (its model): agent_models.py.
+            from .agent_models import handle_call
+            return handle_call(self, call)
         if kind == "task_cancel":
             # The person cancelled an app task (docs/relay-widget-tasks.md): close its page, tell its session.
             from .app_tasks import handle_cancel

@@ -513,6 +513,18 @@ extension ChatControllerImpl {
                 self?.updateChatLocationThread(threadId: EngineMessage.newTopicThreadId)
             })))
         }
+        // The agent's model for this topic or by default (docs/relay-agent-models.md): its own page, pushed on the sheet.
+        if let open = MainActor.assumeIsolated({ relayAgentModelOpener(context: self.context, peerId: peerId, threadId: self.chatLocation.threadId) }) {
+            items.append(.action(ContextMenuActionItem(text: ru ? "Модель агента" : "Agent Model", icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Settings"), color: theme.contextMenu.primaryColor)
+            }, action: { [weak self] _, f in
+                f(.default)
+                guard let self else {
+                    return
+                }
+                self.push(MainActor.assumeIsolated { open() })
+            })))
+        }
         items.append(.action(ContextMenuActionItem(text: ru ? "Очистить контекст" : "Clear Context", icon: { theme in
             return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Delete"), color: theme.contextMenu.primaryColor)
         }, action: { _, f in
