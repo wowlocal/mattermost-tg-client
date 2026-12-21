@@ -72,7 +72,17 @@ def run(q):
     widget_sees(q, NO_ACCESS, timeout=15)
     q.check(not any("67%" in t.label for t in widget_text(q, w=widget_at(q, 0))), "the value is gone")
     q.shot("signed-out")
-    open_widget(q)
+    # SpringBoard drops taps on the widget for a while after the Home Screen's edit session (the scenario's taps at the
+    # widget's middle opened nothing in 20261221-053850-gate-sign-out2, while a tap on its «Нет доступа» line by hand
+    # opened Relay in under 5 s): tap the line a person reads, up to three times.
+    for attempt in range(3):
+        q.tap_text("Нет доступа", timeout=6)
+        deadline = time.time() + 12.0
+        while not frontmost_is_relay(q) and time.time() < deadline:
+            time.sleep(1.5)
+        if frontmost_is_relay(q):
+            break
+        q.log("the tap on «Нет доступа» opened nothing (try %d)" % (attempt + 1))
     q.check(frontmost_is_relay(q), "a tap opens Relay")
 
     q.step("Sign in again")

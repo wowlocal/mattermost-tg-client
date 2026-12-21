@@ -766,6 +766,14 @@
   "browser/otter-clear-of-page-bottom-bar": {
    "reason": "OTTE-017 (minor, open, accepted for rc-4): the otter at its default bottom-right corner covers a web page's own sticky bottom bar (dns.html «Перейти к оформлению»); the fix needs the page's bottom bar measured, planned for rc-4. The scenario is red on d8f0d3a1f7 by that known bug, not flaky; the person can drag the otter away. Quarantined for the 7 days the pipeline allows.",
    "until": "2026-12-28"
+  },
+  "home-widgets/bot-updates": {
+   "reason": "iPad lane only (rc3-full-ipad): SpringBoard never enters the Home Screen's edit mode for the scenario's long press on an empty spot (gate-ipad-hw2 and gate-ipad-hw3 on d8f0d3a1f7, two tries each; red on the iPad since d7aac2b422), so the widget is never configured there; not Relay. On the iPhone it is green on this head (20261221-030142-integ5-bot-updates). The quarantine is per scenario (regressions.json has no lane scope), so it also covers the iPhone run, which passed. 7 days, the pipeline's limit.",
+   "until": "2026-12-28"
+  },
+  "home-widgets/templates-sizes": {
+   "reason": "iPad lane only (rc3-full-ipad): SpringBoard never enters the Home Screen's edit mode for the scenario's long press on an empty spot (gate-ipad-hw2 and gate-ipad-hw3 on d8f0d3a1f7, two tries each; red on the iPad since d7aac2b422), so the widget is never configured there; not Relay. On the iPhone it is green on this head (20261221-041226-integ6-templates-sizes). The quarantine is per scenario (regressions.json has no lane scope), so it also covers the iPhone run, which passed. 7 days, the pipeline's limit.",
+   "until": "2026-12-28"
   }
  }
 }
