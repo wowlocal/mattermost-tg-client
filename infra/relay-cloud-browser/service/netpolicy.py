@@ -11,8 +11,12 @@ are let through only when named in ``RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS`` (comma o
 domain and its subdomains, otherwise the exact host; empty by default). The same list is the only place a cloud
 engine accepts a certificate it cannot verify (the lab's self-signed one).
 
-The check runs before the engine resolves the name again, so a host that changes its answer between the two (DNS
-rebinding) is not covered; a hosted tier should also run in a network without a route to private ranges.
+A Playwright engine also sends every connection of its pages through ``EgressProxy``: the proxy resolves the host,
+applies the same rule to every address and connects to the address it checked. That covers what the engine's request
+guard cannot see (the hops of a redirect chain the browser follows itself, workers, beacons) and a host that changes its
+answer between the check and the connection (DNS rebinding). WebKit on macOS sends loopback addresses past a proxy
+(Chromium is told not to: <-loopback>), so there the guard's first-URL check is all a loopback redirect hop meets. A
+hosted tier should still run in a network without a route to private ranges (linux/entrypoint.sh).
 """
 import asyncio
 import ipaddress
@@ -143,3 +147,145 @@ async def check_url(url):
 def tls_errors_allowed(host):
     """A certificate the engine cannot verify is accepted only for the configured lab hosts."""
     return allowlisted(host)
+
+
+async def vet_host(host):
+    """(address, why): the address a cloud page may connect to for host, or None and why not. A lab host connects to
+    what it resolves to (loopback); any other name must resolve only to public addresses, and the first is used, so the
+    connection goes to an address that was checked."""
+    h = (host or "").lower().rstrip(".").strip("[]")
+    if not h:
+        return None, "the address has no host"
+    lab = allowlisted(h)
+    if not lab:
+        why = name_refused(h)
+        if why:
+            return None, why
+    try:
+        ipaddress.ip_address(h)
+        why = "" if lab else ip_refused(h)
+        return (None, f"{h} is {why}") if why else (h, "")
+    except ValueError:
+        pass
+    addrs = await asyncio.get_running_loop().run_in_executor(None, _resolve_blocking, h)
+    if not addrs:
+        return None, f"{h} does not resolve"
+    if not lab:
+        for a in addrs:
+            w = ip_refused(a)
+            if w:
+                return None, f"{h} resolves to {w}"
+    return addrs[0], ""
+
+
+class EgressProxy:
+    """A local HTTP proxy (127.0.0.1, an ephemeral port) that every Playwright page connects through. CONNECT tunnels
+    (https, wss) and plain http requests are let through only to an address vet_host allows; the browser's own requests,
+    headers and TLS pass unchanged (a tunnel is opaque; a plain request only loses its Proxy-* headers and is sent
+    Connection: close, so one client connection never carries a request for another host)."""
+
+    HEAD_LIMIT = 64 << 10
+    CONNECT_TIMEOUT = 15
+
+    def __init__(self, on_refused=None):
+        self.server, self.port, self.on_refused = None, 0, on_refused
+        self.refused = []           # why connections were refused, the last 50
+
+    async def start(self):
+        self.server = await asyncio.start_server(self._client, "127.0.0.1", 0, limit=self.HEAD_LIMIT)
+        self.port = self.server.sockets[0].getsockname()[1]
+        return self
+
+    @property
+    def url(self):
+        return f"http://127.0.0.1:{self.port}"
+
+    async def close(self):
+        if self.server:
+            self.server.close()
+            try:
+                await self.server.wait_closed()
+            except Exception:
+                pass
+
+    def _refuse(self, why):
+        self.refused.append(why)
+        del self.refused[:-50]
+        if self.on_refused:
+            try:
+                self.on_refused(why)
+            except Exception:
+                pass
+
+    @staticmethod
+    def _target(method, target):
+        """(host, port, origin-form path) of a proxy request line."""
+        if method == "CONNECT":
+            host, _, port = target.rpartition(":")
+            return host.strip("[]"), int(port), None
+        u = urlparse(target)
+        if u.scheme != "http" or not u.hostname:
+            raise ValueError("only absolute http:// requests")
+        path = u.path or "/"
+        if u.query:
+            path += "?" + u.query
+        return u.hostname, u.port or 80, path
+
+    async def _client(self, reader, writer):
+        upstream = None
+        try:
+            head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 30)
+            lines = head.decode("latin-1").split("\r\n")
+            method, target, version = lines[0].split(" ", 2)
+            host, port, path = self._target(method.upper(), target)
+            if not 0 < port < 65536:
+                raise ValueError("bad port")
+            addr, why = await vet_host(host)
+            if addr is None:
+                self._refuse(why)
+                writer.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                await writer.drain()
+                return
+            ur, uw = await asyncio.wait_for(asyncio.open_connection(addr, port), self.CONNECT_TIMEOUT)
+            upstream = uw
+            if method.upper() == "CONNECT":
+                writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                await writer.drain()
+            else:
+                headers = [h for h in lines[1:] if h and not h.lower().startswith(("proxy-", "connection:", "keep-alive:"))]
+                upgrade = any(h.lower().startswith("upgrade:") for h in headers)
+                headers.append("Connection: Upgrade" if upgrade else "Connection: close")
+                uw.write(("\r\n".join([f"{method} {path} {version}"] + headers) + "\r\n\r\n").encode("latin-1"))
+                await uw.drain()
+            await asyncio.gather(self._pipe(reader, uw), self._pipe(ur, writer))
+        except Exception:
+            try:
+                if upstream is None and not writer.is_closing():
+                    writer.write(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            except Exception:
+                pass
+        finally:
+            for w in (writer, upstream):
+                if w is not None:
+                    try:
+                        w.close()
+                    except Exception:
+                        pass
+
+    @staticmethod
+    async def _pipe(src, dst):
+        try:
+            while True:
+                data = await src.read(65536)
+                if not data:
+                    break
+                dst.write(data)
+                await dst.drain()
+        except Exception:
+            pass
+        finally:
+            try:
+                if dst.can_write_eof():
+                    dst.write_eof()
+            except Exception:
+                pass

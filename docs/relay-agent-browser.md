@@ -139,6 +139,28 @@ Errors besides an action's own (`action_failed`, `bad_args`, `no_browser`, `inva
 command was claimed; `phase` says where it was: `queued`, `consent`, `executing`, `delivering`), `page_frozen` (the
 page's JavaScript stopped answering; the browser was closed: open it again).
 
+### Structured browser observations in Hermes
+
+Set `RELAY_BROWSER_STRUCTURED_OBSERVATION=1` in the Hermes profile `.env` to request structured observations
+from Relay Android. The ordinary `client_browser_*` tools return an object in `page` with `visible_text` and
+numbered `elements`. A cart control can include the title and visible text of its product card. Clients that
+return the legacy text observation still work. The tool uses the Hermes model already configured for the chat.
+
+### Decision-model navigation in Hermes
+
+Set `RELAY_BROWSER_DECISION_URL` to the full System One route, for example
+`http://127.0.0.1:8009/v1/systemone`, and set `RELAY_BROWSER_DECISION_MODEL` to the served model ID. Use
+`RELAY_BROWSER_DECISION_TOKEN` for a bearer token when the service requires one. Set these in the Hermes profile
+`.env` and reload the plugin or restart the gateway. The gateway makes the model requests and passes an excerpt
+of the page and the current action candidates to that endpoint.
+
+`client_browser_run` uses the ordinary Relay browser commands in the conversation's task. Supply a goal and
+the expected URL path or visible text. For a cart, also supply the exact cart path, product names, desired
+quantities and, if applicable, the subtotal limit in the shop's currency. For automatic cart verification, the
+observed cart needs a labelled total and a quantity beside each requested product. A subtotal limit also
+requires a labelled unit price on the product page. On `needs_agent`, continue from the returned observation
+in the same task and verify any uncertain change before retrying it.
+
 ## Hand-over (non-blocking)
 
 `hand_over {reason}` shows the reason and Done on the bar and answers at once: `ok`, `handover_id` (the command's

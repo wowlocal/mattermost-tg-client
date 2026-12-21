@@ -146,8 +146,10 @@ def generic_verdict(phone_sig, cloud_sig):
         return False, f"the cloud landed on a sign-in path ({cloud_sig.get('path')})"
     if has("logoutAffordance") and ps.get("logoutAffordance") and not cloud_sig.get("logoutAffordance"):
         return False, "the phone's page offers sign-out, the cloud's does not"
-    if has("loginAffordance") and cloud_sig.get("loginAffordance") and not ps.get("loginAffordance"):
-        return False, "the cloud's page offers sign-in, the phone's does not"
+    # A sign-in link is not a sign of being signed out: on Russian shops (Perekrestok, 5ka) the guest header always
+    # has "Войти" and an href with "login", and the phone's signal is read earlier in the page's render than the
+    # cloud's (after load), so the phone often reports loginAffordance=false where the cloud reports true. Compared
+    # only when the page itself says it is signed out (signedOutText / loginPath / passwordField above).
     return True, "pages match"
 
 

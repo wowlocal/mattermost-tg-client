@@ -614,6 +614,11 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the allowed bots could not be stored")
 		return
 	}
+	if in.AllowedBots != nil {
+		// The phone allows these bots again (a consent answer, Always Allow): their ask-next marks (a Stop in the
+		// cloud) are settled and they must not trigger the consent card again until stopped anew.
+		p.clearAskNext(actor, cleanAllowedBots(*in.AllowedBots))
+	}
 	p.storePhoneReport(actor, in.DeviceID, in.Pages, in.VisibleSites, in.Features)
 	consent := p.consent(actor)
 	grants := map[string]routeEval{}
@@ -649,7 +654,8 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 				notes[key2(t.Bot, t.Task)] = trimRunes(note, 500)
 			}
 			if t.Eval != nil {
-				ev := &routeEval{Trusted: t.Eval.Trusted, Origins: []string{}}
+				// trusted (Always Allow) only on a site EvalAllowedSites allows: the allowlist stays the boundary
+				ev := &routeEval{Trusted: t.Eval.Trusted && evalSiteAllowed(parseSites(p.config().EvalAllowedSites), site, rt.URL), Origins: []string{}}
 				for _, o := range t.Eval.Origins {
 					if o = strings.TrimSpace(o); o != "" && len(o) <= 300 && len(ev.Origins) < 64 {
 						ev.Origins = append(ev.Origins, o)
@@ -1009,6 +1015,41 @@ func (p *Plugin) leaveRoute(user, bot, task, site string, stopService bool) {
 
 // The ask-next-time marks of Stop: the bots whose permission the person's devices ask again for.
 func askNextKey(user string) string { return "cloudasknext:" + user }
+
+// clearAskNext drops the ask-next-time mark of the bots the phone now allows again (Always Allow or a fresh consent):
+// the mark only stands until the person answers for the bot once more. Best effort; a race retries the read-modify-write.
+func (p *Plugin) clearAskNext(user string, bots []string) {
+	if len(bots) == 0 {
+		return
+	}
+	for range 10 {
+		raw, _ := p.kvGet(askNextKey(user))
+		if raw == nil {
+			return
+		}
+		marks := map[string]int64{}
+		_ = json.Unmarshal(raw, &marks)
+		changed := false
+		for _, bot := range bots {
+			if _, ok := marks[bot]; ok {
+				delete(marks, bot)
+				changed = true
+			}
+		}
+		if !changed {
+			return
+		}
+		var value []byte
+		if len(marks) == 0 {
+			value = []byte("{}")
+		} else {
+			value, _ = json.Marshal(marks)
+		}
+		if ok, err := p.kvSet(askNextKey(user), raw, value, 24*time.Hour); err != nil || ok {
+			return
+		}
+	}
+}
 
 func (p *Plugin) markAskNext(user, bot string) {
 	for range 10 {

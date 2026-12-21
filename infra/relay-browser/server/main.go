@@ -152,6 +152,8 @@ type Plugin struct {
 
 	// cloud: the cloud browser hand-off's client and goroutines (cloud.go).
 	cloud cloudState
+	// cloudWS: the person's Mattermost WebSockets (cloud_ws.go).
+	cloudWS cloudWSState
 	// forward: the forward route's rate window and per-person lock (forward.go).
 	forward forwardState
 	// live: the Live Activity pushes' people and timers (liveactivity.go).

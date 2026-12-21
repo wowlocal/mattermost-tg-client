@@ -10,6 +10,7 @@ The image shrink test needs Pillow (Hermes's venv has it).
 from __future__ import annotations
 
 import base64
+import copy
 import json
 import re
 import sys
@@ -63,7 +64,7 @@ def errors_of(name, data, caption=CAP):
 class ExamplesTests(unittest.TestCase):
     def test_every_example_builds_within_the_profile_and_telegram_size(self):
         self.assertGreaterEqual(len(T.TEMPLATES), 8)
-        self.assertLessEqual(len(T.TEMPLATES), 21)  # 12 explanation templates + 9 GenUI ones (widget_genui.py)
+        self.assertLessEqual(len(T.TEMPLATES), 23)  # 12 explanation templates + 9 GenUI ones (widget_genui.py) + cards, calculator
         for name, tpl in T.TEMPLATES.items():
             with self.subTest(name):
                 self.assertEqual(T.validate(tpl.schema, tpl.example), [], "the example must match the schema")
@@ -71,7 +72,12 @@ class ExamplesTests(unittest.TestCase):
                 html = out["html"]
                 self.assertTrue(html.startswith("<!doctype html>"))
                 self.assertLess(len(html.encode()), T.MAX_HTML_BYTES)
-                self.assertLessEqual(widgets.zlib_size(html), widgets.TG_ZLIB_LIMIT, "real Telegram's limit")
+                if name == "calculator":
+                    # the live slider/chart script is larger; Relay draws it and precheck warns (real Telegram
+                    # would refuse it), the static examples keep the 4 KB bound
+                    self.assertLess(len(html.encode()), T.MAX_HTML_BYTES)
+                else:
+                    self.assertLessEqual(widgets.zlib_size(html), widgets.TG_ZLIB_LIMIT, "real Telegram's limit")
                 for pattern, what in FORBIDDEN:
                     self.assertIsNone(re.search(pattern, html, re.I), f"{name} uses {what}")
                 self.assertIn("--tg-theme-text-color", html)
@@ -91,7 +97,11 @@ class ExamplesTests(unittest.TestCase):
                                        chat_data=out.get("chat_data"), allow_queries=out.get("allow_queries"),
                                        queries=out.get("queries"))
             self.assertEqual(checked["errors"], [], name)
-            self.assertEqual([w for w in checked["warnings"] if "zlib" in w], [], name)
+            zlib_warnings = [w for w in checked["warnings"] if "zlib" in w]
+            if name == "calculator":
+                self.assertTrue(zlib_warnings, "calculator is expected to be over real Telegram's 4 KB")
+            else:
+                self.assertEqual(zlib_warnings, [], name)
 
     def test_catalogue_and_describe(self):
         listed = json.loads(T.relay_widget_templates({}))
@@ -353,13 +363,47 @@ class RenderingTests(unittest.TestCase):
 class ImageTests(unittest.TestCase):
     def test_paths_stay_in_the_workspace(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(widgets, "_workspace", lambda: Path(tmp)):
-            for bad in ("../x.png", "/etc/passwd", "~/x.png", "http://e.x/a.png", "file:///a"):
+            for bad in ("../x.png", "/etc/passwd", "~/x.png", "file:///a"):
                 uri, _, problem = T.resolve_image(bad)
                 self.assertIsNone(uri, bad)
                 self.assertTrue(problem)
             (Path(tmp) / "a.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 32)
-            with mock.patch.object(T, "_shrink", lambda raw, budget: ("data:image/png;base64,OK", (2, 1), None)):
+            with mock.patch.object(T, "_shrink", lambda raw, budget, max_width=T.IMAGE_MAX_WIDTH:
+                                   ("data:image/png;base64,OK", (2, 1), None)):
                 self.assertEqual(T.resolve_image("a.png"), ("data:image/png;base64,OK", (2, 1), None))
+
+    def test_https_images_are_fetched_and_shrunk(self):
+        from PIL import Image
+        import io
+        from relay_browser import safe_fetch
+        img = Image.new("RGB", (400, 300), (20, 90, 160))
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        raw = buf.getvalue()
+        seen = []
+
+        def fake_fetch(url):
+            seen.append(url)
+            return raw
+        with mock.patch.object(safe_fetch, "fetch", fake_fetch):
+            uri, size, problem = T.resolve_image("https://img.example/a.png", 6000, T.CARDS_IMAGE_MAX_WIDTH)
+            # SSRF (§10.1): no http, no loopback or private address is ever fetched
+            for bad in ("http://127.0.0.1:8895/a.png", "http://img.example/a.png", "ftp://img.example/a.png"):
+                self.assertIsNone(T.resolve_image(bad)[0], bad)
+        self.assertIsNone(problem, uri)
+        self.assertTrue(uri.startswith("data:image/jpeg;base64,"))
+        self.assertLessEqual(max(size), T.CARDS_IMAGE_MAX_WIDTH)
+        self.assertEqual(seen, ["https://img.example/a.png"])
+
+    def test_a_refused_fetch_is_named(self):
+        from relay_browser import safe_fetch
+
+        def refuse(url):
+            raise safe_fetch.FetchError("127.0.0.1 is a loopback address")
+        with mock.patch.object(safe_fetch, "fetch", refuse):
+            uri, _size, problem = T.resolve_image("https://127.0.0.1/a.png")
+        self.assertIsNone(uri)
+        self.assertIn("loopback", problem)
 
     def test_bad_data_uri(self):
         self.assertIsNone(T.resolve_image("data:text/html;base64,AAAA")[0])
@@ -381,7 +425,247 @@ class ImageTests(unittest.TestCase):
         self.assertRegex(out["html"], r"<img src=\"data:image/jpeg;base64,[^\"]+\" width=\d+ height=\d+>")
 
 
-class LiveTemplateTests(unittest.TestCase):
+class CardsAndCalculatorTests(unittest.TestCase):
+    def test_cards_build_list_and_grid_with_images_resolved(self):
+        from PIL import Image
+        import io
+        img = Image.effect_noise((320, 240), 90).convert("RGB")
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        raw = buf.getvalue()
+
+        class Resp:
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self, n=-1):
+                return raw[:n] if n and n > 0 else raw
+        item = {"title": "Product", "subtitle": "Nice one", "value": "1 000 ₽",
+                "image": "https://img.example/a.png", "url": "https://shop.example/a", "badge": "Pick", "tone": "ok"}
+        with mock.patch.object(T.safe_fetch, "fetch", lambda url: raw):
+            out = T.build("cards", {"title": "Shop", "items": [item, dict(item, title="Second")]},
+                          "The first product is the pick; both open in the shop.")
+        self.assertTrue(out["ok"], out)
+        html = out["html"]
+        self.assertIn("data:image/jpeg;base64,", html)
+        self.assertIn("data-u=\"https://shop.example/a\"", html)
+        self.assertIn("cdg ok", html)
+        self.assertLess(len(html.encode()), T.MAX_HTML_BYTES)
+        grid = T.build("cards", {"layout": "grid", "items": [dict(item, image=T.TINY_IMAGE)]},
+                       "The first product is the pick.")
+        self.assertTrue(grid["ok"], grid)
+        self.assertIn("cdgc", grid["html"])
+        carousel = T.build("cards", {"layout": "carousel", "items": [
+            dict(item, image=T.TINY_IMAGE), dict(item, title="Second", image=T.TINY_IMAGE)]},
+            "The first product is the pick; swipe for the second.")
+        self.assertTrue(carousel["ok"], carousel)
+        car = carousel["html"]
+        for token in ("id=cdc", "id=cdt", "touch-action:pan-y", "id=cdp", "id=cdnext",
+                      "pointermove", "cdt.style.left", "cdsup"):
+            self.assertIn(token, car)
+        self.assertNotIn("overflow-x", car)
+
+    def test_cards_validate_urls_and_refuse_too_tall(self):
+        self.assertIn("https:// URL", T._check_cards(
+            {"items": [{"title": "x", "url": "javascript:alert(1)"}]})[0])
+        data = {"items": [{"title": "A product with a rather long name", "subtitle": "s " * 30, "detail": "d " * 50,
+                           "value": "9 999 ₽"} for _ in range(6)]}
+        out = T.build("cards", data, "All six are shown with their prices.")
+        self.assertFalse(out["ok"])
+        self.assertRegex(out["errors"][0], r"\d+ of the 6 items fit")
+        self.assertIn("Retry now", out["errors"][0])
+
+    def test_calculator_expressions_validate_and_evaluate(self):
+        v = T.eval_expr("amount*pow(1+rate/1200,months)", {"amount": 1000000, "rate": 13, "months": 12})
+        self.assertAlmostEqual(v, 1138032.4816, places=2)
+        self.assertEqual(T.eval_expr("cap ? 10 : 20", {"cap": True}), 10)
+        self.assertEqual(T.eval_expr("cap ? 10 : 20", {"cap": False}), 20)
+        self.assertEqual(T.eval_expr("2 ^ 3 + max(1, 4)"), 12)
+        self.assertIn("unknown name 'foo'", T.check_expr("foo + 1", {"amount"}))
+        self.assertIn("unknown function", T.check_expr("wat(1)", {"amount"}))
+        self.assertIsNone(T.check_expr("round(amount / 12, 2)", {"amount"}))
+
+    def test_calculator_validation_errors_name_the_fix(self):
+        base = {"title": "Calc", "inputs": [{"id": "amount", "label": "Amount", "value": 100, "min": 10, "max": 200}],
+                "outputs": [{"label": "Double", "expr": "amount * 2"}]}
+        self.assertTrue(T.build("calculator", base, "It doubles the amount.")["ok"])
+        bad = [
+            (dict(base, outputs=[{"label": "X", "expr": "missing * 2"}]), "unknown name 'missing'"),
+            (dict(base, inputs=[{"id": "n", "label": "N", "value": 1, "min": 0, "max": 2}],
+                  outputs=[{"label": "X", "expr": "n + 1"}]), "reserved word"),
+            (dict(base, inputs=[dict(base["inputs"][0], value=500)]), "outside 10..200"),
+            (dict(base, inputs=[dict(base["inputs"][0], min=200, max=10)]), "min must be below max"),
+            (dict(base, chart={"series": [{"expr": "amount"}]}), "data.chart.x"),
+            (dict(base, chart={"kind": "bar", "labels": ["a"], "series": [{"expr": "amount + n"}]}),
+             "unknown name 'n'"),
+            (dict(base, let={"x": "amount", "y": "x * amount"},
+                  outputs=[{"label": "Y", "expr": "y"}]), None),
+            (dict(base, let={"late": "later + 1", "later": "amount"},
+                  outputs=[{"label": "Y", "expr": "late"}]), None),
+            (dict(base, let={"a": "b + 1", "b": "a + 1"},
+                  outputs=[{"label": "Y", "expr": "a"}]), "a cycle"),
+        ]
+        for data, needle in bad:
+            out = T.build("calculator", data, "This is a computed result with a caption.")
+            if needle is None:
+                self.assertTrue(out["ok"], out)
+            else:
+                self.assertFalse(out["ok"], needle)
+                self.assertTrue(any(needle in e for e in out["errors"]), out["errors"])
+
+    def test_calculator_renders_live_controls_and_chart_markup(self):
+        out = built("calculator")
+        html = out["html"]
+        for token in ("cst", "tr-'", "tg-'", "pointerdown", "pointermove", "pointercancel",
+                      "Function.apply", "id=crst", "id=cb", "id=co"):
+            self.assertIn(token, html)
+        self.assertIn("Reset", html)
+        self.assertIn("Balance at the end", out["text_fallback"])
+        self.assertIn("Starting amount: 10\u202f000", out["text_fallback"])
+        ru = built("calculator", dict(T.TEMPLATES["calculator"].example, lang="ru"))
+        self.assertIn("Сбросить", ru["html"])
+
+    def test_calculator_has_no_form_controls(self):
+        out = built("calculator")
+        self.assertIsNone(re.search(r"<(input|select|textarea|form|label)\b", out["html"], re.I))
+
+
+class CalculatorRuntimeTests(unittest.TestCase):
+    """Runs the generated calculator script in Node (when installed): the numbers and chart really compute."""
+
+    HARNESS = r"""
+const fs=require('fs');
+const els={};
+function mkEl(id){return {id,_html:'',style:{},textContent:'',className:'',clientWidth:300,
+  getBoundingClientRect(){return {left:0,top:0,width:300,height:24}},addEventListener(){},
+  querySelector(){return {textContent:''}},set innerHTML(v){this._html=v},get innerHTML(){return this._html}};}
+global.window={TelegramWidget:{publicData:null,chatData:null,ready(){},onEvent(){},request(){return Promise.resolve({result:null})}}};
+global.document={getElementById(id){return els[id]||(els[id]=mkEl(id))},addEventListener(){},createElement(){return mkEl('x')}};
+try { eval(fs.readFileSync(process.argv[2],'utf8')); } catch(e){ console.log(JSON.stringify({error:String(e)})); process.exit(0); }
+console.log(JSON.stringify({co:(els.co||{})._html||'',cb:((els.cb||{})._html||'').length}));
+"""
+    def test_the_example_computes_and_draws_its_chart(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        out = built("calculator")
+        js = out["html"].split("<script>", 1)[1].rsplit("</script>", 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "widget.js"
+            harness = Path(tmp) / "harness.js"
+            script.write_text(js)
+            harness.write_text(self.HARNESS)
+            proc = subprocess.run([node, str(harness), str(script)], capture_output=True, text=True, timeout=20)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        result = json.loads(proc.stdout.strip().splitlines()[-1])
+        self.assertNotIn("error", result)
+        co = result["co"].replace("\u00a0", " ")
+        self.assertIn("10 511,62", co)
+        self.assertIn("+511,62", co)
+        self.assertIn("42,63", co)
+        self.assertGreater(result["cb"], 500, "the growth chart is drawn")
+
+    def test_powers_compute_as_the_server_check_reads_them(self):
+        # rc-4 review: the widget used to rewrite ^ to ** textually, so -x^2 was a JS SyntaxError (shown as —) and
+        # 2^-1 was refused; now the expression goes out as parenthesised JS (expr_to_js), pow() for ^.
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        data = copy.deepcopy(T.TEMPLATES["calculator"].example)
+        data.pop("chart", None)
+        data["outputs"] = [{"label": "a", "expr": "-months^2"}, {"label": "b", "expr": "2^-1*100"}]
+        self.assertEqual(T.eval_expr("-months^2", {"months": 12}), -144)
+        out = T.build("calculator", data, "Minus months squared is -144, and half of 100 is 50.")
+        self.assertTrue(out["ok"], out)
+        js = out["html"].split("<script>", 1)[1].rsplit("</script>", 1)[0]
+        self.assertNotIn("^", js.split("D=", 1)[1].split(";", 1)[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "widget.js"
+            harness = Path(tmp) / "harness.js"
+            script.write_text(js)
+            harness.write_text(self.HARNESS)
+            proc = subprocess.run([node, str(harness), str(script)], capture_output=True, text=True, timeout=20)
+        result = json.loads(proc.stdout.strip().splitlines()[-1])
+        co = result["co"].replace("\u00a0", " ")
+        self.assertIn("144", co)
+        self.assertIn("50", co)
+        self.assertNotIn("\u2014", co)
+
+    def test_huge_powers_do_not_hang_the_check(self):
+        import time
+        t = time.monotonic()
+        self.assertIsNone(T.check_expr("9^9^9", set()))
+        self.assertIsNotNone(T.check_expr("pow(9, 99999999)", set()))
+        self.assertLess(time.monotonic() - t, 1.0)
+
+
+class CarouselRuntimeTests(unittest.TestCase):
+    """Runs the generated carousel script in Node: a swipe moves the track, dots follow, taps open links."""
+
+    HARNESS = r"""
+const fs=require('fs');
+function mkEl(id){return {id,style:{},className:'',textContent:'',children:[],clientWidth:300,handlers:{},
+  addEventListener(t,fn){(this.handlers[t]=this.handlers[t]||[]).push(fn)},
+  setPointerCapture(){},closest(){return null},getAttribute(){return null}};}
+const els={};
+for(const id of ['cdc','cdt','cdp','cdnext','cdd']) els[id]=mkEl(id);
+for(let i=0;i<4;i++){els.cdt.children.push(mkEl('c'+i));els.cdd.children.push(mkEl('d'+i));}
+const card={getAttribute(n){return n==='data-u'?'https://x/card':null},closest(s){return s==='[data-u]'?card:null}};
+const opened=[];
+const docHandlers={};
+global.TelegramWidget={openLink(u){opened.push(u)},ready(){}};
+global.window={TelegramWidget:global.TelegramWidget};
+global.document={getElementById(id){return els[id]||null},addEventListener(t,fn){(docHandlers[t]=docHandlers[t]||[]).push(fn)}};
+try{eval(fs.readFileSync(process.argv[2],'utf8'));}catch(e){console.log(JSON.stringify({error:String(e)}));process.exit(0);}
+function fire(el,type,ev){(el.handlers[type]||[]).forEach(fn=>fn(ev));}
+const down=x=>({pointerId:1,clientX:x,target:{closest(){return null}}});
+fire(els.cdc,'pointerdown',down(280));
+fire(els.cdc,'pointermove',{pointerId:1,clientX:120});
+fire(els.cdc,'pointerup',{pointerId:1,clientX:120});
+const afterDrag={left:els.cdt.style.left,dots:els.cdd.children.map(c=>c.className),prev:els.cdp.className,next:els.cdnext.className};
+const clickEv={target:card,stopPropagation(){},preventDefault(){}};
+(docHandlers.click||[]).forEach(fn=>fn(clickEv));
+const openedAfterDrag=opened.slice();
+fire(els.cdc,'pointerdown',down(100));
+fire(els.cdc,'pointerup',{pointerId:1,clientX:100});
+(docHandlers.click||[]).forEach(fn=>fn(clickEv));
+fire(els.cdp,'click',{});
+console.log(JSON.stringify({error:null,afterDrag,openedAfterDrag,opened,afterPrev:els.cdt.style.left}));
+"""
+
+    def test_swipe_moves_track_and_tap_opens_link(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        carousel = T.build("cards", {"layout": "carousel", "items": [
+            {"title": "One", "image": T.TINY_IMAGE}, {"title": "Two", "image": T.TINY_IMAGE},
+            {"title": "Three", "image": T.TINY_IMAGE}, {"title": "Four", "image": T.TINY_IMAGE}]},
+            "Swipe through the four items.")
+        self.assertTrue(carousel["ok"], carousel)
+        js = carousel["html"].split("<script>", 1)[1].rsplit("</script>", 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "widget.js"
+            harness = Path(tmp) / "harness.js"
+            script.write_text(js)
+            harness.write_text(self.HARNESS)
+            proc = subprocess.run([node, str(harness), str(script)], capture_output=True, text=True, timeout=20)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        result = json.loads(proc.stdout.strip().splitlines()[-1])
+        self.assertIsNone(result.get("error"))
+        self.assertEqual(result["afterDrag"]["left"], "-242px")
+        self.assertEqual(result["afterDrag"]["dots"], ["", "on", "", ""])
+        self.assertEqual(result["afterDrag"]["prev"], "cdnb")
+        self.assertEqual(result["afterDrag"]["next"], "cdnb")
+        self.assertEqual(result["openedAfterDrag"], [], "the click after a drag must not open a card link")
+        self.assertEqual(result["opened"], ["https://x/card"])
+        self.assertEqual(result["afterPrev"], "0px")
     def test_choice_answer_mode(self):
         out = built("choice", {"question": "Which?", "options": [{"label": "A"}, {"label": "B", "id": "bee"}],
                                "recommended": "bee"})
@@ -557,6 +841,15 @@ class NoSilenceAfterWidgetTests(unittest.TestCase):
         self._assert_never_asks_for_silence(T.SHOW_HINT, "hint")
         self.assertNotIn("reply [SILENT] or", T.SHOW_HINT)
 
+    def test_the_custom_widget_guidance_carries_the_carousel_and_no_native_scroll_rule(self):
+        # rc-4: the always-in-context hints stay GenUI's; relay_widget_post's own description (what the model reads
+        # before it writes custom HTML) and the cards template carry the carousel and the no-native-scroll rule.
+        from relay_browser import widgets as Wg
+        self.assertIn("carousel", Wg.TG_WIDGET_GUIDANCE)
+        self.assertIn("overflow-x:auto", Wg.TG_WIDGET_GUIDANCE)
+        self.assertIn("touch-action: pan-y", Wg.TG_WIDGET_GUIDANCE)
+        self.assertIn("layout list|grid|carousel", T.TEMPLATES["cards"].hint)
+
     def test_the_skill_never_asks_for_silence_after_a_widget(self):
         skill = (self.SKILL / "SKILL.md").read_text()
         section = skill[skill.index("### Chat cards: text or a card (GenUI)"):skill.index("## 4. Topics")]
@@ -686,7 +979,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(ctx.tools["relay_widget_template"].schema["parameters"]["properties"]["name"]["enum"],
                          list(T.TEMPLATES))
         manifest = (PLUGIN_DIR / "plugin.yaml").read_text()
-        self.assertIn("version: 0.32.1", manifest)
+        self.assertIn("version: 0.35.0", manifest)
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())
@@ -731,6 +1024,59 @@ class ToolTests(unittest.TestCase):
         self.assertNotIn("queries", seen)
         self.assertEqual(out["note"], T.TEMPLATE_NOTE)
         self.assertIn("Your reply is the answer", out["note"])
+
+    def test_the_same_card_twice_is_posted_once(self):
+        # the owner's stamps thread: a list posted, «changed» in place (not_live), then posted again as it was
+        posts = []
+        T._RECENT_POSTS.clear()
+        data = {"title": "Печати в Минске", "items": [{"title": "Ратуша", "subtitle": "пр. Дзержинского, 34"},
+                                                     {"title": "Троицкое", "subtitle": "Заборского, 3"}]}
+        with mock.patch.object(widgets, "relay_widget_post",
+                               lambda a, **k: posts.append(a) or json.dumps({"ok": True, "post_id": "p" * 26})):
+            first = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": "Обе печати рядом с центром, по пути можно зайти в обе."}))
+            again = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": "Обе печати рядом с центром, по пути можно зайти в обе."}))
+            other = json.loads(T.relay_widget_template({"name": "list", "data": dict(data, title="Печати в Мозыре"),
+                                                        "caption": "Обе печати рядом с центром, по пути можно зайти в обе."}))
+        self.assertTrue(first["ok"])
+        self.assertTrue(again["already_posted"])
+        self.assertEqual(again["post_id"], "p" * 26)
+        self.assertNotIn("already_posted", other)
+        self.assertEqual(len(posts), 2)
+        T._RECENT_POSTS.clear()
+
+    def test_replace_is_not_held_back_by_the_same_card_guard(self):
+        # rc-4: vitalik-fixes' replace (a corrected card in place of the old one) and rc-4-vlad's 10-minute guard
+        posts = []
+        T._RECENT_POSTS.clear()
+        data = {"title": "Печати в Минске", "items": [{"title": "Ратуша", "subtitle": "пр. Дзержинского, 34"}]}
+        cap = "Ратуша в центре, печать на входе."
+        old, new = "o" * 26, "n" * 26
+
+        def fake_post(a, **k):
+            posts.append(a)
+            if a.get("replace"):
+                return json.dumps({"ok": True, "post_id": new, "replaced": a["replace"]})
+            return json.dumps({"ok": True, "post_id": old})
+        with mock.patch.object(widgets, "relay_widget_post", fake_post):
+            first = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": cap}))
+            fixed = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": cap, "replace": old}))
+            again = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": cap}))
+        self.assertEqual(first["post_id"], old)
+        self.assertNotIn("already_posted", fixed)          # the replace was posted, not answered with the old card
+        self.assertEqual(posts[1]["replace"], old)
+        self.assertEqual(fixed["post_id"], new)
+        self.assertTrue(again["already_posted"])           # the guard now points at the card that is in the chat
+        self.assertEqual(again["post_id"], new)
+        self.assertEqual(len(posts), 2)
+        # once deleted by a replace, a card is forgotten: the guard never answers with a deleted post
+        T._RECENT_POSTS.clear()
+        with mock.patch.object(widgets, "relay_widget_post", fake_post):
+            T.relay_widget_template({"name": "list", "data": data, "caption": cap})
+            other = dict(data, title="Печати в Мозыре")
+            T.relay_widget_template({"name": "list", "data": other, "caption": cap, "replace": old})
+            back = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": cap}))
+        self.assertNotIn("already_posted", back)
+        T._RECENT_POSTS.clear()
 
     def test_choice_post_carries_its_handler(self):
         seen = {}

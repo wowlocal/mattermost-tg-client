@@ -38,7 +38,8 @@ WORDS = {
            "answered": "Answered", "vote": "votes", "eta": "left", "closed": "Closed",
            "failed_send": "Could not send: tap again or answer in the chat",
            "not_here": "Answer in the chat: taps do not reach the bot here", "of": "of", "lines": "lines",
-           "updated": "Updated", "files": "files", "now": "you are here", "chosen": "Chosen"},
+           "updated": "Updated", "files": "files", "now": "you are here", "chosen": "Chosen", "reset": "Reset", "thousand": "k",
+           "million": "M", "billion": "B"},
     "ru": {"before": "Было", "after": "Стало", "added": "добавлено", "removed": "удалено", "changed": "изменено",
            "done": "Готово", "running": "Выполняется", "failed": "Ошибка", "waiting": "Ожидает", "paused": "Пауза",
            "todo": "Дальше", "skipped": "Пропущено", "target": "Цель", "total": "Итого",
@@ -46,7 +47,8 @@ WORDS = {
            "answered": "Ответ получен", "vote": "голосов", "eta": "осталось", "closed": "Закрыто",
            "failed_send": "Не отправилось: нажми ещё раз или ответь в чате",
            "not_here": "Ответь в чате: здесь нажатия не доходят до бота", "of": "из", "lines": "строк",
-           "updated": "Обновлено", "files": "файлов", "now": "ты здесь", "chosen": "Выбрано"},
+           "updated": "Обновлено", "files": "файлов", "now": "ты здесь", "chosen": "Выбрано", "reset": "Сбросить", "thousand": "тыс.",
+           "million": "млн", "billion": "млрд"},
 }
 
 # The words a template's own text is in: the data's prose fields (titles, labels, notes), not its code or file names.
@@ -1114,6 +1116,277 @@ def text_annotated(data, words):
                     n += 1
                     lines.append(f"{n}. {block['label']}: {block['note']}" + (f" ({block['detail']})" if block.get("detail") else ""))
     return "\n".join(lines)
+
+
+# MARK: cards (items with photos, prices, links)
+
+CARDS_CSS = (
+    ".cdi{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--sep)}"
+    ".cdi:first-child{border-top:0;padding-top:2px}.cdi:last-child{padding-bottom:2px}"
+    ".cdim{width:56px;height:56px;flex:none;border-radius:10px;overflow:hidden;background:var(--fill)}"
+    ".cdim img{width:100%;height:100%;object-fit:cover;display:block}"
+    ".cdb{flex:1;min-width:0}"
+    ".cdt{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}"
+    ".cdn{font-weight:600;font-size:15px;line-height:1.25;overflow-wrap:break-word}"
+    ".cdg{font-size:11px;font-weight:600;padding:1px 6px;border-radius:8px;background:var(--fill);color:var(--sec);"
+    "white-space:nowrap}.cdg.ok{background:var(--okb);color:var(--ok)}.cdg.bad{background:var(--badb);color:var(--bad)}"
+    ".cdg.warn{background:var(--warnb);color:var(--warn)}"
+    ".cds{font-size:13px;color:var(--sec);line-height:1.3;margin-top:1px;overflow-wrap:break-word}"
+    ".cdd{font-size:13px;line-height:1.3;margin-top:2px;overflow-wrap:break-word}"
+    ".cdv{font-size:15px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}"
+    ".cda{color:var(--sec);font-size:18px;flex:none;margin-left:2px}"
+    ".cdgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}"
+    ".cdgc{min-width:0;background:var(--fill);border-radius:12px;overflow:hidden}"
+    ".cdgi{height:88px;background:var(--fill);overflow:hidden}"
+    ".cdgi img{width:100%;height:100%;object-fit:cover;display:block}"
+    ".cdgb{padding:6px 8px 8px}.cdgb .cdn{font-size:13px}.cdgb .cds{font-size:11.5px}.cdgb .cdv{font-size:14px;"
+    "margin-top:2px}.cdgb .cdg{font-size:10px}"
+    ".cdc{overflow:hidden;touch-action:pan-y;position:relative}"
+    ".cdt2{display:flex;gap:8px;position:relative;left:0}"
+    ".cdc .cdgc{flex:0 0 78%;box-sizing:border-box}.cdc .cdgi{height:150px}"
+    ".cdc .cdgi img{object-fit:contain}"
+    ".cdnv{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:4px}"
+    ".cdnb{min-height:30px;min-width:36px;padding:0 10px;border-radius:8px;background:var(--fill);color:var(--fg);"
+    "font-size:17px;line-height:1}.cdnb.off{color:var(--sep)}"
+    ".cddot{display:flex;align-items:center;gap:5px}"
+    ".cddot i{width:6px;height:6px;border-radius:3px;background:var(--sep)}"
+    ".cddot i.on{background:var(--btn)}"
+)
+
+# A card's own button (row:<id> to the bot), registered first: it stops the tap there, so the card's link does not
+# open as well.
+ROW_BUTTON_CSS = (".lra{font:inherit;font-size:13px;font-weight:600;border:0;border-radius:8px;background:var(--fill);"
+                  "color:var(--acc);padding:5px 9px;min-height:30px;margin-top:6px;cursor:pointer}.lra:disabled{color:var(--sec)}")
+ROW_BUTTON_JS = ("document.addEventListener('click',function(ev){var t=ev.target&&ev.target.closest&&ev.target.closest('[data-r]');"
+                 "if(!t)return;ev.stopImmediatePropagation();ev.preventDefault();var TW=window.TelegramWidget;"
+                 "if(t.disabled||!TW||!TW.request)return;t.disabled=true;var l=t.textContent;t.textContent='\u2026';"
+                 "TW.request('row:'+t.getAttribute('data-r')).then(function(){t.textContent='\u2713 '+l},"
+                 "function(){t.disabled=false;t.textContent=l})},true);\n")
+CARD_CLICK_JS = (
+    "var TW=window.TelegramWidget;document.addEventListener('click',function(ev){var t=ev.target&&ev.target.closest&&"
+    "ev.target.closest('[data-u]');if(!t)return;var u=t.getAttribute('data-u');if(u&&TW&&TW.openLink)TW.openLink(u)});"
+)
+
+CAROUSEL_JS = (
+    "var TW=window.TelegramWidget,cdv=document.getElementById('cdc'),cdt=document.getElementById('cdt'),"
+    "cdp=document.getElementById('cdp'),cdnx=document.getElementById('cdnext'),cdd=document.getElementById('cdd');"
+    "var cdi=0,cdn=cdt?cdt.children.length:0,cddt=cdd?cdd.children:[],cdp0=null,cdm=0,cdsup=0;"
+    "function cdw(){return(cdv&&cdv.clientWidth)||260}"
+    "function cds(){return cdw()*0.78+8}"
+    "function cddr(x){if(cdt)cdt.style.left=Math.round(x)+'px'}"
+    "function cdgo(k){if(!cdn)return;cdi=Math.max(0,Math.min(cdn-1,k));cddr(-cdi*cds());"
+    "for(var j=0;j<cddt.length;j++)cddt[j].className=(j===cdi?'on':'');"
+    "if(cdp)cdp.className='cdnb'+(cdi===0?' off':'');if(cdnx)cdnx.className='cdnb'+(cdi===cdn-1?' off':'');}"
+    "if(cdv&&cdt){cdv.addEventListener('pointerdown',function(e){cdsup=0;"
+    "if(e.target&&e.target.closest&&e.target.closest('button'))return;"
+    "cdp0={id:e.pointerId,x:e.clientX,s:-cdi*cds(),t:Date.now()};cdm=0;"
+    "try{cdv.setPointerCapture(e.pointerId)}catch(_){}});"
+    "cdv.addEventListener('pointermove',function(e){if(!cdp0||e.pointerId!==cdp0.id)return;"
+    "var dx=e.clientX-cdp0.x;if(Math.abs(dx)>6)cdm=1;var x=cdp0.s+dx;"
+    "if(x>0)x=x/3;var mx=-(cdn-1)*cds();if(x<mx)x=mx+(x-mx)/3;cddr(x);});"
+    "cdv.addEventListener('pointerup',function(e){if(!cdp0||e.pointerId!==cdp0.id)return;"
+    "var dx=e.clientX-cdp0.x,s=cds(),fast=Math.abs(dx)>24&&Date.now()-cdp0.t<250;cdp0=null;"
+    "cdgo(dx<-s*0.25||(fast&&dx<0)?cdi+1:dx>s*0.25||(fast&&dx>0)?cdi-1:cdi);if(cdm)cdsup=1;});"
+    "cdv.addEventListener('pointercancel',function(){if(cdp0){cdp0=null;cdgo(cdi)}});}"
+    "if(cdp)cdp.addEventListener('click',function(){cdgo(cdi-1)});"
+    "if(cdnx)cdnx.addEventListener('click',function(){cdgo(cdi+1)});"
+    "document.addEventListener('pointerdown',function(){cdsup=0},true);"
+    "document.addEventListener('click',function(ev){"
+    "if(cdsup){cdsup=0;if(ev.stopPropagation)ev.stopPropagation();if(ev.preventDefault)ev.preventDefault();return;}"
+    "var t=ev.target&&ev.target.closest&&ev.target.closest('[data-u]');if(!t)return;var u=t.getAttribute('data-u');"
+    "if(u&&TW&&TW.openLink)TW.openLink(u);},true);"
+    "cdgo(0);"
+)
+
+
+def _card_tone(item) -> str:
+    tone = item.get("tone")
+    return tone if tone in ("ok", "bad", "warn") else ""
+
+
+def _card_badge(item) -> str:
+    badge = item.get("badge")
+    if not badge:
+        return ""
+    tone = _card_tone(item)
+    mark = TONE_MARK.get(tone, "") if tone in TONE_MARK else ""
+    return f"<span class=\"cdg {tone}\">{mark}{esc(badge)}</span>"
+
+
+def render_cards(data, words):
+    layout = data.get("layout") or "list"
+    grid = layout == "grid"
+    carousel = layout == "carousel"
+    items_html = []
+    has_url = False
+    for item in data["items"]:
+        url = ""
+        if item.get("url"):
+            url, _problem = links.widget_link(item["url"], item.get("open"))
+            url = url or ""
+        has_url = has_url or bool(url) or bool(item.get("action"))
+        ua = f" data-u=\"{esc(url)}\"" if url else ""
+        arrow = ("<span class=cda>" + ("\u2197" if item.get("open") in ("external", "app") else "\u203a") + "</span>") if url else ""
+        act = (f"<button type=button class=lra data-r=\"{esc(item['action']['id'])}\">{esc(item['action']['label'])}</button>"
+               if isinstance(item.get("action"), dict) and item["action"].get("id") else "")
+        badge = _card_badge(item)
+        title = f"<span class=cdn>{esc(item['title'])}</span>"
+        sub = f"<div class=cds>{esc(item['subtitle'])}</div>" if item.get("subtitle") else ""
+        detail = f"<div class=cdd>{esc(item['detail'])}</div>" if item.get("detail") else ""
+        value = (f"<div class=cdv>{esc(fmt_num(item['value'], item.get('unit') or ''))}</div>"
+                 if item.get("value") is not None else "")
+        if grid or carousel:
+            image = (f"<div class=cdgi>{img_tag(item['image'], (180, 150) if carousel else (120, 88))}</div>"
+                     if item.get("image") else "")
+            inner = f"<div class=cdgb><div class=cdt>{title}{badge}</div>{sub}{detail}{value}{act}</div>"
+            items_html.append(f"<div class=cdgc{ua}>{image}{inner}</div>")
+        else:
+            image = (f"<div class=cdim>{img_tag(item['image'], (56, 56))}</div>" if item.get("image") else "")
+            inner = f"<div class=cdt>{title}{badge}</div>{sub}{detail}{value}{act}"
+            items_html.append(f"<div class=cdi{ua}>{image}<div class=cdb>{inner}</div>{arrow}</div>")
+    if carousel:
+        dots = "".join("<i class=on></i>" if i == 0 else "<i></i>" for i in range(len(data["items"])))
+        nav = ("<div class=cdnv><button type=button class=\"cdnb\" id=cdp>&lsaquo;</button>"
+               f"<span class=cddot id=cdd>{dots}</span>"
+               "<button type=button class=\"cdnb\" id=cdnext>&rsaquo;</button></div>")
+        list_html = f"<div class=cdc id=cdc><div class=cdt2 id=cdt>{''.join(items_html)}</div></div>{nav}"
+    elif grid:
+        list_html = f"<div class=cdgrid>{''.join(items_html)}</div>"
+    else:
+        list_html = "".join(items_html)
+    body = header(data) + list_html + footer(data)
+    body, css, script = with_actions(body, CARDS_CSS + ROW_BUTTON_CSS, None, data, words)
+    row_js = ROW_BUTTON_JS if any(isinstance(i.get("action"), dict) for i in data["items"]) else ""
+    if carousel:
+        script = row_js + ((script + CAROUSEL_JS) if script else (CAROUSEL_JS + READY_SCRIPT))
+    elif has_url:
+        script = row_js + ((script + CARD_CLICK_JS) if script else (CARD_CLICK_JS + READY_SCRIPT))
+    return body, css, script
+
+
+def text_cards(data, words):
+    lines = [data.get("title") or "", data.get("subtitle") or ""]
+    for item in data["items"]:
+        bits = [item["title"]]
+        if item.get("subtitle"):
+            bits.append(item["subtitle"])
+        if item.get("detail"):
+            bits.append(item["detail"])
+        if item.get("value") is not None:
+            bits.append(fmt_num(item["value"], item.get("unit") or ""))
+        if item.get("badge"):
+            bits.append(item["badge"])
+        line = " — ".join(bits[:2]) + ("; " + "; ".join(bits[2:]) if len(bits) > 2 else "")
+        if item.get("url"):
+            line += f" ({item['url']})"
+        lines.append("- " + line)
+    lines.append(data.get("note") or "")
+    return "\n".join(x for x in lines if x)
+
+
+# MARK: calculator (live client-side sliders and toggles, computed outputs, optional chart)
+
+CALC_CSS = (
+    ".co .col{font-size:12px;color:var(--sec)}"
+    ".co .oh{display:block;font-size:26px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;"
+    "overflow-wrap:break-word}.co .oh.ok{color:var(--ok)}.co .oh.bad{color:var(--bad)}"
+    ".co .com{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 6px}"
+    ".co .comi{min-width:0}.co .om{display:block;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;"
+    "overflow-wrap:break-word}.co .om.ok{color:var(--ok)}.co .om.bad{color:var(--bad)}"
+    ".csr{margin:8px 0 2px}.csh{display:flex;justify-content:space-between;gap:10px;align-items:baseline;"
+    "font-size:14px;font-weight:600}.csv{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}"
+    ".cst{position:relative;height:24px;margin:1px 12px 0;touch-action:pan-y}"
+    ".csl{position:absolute;left:0;right:0;top:9px;height:6px;border-radius:3px;background:var(--fill)}"
+    ".csf{position:absolute;left:0;top:9px;height:6px;border-radius:3px;background:var(--acc)}"
+    ".csk{position:absolute;top:2px;width:20px;height:20px;margin-left:-10px;border-radius:10px;background:#fff;"
+    "border:2px solid var(--acc);box-sizing:border-box;box-shadow:0 1px 3px rgba(0,0,0,.25)}"
+    ".ctg{display:flex;align-items:center;gap:9px;width:100%;margin:6px 0 0;padding:5px 0;background:none;"
+    "border:0;color:var(--fg);font:inherit;text-align:left;min-height:32px}"
+    ".ctg .ctk{width:36px;height:22px;flex:none;border-radius:11px;background:var(--fill);position:relative;"
+    "box-sizing:border-box;border:1px solid var(--sep)}"
+    ".ctg .ctk i{position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:8px;background:var(--hint);"
+    "color:var(--btnt);font:700 11px/16px system-ui,sans-serif;text-align:center;font-style:normal}"
+    ".ctg.on .ctk{background:var(--btn);border-color:var(--btn)}.ctg.on .ctk i{left:16px;background:#fff;color:var(--btn)}"
+    ".ctg span{font-size:14px;overflow-wrap:break-word;min-width:0}"
+    ".ccb{margin:6px 0 2px}.ccb svg{display:block;width:100%;max-width:360px;height:auto}"
+    ".ccb .clg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--sec);margin-top:2px}"
+    ".ccb .clg svg{display:inline-block;width:16px;height:6px;vertical-align:middle;margin-right:5px}"
+    ".cgl{stroke:var(--sep);stroke-width:1}.cax{fill:var(--sec);font-size:10px}"
+    ".cs0{stroke:var(--acc)}.cs1{stroke:var(--hint);stroke-dasharray:4 3}"
+    ".ca0{fill:var(--acc);opacity:.14}.ca1{fill:var(--hint);opacity:.10}.cb0{fill:var(--acc)}.cb1{fill:var(--hint)}"
+    ".cd0{fill:var(--acc)}.cd1{fill:var(--hint)}"
+    ".crst{width:100%;margin-top:8px;background:var(--fill);color:var(--fg)}"
+)
+
+CALC_JS = r"""var TW=window.TelegramWidget,W=__WORDS__,D=__DATA__,doc=document,I=D.inputs||[],G=D.toggles||[],ii=[],ti=[],V={},B={},rf={};
+for(var z=0;z<I.length;z++){ii.push(I[z].id);V[I[z].id]=I[z].value}
+for(z=0;z<G.length;z++){ti.push(G[z].id);B[G[z].id]=!!G[z].value}
+var LI=D.let||{},li=Object.keys(LI),an=ii.concat(ti),ln=an.concat(li);
+var FK=['min','max','abs','round','floor','ceil','pow','sqrt','log','exp'],FV=[function(){return Math.min.apply(null,arguments)},function(){return Math.max.apply(null,arguments)},Math.abs,function(x,n){var p=Math.pow(10,Math.round(Number(n)||0));return Math.round(x*p)/p},Math.floor,Math.ceil,Math.pow,Math.sqrt,Math.log,Math.exp];
+function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function mk(x,n,e){var b=String(x).replace(/\^/g,'**');try{return Function.apply(null,n.concat(FK,e||[],'return ('+b+')'))}catch(x2){return function(){return NaN}}}
+function ev(fn,a,e){try{var g=a.slice();g.push.apply(g,FV);if(e!==undefined)g.push(e);var r=fn.apply(null,g);return typeof r=='number'?r:NaN}catch(x3){return NaN}}
+var of=(D.outputs||[]).map(function(o){return mk(o.expr,ln)}),lf=li.map(function(k){return mk(LI[k],ln)}),cf=(D.chart&&D.chart.series)?D.chart.series.map(function(s){return mk(s.expr,ln,[(D.chart.kind||'line')=='bar'?'i':'n'])}):[];
+function fmt(x,f,u){if(typeof x!='number'||!isFinite(x))return '\u2014';var g=x<0;x=Math.abs(x);var s=x.toFixed(f=='int'?0:2).split('.');var p=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0');var q=s[1]?s[1].replace(/0+$/,''):'';s=q?p+','+q:p;if(g)s='\u2212'+s;if(u)s+=(u=='%'||u=='\u00b0'?u:'\u00a0'+u);return s}
+function af(x,u){var a=Math.abs(x),s;if(a>=1e9)s=Math.round(x/1e8)/10;else if(a>=1e6)s=Math.round(x/1e6*100)/100;if(a>=1e6)s=String(s).replace('.',',')+' '+(a>=1e9?W.billion:W.million);else if(a>=1e4)s=Math.round(x/1e3)+' '+W.thousand;else s=(Math.round(x*100)/100).toString().replace('.',',');if(u&&a<1e4)s+=(u=='%'?'':' ')+u;return s}
+function vv(){var a=[],l=[],k,q;for(k=0;k<ii.length;k++)a.push(V[ii[k]]);for(k=0;k<ti.length;k++)a.push(B[ti[k]]);for(k=0;k<lf.length;k++){q=a.concat(l);while(q.length<ln.length)q.push(0);l.push(ev(lf[k],q))}return a.concat(l)}
+function outs(){var x=vv(),h='';for(var k=0;k<D.outputs.length;k++){var o=D.outputs[k],v=ev(of[k],x),t=fmt(v,o.format||'number',o.unit||'');if(o.signed&&v>0)t='+'+t;var c=o.tone=='ok'?' ok':(o.tone=='bad'?' bad':'');if(k==0)h+='<div><span class=col>'+esc(o.label)+'</span><b class="oh'+c+'">'+esc(t)+'</b></div>';else{if(k==1)h+='<div class=com>';h+='<div class=comi><span class=col>'+esc(o.label)+'</span><b class="om'+c+'">'+esc(t)+'</b></div>';if(k==D.outputs.length-1)h+='</div>'}}doc.getElementById('co').innerHTML=h}
+function chart(){var box=doc.getElementById('cb'),c=D.chart;if(!c||!c.series){box.innerHTML='';return}
+var x=vv(),cv=[],lb=[],k,j,v;
+if((c.kind||'line')=='bar'){var N=c.labels.length;lb=c.labels;for(k=0;k<cf.length;k++){cv.push([]);for(j=0;j<N;j++)cv[k].push(ev(cf[k],x,j))}}
+else{var xv=Number(V[c.x]),N2=Math.max(1,Math.min(48,Math.round(isFinite(xv)?xv:1)));for(k=0;k<cf.length;k++){cv.push([]);for(j=0;j<=N2;j++)cv[k].push(ev(cf[k],x,j))}lb=['0',''+Math.round(N2/2),''+N2]}
+var all=[];for(k=0;k<cv.length;k++)for(j=0;j<cv[k].length;j++)if(isFinite(cv[k][j]))all.push(cv[k][j]);if(!all.length){box.innerHTML='';return}
+var lo=Math.min.apply(null,all),hi=Math.max.apply(null,all);if(lo>0&&lo<(hi-lo)*.5)lo=0;if(hi<0&&hi>(lo-hi)*.5)hi=0;if(hi==lo){hi++;lo--}
+var w=320,h=128,L=40,R=8,T=8,Bt=18;
+function X(j2){return L+j2*(w-L-R)/Math.max(lb.length-1,1)}
+function Y(y){return T+(hi-y)/(hi-lo)*(h-T-Bt)}
+var s='<svg viewBox="0 0 '+w+' '+h+'">';
+for(j=0;j<=2;j++){var tv=lo+(hi-lo)*j/2,ty=Y(tv);s+='<line class=cgl x1='+L+' x2='+(w-R)+' y1="'+ty.toFixed(1)+'" y2="'+ty.toFixed(1)+'"/><text class=cax x="'+(L-5)+'" y="'+(ty+3.5).toFixed(1)+'" text-anchor=end>'+esc(af(tv,c.unit||''))+'</text>'}
+if((c.kind||'line')=='bar'){for(j=0;j<lb.length;j++)s+='<text class=cax x="'+X(j).toFixed(1)+'" y="'+(h-4)+'" text-anchor=middle>'+(lb.length>6&&j%2?'':esc(lb[j]))+'</text>'}
+else{for(j=0;j<lb.length;j++)s+='<text class=cax x="'+(j==0?L:j==lb.length-1?w-R:X(j)).toFixed(1)+'" y="'+(h-4)+'" text-anchor="'+(j==0?'start':j==lb.length-1?'end':'middle')+'">'+esc(lb[j])+'</text>'}
+for(k=0;k<cv.length;k++){var a=cv[k];if((c.kind||'line')=='bar'){var bw=Math.max(6,(w-L-R)/a.length*.55),y0=Y(0);for(j=0;j<a.length;j++){if(!isFinite(a[j]))continue;var y1=Y(a[j]);s+='<rect class=cb'+k+' x="'+(X(j)-bw/2).toFixed(1)+'" y="'+Math.min(y0,y1).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.abs(y1-y0).toFixed(1)+'" rx=2/>'}}
+else{var pts=[],last=null;for(j=0;j<a.length;j++){if(!isFinite(a[j]))continue;var px=X(j),py=Y(a[j]);pts.push(px.toFixed(1)+','+py.toFixed(1));last=[px,py]}
+if(pts.length){if(c.series[k].area&&pts.length>1)s+='<polygon class=ca'+k+' points="'+X(0).toFixed(1)+','+Y(0).toFixed(1)+' '+pts.join(' ')+' '+X(a.length-1).toFixed(1)+','+Y(0).toFixed(1)+'"/>';s+='<polyline class=cs'+k+' points="'+pts.join(' ')+'" fill=none stroke-width=2.2 stroke-linejoin=round stroke-linecap=round/>';if(last)s+='<circle class=cd'+k+' cx="'+last[0].toFixed(1)+'" cy="'+last[1].toFixed(1)+'" r=2.6/>'}}}
+s+='</svg>';var lg='';if(c.series.length>1){lg='<div class=clg>';for(k=0;k<c.series.length;k++)lg+='<span><svg viewBox="0 0 16 6"><line class=cs'+k+' x1=0 x2=16 y1=3 y2=3 stroke-width=3 /></svg>'+esc(c.series[k].label||('#'+(k+1)))+'</span>';lg+='</div>'}
+box.innerHTML=s+lg}
+function ref(){for(var k=0;k<I.length;k++){var p=I[k],el=doc.getElementById('iv-'+p.id);if(el)el.textContent=fmt(V[p.id],p.format||'number',p.unit||'');var tr=doc.getElementById('tr-'+p.id);if(tr){var w=rf[p.id]||(rf[p.id]=tr.clientWidth),f=Math.max(0,Math.min(1,(V[p.id]-p.min)/(p.max-p.min))),px=10+f*Math.max(w-20,0);doc.getElementById('kn-'+p.id).style.left=px.toFixed(1)+'px';doc.getElementById('fl-'+p.id).style.width=px.toFixed(1)+'px'}}
+for(k=0;k<G.length;k++){var b=doc.getElementById('tg-'+G[k].id),on=!!B[G[k].id];if(b){b.className=on?'ctg on':'ctg';var q=b.querySelector('.ctk i');if(q)q.textContent=on?'\u2713':''}}}
+function up(){outs();ref();chart()}
+(function(){var k,h='';for(k=0;k<I.length;k++){var p=I[k];h+='<div class=csr><div class=csh><span>'+esc(p.label)+'</span><b class=csv id=iv-'+esc(p.id)+'></b></div><div class=cst id=tr-'+esc(p.id)+'><div class=csl></div><div class=csf id=fl-'+esc(p.id)+'></div><div class=csk id=kn-'+esc(p.id)+'></div></div></div>'}
+doc.getElementById('ins').innerHTML=h;h='';for(k=0;k<G.length;k++){var q=G[k];h+='<button type=button class=ctg id=tg-'+esc(q.id)+'><span class=ctk><i></i></span><span>'+esc(q.label)+'</span></button>'}
+doc.getElementById('tgs').innerHTML=h;
+for(k=0;k<I.length;k++){(function(p){var t=doc.getElementById('tr-'+p.id),dr=0,sv=0,st=Number(p.step)||((p.max-p.min)/100)||1;
+function fx(cx){var r=t.getBoundingClientRect(),w=rf[p.id]||(rf[p.id]=t.clientWidth),f=Math.max(0,Math.min(1,(cx-r.left-10)/Math.max(w-20,1))),q=p.min+f*(p.max-p.min);q=Math.round((q-p.min)/st)*st+p.min;return Math.max(p.min,Math.min(p.max,q))}
+t.addEventListener('pointerdown',function(e){dr=1;sv=V[p.id];try{t.setPointerCapture(e.pointerId)}catch(x){}V[p.id]=fx(e.clientX);up()});
+t.addEventListener('pointermove',function(e){if(dr){V[p.id]=fx(e.clientX);up()}});
+function en(ok){if(!dr)return;dr=0;if(!ok)V[p.id]=sv;up()}
+t.addEventListener('pointerup',function(){en(1)});t.addEventListener('pointercancel',function(){en(0)})})(I[k])}
+for(k=0;k<G.length;k++){(function(q){doc.getElementById('tg-'+q.id).addEventListener('click',function(){B[q.id]=!B[q.id];up()})})(G[k])}
+var rb=doc.getElementById('crst');if(rb)rb.addEventListener('click',function(){for(var j=0;j<I.length;j++)V[I[j].id]=I[j].value;for(j=0;j<G.length;j++)B[G[j].id]=!!G[j].value;up()});
+})();
+up();TW&&TW.ready()"""
+
+
+def render_calculator(data, words):
+    body = (header(data) + "<div class=co id=co></div><div class=ccb id=cb></div><div id=ins></div><div id=tgs></div>"
+            + f"<button type=button class=crst id=crst>{esc(words['reset'])}</button>" + footer(data))
+    body, css, acts = with_actions(body, CALC_CSS, None, data, words)
+    js = fill(CALC_JS, {"WORDS": js_json(words), "DATA": js_json(data)})
+    if acts:
+        js = js + "\n" + acts
+    return body, css, js
+
+
+def text_calculator(data, words):
+    lines = [data["title"]] if data.get("title") else []
+    for x in data.get("inputs") or []:
+        lines.append(f"{x['label']}: {fmt_num(x['value'], x.get('unit') or '')} ({x['min']}..{x['max']})")
+    for x in data.get("toggles") or []:
+        lines.append(f"{x['label']}: {'yes' if x.get('value') else 'no'}")
+    for x in data.get("outputs") or []:
+        lines.append(f"{x['label']}: {x['expr']}")
+    lines.append(data.get("note") or "")
+    return "\n".join(x for x in lines if x)
 
 
 # MARK: code

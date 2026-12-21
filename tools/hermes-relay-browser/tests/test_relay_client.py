@@ -309,6 +309,19 @@ class BrowserCallLineTests(unittest.TestCase):
         self.assertNotIn("client_browser_eval", line)
         self.assertIn("read client_browser_open's rules once", line)
 
+    def test_the_hint_keeps_the_genui_guide_and_the_new_templates_are_in_the_tool(self):
+        # rc-4: when a card is right stays with the GenUI guide (genui_hints.guide(), generated from genui-principles);
+        # cards and calculator are templates the tool lists, not a «widget by default» line beside every turn.
+        from relay_browser import genui_hints
+        line = R.hint()
+        self.assertIn(genui_hints.guide(), line)
+        self.assertNotIn("by default", R.RELAY_HINT)
+        self.assertFalse(hasattr(widget_templates, "widget_call_line"))
+        description = widget_templates.SCHEMAS["relay_widget_template"]["description"]
+        for name in ("cards", "calculator"):
+            self.assertIn(name + ":", description)
+            self.assertIn(name, widget_templates.SCHEMAS["relay_widget_template"]["parameters"]["properties"]["name"]["enum"])
+
     def test_every_listed_tool_is_registered_with_those_arguments(self):
         import relay_browser
         for name, schema in relay_browser.SCHEMAS.items():

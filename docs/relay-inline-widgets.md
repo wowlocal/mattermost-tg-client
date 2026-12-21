@@ -9,7 +9,7 @@ A bot explaining something visually should not write widget HTML each time. Tele
 and a gate. Here the templates produce ordinary Telegram-format chat widgets (`docs/relay-telegram-widgets.md`), so
 they render natively in Relay's bubble (twidget), in real Telegram, and in the Mac preview.
 
-Since plugin 0.31.0 the set is 21: the GenUI cards (receipt, confirm, error, status, list, compare, quick replies,
+Since plugin 0.31.0 the set is 21 (23 since 0.34.0: `cards` and `calculator`, §10): the GenUI cards (receipt, confirm, error, status, list, compare, quick replies,
 proactive, screen offer), one design system and a guide from genui-principles beside every Relay turn: §8.
 
 ## 1. The set (12)
@@ -28,6 +28,8 @@ proactive, screen offer), one design system and a guide from genui-principles be
 | `annotated` | an image with numbered callouts, or a wireframe whose blocks carry notes | |
 | `choice` | 2-5 buttons that answer the bot, or a poll with live counts | yes |
 | `code` | ≤ 28 highlighted lines with real line numbers | |
+| `cards` | items with photos: title, facts, price, badge, http(s) link per item; list or grid; images are fetched, shrunk and embedded by the tool | |
+| `calculator` | live sliders (1-5) and toggles (0-2), named `let` formulas, computed outputs (1-3) and an optional line/bar chart; recomputes in the bubble with no model round trip | |
 
 Any template but `choice` may carry up to two **action buttons** (`actions`, Telegram's `show_review` idea): a tap
 comes to the bot as `act:<id>` and the card shows what was tapped.
@@ -638,3 +640,155 @@ tool descriptions say the same (the `details` link schema, `relay_widget_post`'s
 - iOS: `LinkOpenTests` in RelayAppsCoreTests (`mbp-test relayappscore`).
 - QA: `tools/relay_qa/scenarios/widgets/` (`link_opens_in_app`, `link_open_external`, `hub_tile_link_in_app`) on the
   `links-ios` lane, `scenarios/android/widget_links.py` on `links-android`.
+
+## 10. Photo cards, calculator, fast images (Vladimir Anisimov, 2026-12-21; rc-4: plugin 0.34.0)
+
+**rc-4 integration (relay/rc-4-vlad):** the templates, the image fetching and the custom-HTML images are taken; the
+always-on «widget by default» guidance below is not: when a card is right stays with the GenUI guide (§8, generated
+from genui-principles), whose eval this change does not move. Image URLs are https only and go through the SSRF guard
+(§10.1). The text below is Vladimir's, as measured on his branch.
+
+Owner's request: the bot rarely uses UI unless asked ("вставь картинки плиз"); image widgets like the Ozon product
+cards take minutes; users want more useful interactive widgets at ChatGPT's level (a live deposit calculator). Work
+on branch `relay/chat-ui-proactive` (from `relay/agent-phone`), plugin 0.32.0, skill 0.13.0.
+
+What was wrong:
+
+- The only always-present widget line (`relay_client.RELAY_HINT`) named `table / chart / steps` only; the fuller
+  template guidance (`widget_templates.SHOW_HINT`) was added only when the turn matched `SHOW_RE` ("show me",
+  "compare", "посчитай"…). In the lab profile (only relay toolsets, plugin tools deferred) the skill was not
+  loadable, and `relay_widget_template`'s deferred catalog line was clipped at 80 characters, so a normal question
+  never saw the template set or its arguments; the model had to `tool_describe` a 17 KB description first.
+- Image cards had no template: the bot wrote custom HTML in `relay_widget_post`, fetching product images via
+  `client_browser_eval` as base64 and emitting them as LLM tokens. Measured on the lab bot (deepseek-v4.1-flash,
+  `127.0.0.1:8895/catalog.html`, "покажи товары карточками с фото прямо в чате"): **196 s, 16 API calls, 18 766
+  output tokens, 9 evals, 2 widgets posted** (the first clipped, then reposted compact). The proactive prompt
+  ("подскажи, какой тепловизор взять…") answered with text only.
+- `relay_widget_post` accepted only data: images; profile 1 forbids remote images, so the model had to inline every
+  byte itself.
+
+What changed:
+
+- **Always-on guidance.** `relay_client.RELAY_HINT` now says to answer with a widget by default for options,
+  products, numbers, steps, changes or calculations (not only when asked). `relay_client.hint()` appends
+  `widget_call_line()` (template names + exact arguments for `relay_widget_template` / `relay_widget_post` /
+  `relay_widget_state`, and "call relay_widget_templates(name) first for the exact schema") beside the existing
+  browser call line. `TEMPLATE_GUIDANCE`, `SHOW_HINT` and the deferred catalog's first sentence
+  (`Relay does not render markdown tables: post a widget (table, cards, calculator).`, 79 chars) say the same.
+  Every human Mattermost turn gets the hint (verified in Hermes `state.db` `api_content`; subagents and other
+  platforms still skip it).
+- **`cards`** (1-6 items, list or grid): `title`, optional `subtitle`/`detail`/`image`/`value`/`unit`/`badge`/`tone`/
+  `url`; tapping a card opens its link through `TW.openLink`. The image field accepts `http(s)` URLs and workspace
+  files — `_resolve_images` fetches them in parallel and embeds JPEG data URIs within the 32 KB widget budget
+  (cards use max width 200 px, min budget 1.5 KB/image), so the model never writes base64. The 600 px height gate
+  stays (`_fit_count` names how many items fit).
+- **`calculator`**: client-side live controls allowed by profile 1 (custom div sliders with pointer events and
+  `touch-action: pan-y`, toggle buttons, reset), 1-5 inputs, 0-2 toggles, optional named `let` expressions
+  (evaluated in dependency order — written in any order), 1-3 outputs and an optional line/bar chart. Expressions
+  are validated by a server-side parser (numbers, input/toggle/let names, `+ - * / % ^`, comparisons, ternary,
+  `min max abs round floor ceil pow sqrt log exp`) and compiled to `Function` in the widget, where the helper
+  functions are passed as parameters (the global-scope Function constructor cannot see widget helpers otherwise).
+  No model round trip when the user drags: values, outputs and the chart recompute in the bubble. The example is a
+  generic deposit calculator; loan/credit inputs work the same (lab: "Рассчитай ежемесячный платёж по кредиту…"
+  produced a calculator with rate/term sliders).
+- **Custom HTML images.** `widgets.resolve_html_images()` scans `<img src="…">` in `relay_widget_post` HTML; any
+  `http(s)` or workspace-path src is fetched, shrunk and replaced by a data URI before the precheck (with the same
+  32 KB budget split across images and named errors when an image cannot be fetched). `TG_WIDGET_GUIDANCE` says
+  so; base64 in the model's call is no longer needed.
+- **Horizontal swipe (follow-up from the lab chat):** `overflow-x:auto` does not pan in the native widget runtime.
+  With the default `touch-action:auto` a horizontal drag on a widget goes to the chat (swipe-to-reply opens the
+  post's thread); with `touch-action: pan-y` the widget receives the pointer events (no `pointercancel`) but
+  `scrollLeft` stays 0. Moving the track's `left` from `pointerdown`/`pointermove`/`pointerup` does work. Added
+  `cards` `layout: "carousel"`: 78%-wide cards, a `touch-action: pan-y` viewport, pointer drag with snap, prev/next
+  buttons and dots, `object-fit: contain` so tall photos are not cropped, and card-link clicks suppressed after a
+  drag. `TG_WIDGET_GUIDANCE`, `SKILL.md` and `references/inline-widgets.md` now state the rule (no `overflow-x:auto`;
+  use `cards` carousel or a `pan-y` track moved with `left`); verified on the emulator (swipe and arrow taps) and
+  the iPhone timeline widget was rebuilt with it. Plugin 0.33.0 / skill 0.14.0.
+- **Why the next prompt (Samsung) broke again, and the hint fix:** the widget tools are deferred, so the model only
+  sees the short turn hints, not `relay_widget_post`'s full description or the template schema until it asks for
+  one; the lab profile also does not load the skill. The first fix added the carousel and the `overflow-x:auto` rule
+  only to the tool descriptions/skill, so the model copied its earlier hand-written HTML carousel. Added the rule to
+  the always-in-context `SHOW_HINT` and `widget_call_line()` (`cards` carousel for photo sequences/timelines, never
+  `overflow-x:auto`; custom horizontal track needs `touch-action: pan-y` + JS `left`). Re-ran the same Samsung prompt:
+  the agent called `relay_widget_templates` then `relay_widget_template`, posting a working 6-card carousel in 30.9 s
+  (previously 61.3 s, custom HTML with `overflow-x:auto`); swiped it on the emulator. Plugin 0.34.0.
+- **Client security unchanged:** templates still produce profile-1 HTML (no form controls, no network, theme
+  variables only, 32 KB max, 1024-byte state); `calculator` uses the `Function` constructor the widget-sandbox
+  profile already allows (conformance `js.eval`).
+
+Measured on the same lab bot (deepseek-v4.1-flash-1214-abliterated, emulator `relay-local`, plugin 0.32.0):
+
+| Scenario | Before | After |
+| --- | --- | --- |
+| proactive question about the catalogue (no "show" word) | text only, 40 s (qwen; no widget) | `cards` widget posted, 52 s (first attempt had a missing `data` arg and retried) |
+| "покажи товары карточками с фото прямо в чате" | 196 s, 16 calls, 18 766 out tokens, 9 evals, 2 widgets | **35.5 s, 6 calls, 1 552 out tokens, 1 eval (image URLs), 1 `cards` widget with 5 photos (15 KB HTML)** |
+| deposit question (no "покажи"/"посчитай" words) | — | `calculator` with sliders, toggle, live totals and growth chart |
+| interaction on the emulator | — | rate slider drag 13% → 23% changes 1 138 032,48 → 1 255 863,77 ₽ and the chart axis; toggle off → 1 230 000 ₽ / 23%; reset returns to the initial values |
+| "Спасибо, это всё!" | — | text only, 7.7 s, no widget |
+| hotel question (no "show" word, another domain) | — | `cards` widget (4 items, budget filter), 36.8 s |
+| loan question ("Рассчитай ежемесячный платёж…") | — | `calculator` with rate/term sliders, 55 s after two caption/schema retries |
+
+Tests (Hermes plugin, `python3 -m unittest discover -s tests`): 646 tests, 15 skipped; new
+`CardsAndCalculatorTests`, `HtmlImageTests`, `CalculatorRuntimeTests` (runs the generated calculator script in
+Node: outputs 10 511,62 / +511,62 and a chart), `CarouselRuntimeTests` (swipe moves the track to -242 px, dots
+follow, a click right after a drag opens no link, a tap opens it, prev returns to 0) and hint tests. The calculator template's script is larger than real
+Telegram's 4 KB zlib limit (Relay draws it and precheck warns; the examples of all other templates stay within
+4 KB). The lab profile has only relay toolsets, so the skill file was not in context there; the fixes live in the
+plugin hints, which reach every turn, and in the skill for profiles that load it (skill 0.13.0). A phone snapshot in
+the lab reports `no_browser`/`renderer_missing` (Playwright/mac renderer not installed); the widgets were verified
+visually on the emulator instead.
+
+### 10.1 rc-4 review: what was changed on integration
+
+- **SSRF in the image fetch (fixed).** The plugin fetches every image URL the model writes (template `image` fields
+  and `<img src>` in `relay_widget_post`), so the model, or a page it read, chose the address. Vladimir's branch
+  widened it to `http://` (his test fetched `http://127.0.0.1:8895/a.png`) and the fetch followed redirects with
+  `urllib`. Now everything goes through `relay_browser/safe_fetch.py`: https only, no credentials in the URL, the host
+  is resolved and every address must be public (loopback, private, link-local with 169.254.169.254, CGNAT,
+  multicast, reserved, IPv4 inside IPv6 refused), the connection goes to the checked address with TLS verifying the
+  name (no DNS rebinding), redirects are followed by hand (at most 3, each hop checked the same way), at most 8 MB
+  (Content-Length first, then the stream), 15 s in all and 8 s per wait, no environment proxies. Tests:
+  `tests/test_safe_fetch.py`; checked live (a Wikimedia PNG fetched; `localtest.me`, `127.0.0.1.nip.io` refused).
+- **«Widget by default» left out.** The `RELAY_HINT` line, `widget_call_line()` beside every turn, the proactive
+  `TEMPLATE_GUIDANCE`/`SHOW_HINT` text and the new catalog sentence are not taken: when a card is right is the GenUI
+  guide's (§8, from genui-principles, measured by `tools/relay-genui-eval`). Since the guide, the moment hints and
+  the catalog line are unchanged, the eval's inputs are unchanged and it was not rerun. `cards` and `calculator`
+  reach the model through the template tool's description and catalogue (every template is listed there), the
+  skill and `references/inline-widgets.md`. The carousel / no-`overflow-x:auto` rule is in `relay_widget_post`'s own
+  description, not in the turn hints (the paragraph above about `SHOW_HINT` and `widget_call_line()` describes
+  Vladimir's branch).
+- **Design system.** The cards and calculator CSS use `--sec` for secondary text and `--sep` for a disabled arrow, not
+  the theme hint colour (GENU-019: contrast in dark); `tests/test_genui.py` checks every template.
+
+
+## 11. Rows that open links, grouped and paged (rc-4, 2026-12-21)
+
+Owner, about the stamps thread with Vitalik (0.29.6): «меня смущает … что агент вывел все списком и не использовал
+возможности genui чтобы изобразить чуть более богато». He asked where to get stamps for the passport and then for 2GIS
+routes; the bot sent three markdown messages with 99, 49 and 9 numbered route links and one `list` card (5 rows,
+«Ещё 6»), posted twice.
+
+**Why it chose text** (the session in the default profile's state.db, read only): its own reasoning at the 2GIS turn was
+«A card? data-lookup → list max 8 items. Links in card values maybe not clickable. Text with markdown link…». So:
+1. `list` rows could not carry a link or an action: markdown was the only way to keep 99 routes clickable;
+2. a list drew at most 8 rows and turned the rest into a static «Ещё N» (the model had sent 11 rows and saw 5 + «Ещё 6»);
+3. the guide said nothing about records with links or places, so the model weighed only those two limits;
+4. the deferred-tool cost was small here (one `tool_search` + `tool_describe` before the first card).
+The card was posted twice because the model tried to change the posted list in place (`post_id`, refused `not_live`)
+and then posted the same card again.
+
+**What changed** (generic, no special case):
+- `list` rows: `link {url, open}` (the row opens it; the open modes of §9; › or ↗ at its end), `detail` (a second
+  small line: hours), `group` (section headers), `action {id, label}` (a small button; the tap comes back as
+  `row:<id>`, with the card-tap guidance); up to 60 rows, paged inside the card: a page fits the bubble and «Ещё N»
+  shows the next (no hidden rows); `compare` options and `cards` items take the same link/open and action.
+- The guide (Relay mechanics, regenerated from genui-principles 81ceac0, budget 2150 bytes): records with links or
+  places → one list, all rows, a link per row, groups, it pages itself; text only for 1-3 or when asked.
+- A card identical to one posted in the same place within 10 minutes is not posted again; `not_live` says the card is
+  already in the chat.
+
+**Checked**: the real model on relaybrowser, «где брать печатки пашпарта вандроўніка в Минске, дай ссылки на маршрут
+в 2ГИС» → one `list` with 59 rows, 59 route links (open: app), 8 groups and a one-line reply (369 s, mostly research);
+replayed into the lanes (`widgets/rc4-row-links`, `android/rc4-row-links`): grouped rows with ↗, «Ещё 52» pages inside
+the card, a row's tap asks «Open this link?» with the 2GIS route; iOS and Android, light and dark. GenUI eval subset
+(data-lookup, discover and their text neighbours, 10 cases): flow 10/10, widget hit 8/8, over-widget 0/2.

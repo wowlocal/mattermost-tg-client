@@ -152,8 +152,9 @@ func (p *Plugin) rememberGrants(user string, grants map[string]routeEval) {
 	_, _ = p.API.KVSetWithOptions(cloudAllowedKey(user), value, model.PluginKVSetOptions{})
 }
 
-// botGrant: the bot's stored eval grant, only while the bot may start tasks (nil otherwise).
-func (p *Plugin) botGrant(user, bot string) *routeEval {
+// botGrant: the bot's stored eval grant, only while the bot may start tasks (nil otherwise). Its trusted flag (Always
+// Allow) stands only on a site EvalAllowedSites allows: the server's allowlist stays the boundary.
+func (p *Plugin) botGrant(user, bot, site, pageURL string) *routeEval {
 	a := p.readAllowed(user)
 	g, ok := a.Grants[bot]
 	if !ok {
@@ -161,7 +162,8 @@ func (p *Plugin) botGrant(user, bot string) *routeEval {
 	}
 	for _, b := range a.Bots {
 		if b == bot {
-			return &routeEval{Trusted: g.Trusted, Origins: append([]string{}, g.Origins...)}
+			trusted := g.Trusted && evalSiteAllowed(parseSites(p.config().EvalAllowedSites), site, pageURL)
+			return &routeEval{Trusted: trusted, Origins: append([]string{}, g.Origins...)}
 		}
 	}
 	return nil
@@ -240,6 +242,11 @@ func (p *Plugin) handleCloudAllowedBots(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the lists could not be stored")
 		return
+	}
+	// The phone allows these bots again (a consent answer, Always Allow): their ask-next marks (a Stop in the cloud)
+	// are settled.
+	if in.Bots != nil {
+		p.clearAskNext(actor, cleanAllowedBots(*in.Bots))
 	}
 	p.storePhoneReport(actor, in.DeviceID, in.Pages, in.VisibleSites, in.Features)
 	if len(in.Grants) > 0 {

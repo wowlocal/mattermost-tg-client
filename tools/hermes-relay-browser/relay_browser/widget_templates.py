@@ -22,17 +22,18 @@ from __future__ import annotations
 import base64
 import copy
 import difflib
+import hashlib
 import io
 import json
 import threading
 import math
 import re
 import time
-import urllib.request
 from pathlib import Path
 
 from . import _schema
 from . import links
+from . import safe_fetch
 from . import widget_template_html as H
 
 TOOLSET = "relay_widgets"
@@ -40,7 +41,8 @@ MAX_HTML_BYTES = 32 * 1024
 MAX_STATE_BYTES = 1024
 MAX_HEIGHT_PX = 600
 IMAGE_MAX_WIDTH = 640
-MIN_IMAGE_BYTES = 6 * 1024
+CARDS_IMAGE_MAX_WIDTH = 200
+MIN_IMAGE_BYTES = 1536
 
 # MARK: schema helpers (a small subset of JSON Schema, validated here: no dependency)
 
@@ -95,8 +97,39 @@ ACTIONS = ARR(OBJ({"id": ID, "label": S(24), "after": S(40, description="shown i
                   ["id", "label"]), 0, 2,
               description="up to 2 buttons under the widget (the first is the main one): a tap comes to you in this "
                           "chat as act:<id> and the buttons show what was tapped")
-IMAGE = S(4_000_000, description="an image: a data: URI (PNG/JPEG/GIF/WebP), an https URL (fetched now), or a file "
+IMAGE = S(4_000_000, description="an image: a data: URI (PNG/JPEG/GIF/WebP), an https URL of a public site (fetched now), or a file "
                                  "path relative to $HERMES_HOME/relay_widgets/; shrunk to fit the widget")
+def _req(schema: dict) -> dict:
+    return dict(schema, _required=True)
+CARD = OBJ({"title": _req(S(60)), "subtitle": S(80), "detail": S(120, description="a short line under the subtitle"),
+            "image": IMAGE, "value": VALUE, "unit": S(8, description="a unit for value, e.g. ₽ or a year"),
+            "badge": S(24, description="a short tag, e.g. 'Best value' or '-15%'"), "tone": ENUM(["ok", "warn", "bad", "neutral"]),
+            "url": S(256, description="https link opened when the card is tapped (a route, the item's page)"),
+            "open": ENUM(list(links.OPEN_MODES), description=links.OPEN_DESCRIPTION),
+            "action": OBJ({"id": ID, "label": S(16)}, ["id", "label"],
+                          description="a small button on the card: the tap comes to you as row:<id>")}, ["title"])
+CARD_LAYOUT = ENUM(["list", "grid", "carousel"], description="list (default): thumbnail left, facts right; grid: two "
+                                                       "columns of cards with the photo on top; carousel: large cards "
+                                                       "swiped sideways with prev/next arrows and dots, for a sequence")
+CALC_INPUT = OBJ({"id": ID, "label": S(40), "value": NUM(), "min": NUM(), "max": NUM(),
+                  "step": NUM(description="drag step (default: 1/100 of the range)"), "unit": S(8),
+                  "format": ENUM(["number", "int"], description="how the value is shown; default number (2 decimals "
+                                                                 "at most)")}, ["id", "label", "value", "min", "max"])
+CALC_TOGGLE = OBJ({"id": ID, "label": _req(S(50)), "value": BOOL}, ["id", "label"])
+CALC_OUTPUT = OBJ({"label": _req(S(40)), "expr": _req(S(300, description="arithmetic in the inputs, toggles and let "
+                                                                      "names: + - * / % ^ ( ) ? :, comparisons, and "
+                                                                      "min max abs round floor ceil pow sqrt log exp")),
+                   "unit": S(8, description="e.g. ₽, %, ms"), "format": ENUM(["number", "int"]),
+                   "tone": ENUM(["ok", "bad", "accent"], description="colour for the number (ok/good, bad or accent)"),
+                   "signed": dict(BOOL, description="show + for a positive value")}, ["label", "expr"])
+CALC_SERIES = OBJ({"label": S(40), "expr": _req(S(300, description="line: the y value at the sample n (n = 0..the x "
+                                                                     "input's value); bar: the value of the i-th bar")),
+                   "area": dict(BOOL, description="fill under the line")}, ["expr"])
+CALC_CHART = OBJ({"kind": ENUM(["line", "bar"], description="default line"), "x": S(12, description="line: the id of "
+                                                                                                "the numeric input whose value sets the x range (n = 0..value)"),
+                  "labels": ARR(S(16), 1, 8, description="bar: the categories"),
+                  "series": _req(ARR(CALC_SERIES, 1, 2)), "unit": S(8), "format": ENUM(["number", "int"])},
+                 ["series"])
 MARK = ENUM(["added", "removed", "changed", "highlight"],
             description="what happened to it (default: found by comparing before and after)")
 BLOCK = OBJ({"label": S(24), "w": NUM(minimum=0.2, maximum=6, description="relative width in its row (default 1)"),
@@ -336,6 +369,53 @@ def estimate_height(name: str, data: dict) -> int:
             h += _legend_height([(b["note"], b.get("detail")) for r in data["rows"] for b in r if b.get("note")])
     elif name == "code":
         h += (22 if data.get("file") else 0) + 10 + sum(18 * _code_lines(x, 32) for x in H.code_lines(data))
+    elif name == "cards":
+        items = data.get("items") or []
+        layout = data.get("layout")
+        if layout == "carousel":
+            tallest = 0
+            for item in items:
+                th = 12 + 17 * _lines(item["title"], 18)
+                if item.get("subtitle"):
+                    th += 15 * _lines(item["subtitle"], 22)
+                if item.get("detail"):
+                    th += 15 * _lines(item["detail"], 22)
+                if item.get("value") is not None:
+                    th += 18
+                tallest = max(tallest, th)
+            h += (150 if any(item.get("image") for item in items) else 0) + tallest + 44
+        elif layout == "grid":
+            for start in range(0, len(items), 2):
+                row = items[start:start + 2]
+                tallest = 0
+                for item in row:
+                    ih = 88 if item.get("image") else 0
+                    th = 12 + 17 * _lines(item["title"], 16)
+                    if item.get("subtitle"):
+                        th += 15 * _lines(item["subtitle"], 20)
+                    if item.get("detail"):
+                        th += 15 * _lines(item["detail"], 20)
+                    if item.get("value") is not None:
+                        th += 18
+                    tallest = max(tallest, th)
+                h += ih + tallest + 8
+        else:
+            for item in items:
+                th = 12 + 19 * _lines(item["title"], 20)
+                if item.get("subtitle"):
+                    th += 17 * _lines(item["subtitle"], 30)
+                if item.get("detail"):
+                    th += 17 * _lines(item["detail"], 30)
+                if item.get("value") is not None:
+                    th += 20
+                h += max(56 if item.get("image") else 0, th) + 10
+    elif name == "calculator":
+        h += 4
+        h += 56 + (42 if len(data.get("outputs") or []) > 1 else 0)
+        if data.get("chart"):
+            h += 138
+        # measured against Mac renders (rc-4): a slider row is ~54 px with its label and value
+        h += 54 * len(data.get("inputs") or []) + 36 * len(data.get("toggles") or []) + 46
     elif name == "progress":
         h += 8 + 21 * _lines(data["title"], 22) + 40 + (20 * _lines(data.get("current"), 36) if data.get("current") else 0)
         h += 22 * len(data.get("items") or []) + 24
@@ -391,6 +471,394 @@ def _check_link(link, path) -> list[str]:
 
 def _check_common(data) -> list[str]:
     return _check_ids(data.get("actions") or [], "data.actions")
+
+
+# MARK: calculator expressions (validated here, run in the widget's QuickJS; no eval on the server)
+
+_EXPR_TOKEN = re.compile(r"\s*(?:(\d+(?:\.\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(>=|<=|==|!=|&&|\|\||[+\-*/%^()?:,<>!]))")
+_CALC_FUNCS = {
+    "min": lambda *a: min(a), "max": lambda *a: max(a), "abs": abs,
+    "round": lambda x, n=0: (math.floor(x * 10 ** int(n) + 0.5) / 10 ** int(n)) if x >= 0
+    else -(math.floor(-x * 10 ** int(n) + 0.5) / 10 ** int(n)),
+    "floor": math.floor, "ceil": math.ceil, "pow": lambda a, b: math.pow(a, b) if a >= 0 or float(b).is_integer() else
+    float("nan"), "sqrt": lambda a: math.sqrt(a) if a >= 0 else float("nan"),
+    "log": lambda a: math.log(a) if a > 0 else float("nan"), "exp": math.exp,
+}
+_CALC_RESERVED = frozenset({
+    "n", "i", "true", "false", "null", "undefined", "NaN", "Infinity", "Math", "Number", "String", "TW", "window",
+    "document", "function", "return", "var", "let", "const", "if", "else", "for", "while", "new", "this", "typeof",
+    "in", "of", "class", "switch", "case", "break", "continue", "do", "try", "catch", "throw", "with", "yield",
+    "await", "async",
+})
+_CALC_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,11}$")
+
+
+def _expr_tokens(expr) -> list[tuple[str, str]]:
+    text = str(expr or "")
+    out, pos = [], 0
+    while pos < len(text):
+        m = _EXPR_TOKEN.match(text, pos)
+        if not m:
+            raise ValueError(f"unexpected character {text[pos:pos + 8]!r}")
+        if m.group(1):
+            out.append(("num", m.group(1)))
+        elif m.group(2):
+            out.append(("name", m.group(2)))
+        else:
+            out.append(("op", m.group(3)))
+        pos = m.end()
+    if not out:
+        raise ValueError("expression is empty")
+    return out
+
+
+class _ExprParser:
+    def __init__(self, expr, names):
+        self.tokens, self.pos, self.names = _expr_tokens(expr), 0, dict(names)
+
+    def peek(self):
+        return self.tokens[self.pos] if self.pos < len(self.tokens) else (None, None)
+
+    def take(self, op=None):
+        tok = self.peek()
+        if op is not None and tok != ("op", op):
+            raise ValueError(f"expected {op!r} at token {self.pos + 1}")
+        self.pos += 1
+        return tok
+
+    def parse(self):
+        v = self.ternary()
+        if self.pos < len(self.tokens):
+            raise ValueError(f"unexpected {self.peek()[1]!r} at token {self.pos + 1}")
+        return v
+
+    def ternary(self):
+        cond = self.or_()
+        if self.peek() == ("op", "?"):
+            self.take("?")
+            a = self.ternary()
+            self.take(":")
+            b = self.ternary()
+            return a if cond else b
+        return cond
+
+    def or_(self):
+        v = self.and_()
+        while self.peek() == ("op", "||"):
+            self.take()
+            r = self.and_()
+            v = bool(v) or bool(r)
+        return v
+
+    def and_(self):
+        v = self.cmp()
+        while self.peek() == ("op", "&&"):
+            self.take()
+            r = self.cmp()
+            v = bool(v) and bool(r)
+        return v
+
+    def cmp(self):
+        v = self.add()
+        if self.peek()[0] == "op" and self.peek()[1] in (">", ">=", "<", "<=", "==", "!="):
+            op = self.take()[1]
+            r = self.add()
+            return {">": v > r, ">=": v >= r, "<": v < r, "<=": v <= r, "==": v == r, "!=": v != r}[op]
+        return v
+
+    def add(self):
+        v = self.mul()
+        while self.peek() in (("op", "+"), ("op", "-")):
+            op = self.take()[1]
+            r = self.mul()
+            v = v + r if op == "+" else v - r
+        return v
+
+    def mul(self):
+        v = self.unary()
+        while self.peek() in (("op", "*"), ("op", "/"), ("op", "%")):
+            op = self.take()[1]
+            r = self.unary()
+            if op == "/":
+                v = v / r if r != 0 else float("nan")
+            elif op == "%":
+                v = math.fmod(v, r) if r != 0 else float("nan")
+            else:
+                v = v * r
+        return v
+
+    def unary(self):
+        if self.peek() in (("op", "-"), ("op", "+"), ("op", "!")):
+            op = self.take()[1]
+            v = self.unary()
+            return -v if op == "-" else v if op == "+" else (not v)
+        return self.power()
+
+    def power(self):
+        v = self.primary()
+        if self.peek() == ("op", "^"):
+            self.take("^")
+            e = self.unary()  # right-associative, and the exponent may be negative (2^-1)
+            try:
+                return math.pow(v, e)
+            except (OverflowError, ValueError):
+                return float("nan")
+        return v
+
+    def primary(self):
+        kind, val = self.peek()
+        if kind == "num":
+            self.take()
+            return float(val)  # floats only: an int power (9^9^9) would compute for ever
+        if kind == "name":
+            self.take()
+            if self.peek() == ("op", "("):
+                self.take("(")
+                if val not in _CALC_FUNCS:
+                    raise ValueError(f"unknown function {val!r} (allowed: {', '.join(sorted(_CALC_FUNCS))})")
+                args = []
+                if self.peek() != ("op", ")"):
+                    args.append(self.ternary())
+                    while self.peek() == ("op", ","):
+                        self.take(",")
+                        args.append(self.ternary())
+                self.take(")")
+                try:
+                    return _CALC_FUNCS[val](*args)
+                except Exception as e:
+                    raise ValueError(f"{val}(): {e}")
+            if val not in self.names:
+                raise ValueError(f"unknown name {val!r} (use the inputs, toggles and let names)")
+            return self.names[val]
+        if kind == "op" and val == "(":
+            self.take("(")
+            v = self.ternary()
+            self.take(")")
+            return v
+        raise ValueError(f"unexpected {val!r}" if val else "expression ended too early")
+
+
+class _ExprJS(_ExprParser):
+    """The same grammar, emitted as fully parenthesised JavaScript for the widget (``^`` becomes ``pow(a, b)``, so
+    ``-x^2`` and ``2^-1`` mean what the server-side check computed)."""
+
+    def ternary(self):
+        cond = self.or_()
+        if self.peek() == ("op", "?"):
+            self.take("?")
+            a = self.ternary()
+            self.take(":")
+            b = self.ternary()
+            return f"({cond}?{a}:{b})"
+        return cond
+
+    def _chain(self, ops, sub):
+        v = sub()
+        while self.peek()[0] == "op" and self.peek()[1] in ops:
+            op = self.take()[1]
+            v = f"({v}{op}{sub()})"
+        return v
+
+    def or_(self):
+        return self._chain(("||",), self.and_)
+
+    def and_(self):
+        return self._chain(("&&",), self.cmp)
+
+    def cmp(self):
+        v = self.add()
+        if self.peek()[0] == "op" and self.peek()[1] in (">", ">=", "<", "<=", "==", "!="):
+            op = self.take()[1]
+            return f"({v}{op}{self.add()})"
+        return v
+
+    def add(self):
+        return self._chain(("+", "-"), self.mul)
+
+    def mul(self):
+        return self._chain(("*", "/", "%"), self.unary)
+
+    def unary(self):
+        if self.peek() in (("op", "-"), ("op", "+"), ("op", "!")):
+            op = self.take()[1]
+            return f"({op}{self.unary()})"
+        return self.power()
+
+    def power(self):
+        v = self.primary()
+        if self.peek() == ("op", "^"):
+            self.take("^")
+            return f"pow({v},{self.unary()})"
+        return v
+
+    def primary(self):
+        kind, val = self.peek()
+        if kind == "num":
+            self.take()
+            return val
+        if kind == "name":
+            self.take()
+            if self.peek() == ("op", "("):
+                self.take("(")
+                args = []
+                if self.peek() != ("op", ")"):
+                    args.append(self.ternary())
+                    while self.peek() == ("op", ","):
+                        self.take(",")
+                        args.append(self.ternary())
+                self.take(")")
+                return f"{val}({','.join(args)})"
+            return val
+        if kind == "op" and val == "(":
+            self.take("(")
+            v = self.ternary()
+            self.take(")")
+            return f"({v})"
+        raise ValueError(f"unexpected {val!r}" if val else "expression ended too early")
+
+
+def expr_to_js(expr: str) -> str:
+    """A checked calculator expression as JavaScript (the widget compiles it with the helpers as parameters)."""
+    return _ExprJS(expr, {}).parse()
+
+
+def _render_calculator(data, words):
+    """The calculator's page with its expressions already in JavaScript (expr_to_js)."""
+    d = copy.deepcopy(data)
+    for o in d.get("outputs") or []:
+        o["expr"] = expr_to_js(o["expr"])
+    if isinstance(d.get("let"), dict):
+        d["let"] = {k: expr_to_js(v) for k, v in d["let"].items()}
+    for series in (d.get("chart") or {}).get("series") or []:
+        series["expr"] = expr_to_js(series["expr"])
+    return H.render_calculator(d, words)
+
+
+def eval_expr(expr: str, env: dict | None = None):
+    """Parse and evaluate a calculator expression; raises ValueError with the problem."""
+    return _ExprParser(expr, dict(env or {})).parse()
+
+
+def check_expr(expr: str, names: set[str]) -> str | None:
+    """Validate the syntax and names of a calculator expression; returns an error text or None."""
+    try:
+        _ExprParser(expr, {n: 0 for n in names}).parse()
+    except ValueError as e:
+        return str(e)
+    return None
+
+
+def _check_cards(data):
+    errors = []
+    ids = []
+    for i, item in enumerate(data["items"]):
+        url = item.get("url")
+        if url:
+            _, problem = links.widget_link(url, item.get("open"))
+            if problem:
+                errors.append(f"data.items[{i}].url: {problem}")
+        if item.get("action"):
+            ids.append(item["action"].get("id"))
+            if not _ID_RE.match(str(item["action"].get("id") or "")):
+                errors.append(f"data.items[{i}].action.id: 1-12 letters, digits, - or _")
+    if len(set(ids)) != len(ids):
+        errors.append("data.items: each card's action.id must be unique (the tap says which card: row:<id>)")
+    return errors
+
+
+def _calc_names(data):
+    return [x["id"] for x in data.get("inputs") or []] + [x["id"] for x in data.get("toggles") or []]
+
+
+def _let_deps(expr, names):
+    return {tok[1] for tok in _expr_tokens(expr) if tok[0] == "name" and tok[1] in names}
+
+
+def _order_let(let: dict) -> dict:
+    """Topological order of the let map, so names may be written in any order; raises ValueError on a cycle."""
+    out, visiting, done = {}, set(), set()
+
+    def visit(name):
+        if name in done:
+            return
+        if name in visiting:
+            raise ValueError(f"data.let: a cycle through {name!r} (a let expression cannot use itself)")
+        visiting.add(name)
+        for dep in sorted(_let_deps(let[name], set(let)) - {name}):
+            visit(dep)
+        visiting.discard(name)
+        done.add(name)
+        out[name] = let[name]
+    for key in let:
+        visit(key)
+    return out
+
+
+def _check_calculator(data):
+    errors = []
+    ids = []
+    for i, x in enumerate(data["inputs"]):
+        if not _CALC_ID.match(x["id"]) or x["id"] in _CALC_RESERVED:
+            errors.append(f"data.inputs[{i}].id: {x['id']!r} must be a JS name: a letter or _, then letters/digits "
+                          "(up to 12), not a reserved word (n and i are reserved for chart points)")
+        if x["min"] >= x["max"]:
+            errors.append(f"data.inputs[{i}]: min must be below max")
+        if not x["min"] <= x["value"] <= x["max"]:
+            errors.append(f"data.inputs[{i}].value: {x['value']} is outside {x['min']}..{x['max']}")
+        if x.get("step") is not None and x["step"] <= 0:
+            errors.append(f"data.inputs[{i}].step: must be above 0")
+        ids.append(x["id"])
+    for i, x in enumerate(data.get("toggles") or []):
+        if not _CALC_ID.match(x["id"]) or x["id"] in _CALC_RESERVED:
+            errors.append(f"data.toggles[{i}].id: {x['id']!r} must be a JS name: a letter or _, then letters/digits "
+                          "(up to 12), not a reserved word")
+        ids.append(x["id"])
+    if len(set(ids)) != len(ids):
+        errors.append("data: input and toggle ids must be unique")
+    let = data.get("let") or {}
+    if not isinstance(let, dict):
+        errors.append("data.let: an object {name: expression}")
+        let = {}
+    let_names = list(let)
+    for name in let_names:
+        if not _CALC_ID.match(str(name)) or name in _CALC_RESERVED or name in ids or name in _CALC_FUNCS:
+            errors.append(f"data.let.{name}: the name must be a fresh JS name (a letter or _, up to 12, not an input, "
+                          "toggle or function name)")
+        if not isinstance(let[name], str):
+            errors.append(f"data.let.{name}: an expression string")
+    if len(let_names) > 8:
+        errors.append("data.let: at most 8 names")
+    for name in let_names:
+        if isinstance(let[name], str):
+            problem = check_expr(let[name], set(ids) | set(let_names))
+            if problem:
+                errors.append(f"data.let.{name}: {problem}")
+    names = set(ids) | set(let_names)
+    for i, o in enumerate(data["outputs"]):
+        problem = check_expr(o["expr"], names)
+        if problem:
+            errors.append(f"data.outputs[{i}].expr: {problem}")
+    if len(let_names) <= 8 and not any("data.let" in e for e in errors):
+        try:
+            _order_let(let)
+        except ValueError as e:
+            errors.append(str(e))
+    chart = data.get("chart")
+    if chart:
+        kind = chart.get("kind") or "line"
+        if kind == "bar":
+            if not chart.get("labels"):
+                errors.append("data.chart.labels: required for a bar chart (its categories)")
+            extra = {"i"}
+        else:
+            if chart.get("x") not in [x["id"] for x in data["inputs"]]:
+                errors.append("data.chart.x: the id of a numeric input whose value sets the x range (n = 0..value)")
+            extra = {"n"}
+        for i, ser in enumerate(chart["series"]):
+            problem = check_expr(ser["expr"], names | extra)
+            if problem:
+                errors.append(f"data.chart.series[{i}].expr: {problem}")
+    return errors
 
 
 def _check_pane_kinds(data):
@@ -752,6 +1220,65 @@ _add(Template(
     H.render_annotated, H.text_annotated, check=_check_annotated,
     hint="image + callouts [{x, y, label}] (fractions) | rows [[{label, note?}]]"))
 
+TINY_IMAGE = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFElEQVR42mNkYPj/"
+               "n4GBgYGJAQoAABQBAQH0k5mXAAAAAElFTkSuQmCC")
+
+_add(Template(
+    "cards", "a list, grid or swipeable carousel of items with photos: products, places, matches — a title, facts, a "
+    "price and a link",
+    "showing several items with pictures (products, places, hotels, books, recipes): price, specs, a tag and a "
+    "link per item; layout carousel for a sequence to swipe through; pass each image as an https URL (or a "
+    "workspace path) — the tool fetches and embeds it, never write base64 yourself",
+    "one record with many fields (details); comparing attributes across options without pictures (table)",
+    {"subtitle": S(120), "items": REQ(ARR(CARD, 1, 6)), "layout": CARD_LAYOUT},
+    {"title": "Thermal cameras for iPhone", "subtitle": "Sensor, focus and price",
+     "items": [{"title": "GOYOJO GW340", "subtitle": "256×192 · fixed focus", "value": "13 922 ₽",
+                "badge": "Best value", "tone": "ok", "image": TINY_IMAGE, "url": "https://example.com/gw340"},
+               {"title": "Thermal Master P3", "subtitle": "256×192 · manual focus, macro 8 mm",
+                "value": "35 020 ₽", "image": TINY_IMAGE, "url": "https://example.com/p3"}]},
+    H.render_cards, H.text_cards, check=_check_cards,
+    hint="items [{title, subtitle?, detail?, image?, value?, unit?, badge?, tone?, url?}] 1-6, layout list|grid|carousel"))
+
+_add(Template(
+    "calculator", "interactive sliders and toggles that compute results live (money, rates, sizes), with an optional "
+    "line or bar chart",
+    "a what-if or calculation the person can adjust: deposits, loans, savings, budgets, unit conversions, calorie or "
+    "cost estimates; inputs, optional toggles, output formulas and an optional chart, all live in the bubble with "
+    "no model round trip",
+    "static values (chart, details); a single fact or formula with nothing to adjust (say it in text)",
+    {"subtitle": S(120),
+     "inputs": REQ(ARR(CALC_INPUT, 1, 5)),
+     "toggles": ARR(CALC_TOGGLE, 0, 2),
+     "let": {"type": "object", "description": "named intermediate expressions, evaluated in order, e.g. {r: "
+                                               "'rate/1200'} (optional, at most 8); outputs and chart expressions can "
+                                               "use them"},
+     "outputs": REQ(ARR(CALC_OUTPUT, 1, 3)),
+     "chart": CALC_CHART},
+    {"title": "Deposit growth", "inputs": [
+        {"id": "amount", "label": "Starting amount", "value": 10000, "min": 1000, "max": 100000, "step": 1000,
+         "unit": "$"},
+        {"id": "rate", "label": "Annual rate", "value": 5, "min": 1, "max": 15, "step": 0.25, "unit": "%"},
+        {"id": "months", "label": "Term", "value": 12, "min": 1, "max": 60, "step": 1, "unit": "mo", "format": "int"},
+        {"id": "monthly", "label": "Monthly top-up", "value": 0, "min": 0, "max": 2000, "step": 50, "unit": "$"}],
+     "toggles": [{"id": "cap", "label": "Monthly compounding", "value": True}],
+     "let": {"r": "rate/1200", "g": "pow(1+r,months)",
+             "dep": "cap ? amount*g + monthly*(g-1)/r : amount + monthly*months + amount*r*months + monthly*r*months*"
+                    "(months-1)/2"},
+     "outputs": [{"label": "Balance at the end", "expr": "dep", "unit": "$"},
+                 {"label": "Interest earned", "expr": "dep - (amount + monthly*months)", "unit": "$", "tone": "ok",
+                  "signed": True},
+                 {"label": "Average per month", "expr": "(dep - amount - monthly*months)/months", "unit": "$"}],
+     "chart": {"kind": "line", "x": "months", "unit": "$", "series": [
+         {"label": "With interest",
+          "expr": "cap ? amount*pow(1+r,n) + monthly*(pow(1+r,n)-1)/r : amount + monthly*n + amount*r*n + "
+                  "monthly*r*n*(n-1)/2", "area": True},
+         {"label": "Paid in", "expr": "amount + monthly*n"}]}},
+    _render_calculator, H.text_calculator, check=_check_calculator,
+    hint="inputs [{id, label, value, min, max, step?, unit?, format?}] 1-5, toggles [{id, label, value?}] 0-2, let "
+         "{name: expr}, outputs [{label, expr, unit?, format?, tone?, signed?}] 1-3, chart {kind?, x?, labels?, series "
+         "[{label?, expr, area?}]} optional; expressions: + - * / % ^ ( ) ? :, min max abs round floor ceil pow "
+         "sqrt log exp"))
+
 _add(Template(
     "choice", "buttons the person taps to answer you (2-5 options), or a group poll with live counts",
     "a question with a short known list of answers you need before going on ('which layout?', 'deploy now or "
@@ -800,6 +1327,8 @@ EXAMPLE_CAPTIONS = {
     "sequence": "I ask the server, your phone takes the page, and I continue when you tap Done.",
     "annotated": "Tap Weather to expand it; Water is the new widget.",
     "code": "zlib_size measures what Telegram's server counts: level-9 zlib.",
+    "cards": "GW340 is the best value; P3 adds manual focus and macro for twice the price.",
+    "calculator": "At 5% over 12 months with monthly compounding, $10,000 grows to about $10,512.",
 }
 
 
@@ -818,7 +1347,7 @@ def _workspace() -> Path:
     return ws()
 
 
-def _shrink(raw: bytes, budget: int) -> tuple[str | None, tuple | None, str | None]:
+def _shrink(raw: bytes, budget: int, max_width: int = IMAGE_MAX_WIDTH) -> tuple[str | None, tuple | None, str | None]:
     """(data URI, (width, height), error): the image as a JPEG of at most ``budget`` bytes (Pillow when installed)."""
     try:
         from PIL import Image
@@ -842,7 +1371,7 @@ def _shrink(raw: bytes, budget: int) -> tuple[str | None, tuple | None, str | No
         img = bg
     elif img.mode != "RGB":
         img = img.convert("RGB")
-    width = min(img.width, IMAGE_MAX_WIDTH)
+    width = min(img.width, max_width)
     for quality, scale in ((62, 1.0), (50, 0.8), (42, 0.65), (36, 0.5), (32, 0.4)):
         w = max(int(width * scale), 120)
         h = max(1, round(img.height * w / img.width))
@@ -864,8 +1393,9 @@ def _size_of(raw: bytes):
         return None
 
 
-def resolve_image(value: str, budget: int = 20 * 1024) -> tuple[str | None, tuple | None, str | None]:
-    """(data URI, (width, height) or None, error)."""
+def resolve_image(value: str, budget: int = 20 * 1024,
+                  max_width: int = IMAGE_MAX_WIDTH) -> tuple[str | None, tuple | None, str | None]:
+    """(data URI, (width, height) or None, error): a data: URI, an https URL (fetched now, safe_fetch.py) or a workspace file."""
     value = (value or "").strip()
     if value.startswith("data:"):
         m = re.match(r"data:image/(png|jpeg|jpg|gif|webp);base64,(.*)$", value, re.S)
@@ -877,19 +1407,18 @@ def resolve_image(value: str, budget: int = 20 * 1024) -> tuple[str | None, tupl
             return None, None, "the data: URI is not valid base64"
         if len(raw) <= budget and m.group(1) != "gif":
             return value, _size_of(raw), None
-        return _shrink(raw, budget)
+        return _shrink(raw, budget, max_width)
     if value.startswith("https://"):
+        # the only request to an address the model chose: https, public addresses only, checked after DNS and on
+        # every redirect, size and time limits (safe_fetch.py)
         try:
-            req = urllib.request.Request(value, headers={"User-Agent": "relay-widget-template/1"})
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                raw = resp.read(8 * 1024 * 1024 + 1)
-        except Exception as e:
-            return None, None, f"cannot fetch the image: {str(e)[:120]}"
-        if len(raw) > 8 * 1024 * 1024:
-            return None, None, "the image is over 8 MB"
-        return _shrink(raw, budget)
-    if value.startswith(("http://", "file:", "~", "/")):
-        return None, None, "an image is a data: URI, an https URL, or a path relative to $HERMES_HOME/relay_widgets/"
+            raw = safe_fetch.fetch(value)
+        except safe_fetch.FetchError as e:
+            return None, None, f"cannot fetch the image: {e}"
+        return _shrink(raw, budget, max_width)
+    if value.startswith(("http://", "file:", "~", "/")) or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", value):
+        return None, None, ("an image is a data: URI, an https URL of a public site, or a path relative to "
+                            "$HERMES_HOME/relay_widgets/")
     root = _workspace().resolve()
     p = (root / value).resolve()
     if p != root and root not in p.parents:
@@ -898,7 +1427,7 @@ def resolve_image(value: str, budget: int = 20 * 1024) -> tuple[str | None, tupl
         raw = p.read_bytes()
     except OSError as e:
         return None, None, f"cannot read {p}: {e.strerror or e}"
-    return _shrink(raw, budget)
+    return _shrink(raw, budget, max_width)
 
 
 def _image_holders(name: str, data: dict) -> list[tuple[dict, str]]:
@@ -906,6 +1435,9 @@ def _image_holders(name: str, data: dict) -> list[tuple[dict, str]]:
         return [(data[k], f"data.{k}.image") for k in ("before", "after") if "image" in data.get(k, {})]
     if name == "annotated" and data.get("image"):
         return [(data, "data.image")]
+    if name == "cards":
+        return [(item, f"data.items[{i}].image") for i, item in enumerate(data.get("items") or [])
+                if item.get("image")]
     return []
 
 
@@ -923,9 +1455,19 @@ def _resolve_images(tpl: "Template", data: dict) -> list[str]:
     budget = int((MAX_HTML_BYTES - rest - 512) * 3 / 4 / len(holders)) - 32
     if budget < MIN_IMAGE_BYTES:
         return ["data: too little room left for the image(s): fewer callouts, items or rows"]
+    max_width = CARDS_IMAGE_MAX_WIDTH if tpl.name == "cards" else IMAGE_MAX_WIDTH
+
+    def one(pair):
+        holder, path = pair
+        return holder, path, resolve_image(holder["image"], budget, max_width)
+    if len(holders) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=min(len(holders), 6)) as pool:
+            results = list(pool.map(one, holders))
+    else:
+        results = [one(holders[0])]
     errors = []
-    for holder, path in holders:
-        uri, size, problem = resolve_image(holder["image"], budget)
+    for holder, path, (uri, size, problem) in results:
         if problem:
             errors.append(f"{path}: {problem}")
         else:
@@ -1105,7 +1647,7 @@ def _caption_problem(tpl: Template, data: dict, caption) -> str | None:
 FIT_KEYS = {"steps": ("steps", "steps"), "table": ("rows", "rows"), "flow": ("nodes", "boxes"),
             "sequence": ("messages", "messages"), "diff": ("changes", "settings"), "chart": ("labels", "bars"),
             "choice": ("options", "options"), "details": ("rows", "rows"), "list": ("items", "rows"),
-            "receipt": ("rows", "rows"), "status": ("stages", "stages"), "compare": ("options", "options")}
+            "receipt": ("rows", "rows"), "status": ("stages", "stages"), "compare": ("options", "options"), "cards": ("items", "items")}
 TOO_TALL_FIX = {
     "sequence": "merge messages that go the same way, shorten labels (a few words each), or split it into two "
                 "sequence posts (the first {fit}, then the rest); for stages without parties use flow",
@@ -1115,6 +1657,7 @@ TOO_TALL_FIX = {
     "chart": "keep {fit} bars, or use a line chart",
     "list": "keep the {fit} rows that matter (shorter subtitles fit more) and put how many are left in more",
     "compare": "keep {fit} options or fewer keys, and shorter cells",
+    "calculator": "fewer inputs or toggles, or drop the chart: about 4 inputs with a chart fit a bubble",
 }
 
 
@@ -1174,13 +1717,7 @@ def build(name: str, data, caption: str | None = None) -> dict:
                 "schema": compact_schema(tpl.schema), "example": tpl.example}
     data = copy.deepcopy(data)
     data, accepted = G.normalize(tpl.name, data)  # common field-name variants and shapes (widget_genui.normalize)
-    hidden_rows: list[str] = []
-    if tpl.name == "list" and isinstance(data.get("items"), list) and len(data["items"]) > 10:
-        extra = len(data["items"]) - 8  # past the 8 rows a list draws: counted in «Ещё N», not refused
-        hidden_rows += [str(i.get("title")) for i in data["items"][8:] if isinstance(i, dict)]
-        data["items"] = data["items"][:8]
-        data["more"] = (data["more"] if isinstance(data.get("more"), int) else 0) + extra
-        accepted = list(accepted or []) + [f"items: the first 8 kept, {extra} more counted in more"]
+    hidden_rows: list[str] = []  # (a list keeps all its rows: it pages them inside the card)
 
     def bad(errors):
         out = {"ok": False, "error": "bad_data", "template": tpl.name, "errors": errors[:10],
@@ -1205,20 +1742,6 @@ def build(name: str, data, caption: str | None = None) -> dict:
         if estimate_height(tpl.name, compact) <= MAX_HEIGHT_PX:
             data, height = compact, estimate_height(tpl.name, compact)
             fitted = "drawn compact (smaller labels, tighter rows) to fit the bubble"
-    if height > MAX_HEIGHT_PX and tpl.name == "list" and len(data.get("items") or []) > 1:
-        # A long list keeps the rows that fit and counts the rest in «Ещё N» (a refusal cost a model round, ~10 s):
-        # the count pill still shows them all, so the card and a number in the text agree.
-        # GENU-207: never for fewer than 3 hidden rows (the row the caption talks about went under «Ещё 1»: shorter
-        # subtitles fit them), and the result names the hidden rows.
-        items, more = data["items"], int(data.get("more") or 0)
-        for k in range(len(items) - 3, 0, -1):
-            probe = dict(data, items=items[:k], more=more + len(items) - k)
-            if estimate_height(tpl.name, probe) <= MAX_HEIGHT_PX:
-                data, height = probe, estimate_height(tpl.name, probe)
-                hidden_rows += [str(i.get("title")) for i in items[k:] if isinstance(i, dict)]
-                fitted = (f"kept the first {k} of {len(items)} rows (the rest are counted in «more»): put the rows "
-                          "that matter first")
-                break
     if height > MAX_HEIGHT_PX:
         if tpl.name == "sequence":  # the refusal counts what fits drawn compact, as it says
             data = dict(data, _compact=True)
@@ -1227,6 +1750,8 @@ def build(name: str, data, caption: str | None = None) -> dict:
     problem = _caption_problem(tpl, data, caption)
     if problem:
         return bad([problem])
+    if tpl.name == "calculator" and data.get("let"):
+        data["let"] = _order_let(data["let"])
     lang = H.lang_of(data)
     words = H.WORDS[lang]
     out: dict = {"ok": True, "template": tpl.name, "estimated_height": height}
@@ -1282,6 +1807,16 @@ def build(name: str, data, caption: str | None = None) -> dict:
             state = actions_state(data)
             out["queries"] = actions_queries(data)
             out["allow_queries"] = True
+        rows = G.row_action_ids(data.get({"list": "items", "compare": "options", "cards": "items"}.get(tpl.name, "")))
+        if rows:
+            # a row's button (list, compare, cards): row:<id> comes to the bot, as a card's buttons do; the card is
+            # not settled by it (the person may tap several rows)
+            if state is None:
+                state = {"tpl": "rows"}
+            q = out.get("queries") or {"mode": "chat", "accept": []}
+            q["accept"] = list(q.get("accept") or []) + [f"row:{r}" for r in rows]
+            out["queries"] = q
+            out["allow_queries"] = True
         body, css, script = tpl.render(data, words)
     if state is not None and state.get("tpl") == "actions":
         # The caption follows the card when a tap settles it (GENU-102): «Напоминание создано» → «Напоминание
@@ -1302,8 +1837,14 @@ def build(name: str, data, caption: str | None = None) -> dict:
     html = H.page(body, css, script)
     size = len(html.encode("utf-8"))
     if size > MAX_HTML_BYTES:
-        return {"ok": False, "error": "too_large", "template": tpl.name,
-                "detail": f"the widget is {size} bytes, at most {MAX_HTML_BYTES}: less data (fewer rows or lines)"}
+        detail = f"the widget is {size} bytes, at most {MAX_HTML_BYTES}: less data (fewer rows or lines)"
+        rows = data.get("items") if tpl.name in ("list", "cards") else None
+        if isinstance(rows, list) and len(rows) > 1:
+            fit = max(1, int(len(rows) * (MAX_HTML_BYTES - 1024) / size))
+            detail = (f"the widget is {size} bytes, at most {MAX_HTML_BYTES}: about {fit} of the {len(rows)} rows fit "
+                      "with these links and lines. Keep the first ones and put how many are left in more, or shorten "
+                      "subtitles and details (long route links take the most room)")
+        return {"ok": False, "error": "too_large", "template": tpl.name, "detail": detail}
     out["html"] = html
     if tpl.default_caption is not None:
         out["caption"] = final_caption
@@ -1401,8 +1942,11 @@ def _update(tpl: Template, post_id: str, data) -> str:
     if not tpl.live:
         if old.get("tpl") != "actions" or not set(data) <= {"closed", "done"} or not data:
             return json.dumps({"ok": False, "error": "not_live", "template": tpl.name,
-                               "detail": f"{tpl.name} is drawn once: post a new one to change it. In place you can only "
-                                         "close its buttons: data {\"closed\": \"<why>\"} (or {\"done\": \"<id>\"})."})
+                               "detail": f"{tpl.name} is drawn once and is already in the chat as you posted it: do not post "
+                                         "the same card again. Post a new one only when its content changes (a list "
+                                         "shows all its rows and pages them itself); a corrected card goes with replace: "
+                                         f"\"{post_id}\", which deletes this one. In place you can only close its "
+                                         "buttons: data {\"closed\": \"<why>\"} (or {\"done\": \"<id>\"})."})
         if data.get("done") is not None and data["done"] not in (old.get("a") or []):
             return json.dumps({"ok": False, "error": "bad_data", "errors": [f"data.done: not one of {old.get('a')}"]})
         new = dict(old, **{k: (str(v)[:60] if v is not None else None) for k, v in data.items()})
@@ -1503,6 +2047,15 @@ def _relay_widget_template(args: dict, **kw):
     if name == "screen_offer":
         return _post_offer(built, args)
     from . import widgets
+    # The same card twice in a row (the owner saw a list posted twice: the model posted it, tried to change it in place,
+    # was refused not_live and posted it again): the second call answers with the first post, nothing is posted.
+    # A replace (a corrected card in place of an earlier one) is never held back: it is meant to post, then delete.
+    same = None if str(args.get("replace") or "").strip() else _recent_same(name, built, args)
+    if same:
+        _remember_caption(json.dumps({"post_id": same}), built["caption"], args)
+        return json.dumps({"ok": True, "post_id": same, "template": name, "already_posted": True,
+                           "note": "This exact card is already in the chat (posted a moment ago): nothing was posted "
+                                   "again. Your reply is the answer in a sentence."}, ensure_ascii=False)
     post_args = {"html": built["html"], "caption": built["caption"]}
     for key in ("public_data", "chat_data", "allow_queries", "queries"):
         if key in built:
@@ -1517,6 +2070,8 @@ def _relay_widget_template(args: dict, **kw):
         post_args["snapshot"] = False
         post_args["_report"] = False
     result = widgets.relay_widget_post(post_args, **kw)
+    _forget_replaced(result)
+    _remember_post(name, built, args, result)
     _remember_caption(result, built["caption"], args)
     extra = {"template": name, "text_fallback": built["text_fallback"], "note": TEMPLATE_NOTES.get(name, TEMPLATE_NOTE)}
     if built.get("hidden"):
@@ -1537,6 +2092,69 @@ def _relay_widget_template(args: dict, **kw):
             + ("<same data + closed: 'Answered in the chat'>)" if name in ("choice", "quick_replies")
                else "{closed: 'Answered in the chat'})"))
     return _attach(result, extra, {"template": name, "text_fallback": built["text_fallback"]})
+
+
+# The cards posted in the last minutes, by where they went and what they show: (target, thread, digest) -> (post id,
+# when). A card the same as one posted there within SAME_CARD_S is not posted again.
+SAME_CARD_S = 600
+_RECENT_POSTS: dict[tuple, tuple[str, float]] = {}
+_RECENT_LOCK = threading.Lock()
+
+
+def _card_key(name, built, args):
+    """Where the card goes and what it shows: the turn's person and topic (the session key: one per thread, so two
+    threads of a DM never share a key), the explicit root/thread args, the card's page and caption."""
+    try:
+        from . import screen_offers
+        person, topic = screen_offers._where()
+    except Exception:
+        person, topic = "", ""
+    digest = hashlib.sha256((name + "\0" + built["html"] + "\0" + str(built.get("caption") or "")).encode("utf-8")).hexdigest()
+    return (person, topic, str(args.get("root_id") or ""), str(args.get("thread")), digest)
+
+
+def _dedupe_kind(built) -> bool:
+    """Only a static card is held back: a card with buttons that answer (actions, choice, progress) is posted again
+    (the first may have been tapped or closed meanwhile)."""
+    state = _json(built.get("public_data")) if built.get("public_data") else None
+    return not state or state.get("tpl") == "rows"
+
+
+def _recent_same(name, built, args) -> str | None:
+    if not _dedupe_kind(built):
+        return None
+    key = _card_key(name, built, args)
+    now = time.time()
+    with _RECENT_LOCK:
+        for k in [k for k, (_, t) in _RECENT_POSTS.items() if now - t > SAME_CARD_S]:
+            _RECENT_POSTS.pop(k, None)
+        hit = _RECENT_POSTS.get(key)
+    return hit[0] if hit else None
+
+
+def _remember_post(name, built, args, result):
+    try:
+        post_id = json.loads(result).get("post_id") if isinstance(result, str) else (result or {}).get("post_id")
+    except (TypeError, ValueError, AttributeError):
+        post_id = None
+    if post_id and _dedupe_kind(built):
+        with _RECENT_LOCK:
+            _RECENT_POSTS[_card_key(name, built, args)] = (str(post_id), time.time())
+            if len(_RECENT_POSTS) > 500:
+                for k in sorted(_RECENT_POSTS, key=lambda k: _RECENT_POSTS[k][1])[:250]:
+                    _RECENT_POSTS.pop(k, None)
+
+
+def _forget_replaced(result):
+    """A card deleted by ``replace`` is no longer in the chat: the guard must not answer «already posted» with it."""
+    try:
+        gone = json.loads(result).get("replaced") if isinstance(result, str) else (result or {}).get("replaced")
+    except (TypeError, ValueError, AttributeError):
+        gone = None
+    if gone:
+        with _RECENT_LOCK:
+            for k in [k for k, (pid, _) in _RECENT_POSTS.items() if pid == str(gone)]:
+                _RECENT_POSTS.pop(k, None)
 
 
 # GENU-105: the caption a model wrote for a card this turn, to compare with the turn's reply when it ends.
@@ -1762,7 +2380,10 @@ SHOW_RE = re.compile(
     r"enable|migrate|deploy|reset)(s|ing)?\b|walk (me|us) through|step by step|guide me)|"
     r"(?<![а-яё])(покажи(те)?|нарисуй(те)?|наглядно|визуально|сравни(те)?|что изменилось|что ты изменил|"
     r"как работает|бок о бок|как настроить|как установить|как подключить|пошагово|по шагам|"
-    r"проведи меня)(?![а-яё])", re.I)
+    r"проведи меня|посчита(й|йте)|рассчита(й|йте)|сколько будет|калькулятор|вклад|кредит|ипотек|"
+    r"рассрочк|процент)(?![а-яё])|"
+    r"\b(calculate|calculator|how much (will|would)|deposit|loan|mortgage|interest|monthly payment|"
+    r"what-?if|break-?even)\b", re.I)
 
 SHOW_HINT = (
     "[relay_widgets] If a picture explains this better than words, relay_widget_template posts a native chat card "

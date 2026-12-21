@@ -263,6 +263,23 @@ var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widg
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's
 // devices that has it can still take it. Actions not listed need nothing beyond contract v2.
 var featureFor = map[string]string{
+	"phone_apps":           featurePhone,
+	"phone_open":           featurePhone,
+	"phone_snapshot":       featurePhone,
+	"phone_click":          featurePhone,
+	"phone_hold":           featurePhone,
+	"phone_tap_at":         featurePhone,
+	"phone_type":           featurePhone,
+	"phone_scroll":         featurePhone,
+	"phone_back":           featurePhone,
+	"phone_home":           featurePhone,
+	"phone_recents":        featurePhone,
+	"phone_wait":           featurePhone,
+	"phone_screenshot":     featurePhone,
+	"phone_hand_over":      featurePhone,
+	"phone_status":         featurePhone,
+	"phone_close":          featurePhone,
+	"phone_do":             featurePhone,
 	"widget_snapshot":      "widget_snapshot",
 	"chat_widget_snapshot": "chat_widget_snapshot",
 	"app_snapshot":         "app_snapshot",
@@ -290,8 +307,9 @@ func (p *Plugin) settle(id string) (*commandRecord, error) {
 // settleWith: settle, releasing a stalled claim only when release is true (not for a cancel, which must see the
 // record as it is, nor for the claiming device's own answer).
 func (p *Plugin) settleWith(id string, release bool) (*commandRecord, error) {
-	if pre, _, _ := p.readCommand(id); pre != nil && p.cloudMissedAck(pre) {
-		// the person's phone is gone (no ack): the cloud takes the site over instead (cloud_commands.go)
+	if pre, _, _ := p.readCommand(id); pre != nil && (p.cloudLostClaim(pre) || p.cloudMissedAck(pre)) {
+		// the person's phone is gone (its WebSocket closed while it ran a command, or no ack): the cloud takes the
+		// site over instead (cloud_commands.go, cloud_ws.go)
 		rec, _, err := p.readCommand(id)
 		return rec, err
 	}

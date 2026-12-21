@@ -239,7 +239,7 @@ class Shadow:
             else:
                 self.over_budget.pop(o, None)              # back under both budgets: the flag clears
         pg = self.pages.setdefault(page, {})
-        for k in ("url", "pageState", "phoneSignature", "phoneProbe", "viewport", "observed"):
+        for k in ("url", "pageState", "phoneSignature", "phoneProbe", "viewport", "observed", "deviceProfile"):
             if k in d:
                 pg[k] = d[k]
         for h in d.get("hosts") or []:
@@ -510,7 +510,7 @@ class Cloud:
                 continue
             try:
                 es = await self.engine.open(None, pg.get("viewport") or {"width": 402, "height": 874}, self.page_events(h, key),
-                                            site=h.site)
+                                            site=h.site, profile=pg.get("deviceProfile"))
                 h.opening.append(es)
                 imp = await H.import_state(es, bundle, url, pg.get("pageState"), site=h.site, play_hosts=bundle.get("play_hosts") or ())
                 if imp.get("blocked"):
@@ -1075,8 +1075,10 @@ class Cloud:
                 return
             es = None
             try:
-                es = await self.engine.open(None, {"width": 402, "height": 874}, self.page_events(h, key), site=h.site)
                 sh = self.shadows.get((h.user, h.site))
+                sp = (sh.pages.get(key) if sh else None) or {}
+                es = await self.engine.open(None, sp.get("viewport") or {"width": 402, "height": 874}, self.page_events(h, key),
+                                            site=h.site, profile=sp.get("deviceProfile"))
                 bundle = sh.bundle() if sh and (sh.cookies or sh.origins) else (self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
                 cookies = [c for c in bundle.get("cookies", []) if H.cookie_in_play(c, h.site, bundle.get("play_hosts") or ())]
                 await es.set_cookies(cookies)
