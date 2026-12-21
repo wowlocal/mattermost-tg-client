@@ -1,4 +1,59 @@
 {
+ "consent-alert.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "0d50e8f83cd6ed8ff6d85a46197c1a320067cc9e3ccf3a8d76c6286114123ee9",
+  "tree": [
+   {
+    "frame": [
+     19,
+     284,
+     372,
+     374
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     35,
+     510,
+     340,
+     40
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     35,
+     556,
+     340,
+     40
+    ],
+    "key": "Button:Разрешить всегда",
+    "label": "Разрешить всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     35,
+     602,
+     340,
+     40
+    ],
+    "key": "Button:Разрешить",
+    "label": "Разрешить",
+    "type": "Button"
+   }
+  ]
+ },
  "consent-alert.rc3-full-android.dark.en": {
   "approved": {
    "at": "2026-12-19T14:17:47",
@@ -204,6 +259,215 @@
     ],
     "key": "Button:Спросить Agent Browser",
     "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     830,
+     48,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:Активность",
+    "label": "Активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     192,
+     830,
+     75,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Приложения",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     311,
+     112,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "idle-again.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "b783bfd1367baf785413e4405ab0830ac0f16f837522694cca8eb3bda8fb1a13",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     181,
+     307,
+     222,
+     54
+    ],
+    "key": "Button:Agent Browser · otter mood работает на э",
+    "label": "Agent Browser · otter mood работает на этой странице · 127.0.0.1:8895. Дважды коснитесь, чтобы смотреть.",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     52,
+     150,
+     56
+    ],
+    "key": "Button:Hub, 1 бот",
+    "label": "Hub, 1 бот",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     48,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     17,
+     387,
+     56
+    ],
+    "key": "Button:QA Alpha, A, Agent Browser",
+    "label": "QA Alpha, A, Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     78,
+     387,
+     30
+    ],
+    "key": "Button:1 скрыта на время",
+    "label": "1 скрыта на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     110,
+     389,
+     40
+    ],
+    "key": "TextField:Поиск чатов",
+    "label": "Поиск чатов",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     343,
+     764,
+     48,
+     48
+    ],
+    "key": "Button:Новое сообщение",
+    "label": "Новое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     411,
+     96
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Браузер",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -622,6 +886,215 @@
     ],
     "key": "relay-otter",
     "label": "Agent Browser, ассистент",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "thinking.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "cb5961d38d4ca14a2bcc1ff9babf79b5193da5f274130735cf2b4d5203c1eee3",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     181,
+     307,
+     222,
+     54
+    ],
+    "key": "Button:Agent Browser · otter mood работает на э",
+    "label": "Agent Browser · otter mood работает на этой странице · 127.0.0.1:8895. Дважды коснитесь, чтобы смотреть.",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     52,
+     150,
+     56
+    ],
+    "key": "Button:Hub, 1 бот",
+    "label": "Hub, 1 бот",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     48,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     17,
+     387,
+     56
+    ],
+    "key": "Button:QA Alpha, A, Agent Browser",
+    "label": "QA Alpha, A, Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     78,
+     387,
+     30
+    ],
+    "key": "Button:1 скрыта на время",
+    "label": "1 скрыта на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     110,
+     389,
+     40
+    ],
+    "key": "TextField:Поиск чатов",
+    "label": "Поиск чатов",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     343,
+     764,
+     48,
+     48
+    ],
+    "key": "Button:Новое сообщение",
+    "label": "Новое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     411,
+     96
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Браузер",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     830,
+     48,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:Активность",
+    "label": "Активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     192,
+     830,
+     75,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Приложения",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     311,
+     112,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, думает",
     "type": "Button"
    },
    {

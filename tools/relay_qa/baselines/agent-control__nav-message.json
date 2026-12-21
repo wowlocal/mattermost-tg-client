@@ -78,12 +78,12 @@
  },
  "message-jump.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
-  "png": "84aabd1b01cf574b33041aa7010b2fdb7ee2a506bbce22625de608254aa562b3",
+  "png": "a4e5fa8a218d052758f3f2ef7642bec9cc31db85de1a24d90e7d654afebbef94",
   "tree": [
    {
     "frame": [
@@ -155,13 +155,24 @@
  },
  "message-jump.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T20:13:48",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
   },
-  "png": "3f947f7a211088d2b5d02313de0ce03cc2c77128d464cade340d2c276c939716",
+  "png": "4dc901134411b52ddd6d29ad2b3fc519c0b56df047a7d88ef05474ebea9dafa5",
   "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -180,8 +191,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -441,12 +452,12 @@
  },
  "message-opened.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
-  "png": "84aabd1b01cf574b33041aa7010b2fdb7ee2a506bbce22625de608254aa562b3",
+  "png": "3154f6761a652224a1381aacda0d6f1236f6e44a684e1bad27ecb56bdf8bc5b5",
   "tree": [
    {
     "frame": [
@@ -518,13 +529,24 @@
  },
  "message-opened.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T20:13:48",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
   },
-  "png": "3f947f7a211088d2b5d02313de0ce03cc2c77128d464cade340d2c276c939716",
+  "png": "51c6de7c6999a976deaaa09a2bc830f62b64403a44507b1b560a0b01d13c243a",
   "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -543,8 +565,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {

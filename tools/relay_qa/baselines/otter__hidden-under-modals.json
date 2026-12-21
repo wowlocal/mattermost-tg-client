@@ -373,6 +373,127 @@
    }
   ]
  },
+ "back-after-menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "b080c98431c4c656ae916b44a2f7de9bc1667895531b0315887d7b3a94ba3164",
+  "tree": [
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     126,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     132,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "back-after-menu.rc3-full-ipad.dark.en": {
   "approved": {
    "at": "2026-12-20T02:47:37",
@@ -529,12 +650,12 @@
  },
  "back-after-menu.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T06:09:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-032337-qa-final-ipad-otter"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "5895b9abc53b1d7640c42a72549462eafd706af7478d5bc541b75aa97cc48ed5",
+  "png": "f944a6f1e2fc5b28e77307130872ff06df452b0de02254e04dcdd0f43ff781fb",
   "tree": [
    {
     "frame": [
@@ -565,8 +686,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -1121,6 +1242,83 @@
    }
   ]
  },
+ "under-menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "f7ca73dca69fd18f6527d9c308d90bc7e2a951ba836d0f47ed337f5840aa477b",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     584,
+     239,
+     42
+    ],
+    "key": "Button:Добавить в папку",
+    "label": "Добавить в папку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     646,
+     239,
+     42
+    ],
+    "key": "Button:Пометить как новое",
+    "label": "Пометить как новое",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     688,
+     239,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     730,
+     239,
+     62
+    ],
+    "key": "Button:Выключить уведомления",
+    "label": "Выключить уведомления",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     792,
+     239,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   }
+  ]
+ },
  "under-menu.rc3-full-ipad.dark.en": {
   "approved": {
    "at": "2026-12-19T14:08:35",
@@ -1200,12 +1398,12 @@
  },
  "under-menu.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "c671419b3514720ab5eb4d2740ad6d6eb3574585bbc5234e58cefbb8427fcddc",
+  "png": "9235d5dd1cc73efa27efaa7a85e68b591bcba0eca8513ded17705bae71b079e4",
   "tree": [
    {
     "frame": [
@@ -1221,8 +1419,8 @@
    {
     "frame": [
      12,
-     579,
-     239,
+     520,
+     220,
      42
     ],
     "key": "Button:Добавить в папку",
@@ -1232,19 +1430,19 @@
    {
     "frame": [
      12,
-     641,
-     239,
-     42
+     582,
+     220,
+     62
     ],
-    "key": "Button:Пометить как новое",
-    "label": "Пометить как новое",
+    "key": "Button:Пометить как прочитанное",
+    "label": "Пометить как прочитанное",
     "type": "Button"
    },
    {
     "frame": [
      12,
-     683,
-     239,
+     644,
+     220,
      42
     ],
     "key": "Button:Закрепить",
@@ -1254,8 +1452,8 @@
    {
     "frame": [
      12,
-     725,
-     239,
+     686,
+     220,
      62
     ],
     "key": "Button:Выключить уведомления",
@@ -1265,8 +1463,8 @@
    {
     "frame": [
      12,
-     787,
-     239,
+     748,
+     220,
      42
     ],
     "key": "Button:Удалить",

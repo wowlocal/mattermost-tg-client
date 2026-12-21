@@ -1,4 +1,191 @@
 {
+ "bottom-left.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:48:20",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-173720-and-android"
+  },
+  "png": "3c1817591cec7e86c086ef36fc41345509212faa6cd279f212e93637f5906fca",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     52,
+     150,
+     56
+    ],
+    "key": "Button:Hub, 1 бот",
+    "label": "Hub, 1 бот",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     48,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     17,
+     387,
+     56
+    ],
+    "key": "Button:QA Alpha, A, Agent Browser",
+    "label": "QA Alpha, A, Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     78,
+     387,
+     30
+    ],
+    "key": "Button:1 скрыта на время",
+    "label": "1 скрыта на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     110,
+     389,
+     40
+    ],
+    "key": "TextField:Поиск чатов",
+    "label": "Поиск чатов",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     343,
+     764,
+     48,
+     48
+    ],
+    "key": "Button:Новое сообщение",
+    "label": "Новое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     411,
+     96
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Браузер",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     830,
+     48,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:Активность",
+    "label": "Активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     192,
+     830,
+     75,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Приложения",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     4,
+     710,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ },
  "bottom-left.rc3-full-android.light.ru": {
   "approved": {
    "at": "2026-12-19T14:04:59",
@@ -254,6 +441,303 @@
     "frame": [
      4,
      722,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-top-left.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:48:20",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-173720-and-android"
+  },
+  "png": "9d98e7374479baeb7955e7d550a7d8952fb2b01bd737aebc9a3e6bb60d106acc",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     10,
+     837,
+     44,
+     44
+    ],
+    "key": "Button:Эмодзи",
+    "label": "Эмодзи",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     58,
+     839,
+     252,
+     41
+    ],
+    "key": "TextField:Сообщение",
+    "label": "Сообщение",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     316,
+     837,
+     44,
+     44
+    ],
+    "key": "Button:Прикрепить медиа",
+    "label": "Прикрепить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     2,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     52,
+     0,
+     307,
+     108
+    ],
+    "key": "Button:Town Square, Без уведомлений\n48 участник",
+    "label": "Town Square, Без уведомлений\n48 участников, 4 в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     364,
+     52,
+     37,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     4,
+     112,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ },
+ "relaunched-bottom-left.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:48:20",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-173720-and-android"
+  },
+  "png": "d625d61b7370d27689fb76392b5aa520f28128064f937293f3272a94cd216aeb",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     52,
+     150,
+     56
+    ],
+    "key": "Button:Hub, 1 бот",
+    "label": "Hub, 1 бот",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     48,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     17,
+     387,
+     56
+    ],
+    "key": "Button:QA Alpha, A, Agent Browser",
+    "label": "QA Alpha, A, Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     78,
+     387,
+     30
+    ],
+    "key": "Button:1 скрыта на время",
+    "label": "1 скрыта на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     110,
+     389,
+     40
+    ],
+    "key": "TextField:Поиск чатов",
+    "label": "Поиск чатов",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     343,
+     764,
+     48,
+     48
+    ],
+    "key": "Button:Новое сообщение",
+    "label": "Новое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     411,
+     96
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Браузер",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     830,
+     48,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:Активность",
+    "label": "Активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     192,
+     830,
+     75,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Приложения",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     4,
+     710,
      96,
      104
     ],

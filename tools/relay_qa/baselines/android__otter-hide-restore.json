@@ -1,4 +1,191 @@
 {
+ "back-from-agent-button.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "883e69a9d3827c2bee062e4e9f5b8da66dd797d201654783253e63b64ffe8dcd",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     52,
+     68,
+     56
+    ],
+    "key": "Button:Hub, 1 бот",
+    "label": "Hub, 1 бот",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     48,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     17,
+     387,
+     56
+    ],
+    "key": "Button:QA Alpha, A, Agent Browser",
+    "label": "QA Alpha, A, Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     78,
+     387,
+     30
+    ],
+    "key": "Button:1 скрыта на время",
+    "label": "1 скрыта на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     110,
+     389,
+     40
+    ],
+    "key": "TextField:Поиск чатов",
+    "label": "Поиск чатов",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     343,
+     764,
+     48,
+     48
+    ],
+    "key": "Button:Новое сообщение",
+    "label": "Новое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     411,
+     96
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Браузер",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     830,
+     48,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:Активность",
+    "label": "Активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     192,
+     830,
+     75,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Приложения",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     311,
+     112,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ },
  "back-from-agent-button.rc3-full-android.dark.en": {
   "approved": {
    "at": "2026-12-19T14:17:47",
@@ -307,6 +494,182 @@
    }
   ]
  },
+ "hidden-after-relaunch.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "dea882b89de078336c5f3714d8891081b161e69f1d44de81b25d58ddb8f8aca8",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     52,
+     68,
+     56
+    ],
+    "key": "Button:Hub, 1 бот",
+    "label": "Hub, 1 бот",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     48,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     17,
+     387,
+     56
+    ],
+    "key": "Button:QA Alpha, A, Agent Browser",
+    "label": "QA Alpha, A, Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     78,
+     387,
+     30
+    ],
+    "key": "Button:1 скрыта на время",
+    "label": "1 скрыта на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     110,
+     389,
+     40
+    ],
+    "key": "TextField:Поиск чатов",
+    "label": "Поиск чатов",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     343,
+     764,
+     48,
+     48
+    ],
+    "key": "Button:Новое сообщение",
+    "label": "Новое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     411,
+     96
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Браузер",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     830,
+     48,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:Активность",
+    "label": "Активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     192,
+     830,
+     75,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Приложения",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "hidden-after-relaunch.rc3-full-android.dark.en": {
   "approved": {
    "at": "2026-12-19T14:17:47",
@@ -589,6 +952,204 @@
     ],
     "key": "Button:Приложения",
     "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "hidden-toast.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "d63ba9606a33ccfa1a72089fbb8c2b7248729163b5cfe8c5954bf68e4ef84f1b",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     52,
+     68,
+     56
+    ],
+    "key": "Button:Hub, 1 бот",
+    "label": "Hub, 1 бот",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     48,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     17,
+     387,
+     56
+    ],
+    "key": "Button:QA Alpha, A, Agent Browser",
+    "label": "QA Alpha, A, Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     78,
+     387,
+     30
+    ],
+    "key": "Button:1 скрыта на время",
+    "label": "1 скрыта на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     110,
+     389,
+     40
+    ],
+    "key": "TextField:Поиск чатов",
+    "label": "Поиск чатов",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     343,
+     764,
+     48,
+     48
+    ],
+    "key": "Button:Новое сообщение",
+    "label": "Новое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     411,
+     96
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Браузер",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     830,
+     48,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:Активность",
+    "label": "Активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     192,
+     830,
+     75,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     830,
+     66,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     818,
+     72,
+     72
+    ],
+    "key": "Button:Приложения",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     762,
+     411,
+     64
+    ],
+    "key": "relay-otter-hidden-toast",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     302,
+     777,
+     93,
+     35
+    ],
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    }
   ]
@@ -919,6 +1480,61 @@
     ],
     "key": "Button:",
     "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "switch-on.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "54378d3346c7114eaac17256a1a8ac013f72b59f2cab2d91df048f28ccf61ac2",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     112,
+     387,
+     50
+    ],
+    "key": "relay-settings-otter",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     6,
+     57,
+     46,
+     46
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     311,
+     166,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
     "type": "Button"
    }
   ]

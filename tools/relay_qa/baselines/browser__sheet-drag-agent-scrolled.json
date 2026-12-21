@@ -1,12 +1,12 @@
 {
  "after-drag.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "da2f48020f4d5d5c54796237e94430eeed92b7e4331ac0966ba96deb9474187a",
+  "png": "cea7cb86ecbd3b74784a751f306c2d9e5e1bb69a47cc89c7288614e275bb2e9f",
   "tree": [
    {
     "frame": [
@@ -32,9 +32,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -54,7 +54,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -496,12 +496,12 @@
  },
  "agent-scrolled-down.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "f45042a73e26481bc2c0e91a1fca254f7c274dea0370917672698e6df4b72152",
+  "png": "a2702ee616633ed3c51d358ec1db2c50c4a398a579a6b82e9474d5a1690b92cd",
   "tree": [
    {
     "frame": [
@@ -527,9 +527,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -549,7 +549,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44

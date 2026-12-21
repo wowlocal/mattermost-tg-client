@@ -1,0 +1,497 @@
+{
+ "menu-with-speak.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "65472fcae18855e8b1ed87666707adec3ba7b20275a426865911351508858a33",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     158,
+     477,
+     228,
+     62
+    ],
+    "key": "Button:Спросить про этот экран",
+    "label": "Спросить про этот экран",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     158,
+     539,
+     228,
+     42
+    ],
+    "key": "Button:Сказать голосом",
+    "label": "Сказать голосом",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     158,
+     581,
+     228,
+     42
+    ],
+    "key": "Button:Скрыть выдру",
+    "label": "Скрыть выдру",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     158,
+     623,
+     228,
+     42
+    ],
+    "key": "Button:Настройки",
+    "label": "Настройки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "menu-with-speak.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
+  },
+  "png": "04bc9917a2dc9485a0be484a3db43d576375b4b071060c0d307768af30f9be09",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     590,
+     859,
+     228,
+     62
+    ],
+    "key": "Button:Спросить про этот экран",
+    "label": "Спросить про этот экран",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     590,
+     921,
+     228,
+     42
+    ],
+    "key": "Button:Сказать голосом",
+    "label": "Сказать голосом",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     590,
+     963,
+     228,
+     42
+    ],
+    "key": "Button:Скрыть выдру",
+    "label": "Скрыть выдру",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     590,
+     1005,
+     228,
+     42
+    ],
+    "key": "Button:Настройки",
+    "label": "Настройки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "sheet-recording.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "66aad7f2277570a6323256006306813ff836891447607e99d0ee7fb71b5baabf",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     810
+    ],
+    "key": "relay-agent-sheet",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     9,
+     271,
+     297,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     271,
+     297,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     378,
+     336,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     378,
+     336,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     485,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     485,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     591,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     591,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     169,
+     816,
+     62,
+     20
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     46,
+     826,
+     0,
+     0
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     299,
+     766,
+     120,
+     120
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   }
+  ]
+ },
+ "sheet-recording.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
+  },
+  "png": "079db991bf1c1212082e26e5d06d5ed3506836b7bc3ff17ce6514d8e77943c9d",
+  "tree": [
+   {
+    "frame": [
+     114,
+     232,
+     605,
+     746
+    ],
+    "key": "relay-agent-sheet",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     619,
+     930,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     629,
+     930,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     385,
+     940,
+     62,
+     20
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     142,
+     950,
+     0,
+     0
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     60,
+     930,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     217,
+     936,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     659,
+     950,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     671,
+     930,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     634,
+     890,
+     120,
+     120
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   }
+  ]
+ }
+}

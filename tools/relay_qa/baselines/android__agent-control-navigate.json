@@ -1,0 +1,189 @@
+{
+ "appearance-with-bar.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:48:20",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-173720-and-android"
+  },
+  "png": "ec31a79df71d58b56965c44dbb0d0184c9114d15f0d1254de77a5c85255a0066",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     200,
+     387,
+     50
+    ],
+    "key": "Button:Компактный режим",
+    "label": "Компактный режим",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     36,
+     280,
+     132,
+     37
+    ],
+    "key": "Button:Ответить, QA qa-rc3-android, Доброе утро",
+    "label": "Ответить, QA qa-rc3-android, Доброе утро! 👋",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     676,
+     387,
+     51
+    ],
+    "key": "Button:Переключить на ночную тему",
+    "label": "Переключить на ночную тему",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     726,
+     387,
+     50
+    ],
+    "key": "Button:Настройки темы",
+    "label": "Настройки темы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     6,
+     57,
+     46,
+     46
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     364,
+     52,
+     37,
+     55
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   }
+  ]
+ },
+ "appearance-with-otter.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:48:20",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-173720-and-android"
+  },
+  "png": "881d7ceae0eed3469ce901e5b5575c4e9938de624454ef22e6580dbee0bae8df",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     200,
+     387,
+     50
+    ],
+    "key": "Button:Компактный режим",
+    "label": "Компактный режим",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     36,
+     280,
+     132,
+     37
+    ],
+    "key": "Button:Ответить, QA qa-rc3-android, Доброе утро",
+    "label": "Ответить, QA qa-rc3-android, Доброе утро! 👋",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     676,
+     387,
+     51
+    ],
+    "key": "Button:Переключить на ночную тему",
+    "label": "Переключить на ночную тему",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     726,
+     387,
+     50
+    ],
+    "key": "Button:Настройки темы",
+    "label": "Настройки темы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     6,
+     57,
+     46,
+     46
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     364,
+     52,
+     37,
+     55
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     311,
+     112,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ }
+}

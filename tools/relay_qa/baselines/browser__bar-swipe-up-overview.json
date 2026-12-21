@@ -142,14 +142,14 @@
    }
   ]
  },
- "overview-from-swipe-up.rc3-full.light.ru": {
+ "overview-from-swipe-up.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-181336-integ2-browser"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "5b65367b345f7bb74cfa006ada52d03a5024d484ebee64a211e3ffa77f69b64f",
+  "png": "c2248925736b8f24b5d92b15f5d871dbf570b89bc25b02b98ea06c87beb06226",
   "tree": [
    {
     "frame": [
@@ -282,6 +282,127 @@
     "key": "relay-otter-badge",
     "label": "",
     "type": "Group"
+   }
+  ]
+ },
+ "overview-from-swipe-up.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
+  },
+  "png": "c490a61bfdc9be3fd0ee931fcc871791f09ec52b4bde737b2eb6958c911d8219",
+  "tree": [
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "relay-tab-card-yours-open",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     161,
+     320,
+     32,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     148
+    ],
+    "key": "relay-tab-card-yours-open",
+    "label": "DHL Tracking, localhost, текущая",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     352,
+     320,
+     32,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Открыть новую вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
    }
   ]
  }

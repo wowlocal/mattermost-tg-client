@@ -1,4 +1,48 @@
 {
+ "closed.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "73612803c053bd71d59c2473917ed2d3e5e8f7b8da61fc56f0b47af73a6db844",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     6,
+     57,
+     46,
+     46
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     311,
+     112,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ },
  "closed.rc3-full-android.dark.en": {
   "approved": {
    "at": "2026-12-19T14:17:47",
@@ -51,6 +95,50 @@
    "run": "20261219-134534-uxr2-android-ru"
   },
   "png": "7ffe76dde1431df808e29fcef9647166c2e115125813183e3624d8c32d3b0289",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     6,
+     57,
+     46,
+     46
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     311,
+     112,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ },
+ "collapsed-into-otter.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "cc91d823b157abd1e1a5516c0f70fb32b53cc3c50b9aeb7282cba87f4e15b0a6",
   "tree": [
    {
     "frame": [
@@ -171,6 +259,171 @@
     ],
     "key": "relay-otter",
     "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ },
+ "sheet-again-with-draft.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "1dcf0a173fd474ac34ec3d9aefc7bc44e78aa9aaeab6ff7071a36d254d0fa37a",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     10,
+     44,
+     316,
+     44
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     147,
+     323,
+     44
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     254,
+     316,
+     44
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     356,
+     334,
+     44
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     15,
+     843,
+     136,
+     32
+    ],
+    "key": "Button:Меню бота",
+    "label": "Меню бота",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     153,
+     837,
+     44,
+     44
+    ],
+    "key": "Button:Эмодзи",
+    "label": "Эмодзи",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     200,
+     839,
+     158,
+     41
+    ],
+    "key": "TextField:privet otter",
+    "label": "privet otter",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     304,
+     837,
+     100,
+     44
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     2,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     52,
+     0,
+     307,
+     108
+    ],
+    "key": "Button:Agent Browser\nв сети",
+    "label": "Agent Browser\nв сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     326,
+     52,
+     43,
+     56
+    ],
+    "key": "Button:Свернуть",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     43,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
     "type": "Button"
    }
   ]
@@ -336,6 +589,171 @@
     ],
     "key": "Button:Отправить",
     "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     2,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     52,
+     0,
+     307,
+     108
+    ],
+    "key": "Button:Agent Browser\nв сети",
+    "label": "Agent Browser\nв сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     326,
+     52,
+     43,
+     56
+    ],
+    "key": "Button:Свернуть",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     43,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   }
+  ]
+ },
+ "sheet-open.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "129abe639a184087220ec1c3874028ea8aed45f2dbb18c2cc955ca170f8cf2e8",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     10,
+     44,
+     316,
+     44
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     147,
+     323,
+     44
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     254,
+     316,
+     44
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     356,
+     334,
+     44
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     15,
+     843,
+     136,
+     32
+    ],
+    "key": "Button:Меню бота",
+    "label": "Меню бота",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     153,
+     837,
+     44,
+     44
+    ],
+    "key": "Button:Эмодзи",
+    "label": "Эмодзи",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     200,
+     839,
+     110,
+     41
+    ],
+    "key": "TextField:Сообщение",
+    "label": "Сообщение",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     316,
+     837,
+     44,
+     44
+    ],
+    "key": "Button:Прикрепить медиа",
+    "label": "Прикрепить медиа",
     "type": "Button"
    },
    {

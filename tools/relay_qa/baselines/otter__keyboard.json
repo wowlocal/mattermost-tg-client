@@ -109,6 +109,116 @@
    }
   ]
  },
+ "composer-focused.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "c0cb878f33e2c61aa7bc19ab7ea105f0936fba93fb14f3c62eff2997090ce225",
+  "tree": [
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     46,
+     826,
+     0,
+     0
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     126,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     132,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "composer-focused.rc3-full-ipad.dark.en": {
   "approved": {
    "at": "2026-12-20T02:47:37",
@@ -254,12 +364,12 @@
  },
  "composer-focused.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T06:09:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-032337-qa-final-ipad-otter"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "152d4343ed2f49fe2ef96f052366a8a65f6e4263f6a513a15a336d338da9f635",
+  "png": "3f77aeef5170c1b57bedcf94bfa097cb14b0c1d10a140f7539be03b6b94d0145",
   "tree": [
    {
     "frame": [
@@ -290,8 +400,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {

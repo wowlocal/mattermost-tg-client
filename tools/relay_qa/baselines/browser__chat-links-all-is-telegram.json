@@ -903,132 +903,33 @@
  },
  "chat-links-all-closed.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "701e29de5a0d2c4c0b9cc470cc69f8e9f2aeb5dff383ae0f4e1188f9a8b66798",
+  "png": "f747868ea7201989393c153a8781654c1b2352c871e901d0bc30f2c60e82a975",
   "tree": [
    {
     "frame": [
      0,
      64,
      402,
-     734
+     24
     ],
-    "key": "relay-browser-start-page",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     16,
-     162,
-     370,
-     56
-    ],
-    "key": "relay-start-recent-127.0.0.1",
-    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     350,
-     232,
-     34,
-     37
-    ],
-    "key": "relay-start-chats-all",
-    "label": "Все",
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
     "type": "Button"
    },
    {
     "frame": [
-     16,
-     268,
-     370,
-     56
+     118,
+     804,
+     178,
+     44
     ],
-    "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser · 3 ч",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     324,
-     370,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "saved91603, example.com · QA · 3 ч",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     430,
-     162,
-     36
-    ],
-    "key": "relay-start-ask-127.0.0.1-whatsNew",
-    "label": "Что нового · 127",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     516,
-     66,
-     74
-    ],
-    "key": "relay-start-app-qa-composer-app-6",
-    "label": "QA Notes",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     90,
-     516,
-     66,
-     74
-    ],
-    "key": "relay-start-app-qa-order-tracker-5",
-    "label": "Order Tracker",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     164,
-     516,
-     66,
-     74
-    ],
-    "key": "relay-start-app-drawer-tap-counter-1-6",
-    "label": "Tap Counter 1",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     238,
-     516,
-     66,
-     74
-    ],
-    "key": "relay-start-app-drawer-mac-status-2-6",
-    "label": "Mac Status 2",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     312,
-     516,
-     66,
-     74
-    ],
-    "key": "relay-start-app-drawer-reading-list-3-6",
-    "label": "Reading 3",
+    "key": "relay-browser-address",
+    "label": "Адрес",
     "type": "Button"
    },
    {
@@ -1038,19 +939,19 @@
      44,
      44
     ],
-    "key": "relay-browser-back",
-    "label": "Назад",
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
     "type": "Button"
    },
    {
     "frame": [
-     54,
+     80,
      804,
-     242,
+     44,
      44
     ],
-    "key": "relay-browser-address",
-    "label": "Адрес",
+    "key": "relay-browser-back",
+    "label": "Назад",
     "type": "Button"
    },
    {
@@ -1074,17 +975,160 @@
     "key": "relay-browser-menu",
     "label": "Меню",
     "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     186,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     242,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     312,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     348,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "QA chat-links-all https://chat-links-all-1.example.org/ https://chat-links-all-2.example.o, chat-links-all-0.example.org · QA · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     404,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "chat-links-all-1.example.org, chat-links-all-1.example.org · QA · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     460,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "chat-links-all-2.example.org, chat-links-all-2.example.org · QA · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     566,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     610,
+     226,
+     36
+    ],
+    "key": "relay-start-ask-localhost-whatsNew",
+    "label": "Что нового · DHL Tracking",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     696,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-10",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     696,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-9",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
  "chat-links-all-closed.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "b300c12d8dbeb1e4056ac2849e2e9defa97f68f6fa29e9600f24b3e056fbda2d",
+  "png": "c3028dc6b58066d813c46ec3a338ec6f2d974da9276f6f572bc2fd36890e307a",
   "tree": [
    {
     "frame": [
@@ -1233,28 +1277,6 @@
     "frame": [
      117,
      578,
-     162,
-     36
-    ],
-    "key": "relay-start-ask-127.0.0.1-whatsNew",
-    "label": "Что нового · 127",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     287,
-     578,
-     226,
-     36
-    ],
-    "key": "relay-start-ask-localhost-whatsNew",
-    "label": "Что нового · DHL Tracking",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     117,
-     664,
      66,
      74
     ],
@@ -1265,7 +1287,7 @@
    {
     "frame": [
      191,
-     664,
+     578,
      66,
      74
     ],
@@ -1276,7 +1298,7 @@
    {
     "frame": [
      265,
-     664,
+     578,
      66,
      74
     ],
@@ -1287,7 +1309,7 @@
    {
     "frame": [
      339,
-     664,
+     578,
      66,
      74
     ],
@@ -1298,7 +1320,7 @@
    {
     "frame": [
      413,
-     664,
+     578,
      66,
      74
     ],
@@ -2058,12 +2080,12 @@
  },
  "chat-links-all.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "9607d0c6559aeea1fdbfbb3fb27204459716c1e68c832f57ea233b07b3ea512c",
+  "png": "63a57eedf41ceb82910d4975a1fc15321ac1c45d363f6252151db062ff23689e",
   "tree": [
    {
     "frame": [
@@ -2081,33 +2103,99 @@
      16,
      156,
      370,
-     68
+     87
     ],
-    "key": "Button:Drawer tap check Task from Drawer Cart 🛒",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before",
+    "key": "Button:QA chat-links-all https://chat-links-all",
+    "label": "QA chat-links-all https://chat-links-all-1.example.org/ https://chat-links-all-2.example.o",
     "type": "Button"
    },
    {
     "frame": [
      16,
-     224,
+     243,
      370,
-     68
+     87
     ],
-    "key": "Button:saved91603",
-    "label": "saved91603",
+    "key": "Button:chat-links-all-1.example.org",
+    "label": "chat-links-all-1.example.org",
     "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     330,
+     370,
+     87
+    ],
+    "key": "Button:chat-links-all-2.example.org",
+    "label": "chat-links-all-2.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     417,
+     370,
+     87
+    ],
+    "key": "Button:chat-links-all-3.example.org",
+    "label": "chat-links-all-3.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     504,
+     370,
+     87
+    ],
+    "key": "Button:chat-links-all-4.example.org",
+    "label": "chat-links-all-4.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     591,
+     370,
+     87
+    ],
+    "key": "Button:chat-links-all-5.example.org",
+    "label": "chat-links-all-5.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
  "chat-links-all.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "f177a8faff7be0255cfdbf5456d98fe37e287ad3f849f9c4f7620c54855eb78b",
+  "png": "7f354da50c41fa5c3c2806f388165050c51a18be176ff28cc6e5fd244c99c4e6",
   "tree": [
    {
     "frame": [

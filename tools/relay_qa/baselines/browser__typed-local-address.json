@@ -837,13 +837,35 @@
  },
  "local-address-page.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "3f0e696f3a87ad69bdd8494a4724cab5ce937dddcce2536664342e184b701ccc",
+  "png": "82f60f9cf852a78daddbfac02ea8119d3c7b05dd51b583d0833c40953075f0a4",
   "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
    {
     "frame": [
      16,
@@ -851,19 +873,19 @@
      44,
      44
     ],
-    "key": "relay-browser-back",
-    "label": "Назад",
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
     "type": "Button"
    },
    {
     "frame": [
-     54,
+     80,
      804,
-     242,
+     44,
      44
     ],
-    "key": "relay-browser-address",
-    "label": "Адрес",
+    "key": "relay-browser-back",
+    "label": "Назад",
     "type": "Button"
    },
    {
@@ -887,17 +909,39 @@
     "key": "relay-browser-menu",
     "label": "Меню",
     "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
  "local-address-page.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "b340507ed00e6e537563817595b8b710939700268f616653341da5b5b4a08470",
+  "png": "67f59f3285d18dcec66bfd578734d2b323ac23114cee962305303f42ee03ec02",
   "tree": [
    {
     "frame": [

@@ -560,6 +560,160 @@
    }
   ]
  },
+ "back-from-browser-button.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "a3a9a5c824345f59e029689db7b74f2d9081bd38919ba826e936376f829366dd",
+  "tree": [
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "back-from-browser-button.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
+  },
+  "png": "51f2f90bd8217e8ad043494cc59fe0f41dd557ca4c68d94dadc5baaa3da1631c",
+  "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     145,
+     482,
+     44
+    ],
+    "key": "Button:Agent Browser",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "back-from-settings.rc-ux-large.dark.ru": {
   "approved": {
    "at": "2026-12-17T15:07:15",
@@ -683,6 +837,50 @@
     "frame": [
      358,
      708,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "back-from-settings.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "6941415c70bfe57d106000ac2da8715d3e95600c1bb05fe260e300a5fe3023a2",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     44
+    ],
+    "key": "Button:Agent Browser",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
      22,
      22
     ],
@@ -947,12 +1145,12 @@
  },
  "back-from-settings.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "6114c91dd78a7293917a1c617d8810292759a8c957fe4a0e6bb8ca481e7c7fbe",
+  "png": "7669184b9cfffc334e537a52463c92bde92cac2bb1d9847ab94eb94f06e1da02",
   "tree": [
    {
     "frame": [
@@ -1148,8 +1346,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -1451,6 +1649,50 @@
    }
   ]
  },
+ "hidden-toast.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "5b4e15e0bbeac16b4cb0a66ea481be3a66da8ecbc87ac89e083642201168b5d6",
+  "tree": [
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "hidden-toast.rc3-full-ipad.dark.en": {
   "approved": {
    "at": "2026-12-19T14:08:35",
@@ -1508,12 +1750,12 @@
  },
  "hidden-toast.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T06:09:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-032337-qa-final-ipad-otter"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "ec68668f9891ba54aa50400d55da1abc064ef4db430d5afcc5ec389148bc1e8d",
+  "png": "f713ed2291e357840a6721186648b46fcb1aeafc415dc791a3b45ab56815ec0b",
   "tree": [
    {
     "frame": [
@@ -1544,8 +1786,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {

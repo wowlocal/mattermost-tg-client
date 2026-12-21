@@ -307,6 +307,72 @@
    }
   ]
  },
+ "chat-list.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "1df8b2b84dfb4a2aa6ae8b65c5aef35d2151e256e9b2a5765da7f4160c033950",
+  "tree": [
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "chat-list.rc3-full-ipad.dark.en": {
   "approved": {
    "at": "2026-12-19T14:08:35",
@@ -386,12 +452,12 @@
  },
  "chat-list.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T06:09:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-032337-qa-final-ipad-otter"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "8c74342872756c15e65a79ecfc64b02d60dbb1c6c9e909bb271bfbaaf6ef8298",
+  "png": "03213aaa0c59814215f918a16bb71bb77549af121d80649912cb19290f301ee2",
   "tree": [
    {
     "frame": [
@@ -422,8 +488,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -540,12 +606,12 @@
  },
  "chat-list.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "bc0184a44ef3a2aa425a44c09e33fd4adadd47fc338106b4d71d42d816496119",
+  "png": "94d011d012a122bf4fce826cda68130de871a7ffb1d61fa3ea3efa35821a54ef",
   "tree": [
    {
     "frame": [
@@ -576,8 +642,8 @@
      64,
      64
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -1121,6 +1187,127 @@
    }
   ]
  },
+ "chat.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "7fd10581db71703a9f89cfa973dcad11a1324663c5feb3219dbacdbcea39b0a3",
+  "tree": [
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     126,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     132,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "chat.rc3-full-ipad.dark.en": {
   "approved": {
    "at": "2026-12-20T02:47:37",
@@ -1277,12 +1464,12 @@
  },
  "chat.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T06:09:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-032337-qa-final-ipad-otter"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "531de8bc21990b04b2c94573e97def455393c5c4816512a8fb9227d9094fb296",
+  "png": "a604313b5efbe5c791da1acc457431e1b95bd9739626d88655acba93229215a5",
   "tree": [
    {
     "frame": [
@@ -1313,8 +1500,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -1442,12 +1629,12 @@
  },
  "chat.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-20T02:47:37",
-   "by": "ux-reviewer r3 (Opus 5.5)",
-   "commit": "57091daa7188c122afda7abde9e825dcf7b0f3e0",
-   "run": "20261219-150558-final-iphone"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "338ba1cfb862044c53b3e2292cf9756f5d763ebec7c12e06d5406a5f0a85a40b",
+  "png": "00f527edb49f07229b13db97d41c9642676ac2f8e8d9989e74dd16caf983e52b",
   "tree": [
    {
     "frame": [
@@ -1946,6 +2133,138 @@
    }
   ]
  },
+ "settings-appearance.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "0381dbc5fc3f1fef67124bd63ce28901010ccbc29bf3a2f00bd42256935e2710",
+  "tree": [
+   {
+    "frame": [
+     28,
+     316,
+     90,
+     120
+    ],
+    "key": "Button:Тема 🏠",
+    "label": "Тема 🏠",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     316,
+     90,
+     120
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     208,
+     316,
+     90,
+     120
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     298,
+     316,
+     90,
+     120
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     438,
+     370,
+     52
+    ],
+    "key": "Button:Обои для чатов",
+    "label": "Обои для чатов",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     578,
+     370,
+     52
+    ],
+    "key": "Button:Ночная тема",
+    "label": "Ночная тема",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     665,
+     370,
+     52
+    ],
+    "key": "Button:Размер текста",
+    "label": "Размер текста",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     717,
+     370,
+     52
+    ],
+    "key": "Button:Углы блоков с сообщениями",
+    "label": "Углы блоков с сообщениями",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     769,
+     370,
+     52
+    ],
+    "key": "Button:Анимации",
+    "label": "Анимации",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "settings-appearance.rc3-full-ipad.dark.en": {
   "approved": {
    "at": "2026-12-19T14:08:35",
@@ -2322,12 +2641,12 @@
  },
  "settings-appearance.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "34a8adbfc06be7fb7015439c9bbf09cdb11aebc5cdfa44ab5b50a8d5f22ffeaa",
+  "png": "159317544310d4cb956ba73edf1aab649b4bc933d0b9a18e9784269baa5e16d5",
   "tree": [
    {
     "frame": [
@@ -2567,8 +2886,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -2828,12 +3147,12 @@
  },
  "settings-appearance.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "5f38992ed3f058922fc5327eb561272fc12ccc4a9a711c5af02b8b4920d0b99c",
+  "png": "c2fafcb452e0350ba749bb858745095445e258231728f3b5fd0704c4a319f88d",
   "tree": [
    {
     "frame": [

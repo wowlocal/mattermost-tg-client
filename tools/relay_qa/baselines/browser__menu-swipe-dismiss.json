@@ -23,12 +23,12 @@
  },
  "after-swipe.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "09cdd037c5cb9825eae930a7203ee16fce8c6e74beb35707857bd1f06d04f45c",
+  "png": "33af62e179e5932f2da92387cf943297f94d2ee7a431cc1a295c0537821a3a25",
   "tree": [
    {
     "frame": [
@@ -43,9 +43,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -65,7 +65,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -115,7 +115,7 @@
      56
     ],
     "key": "relay-start-recent-127.0.0.1",
-    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "label": "Длинная страница, 127.0.0.1",
     "type": "Link"
    },
    {
@@ -199,12 +199,12 @@
  },
  "after-swipe.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "ec48ba031690f85baaa7cd4ffb2011cc93faeb27430fecec163796126468a22a",
+  "png": "894b62fd82d9fd49d0e433e242fc54ae1ca709962cd9e30109204e81b32583f7",
   "tree": [
    {
     "frame": [

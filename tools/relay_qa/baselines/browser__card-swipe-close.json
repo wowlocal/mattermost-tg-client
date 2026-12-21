@@ -76,14 +76,113 @@
    }
   ]
  },
+ "overview-after-card-swipe.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
+  },
+  "png": "02cb505126cb306442381f09b226daf0fba30254088f4571e4b08853b0026cc3",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "relay-tab-card-yours-open",
+    "label": "DHL Tracking, localhost, текущая",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     161,
+     320,
+     32,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Открыть новую вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     670,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     676,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "overview-after-card-swipe.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T19:32:23",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "57e8c944b927d8e6049309a03798165d727ef06e51dc0cce7a8f88827fd967a0",
+  "png": "cb7a39379a76b223cca19c267629b097d7f59ebc7f9a2aeb06f8c2e5855eb35b",
   "tree": [
    {
     "frame": [
@@ -177,12 +276,12 @@
  },
  "overview-after-card-swipe.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "d4b042279c48119c4cc34c2296bfd26a9fbb67eb3a1abc3be8da19aae8803f8e",
+  "png": "65180888b1b654c96e2802ee582baba3875e355260e131788e831c1ff546e20f",
   "tree": [
    {
     "frame": [
@@ -249,28 +348,6 @@
     "key": "relay-tab-overview-done",
     "label": "Готово",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     670,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     676,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
@@ -813,14 +890,157 @@
    }
   ]
  },
+ "overview-before-card-swipe.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
+  },
+  "png": "c2248925736b8f24b5d92b15f5d871dbf570b89bc25b02b98ea06c87beb06226",
+  "tree": [
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "relay-tab-card-yours-open",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     161,
+     320,
+     32,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     148
+    ],
+    "key": "relay-tab-card-yours-open",
+    "label": "DHL Tracking, localhost, текущая",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     352,
+     320,
+     32,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Открыть новую вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     670,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     676,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "overview-before-card-swipe.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T19:32:23",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "a14cc110e1d604bc57cc96f1d158aede68f0fbfa205c8b41704e7322ee02e29e",
+  "png": "97267da552e725997f63ae1336eb73d2b671bc6a56362dd97f32c0188d6b367d",
   "tree": [
    {
     "frame": [
@@ -1068,12 +1288,12 @@
  },
  "overview-before-card-swipe.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "1e2162b4eab315160ab587389ce392ca68be126e1c9e9c659a3029c8fc0cad8b",
+  "png": "c490a61bfdc9be3fd0ee931fcc871791f09ec52b4bde737b2eb6958c911d8219",
   "tree": [
    {
     "frame": [
@@ -1184,28 +1404,6 @@
     "key": "relay-tab-overview-done",
     "label": "Готово",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     670,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     676,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  }

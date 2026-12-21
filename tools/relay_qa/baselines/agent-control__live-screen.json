@@ -34,10 +34,10 @@
  },
  "after-apply.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
   "png": "85cd9028e2a77ae0928bc466312d2c02b6bc728a32a60e58b5b65bf443cc03c5",
   "tree": [
@@ -67,12 +67,12 @@
  },
  "after-apply.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T20:13:48",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
   },
-  "png": "2d328628c2a3bcd813286308dc93472122b490afdd4aa21ed70b8dc9cec55497",
+  "png": "af9b4a67eb7459372c93cd857c081cc8681c293667596c99bb41f513fd7188e1",
   "tree": [
    {
     "frame": [
@@ -188,12 +188,12 @@
  },
  "text-size-after-agent.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
-  "png": "1c12d04f24f935437586eb38329973eabd8214a1a80fdfb75bcbba7885d22aef",
+  "png": "7fa444737955ebc1bd2339d16a1aad367a994202626cbb6ce331ebb6096173db",
   "tree": [
    {
     "frame": [
@@ -221,12 +221,12 @@
  },
  "text-size-after-agent.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T20:13:48",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
   },
-  "png": "48002d806c0f73fea88eee02c2a3b0fd2b40d84aa62535fe75ef631d49a85496",
+  "png": "b06356d254e6cff876c918291b57764a44bbc90a12bf7db05ef57b0220e0110b",
   "tree": [
    {
     "frame": [
@@ -342,12 +342,12 @@
  },
  "text-size-open.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
-  "png": "45962b34a0d1745610eee0488f856bd9a5ea603f2a7a8a05722218ff3af2dc4f",
+  "png": "cc8818306291e2e4fc1d33880fb0b1e16570bb9363f1f7bb7f0f5bd0a54371af",
   "tree": [
    {
     "frame": [
@@ -375,12 +375,12 @@
  },
  "text-size-open.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T20:13:48",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
   },
-  "png": "d690773d90307dd095825885ac6af9517950287ce5468741b59c1e0b33e1ada1",
+  "png": "3fa26d1aa07f73d47b82cbae2f1aa86d4814b8c2406e01a37619a2e2b09259c9",
   "tree": [
    {
     "frame": [

@@ -430,10 +430,10 @@
  },
  "closed.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
   },
   "png": "15fb17b9b217fed86f289b6adbf20081fc6f111b0b51502993d8ff6740d01869",
   "tree": [
@@ -760,12 +760,12 @@
  },
  "closed.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "36e44870b4e03060af5c06287257b53f7c8144a15fe5613b65b5bddb27f8efb5",
+  "png": "b818eaab44b6936a6fd4bc62f93c641cac7385fe929955c57afa63f0350949eb",
   "tree": [
    {
     "frame": [
@@ -961,8 +961,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -1079,12 +1079,12 @@
  },
  "closed.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "da270e69e03af02ce60f33ee86abeab84d2bad31cec997bd0d16272ddf806a13",
+  "png": "fc502c617a549a3b84425946de04d8df845d2c4cae2d0ab7a5f8c3c74956f3e8",
   "tree": [
    {
     "frame": [
@@ -1552,10 +1552,10 @@
  },
  "collapsed-into-otter.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
   },
   "png": "15fb17b9b217fed86f289b6adbf20081fc6f111b0b51502993d8ff6740d01869",
   "tree": [
@@ -1882,12 +1882,12 @@
  },
  "collapsed-into-otter.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "463127d804a3453fe672f5b2c1267735ad7770d1cb12d8c99ef08f839466d985",
+  "png": "b818eaab44b6936a6fd4bc62f93c641cac7385fe929955c57afa63f0350949eb",
   "tree": [
    {
     "frame": [
@@ -2083,8 +2083,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -2201,12 +2201,12 @@
  },
  "collapsed-into-otter.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "c80ab899f6a81058be84b3f5692fdff9b6df9052c205fd76d9fb582ad21924db",
+  "png": "fc502c617a549a3b84425946de04d8df845d2c4cae2d0ab7a5f8c3c74956f3e8",
   "tree": [
    {
     "frame": [
@@ -2245,12 +2245,12 @@
  },
  "sheet-again.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
   },
-  "png": "ecc43ccae4c147dae0287a53b31046ca4065dbda1deb9d39ef28930f112e68d6",
+  "png": "9d71644c6535d2dfa083461194fe84e3961b636b13a281472620ada7b5bfdb70",
   "tree": [
    {
     "frame": [
@@ -2262,6 +2262,94 @@
     "key": "relay-agent-sheet",
     "label": "",
     "type": "Group"
+   },
+   {
+    "frame": [
+     9,
+     16,
+     297,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     16,
+     297,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     122,
+     336,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     122,
+     336,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     229,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     229,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     336,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     336,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
    },
    {
     "frame": [
@@ -2454,12 +2542,12 @@
  },
  "sheet-again.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "3d98e2d5e836368f3bf6bc6cd302590cbcd3759fcd0fddfae316ced93146f566",
+  "png": "bb09a6937444f46bf78c44fbd03fac475726261395f985d9e58391fc3fbfe6a6",
   "tree": [
    {
     "frame": [
@@ -2663,12 +2751,12 @@
  },
  "sheet-again.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "1172ce219656dea45124948feaf6104d0e90d1be7e6b449130b77e08a15ca393",
+  "png": "4f35d399d20da28b4d1dab786eb182ea50921ed715e747d179f42cf72eee9593",
   "tree": [
    {
     "frame": [
@@ -3180,12 +3268,12 @@
  },
  "sheet-open.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
   },
-  "png": "8a2a08c24738fc58c4a824626215eb2158c3a811c1dc22cb3605759dcf7c7ef6",
+  "png": "9651273fedb20592a189e844044df670c999e8dafac101b6e150ab5babec1fbd",
   "tree": [
    {
     "frame": [
@@ -3197,6 +3285,94 @@
     "key": "relay-agent-sheet",
     "label": "",
     "type": "Group"
+   },
+   {
+    "frame": [
+     9,
+     16,
+     297,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     16,
+     297,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     122,
+     336,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     122,
+     336,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     229,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     229,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     336,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     336,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
    },
    {
     "frame": [
@@ -3400,12 +3576,12 @@
  },
  "sheet-open.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "dbbd8331d4870c760544998b0aca6ad165cd9af72125929108fc15fee7fd3193",
+  "png": "cf43dfd1ed2ff973ad8800c565ff0de04c7a9d16a9697346eda1a0331cf8c307",
   "tree": [
    {
     "frame": [
@@ -3620,12 +3796,12 @@
  },
  "sheet-open.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "b132ebb7f17daa780c13454b5413808d93821e27e11a1e0a9546c7fbf16c6ba8",
+  "png": "c67b1e1797fc4f7aa34ede0c7cc1492b7af9d3ea3dc93713664555365f90ffaa",
   "tree": [
    {
     "frame": [

@@ -683,12 +683,12 @@
  },
  "first-focus.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T18:54:39",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "52872d5c321617f6c4c6ed1eff006987dd65d4fb57531c16f2e9b5c4d32c41a3",
+  "png": "82d9d53d80ac77abc7ceb7c1098f01a840e9516743ccb247d7d6cbab6505d8c7",
   "tree": [
    {
     "frame": [
@@ -706,33 +706,11 @@
      0,
      64,
      402,
-     734
+     24
     ],
-    "key": "relay-browser-start-typing",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     12,
-     109,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-0",
-    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     165,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-1",
-    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
-    "type": "Link"
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
    },
    {
     "frame": [
@@ -777,6 +755,50 @@
     "key": "relay-browser-address-cancel",
     "label": "Закрыть",
     "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     133,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     302,
+     684,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     690,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },

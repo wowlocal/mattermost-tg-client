@@ -1,12 +1,12 @@
 {
  "after-lift.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T20:37:38",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-201319-ipad-chat"
   },
-  "png": "a9cae015eae8fcc191fca66e83ccd2ee58dbd238be375801b573eee87c6c770f",
+  "png": "f7b6d0096df3e24be08a00afdc74903c1296505da81b1b3ae08259d3d61d3dc2",
   "tree": [
    {
     "frame": [

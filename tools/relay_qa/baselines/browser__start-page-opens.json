@@ -2113,132 +2113,33 @@
  },
  "start-page.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "bd7409c43405ed4c5160227073a4daca9b4ad701932defc93e164dcc78909eac",
+  "png": "28f200f7715ea8ea14e645e52ad9a016d1359134bc5ab93692cf7bb0bd01a0ad",
   "tree": [
    {
     "frame": [
      0,
      64,
      402,
-     734
+     24
     ],
-    "key": "relay-browser-start-page",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     16,
-     162,
-     370,
-     56
-    ],
-    "key": "relay-start-recent-127.0.0.1",
-    "label": "Длинная страница, 127.0.0.1",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     350,
-     232,
-     34,
-     37
-    ],
-    "key": "relay-start-chats-all",
-    "label": "Все",
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
     "type": "Button"
    },
    {
     "frame": [
-     16,
-     268,
-     370,
-     56
+     118,
+     804,
+     178,
+     44
     ],
-    "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser · 3 ч",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     324,
-     370,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "saved91603, example.com · QA · 3 ч",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     430,
-     162,
-     36
-    ],
-    "key": "relay-start-ask-127.0.0.1-whatsNew",
-    "label": "Что нового · 127",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     516,
-     66,
-     74
-    ],
-    "key": "relay-start-app-qa-composer-app-6",
-    "label": "QA Notes",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     90,
-     516,
-     66,
-     74
-    ],
-    "key": "relay-start-app-qa-order-tracker-5",
-    "label": "Order Tracker",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     164,
-     516,
-     66,
-     74
-    ],
-    "key": "relay-start-app-drawer-tap-counter-1-6",
-    "label": "Tap Counter 1",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     238,
-     516,
-     66,
-     74
-    ],
-    "key": "relay-start-app-drawer-mac-status-2-6",
-    "label": "Mac Status 2",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     312,
-     516,
-     66,
-     74
-    ],
-    "key": "relay-start-app-drawer-reading-list-3-6",
-    "label": "Reading 3",
+    "key": "relay-browser-address",
+    "label": "Адрес",
     "type": "Button"
    },
    {
@@ -2248,19 +2149,19 @@
      44,
      44
     ],
-    "key": "relay-browser-back",
-    "label": "Назад",
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
     "type": "Button"
    },
    {
     "frame": [
-     54,
+     80,
      804,
-     242,
+     44,
      44
     ],
-    "key": "relay-browser-address",
-    "label": "Адрес",
+    "key": "relay-browser-back",
+    "label": "Назад",
     "type": "Button"
    },
    {
@@ -2284,17 +2185,116 @@
     "key": "relay-browser-menu",
     "label": "Меню",
     "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     186,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     242,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     348,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     392,
+     226,
+     36
+    ],
+    "key": "relay-start-ask-localhost-whatsNew",
+    "label": "Что нового · DHL Tracking",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     478,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-10",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     478,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-9",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
  "start-page.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "2403235a96c58ef7dc10aa4a06838bd0451e16de89f35e2f7c45df3cb223d4c2",
+  "png": "02f01898fd26f9fe3c102fc855744219fe5570f6d9dd38e40ff1f55bc9e281e9",
   "tree": [
    {
     "frame": [
@@ -2414,35 +2414,13 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "QA empty-history https://empty-history-1.example.org/ https://empty-history-2.example.org/, empty-history-0.example.org · qa-rc3-full · «Town Square» · сейчас",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · вчера",
     "type": "Link"
    },
    {
     "frame": [
      117,
-     416,
-     600,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "empty-history-1.example.org, empty-history-1.example.org · qa-rc3-full · «Town Square» · сейчас",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     117,
-     472,
-     600,
-     56
-    ],
-    "key": "relay-start-chat-2",
-    "label": "empty-history-2.example.org, empty-history-2.example.org · qa-rc3-full · «Town Square» · сейчас",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     117,
-     578,
+     466,
      162,
      36
     ],
@@ -2453,7 +2431,7 @@
    {
     "frame": [
      287,
-     578,
+     466,
      226,
      36
     ],
@@ -2464,7 +2442,7 @@
    {
     "frame": [
      117,
-     664,
+     552,
      66,
      74
     ],
@@ -2475,7 +2453,7 @@
    {
     "frame": [
      191,
-     664,
+     552,
      66,
      74
     ],
@@ -2486,7 +2464,7 @@
    {
     "frame": [
      265,
-     664,
+     552,
      66,
      74
     ],
@@ -2497,7 +2475,7 @@
    {
     "frame": [
      339,
-     664,
+     552,
      66,
      74
     ],
@@ -2508,7 +2486,7 @@
    {
     "frame": [
      413,
-     664,
+     552,
      66,
      74
     ],
@@ -2542,12 +2520,12 @@
  },
  "start-page.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-181336-integ2-browser"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "cc9592324e2971a2365d876bb6535e476e83554ee5a534211c98b3ef4432f816",
+  "png": "0cb68b3c0b68ac9f7d1e8d5f16bb74ac81276b11118b481c95fa2b2d5a55c72a",
   "tree": [
    {
     "frame": [
@@ -2562,9 +2540,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -2584,7 +2562,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -2650,8 +2628,30 @@
    },
    {
     "frame": [
+     16,
+     298,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-2gis.by",
+    "label": "Как проехать до Минск, Минск — 2ГИС, 2gis.by",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     354,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-example.com",
+    "label": "Example Domain, example.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
      350,
-     312,
+     424,
      34,
      37
     ],
@@ -2662,40 +2662,40 @@
    {
     "frame": [
      16,
-     348,
+     460,
      370,
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full Start: Payment: I stop be, example.com · Agent Browser · вчера",
+    "label": "QA empty-history https://empty-history-1.example.org/ https://empty-history-2.example.org/, empty-history-0.example.org · qa-rc3 · «Town Square» · сейчас",
     "type": "Link"
    },
    {
     "frame": [
      16,
-     454,
-     162,
-     36
+     516,
+     370,
+     56
     ],
-    "key": "relay-start-ask-127.0.0.1-whatsNew",
-    "label": "Что нового · 127",
-    "type": "Button"
+    "key": "relay-start-chat-1",
+    "label": "empty-history-1.example.org, empty-history-1.example.org · qa-rc3 · «Town Square» · сейчас",
+    "type": "Link"
    },
    {
     "frame": [
      16,
-     498,
-     226,
-     36
+     572,
+     370,
+     56
     ],
-    "key": "relay-start-ask-localhost-whatsNew",
-    "label": "Что нового · DHL Tracking",
-    "type": "Button"
+    "key": "relay-start-chat-2",
+    "label": "empty-history-2.example.org, empty-history-2.example.org · qa-rc3 · «Town Square» · сейчас",
+    "type": "Link"
    },
    {
     "frame": [
      16,
-     584,
+     678,
      66,
      74
     ],
@@ -2706,7 +2706,7 @@
    {
     "frame": [
      90,
-     584,
+     678,
      66,
      74
     ],
@@ -2717,7 +2717,7 @@
    {
     "frame": [
      164,
-     584,
+     678,
      66,
      74
     ],
@@ -2728,7 +2728,7 @@
    {
     "frame": [
      238,
-     584,
+     678,
      66,
      74
     ],
@@ -2739,35 +2739,13 @@
    {
     "frame": [
      312,
-     584,
+     678,
      66,
      74
     ],
     "key": "relay-start-app-drawer-reading-list-3-10",
     "label": "Reading 3",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     690,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     696,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
@@ -3609,13 +3587,35 @@
  },
  "typed-address-page.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "3f0e696f3a87ad69bdd8494a4724cab5ce937dddcce2536664342e184b701ccc",
+  "png": "82f60f9cf852a78daddbfac02ea8119d3c7b05dd51b583d0833c40953075f0a4",
   "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
    {
     "frame": [
      16,
@@ -3623,19 +3623,19 @@
      44,
      44
     ],
-    "key": "relay-browser-back",
-    "label": "Назад",
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
     "type": "Button"
    },
    {
     "frame": [
-     54,
+     80,
      804,
-     242,
+     44,
      44
     ],
-    "key": "relay-browser-address",
-    "label": "Адрес",
+    "key": "relay-browser-back",
+    "label": "Назад",
     "type": "Button"
    },
    {
@@ -3659,17 +3659,39 @@
     "key": "relay-browser-menu",
     "label": "Меню",
     "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
  "typed-address-page.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "b340507ed00e6e537563817595b8b710939700268f616653341da5b5b4a08470",
+  "png": "67f59f3285d18dcec66bfd578734d2b323ac23114cee962305303f42ee03ec02",
   "tree": [
    {
     "frame": [
@@ -3785,12 +3807,12 @@
  },
  "typed-address-page.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-181336-integ2-browser"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "6fd76fc126b40a1ff0bf24265440844491046ffafea9e7bbacf085f77c5a2312",
+  "png": "067767041bbab9729fb473e7254e982dd66a09bf931e2114242960b56bb1e2e3",
   "tree": [
    {
     "frame": [
@@ -3805,9 +3827,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -3827,7 +3849,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -3857,28 +3879,6 @@
     "key": "relay-browser-menu",
     "label": "Меню",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     690,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     696,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  }

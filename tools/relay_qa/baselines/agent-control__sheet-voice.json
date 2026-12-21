@@ -89,12 +89,12 @@
  },
  "voice-sent.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
-  "png": "e5913d3e87ae1102c632d7f1a16e01e1afb20b5a8d2257b107846eb1f5553392",
+  "png": "89d0ed470067f1ae6b52fd16d4e979c17aaae8962360339e993caa29c566339e",
   "tree": [
    {
     "frame": [
@@ -106,6 +106,50 @@
     "key": "relay-agent-sheet",
     "label": "",
     "type": "Group"
+   },
+   {
+    "frame": [
+     9,
+     39,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     39,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     146,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     146,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
    },
    {
     "frame": [
@@ -199,12 +243,12 @@
  },
  "voice-sent.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T20:13:48",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
   },
-  "png": "d57600778d47c235b8385c26be9f24a690da6405d1b00fdae067be525e46ead5",
+  "png": "e978f3e15c4e4e840b31c443b2eebeca070f45354b69acf18dd57c6d3f83722d",
   "tree": [
    {
     "frame": [

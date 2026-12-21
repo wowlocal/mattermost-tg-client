@@ -1,0 +1,706 @@
+{
+ "stopped-page-over-own-tab.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:11:10",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-190731-qa-android-rerun"
+  },
+  "png": "528a7bbee615346bc69174319c2f0a399d8ac4e6e9a0bd2e3444e9d875512538",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     11,
+     118,
+     390,
+     42
+    ],
+    "key": "q",
+    "label": "RTX 5070",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     0,
+     206,
+     411,
+     581
+    ],
+    "key": "list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     107,
+     297,
+     95,
+     34
+    ],
+    "key": "Button:В корзину",
+    "label": "В корзину",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     107,
+     440,
+     95,
+     33
+    ],
+    "key": "Button:В корзину",
+    "label": "В корзину",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     102,
+     600,
+     95,
+     34
+    ],
+    "key": "Button:В корзину",
+    "label": "В корзину",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     107,
+     742,
+     95,
+     33
+    ],
+    "key": "Button:В корзину",
+    "label": "В корзину",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     773,
+     411,
+     58
+    ],
+    "key": "cart",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     125,
+     786,
+     24,
+     34
+    ],
+    "key": "sum",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     214,
+     786,
+     187,
+     34
+    ],
+    "key": "checkout",
+    "label": "Перейти к оформлению",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     303,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Свернуть",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     357,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     52,
+     68,
+     56
+    ],
+    "key": "Button:Hub, 1 бот",
+    "label": "Hub, 1 бот",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     48,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     17,
+     387,
+     56
+    ],
+    "key": "Button:QA Alpha, A, Agent Browser",
+    "label": "QA Alpha, A, Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     78,
+     387,
+     30
+    ],
+    "key": "Button:1 скрыта на время",
+    "label": "1 скрыта на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     110,
+     389,
+     40
+    ],
+    "key": "TextField:Поиск чатов",
+    "label": "Поиск чатов",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     343,
+     704,
+     48,
+     48
+    ],
+    "key": "Button:Новое сообщение",
+    "label": "Новое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     758,
+     411,
+     72
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     758,
+     72,
+     72
+    ],
+    "key": "Button:Браузер",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     770,
+     48,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     770,
+     66,
+     48
+    ],
+    "key": "Button:Активность",
+    "label": "Активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     192,
+     770,
+     75,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     770,
+     66,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     758,
+     72,
+     72
+    ],
+    "key": "Button:Приложения",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     311,
+     112,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ },
+ "watching-shop-with-own-tab-minimized.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:11:10",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-190731-qa-android-rerun"
+  },
+  "png": "0a9ffd1195f9cec2e2d5711e7283ae8272eac113026109645071fb57c6964293",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     11,
+     118,
+     390,
+     42
+    ],
+    "key": "q",
+    "label": "RTX 5070",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     0,
+     206,
+     411,
+     562
+    ],
+    "key": "list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     107,
+     297,
+     95,
+     34
+    ],
+    "key": "Button:В корзину",
+    "label": "В корзину",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     107,
+     440,
+     95,
+     33
+    ],
+    "key": "Button:В корзину",
+    "label": "В корзину",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     102,
+     600,
+     95,
+     34
+    ],
+    "key": "Button:В корзину",
+    "label": "В корзину",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     107,
+     742,
+     95,
+     26
+    ],
+    "key": "Button:В корзину",
+    "label": "В корзину",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     710,
+     411,
+     58
+    ],
+    "key": "cart",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     125,
+     723,
+     24,
+     34
+    ],
+    "key": "sum",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     214,
+     723,
+     187,
+     34
+    ],
+    "key": "checkout",
+    "label": "Перейти к оформлению",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     303,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Свернуть",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     357,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     767,
+     411,
+     63
+    ],
+    "key": "Button:relay-agent-browser-bar",
+    "label": "relay-agent-browser-bar",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     775,
+     48,
+     48
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     319,
+     781,
+     36,
+     36
+    ],
+    "key": "Button:Взять управление",
+    "label": "Взять управление",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     363,
+     781,
+     36,
+     36
+    ],
+    "key": "Button:Стоп",
+    "label": "Стоп",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     52,
+     68,
+     56
+    ],
+    "key": "Button:Hub, 1 бот",
+    "label": "Hub, 1 бот",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     48,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     17,
+     387,
+     56
+    ],
+    "key": "Button:QA Alpha, A, Agent Browser",
+    "label": "QA Alpha, A, Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     78,
+     387,
+     30
+    ],
+    "key": "Button:1 скрыта на время",
+    "label": "1 скрыта на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     110,
+     389,
+     40
+    ],
+    "key": "TextField:Поиск чатов",
+    "label": "Поиск чатов",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     343,
+     704,
+     48,
+     48
+    ],
+    "key": "Button:Новое сообщение",
+    "label": "Новое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     758,
+     411,
+     72
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     758,
+     72,
+     72
+    ],
+    "key": "Button:Браузер",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     770,
+     48,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     770,
+     66,
+     48
+    ],
+    "key": "Button:Активность",
+    "label": "Активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     192,
+     770,
+     75,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     770,
+     66,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     758,
+     72,
+     72
+    ],
+    "key": "Button:Приложения",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     311,
+     112,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, думает",
+    "type": "Button"
+   }
+  ]
+ }
+}

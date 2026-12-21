@@ -56,24 +56,13 @@
  },
  "back-on-chats.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
-  "png": "fd4bec7a57a9b6d0cc8e5d809f50f08d186c7a5dec1bde0be0b3ca5a1c0c8169",
+  "png": "1125e7209a7524491d21d75dd963f0b1657574fd46282d915ddc352235ada979",
   "tree": [
-   {
-    "frame": [
-     179,
-     63,
-     57,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
    {
     "frame": [
      68,
@@ -92,8 +81,8 @@
      64,
      64
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -243,13 +232,57 @@
  },
  "dm-open.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
-  "png": "57a0a301ff73c9cec13e2cf5f4331ceb54b0f01103fe7ea5b8620df79d2f36c7",
+  "png": "f412738fdc08456e15d73e1e45805b1f1bc10aefe5688885085cc11cea13394c",
   "tree": [
+   {
+    "frame": [
+     9,
+     4,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     4,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     111,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     111,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
    {
     "frame": [
      284,
@@ -507,24 +540,13 @@
  },
  "minimized.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
-  "png": "a8ec083b2abaa3f682904eaf520f94fb64120ac719f3099b9eb53500e1ead30f",
+  "png": "b53cdf9ddc6c383314f702c56b94d239daf85735ef9a558c8e5d6bd359bd898a",
   "tree": [
-   {
-    "frame": [
-     179,
-     63,
-     57,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
    {
     "frame": [
      68,
@@ -543,8 +565,8 @@
      64,
      64
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {

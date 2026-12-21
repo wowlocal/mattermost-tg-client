@@ -1398,12 +1398,12 @@
  },
  "strip-needs-chat.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-120955-rerun-142b"
+   "at": "2026-12-21T19:13:13",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185339-ip2-strip"
   },
-  "png": "abd7a47044ebbae9eb3cff46f120c8460bd4b4495fb1f81fc45759b86201823e",
+  "png": "9b525075b9a6b65ffd6933c5f5116e4e5189678617b9ba230ea58757c01839aa",
   "tree": [
    {
     "frame": [
@@ -1419,72 +1419,6 @@
    {
     "frame": [
      9,
-     -9,
-     336,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     -9,
-     336,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     98,
-     296,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     98,
-     296,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     205,
-     294,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     205,
-     294,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
      311,
      297,
      42
@@ -1529,19 +1463,8 @@
    {
     "frame": [
      9,
-     649,
-     338,
-     42
-    ],
-    "key": "Button:2  ответа",
-    "label": "2  ответа",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     750,
-     351,
+     524,
+     286,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -1551,8 +1474,30 @@
    {
     "frame": [
      9,
-     750,
-     351,
+     524,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     631,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     631,
+     286,
      42
     ],
     "key": "Button:",

@@ -639,45 +639,23 @@
  },
  "cleared-field.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T18:54:39",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "b8595008ea3a81e0906a93bfc4649064aeed57ef74bd7240af460103e5afd706",
+  "png": "f34563417c171f095d110412250e54985c07f79411774fd3841c8c019a0e0904",
   "tree": [
    {
     "frame": [
      0,
      64,
      402,
-     734
+     24
     ],
-    "key": "relay-browser-start-typing",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     12,
-     109,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-0",
-    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     165,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-1",
-    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
-    "type": "Link"
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
    },
    {
     "frame": [
@@ -722,17 +700,61 @@
     "key": "relay-browser-address-cancel",
     "label": "Закрыть",
     "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     133,
+     370,
+     16
+    ],
+    "key": "relay-typing-hint-text",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
  "cleared-field.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:12",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:23",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "913f2784b39091763d0eb83c0c1492ad4d6dfde516264dc7e25c16f612ea9e95",
+  "png": "6281e670eaf54c355dd9afc257423f96026cca294be28578b915d005b3612f73",
   "tree": [
    {
     "frame": [
@@ -1651,45 +1673,23 @@
  },
  "empty-field.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T18:54:39",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "6832600d7e6fcddf667227515a38149d98c725c1202ab5be7122f73a74318d5d",
+  "png": "c57967c85f78c2ec69c404c2eaed6edb01946d8e9db21b90948c5d84aeccaee6",
   "tree": [
    {
     "frame": [
      0,
      64,
      402,
-     734
+     24
     ],
-    "key": "relay-browser-start-typing",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     12,
-     109,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-0",
-    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     165,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-1",
-    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
-    "type": "Link"
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
    },
    {
     "frame": [
@@ -1734,17 +1734,61 @@
     "key": "relay-browser-address-cancel",
     "label": "Закрыть",
     "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     133,
+     370,
+     16
+    ],
+    "key": "relay-typing-hint-text",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
  "empty-field.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:12",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:23",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "1c828705e6686f51445a160f4c1216d6d0dd9d13429ccf0299faab2e721e2254",
+  "png": "7da55ca3d37f193dda321adc407ad80a9da30dd5be85b2b0698a20e5d815749b",
   "tree": [
    {
     "frame": [

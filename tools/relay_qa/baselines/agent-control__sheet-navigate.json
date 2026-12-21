@@ -34,12 +34,12 @@
  },
  "navigated-from-sheet.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
-  "png": "e595c355b9ee4651c44ff3f6853321624362ed38327d4275d2c19d7b229f1010",
+  "png": "842472410eec6b3f3b29ed3f8810aef9393713da2c204085d851b8cc649b23cd",
   "tree": [
    {
     "frame": [
@@ -78,12 +78,12 @@
  },
  "navigated-from-sheet.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-194625-integ2-agent-control"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "6d4ce3800b417ac220cf7049949eeee35c632b303e4d48d5f9a5ae6724519534",
+  "png": "3fc3c67b5814367dc50103722874c7751ac98db73c5f39af13cea1d3cd86171a",
   "tree": [
    {
     "frame": [
@@ -199,12 +199,12 @@
  },
  "sheet-back.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
-  "png": "e0d1b884dc78953e02c8a1ae6a1c0dd13756c642e35c90617a7fe5342c2f9c52",
+  "png": "4176f94070a3799a7ffc05a23ac62295925b275eef5c508de9785459aa3416d5",
   "tree": [
    {
     "frame": [
@@ -216,6 +216,72 @@
     "key": "relay-agent-sheet",
     "label": "",
     "type": "Group"
+   },
+   {
+    "frame": [
+     9,
+     4,
+     336,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     4,
+     336,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     111,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     111,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     218,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     218,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
    },
    {
     "frame": [
@@ -309,12 +375,12 @@
  },
  "sheet-back.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-194625-integ2-agent-control"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "d267900e9b447e1b364816fb4a19ecfc8ea1f4591b981f8d7924304bfb02e48e",
+  "png": "c710c3fe9770c124a479f9ea0c1ab51c2951a3c9a57dd2c5425adecdc3341b25",
   "tree": [
    {
     "frame": [

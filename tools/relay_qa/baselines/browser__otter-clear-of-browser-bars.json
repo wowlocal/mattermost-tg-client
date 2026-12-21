@@ -1,12 +1,12 @@
 {
  "after-stop.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "55102223b9ef0df04395d8d18160aa9e562f1efde624a10996e6001aa452923b",
+  "png": "6ceb32d2062de18508793708dc3d0e1cea83c8938535cecf1b01434423a50cf6",
   "tree": [
    {
     "frame": [
@@ -21,9 +21,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -43,7 +43,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -221,12 +221,12 @@
  },
  "after-stop.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "3fec98de3275f2f33e3396166973d8424acbbd8476b3d8e303cace0f1ceaee50",
+  "png": "5b6b9b29377d8d817ce53af0d03226d2b7ce7fc76651720449f972a841f6199e",
   "tree": [
    {
     "frame": [
@@ -518,12 +518,12 @@
  },
  "agent-page-with-otter.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "7cba546c15ea152b04f058916d90956ed8e535579ab51aace36842c476d44b02",
+  "png": "78f98c125e74c5043c10c69b60d229304f2fa7948b76bb65680e081f8f1bd1f5",
   "tree": [
    {
     "frame": [
@@ -538,9 +538,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -560,7 +560,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -826,12 +826,12 @@
  },
  "agent-page-with-otter.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "8824ceda394e8f0c02ac029ad0bd35fedcef33006ee42ebe9f316646f038d8a8",
+  "png": "5544653b2278c9843443d725dc76ad8a55203f249844db2376827d49ffd37f0b",
   "tree": [
    {
     "frame": [
@@ -1266,12 +1266,12 @@
  },
  "start-page-with-otter.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "98938c1cd0b151e22eed445c817f4a79900582778b3702b9100016f89c4ce404",
+  "png": "60077152e98383772e454e9d676302e09951105f8767b7a89529af20a251dadc",
   "tree": [
    {
     "frame": [
@@ -1286,9 +1286,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -1308,7 +1308,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -1358,7 +1358,7 @@
      56
     ],
     "key": "relay-start-recent-127.0.0.1",
-    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "label": "Длинная страница, 127.0.0.1",
     "type": "Link"
    },
    {
@@ -1673,12 +1673,12 @@
  },
  "start-page-with-otter.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T06:09:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-032337-qa-final-ipad-otter"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "067996c44431af2a485ee484a3ab17dbbbe53d83c032db8b6aae2cc8247de2f7",
+  "png": "f6a7c68de90fa7f03f2cc500b5ff8c1321037d4e32a5103afe90d06e9508fcfe",
   "tree": [
    {
     "frame": [
@@ -1765,13 +1765,24 @@
      56
     ],
     "key": "relay-start-recent-127.0.0.1",
-    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "label": "Длинная страница, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     254,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
     "type": "Link"
    },
    {
     "frame": [
      681,
-     268,
+     324,
      34,
      37
     ],
@@ -1782,40 +1793,18 @@
    {
     "frame": [
      117,
-     304,
-     600,
-     56
-    ],
-    "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · 10 ч",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     117,
      360,
      600,
      56
     ],
-    "key": "relay-start-chat-1",
-    "label": "saved68790, example.com · QA · 14 ч",
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · вчера",
     "type": "Link"
    },
    {
     "frame": [
      117,
      466,
-     162,
-     36
-    ],
-    "key": "relay-start-ask-127.0.0.1-whatsNew",
-    "label": "Что нового · 127",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     117,
-     552,
      66,
      74
     ],
@@ -1826,7 +1815,7 @@
    {
     "frame": [
      191,
-     552,
+     466,
      66,
      74
     ],
@@ -1837,7 +1826,7 @@
    {
     "frame": [
      265,
-     552,
+     466,
      66,
      74
     ],
@@ -1848,7 +1837,7 @@
    {
     "frame": [
      339,
-     552,
+     466,
      66,
      74
     ],
@@ -1859,7 +1848,7 @@
    {
     "frame": [
      413,
-     552,
+     466,
      66,
      74
     ],

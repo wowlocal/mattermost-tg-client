@@ -331,12 +331,12 @@
  },
  "strip-tap-overview.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-120955-rerun-142b"
+   "at": "2026-12-21T19:13:13",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185339-ip2-strip"
   },
-  "png": "d5e43ad1d25e67355a3038e939dc2de2ae42cfd353c671d344831ce31eb64862",
+  "png": "49879f05299b82a270cfd92152dcef6691fc7827e76950a1f8c1d123e4066306",
   "tree": [
    {
     "frame": [
@@ -381,6 +381,28 @@
     "key": "relay-tab-overview-done",
     "label": "Готово",
     "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     670,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     676,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -463,12 +485,12 @@
  },
  "strip-tap-overview.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-191653-integ2-strip"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "5e65b95dda1a1eac427c7e2c7ff4ab54c2dd75b878f081ee19b132d6986f653b",
+  "png": "fb68acd3c2c7f1b41badb078e113fae798946b446a7fbf5f73d2b65442b2b4ea",
   "tree": [
    {
     "frame": [

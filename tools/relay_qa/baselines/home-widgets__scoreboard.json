@@ -848,12 +848,12 @@
  },
  "gallery-m.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-235159-integ3-scoreboard"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "af14aa4b7a6dee533bcc74af3e61a814606e1cc90b3293cd5319e614ab0168e9",
+  "png": "4e05183c5d25dcfe89173668ca2d3685cf4ff99dab953dcda5926cd06088e760",
   "tree": [
    {
     "frame": [
@@ -1915,12 +1915,12 @@
  },
  "scoreboard-0-0.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-235159-integ3-scoreboard"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "c946f60966ede94ff5bfafb696d0a300aa4a38510e4597d517ff6be2ec129f7d",
+  "png": "75c2ab664e9d2062eaf0a2781fd78d64ba39d7bf73df476617083d786a46b63d",
   "tree": [
    {
     "frame": [
@@ -2861,12 +2861,12 @@
  },
  "scoreboard-3-0.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-235159-integ3-scoreboard"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "5aa56db0c4808785223b832a904629611a2b725b5bdf5f15f9ac320f0241e278",
+  "png": "59958beebc457221c390d6350afac4d7c6078bf574d4b518baddc757b2421bbf",
   "tree": [
    {
     "frame": [
@@ -3807,12 +3807,12 @@
  },
  "scoreboard-end.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-235159-integ3-scoreboard"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "f46ab43e1f0c8544b69fb4548273221521126a7bc80369b514aae3fcab793f55",
+  "png": "640734a6be0efecf67dba628151c95e94b079798d0fa188e2996f6edfeacf4c6",
   "tree": [
    {
     "frame": [
@@ -4753,12 +4753,12 @@
  },
  "scoreboard-minus-at-zero.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-235159-integ3-scoreboard"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "369528b3eb64066379d89b3a30009473c7c92cb6374d7613fbf4d03f2fc6988f",
+  "png": "e1ae9e8ebee9e3f5b5ad6f647128680112360394cfd7c5a13bf3f196df9fe1b9",
   "tree": [
    {
     "frame": [
@@ -5699,12 +5699,12 @@
  },
  "scoreboard-offline-3-1.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-235159-integ3-scoreboard"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "7df6b8eeaa3780f600bfdce60d3c195e6cbddc0f2c8e501c29d17f4fe99ab6e3",
+  "png": "210cfa9f966fde3fd70a579855715e3bd0f963d83d2fc32efc0a93d2caf263aa",
   "tree": [
    {
     "frame": [

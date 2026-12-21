@@ -716,12 +716,12 @@
  },
  "context-menu.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
-  "png": "a77ede5488eb6ff8d100d514cef5cdfb6d21454c39a538c2af638e5f6e93f23d",
+  "png": "01d425ccd24d5827921af453edf8573bfb3596b2e53576d8293e99829a62ecce",
   "tree": [
    {
     "frame": [
@@ -859,12 +859,12 @@
  },
  "context-menu.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T20:13:48",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
   },
-  "png": "01cb19232a9310844356289f284952b39265ddee9f11f747b400672b065a7a31",
+  "png": "33c2a45de86f36a3323390c43356c94314b895101fd5d2d8064f038cd0f95cde",
   "tree": [
    {
     "frame": [
@@ -1717,12 +1717,12 @@
  },
  "sheet-with-message.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
-  "png": "f73daaaec8bed63b12de454999345e4cdfc85d719c8248d23f860f8f1ce2b35e",
+  "png": "d141fc0f73b8df00e4142d129813642cafdb43729450bcf450c92af0508b6ef8",
   "tree": [
    {
     "frame": [
@@ -1734,6 +1734,72 @@
     "key": "relay-agent-sheet",
     "label": "",
     "type": "Group"
+   },
+   {
+    "frame": [
+     9,
+     79,
+     336,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     79,
+     336,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     186,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     186,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     292,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     292,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
    },
    {
     "frame": [
@@ -1827,12 +1893,12 @@
  },
  "sheet-with-message.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T20:13:48",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
   },
-  "png": "ded07a18d90e9cf87011f2719149ee538840eb974bda51dc7f937fc7981d502f",
+  "png": "ef2896e0e17d3ad4b2c0ba3de58b38eda252fb66b589c9a6250849a12622e164",
   "tree": [
    {
     "frame": [

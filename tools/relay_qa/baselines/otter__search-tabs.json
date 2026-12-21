@@ -1,4 +1,103 @@
 {
+ "search.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "d94458e56c929d16c9be4dbcd0c58da276ff0764cb1a24fcaca37ad4f4095f51",
+  "tree": [
+   {
+    "frame": [
+     44,
+     62,
+     263,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     36,
+     798,
+     62,
+     40
+    ],
+    "key": "Button:Чаты",
+    "label": "Чаты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     98,
+     798,
+     73,
+     40
+    ],
+    "key": "Button:Медиа",
+    "label": "Медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     171,
+     798,
+     81,
+     40
+    ],
+    "key": "Button:Ссылки",
+    "label": "Ссылки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     252,
+     798,
+     75,
+     40
+    ],
+    "key": "Button:Файлы",
+    "label": "Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     327,
+     798,
+     81,
+     40
+    ],
+    "key": "Button:Музыка",
+    "label": "Музыка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     694,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     700,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "search.rc3-full.dark.en": {
   "approved": {
    "at": "2026-12-19T14:27:16",

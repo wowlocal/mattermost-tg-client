@@ -1,4 +1,158 @@
 {
+ "done-card.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
+  },
+  "png": "44ab0863d8232dd011dc2f3e53053a8af6cfccbb1295e000506726e1e1fa1b88",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     650,
+     402,
+     148
+    ],
+    "key": "relay-agent-browser-bar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     60,
+     662,
+     326,
+     22
+    ],
+    "key": "relay-agent-browser-step",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     16,
+     708,
+     370,
+     18
+    ],
+    "key": "relay-agent-browser-message",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     16,
+     738,
+     180,
+     46
+    ],
+    "key": "relay-agent-browser-cant",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     206,
+     738,
+     180,
+     46
+    ],
+    "key": "relay-agent-browser-done",
+    "label": "В чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     542,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     548,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "done-card.rc3-full.light.ru": {
   "approved": {
    "at": "2026-12-21T03:09:14",

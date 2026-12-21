@@ -529,12 +529,12 @@
  },
  "sent.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:12",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114119-integ-smoke"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "f5bf9edfaff52f8a3ac37727ae4b569add07ac15d9a5d4087e3d483472583231",
+  "png": "1e34d925f486620065d42eefe40296dab273288029051cc9bd827e5fb4854c5a",
   "tree": [
    {
     "frame": [

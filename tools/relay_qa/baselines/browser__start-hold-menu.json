@@ -265,12 +265,12 @@
  },
  "chat-link-menu.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "455c02bd85c8f4de0deab3f194b4027a845da3628a1a9d0e2216a97405b67c6b",
+  "png": "7ea6f26a51f7ed44dfbcd5b3f40f87cc7fede1ce39aa29839fc9e4aab3bc3537",
   "tree": [
    {
     "frame": [
@@ -286,7 +286,7 @@
    {
     "frame": [
      18,
-     341,
+     421,
      234,
      42
     ],
@@ -297,7 +297,7 @@
    {
     "frame": [
      18,
-     383,
+     463,
      234,
      42
     ],
@@ -309,12 +309,12 @@
  },
  "chat-link-menu.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "357b990aee454f78b0dbe5079ed5ade1591fc08fed5f75bb8babdde8696629b5",
+  "png": "7eec60075b249c22b4ce8c335facc8d246a906c54f836cede0db622e1f93a94f",
   "tree": [
    {
     "frame": [

@@ -560,14 +560,146 @@
    }
   ]
  },
+ "chat-links-all.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
+  },
+  "png": "76d9bc0f683906dd2f02faf4429910d7fd0563fbff27c736508f3106cd4f9e81",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     810
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     156,
+     370,
+     87
+    ],
+    "key": "Button:QA BROW-067 https://qq.example.org/ http",
+    "label": "QA BROW-067 https://qq.example.org/ https://qqq.example.org/ https://qqqq.example.org/ htt",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     243,
+     370,
+     87
+    ],
+    "key": "Button:qq.example.org",
+    "label": "qq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     330,
+     370,
+     87
+    ],
+    "key": "Button:qqq.example.org",
+    "label": "qqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     417,
+     370,
+     87
+    ],
+    "key": "Button:qqqq.example.org",
+    "label": "qqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     504,
+     370,
+     87
+    ],
+    "key": "Button:qqqqq.example.org",
+    "label": "qqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     591,
+     370,
+     87
+    ],
+    "key": "Button:qqqqqq.example.org",
+    "label": "qqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     678,
+     370,
+     87
+    ],
+    "key": "Button:qqqqqqq.example.org",
+    "label": "qqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     765,
+     370,
+     87
+    ],
+    "key": "Button:qqqqqqqq.example.org",
+    "label": "qqqqqqqq.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "chat-links-all.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:12",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:23",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "897c41d03779fc370e50fd148314a5fbf3a0180d77ce46e847fbcbc23408c3c3",
+  "png": "3873cc150ca55994f683c2c022eb96ca3f7901a8618ed5727b472f3422d4adf1",
   "tree": [
    {
     "frame": [

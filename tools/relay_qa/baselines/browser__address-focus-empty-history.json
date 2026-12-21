@@ -474,45 +474,23 @@
  },
  "first-focus-no-history.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T18:54:39",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "f96ce635ba72c8343fe955e3a3e6f17ae0e7fa1f42686b477454135828a0a155",
+  "png": "c496e74e8bde2ee3e9d76e1722fe6a6bc59e8d849b15f1e9f2a94df61fc793a4",
   "tree": [
    {
     "frame": [
      0,
      64,
      402,
-     734
+     24
     ],
-    "key": "relay-browser-start-typing",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     12,
-     109,
-     378,
-     56
-    ],
-    "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     165,
-     378,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "saved91603, example.com · QA",
-    "type": "Link"
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
    },
    {
     "frame": [
@@ -557,6 +535,72 @@
     "key": "relay-browser-address-cancel",
     "label": "Закрыть",
     "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     133,
+     378,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "QA empty-history https://empty-history-1.example.org/ https://empty-history-2.example.org/, empty-history-0.example.org · QA · «Town Square»",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     189,
+     378,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "empty-history-1.example.org, empty-history-1.example.org · QA · «Town Square»",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     245,
+     378,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "empty-history-2.example.org, empty-history-2.example.org · QA · «Town Square»",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -1354,110 +1398,33 @@
  },
  "start-page-no-history.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T18:54:39",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "a12b6f12de726bf456ded62337e344f6003428cd02a2158f03da1f3a180878ec",
+  "png": "09d95c4e89ac49a7d4e660c191aaef3eb269dcadb9699aaf696b85b084b4fe3a",
   "tree": [
    {
     "frame": [
      0,
      64,
      402,
-     734
+     24
     ],
-    "key": "relay-browser-start-page",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     350,
-     126,
-     34,
-     37
-    ],
-    "key": "relay-start-chats-all",
-    "label": "Все",
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
     "type": "Button"
    },
    {
     "frame": [
-     16,
-     162,
-     370,
-     56
+     118,
+     804,
+     178,
+     44
     ],
-    "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser · 2 ч",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     218,
-     370,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "saved91603, example.com · QA · 3 ч",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     324,
-     66,
-     74
-    ],
-    "key": "relay-start-app-qa-composer-app-6",
-    "label": "QA Notes",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     90,
-     324,
-     66,
-     74
-    ],
-    "key": "relay-start-app-qa-order-tracker-5",
-    "label": "Order Tracker",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     164,
-     324,
-     66,
-     74
-    ],
-    "key": "relay-start-app-drawer-tap-counter-1-6",
-    "label": "Tap Counter 1",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     238,
-     324,
-     66,
-     74
-    ],
-    "key": "relay-start-app-drawer-mac-status-2-6",
-    "label": "Mac Status 2",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     312,
-     324,
-     66,
-     74
-    ],
-    "key": "relay-start-app-drawer-reading-list-3-6",
-    "label": "Reading 3",
+    "key": "relay-browser-address",
+    "label": "Адрес",
     "type": "Button"
    },
    {
@@ -1467,19 +1434,19 @@
      44,
      44
     ],
-    "key": "relay-browser-back",
-    "label": "Назад",
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
     "type": "Button"
    },
    {
     "frame": [
-     54,
+     80,
      804,
-     242,
+     44,
      44
     ],
-    "key": "relay-browser-address",
-    "label": "Адрес",
+    "key": "relay-browser-back",
+    "label": "Назад",
     "type": "Button"
    },
    {
@@ -1503,6 +1470,105 @@
     "key": "relay-browser-menu",
     "label": "Меню",
     "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     350,
+     150,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     186,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "QA empty-history https://empty-history-1.example.org/ https://empty-history-2.example.org/, empty-history-0.example.org · QA · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     242,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "empty-history-1.example.org, empty-history-1.example.org · QA · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     298,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "empty-history-2.example.org, empty-history-2.example.org · QA · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     404,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-10",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     404,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-9",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },

@@ -1,12 +1,12 @@
 {
  "bar-back.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T06:09:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-041802-gate-coverage"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "35d86d864b421952a98826604b7c25babab611c7129ca8ad99667fe10eea880a",
+  "png": "5735a4194365b7efda45ba358131c195a3db5ec84f239bc9af2d3cf603a73bcf",
   "tree": [
    {
     "frame": [
@@ -21,9 +21,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -43,7 +43,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -100,12 +100,12 @@
  },
  "collapsed.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T06:09:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-041802-gate-coverage"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "386946ddce9f03cac55418add918a604ffca5fa67d81871542377dd06bcb3613",
+  "png": "ee8dc3a0f1586796c5b572c26c6dedd92d58c677f4fb6b8b704098912d1d5433",
   "tree": [
    {
     "frame": [
@@ -120,9 +120,9 @@
    },
    {
     "frame": [
-     130,
+     134,
      831,
-     142,
+     134,
      33
     ],
     "key": "relay-browser-address",

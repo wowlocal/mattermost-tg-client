@@ -1,0 +1,1245 @@
+{
+ "configure-activity.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:48:20",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-173720-and-android"
+  },
+  "png": "8f282c289420da952e359e41ad9366e643fb0295d49a4ca74b2f43d2c63156f8",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     6,
+     57,
+     46,
+     46
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   }
+  ]
+ },
+ "deleted.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:48:20",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-173720-and-android"
+  },
+  "png": "d51d9e57e038342ee70f4cccdafe61e637863442dd2bc438f602e60be4930492",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "launcher",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "drag_layer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "scrim_view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "workspace",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     26,
+     88,
+     360,
+     224
+    ],
+    "key": "background",
+    "label": "Погода, Виджет удалён",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     88,
+     360,
+     224
+    ],
+    "key": "relay_home_frame",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     102,
+     332,
+     18
+    ],
+    "key": "relay_home_header",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     102,
+     332,
+     18
+    ],
+    "key": "relay_home_title",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     124,
+     332,
+     180
+    ],
+    "key": "relay_home_body",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     124,
+     332,
+     180
+    ],
+    "key": "relay_home_body_root",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     192,
+     332,
+     23
+    ],
+    "key": "relay_home_message",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     219,
+     332,
+     18
+    ],
+    "key": "relay_home_message_sub",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     26,
+     328,
+     360,
+     224
+    ],
+    "key": "background",
+    "label": "Посылка DHL, В пути · 67%, Обновлено в 17:59",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     328,
+     360,
+     224
+    ],
+    "key": "relay_home_frame",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     342,
+     332,
+     20
+    ],
+    "key": "relay_home_header",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     342,
+     20,
+     20
+    ],
+    "key": "relay_home_visual",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     68,
+     343,
+     306,
+     18
+    ],
+    "key": "relay_home_title",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     366,
+     332,
+     154
+    ],
+    "key": "relay_home_body",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     366,
+     332,
+     154
+    ],
+    "key": "relay_home_body_root",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     366,
+     298,
+     29
+    ],
+    "key": "relay_home_step",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     346,
+     374,
+     28,
+     20
+    ],
+    "key": "relay_home_percent",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     404,
+     332,
+     6
+    ],
+    "key": "relay_home_segments",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     404,
+     80,
+     6
+    ],
+    "key": "relay_home_seg0",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     125,
+     404,
+     80,
+     6
+    ],
+    "key": "relay_home_seg1",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     210,
+     404,
+     80,
+     6
+    ],
+    "key": "relay_home_seg2",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     294,
+     404,
+     80,
+     6
+    ],
+    "key": "relay_home_seg3",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     416,
+     332,
+     88
+    ],
+    "key": "relay_home_steps",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     418,
+     18,
+     18
+    ],
+    "key": "relay_home_row_mark",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     59,
+     418,
+     314,
+     19
+    ],
+    "key": "relay_home_row_label",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     440,
+     18,
+     18
+    ],
+    "key": "relay_home_row_mark",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     59,
+     440,
+     314,
+     19
+    ],
+    "key": "relay_home_row_label",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     462,
+     18,
+     18
+    ],
+    "key": "relay_home_row_mark",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     59,
+     462,
+     314,
+     19
+    ],
+    "key": "relay_home_row_label",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     484,
+     18,
+     18
+    ],
+    "key": "relay_home_row_mark",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     59,
+     484,
+     314,
+     19
+    ],
+    "key": "relay_home_row_label",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     520,
+     332,
+     24
+    ],
+    "key": "relay_home_footer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     524,
+     304,
+     16
+    ],
+    "key": "relay_home_stamp",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     346,
+     520,
+     28,
+     24
+    ],
+    "key": "relay_home_refresh",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     52,
+     411,
+     838
+    ],
+    "key": "accessibility_action_view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     690,
+     411,
+     24
+    ],
+    "key": "page_indicator",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     714,
+     411,
+     201
+    ],
+    "key": "hotseat",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     32,
+     714,
+     66,
+     74
+    ],
+    "key": "Button:Phone",
+    "label": "Phone",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     714,
+     66,
+     74
+    ],
+    "key": "Button:Messages",
+    "label": "Messages",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     220,
+     714,
+     66,
+     74
+    ],
+    "key": "Button:Chrome",
+    "label": "Chrome",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     314,
+     714,
+     66,
+     74
+    ],
+    "key": "Button:Gmail",
+    "label": "Gmail",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     34,
+     810,
+     343,
+     63
+    ],
+    "key": "search_container_hotseat",
+    "label": "Google search",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     38,
+     817,
+     48,
+     48
+    ],
+    "key": "g_icon",
+    "label": "Google app",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     277,
+     810,
+     96,
+     63
+    ],
+    "key": "end_part",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     277,
+     810,
+     48,
+     63
+    ],
+    "key": "mic_icon",
+    "label": "Voice search",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     325,
+     810,
+     48,
+     63
+    ],
+    "key": "lens_icon",
+    "label": "Google Lens",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     766,
+     411,
+     149
+    ],
+    "key": "overview_actions_view",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "updated.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:48:20",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-173720-and-android"
+  },
+  "png": "87dae0a22a0a11bdaa4eb1d28a53b86ab4d4789ad0f3ab455b2faacd60030f23",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "launcher",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "drag_layer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "scrim_view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "workspace",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     26,
+     88,
+     360,
+     224
+    ],
+    "key": "background",
+    "label": "Погода, −7°C, Обновлено в 18:00",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     88,
+     360,
+     224
+    ],
+    "key": "relay_home_frame",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     102,
+     332,
+     20
+    ],
+    "key": "relay_home_header",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     102,
+     20,
+     20
+    ],
+    "key": "relay_home_visual",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     68,
+     103,
+     306,
+     18
+    ],
+    "key": "relay_home_title",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     126,
+     332,
+     154
+    ],
+    "key": "relay_home_body",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     126,
+     332,
+     154
+    ],
+    "key": "relay_home_body_root",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     126,
+     40,
+     42
+    ],
+    "key": "relay_home_value",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     82,
+     141,
+     19,
+     24
+    ],
+    "key": "relay_home_unit",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     280,
+     332,
+     24
+    ],
+    "key": "relay_home_footer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     284,
+     304,
+     16
+    ],
+    "key": "relay_home_stamp",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     346,
+     280,
+     28,
+     24
+    ],
+    "key": "relay_home_refresh",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     328,
+     360,
+     224
+    ],
+    "key": "background",
+    "label": "Посылка DHL, В пути · 67%, Обновлено в 17:59",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     328,
+     360,
+     224
+    ],
+    "key": "relay_home_frame",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     342,
+     332,
+     20
+    ],
+    "key": "relay_home_header",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     342,
+     20,
+     20
+    ],
+    "key": "relay_home_visual",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     68,
+     343,
+     306,
+     18
+    ],
+    "key": "relay_home_title",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     366,
+     332,
+     154
+    ],
+    "key": "relay_home_body",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     366,
+     332,
+     154
+    ],
+    "key": "relay_home_body_root",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     366,
+     298,
+     29
+    ],
+    "key": "relay_home_step",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     346,
+     374,
+     28,
+     20
+    ],
+    "key": "relay_home_percent",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     404,
+     332,
+     6
+    ],
+    "key": "relay_home_segments",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     404,
+     80,
+     6
+    ],
+    "key": "relay_home_seg0",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     125,
+     404,
+     80,
+     6
+    ],
+    "key": "relay_home_seg1",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     210,
+     404,
+     80,
+     6
+    ],
+    "key": "relay_home_seg2",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     294,
+     404,
+     80,
+     6
+    ],
+    "key": "relay_home_seg3",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     416,
+     332,
+     88
+    ],
+    "key": "relay_home_steps",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     418,
+     18,
+     18
+    ],
+    "key": "relay_home_row_mark",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     59,
+     418,
+     314,
+     19
+    ],
+    "key": "relay_home_row_label",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     440,
+     18,
+     18
+    ],
+    "key": "relay_home_row_mark",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     59,
+     440,
+     314,
+     19
+    ],
+    "key": "relay_home_row_label",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     462,
+     18,
+     18
+    ],
+    "key": "relay_home_row_mark",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     59,
+     462,
+     314,
+     19
+    ],
+    "key": "relay_home_row_label",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     484,
+     18,
+     18
+    ],
+    "key": "relay_home_row_mark",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     59,
+     484,
+     314,
+     19
+    ],
+    "key": "relay_home_row_label",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     520,
+     332,
+     24
+    ],
+    "key": "relay_home_footer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     524,
+     304,
+     16
+    ],
+    "key": "relay_home_stamp",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     346,
+     520,
+     28,
+     24
+    ],
+    "key": "relay_home_refresh",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     52,
+     411,
+     838
+    ],
+    "key": "accessibility_action_view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     690,
+     411,
+     24
+    ],
+    "key": "page_indicator",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     714,
+     411,
+     201
+    ],
+    "key": "hotseat",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     32,
+     714,
+     66,
+     74
+    ],
+    "key": "Button:Phone",
+    "label": "Phone",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     714,
+     66,
+     74
+    ],
+    "key": "Button:Messages",
+    "label": "Messages",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     220,
+     714,
+     66,
+     74
+    ],
+    "key": "Button:Chrome",
+    "label": "Chrome",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     314,
+     714,
+     66,
+     74
+    ],
+    "key": "Button:Gmail",
+    "label": "Gmail",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     34,
+     810,
+     343,
+     63
+    ],
+    "key": "search_container_hotseat",
+    "label": "Google search",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     38,
+     817,
+     48,
+     48
+    ],
+    "key": "g_icon",
+    "label": "Google app",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     277,
+     810,
+     96,
+     63
+    ],
+    "key": "end_part",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     277,
+     810,
+     48,
+     63
+    ],
+    "key": "mic_icon",
+    "label": "Voice search",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     325,
+     810,
+     48,
+     63
+    ],
+    "key": "lens_icon",
+    "label": "Google Lens",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     766,
+     411,
+     149
+    ],
+    "key": "overview_actions_view",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

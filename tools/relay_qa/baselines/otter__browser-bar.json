@@ -1,12 +1,12 @@
 {
  "browser-menu.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
   },
-  "png": "2b499f13343d9ccc660b602e9addec19f26d91095a4db6af0bb4cb499718d642",
+  "png": "86458fbaf66636d9bf8fc5a8258fbcf63cec6de467b4c38301eba9737eed5b8a",
   "tree": [
    {
     "frame": [
@@ -430,12 +430,12 @@
  },
  "browser-page.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
   },
-  "png": "9da644caeabf74b59e0dca5ed6da9a4739cb7db2ba54487dd72d08ad39ef89fe",
+  "png": "4630b878f4d934a59f9467578da89cdeccc85d4fb72cce52c418c657f72d37b8",
   "tree": [
    {
     "frame": [
@@ -461,9 +461,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -483,7 +483,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -738,10 +738,10 @@
  },
  "overview-after-card-swipe.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
   },
   "png": "02cb505126cb306442381f09b226daf0fba30254088f4571e4b08853b0026cc3",
   "tree": [
@@ -1035,12 +1035,12 @@
  },
  "start-page.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
   },
-  "png": "653ae1a60d990033ab9d7056166a98e1cf433c74c62f2c29f7a6d07bcfe920a5",
+  "png": "8018bb4669cac88d945978928021c1a96fb135f0b70d164330356174e987f979",
   "tree": [
    {
     "frame": [
@@ -1066,9 +1066,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -1088,7 +1088,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44

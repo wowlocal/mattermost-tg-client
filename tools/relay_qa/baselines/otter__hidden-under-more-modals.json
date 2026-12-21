@@ -1,4 +1,81 @@
 {
+ "under-action-sheet.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "d9a3da70471241f2f95ac8afe0c4eaca50e006895a1e860cdef8d617df3b3984",
+  "tree": [
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:Удалить группу",
+    "label": "Удалить группу",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   }
+  ]
+ },
  "under-action-sheet.rc3-full.light.ru": {
   "approved": {
    "at": "2026-12-19T13:58:20",
@@ -76,6 +153,61 @@
    }
   ]
  },
+ "under-attach-menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "20e71238f23c7f38929520de5e7840b124b37cee73e416cfd2182dacbb359e96",
+  "tree": [
+   {
+    "frame": [
+     -61,
+     356,
+     261,
+     261
+    ],
+    "key": "CameraPlaceholder.jpg",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     103,
+     359,
+     29,
+     29
+    ],
+    "key": "Chat/Attach Menu/Camera",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     5,
+     357,
+     130,
+     261
+    ],
+    "key": "Button:Camera",
+    "label": "Camera",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     306,
+     43,
+     43
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
  "under-attach-menu.rc3-full.light.ru": {
   "approved": {
    "at": "2026-12-19T13:58:20",
@@ -131,6 +263,50 @@
    }
   ]
  },
+ "under-media-viewer.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "0d20fd7208f06cba91fe9de8d5006a87cc56c01567a3a94661bbe35adcfef3da",
+  "tree": [
+   {
+    "frame": [
+     26,
+     802,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     332,
+     802,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     179,
+     802,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
  "under-media-viewer.rc3-full.light.ru": {
   "approved": {
    "at": "2026-12-19T13:58:20",
@@ -171,6 +347,127 @@
     ],
     "key": "Button:",
     "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-message-menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "6ba54026d2c798dcddb00ae9a0796cea187362288f3a86ed52e6b0875e5fb16e",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     113,
+     416,
+     245,
+     42
+    ],
+    "key": "Button:Ответить",
+    "label": "Ответить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     113,
+     458,
+     245,
+     42
+    ],
+    "key": "Button:Скопировать",
+    "label": "Скопировать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     113,
+     500,
+     245,
+     42
+    ],
+    "key": "Button:Сохранить",
+    "label": "Сохранить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     113,
+     542,
+     245,
+     62
+    ],
+    "key": "Button:Спросить Agent Browser",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     113,
+     604,
+     245,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     113,
+     646,
+     245,
+     42
+    ],
+    "key": "Button:Поделиться ссылкой",
+    "label": "Поделиться ссылкой",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     113,
+     688,
+     245,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     113,
+     730,
+     245,
+     42
+    ],
+    "key": "Button:Переслать",
+    "label": "Переслать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     113,
+     792,
+     245,
+     42
+    ],
+    "key": "Button:Выбрать",
+    "label": "Выбрать",
     "type": "Button"
    }
   ]

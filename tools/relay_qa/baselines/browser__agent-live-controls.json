@@ -1,12 +1,12 @@
 {
  "dock-menu.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T06:09:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-042540-gate-coverage2"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "08a1a057af8b5aadc2d91153a655f8acb403fee9a2fc6d0a733ebabafe5fc8e2",
+  "png": "41a3d5c883c87128794ffa2ce2d9cd2f2f12d2cb7238dad524001e1105772a76",
   "tree": [
    {
     "frame": [
@@ -67,12 +67,12 @@
  },
  "given-back.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T06:09:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-042540-gate-coverage2"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "56417e53c418cb20b6f80935d7538d52a2994883d400af663c790403fb13d2bb",
+  "png": "99fd5f19ee7cc380aad91a77756ae16e321071700a89798c51c99e86bb6bec1f",
   "tree": [
    {
     "frame": [
@@ -120,9 +120,9 @@
    },
    {
     "frame": [
-     130,
+     134,
      831,
-     142,
+     134,
      33
     ],
     "key": "relay-browser-address",
@@ -221,12 +221,12 @@
  },
  "taken-over.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T06:09:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-042540-gate-coverage2"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "847fb78ce7e67014fd11520987d18bf8275204f7e4adfc29334c8b1519498d7a",
+  "png": "c4e5c543821e845b1dc3869daefaf6622df06efa49de69223a15648a5da7ad14",
   "tree": [
    {
     "frame": [
@@ -263,9 +263,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -285,7 +285,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -375,12 +375,12 @@
  },
  "two-tasks.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T06:09:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-042540-gate-coverage2"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "1491ec45d63344fc02ac9ac3c4b1a843d29fc5fb24687827c7c8fb19cc1377f9",
+  "png": "14c5b5d186bfc32b4fb7ccb00c891c48990ada3a8854c76cd90c5d5ed555ca39",
   "tree": [
    {
     "frame": [
@@ -406,9 +406,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -428,7 +428,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -533,24 +533,13 @@
      56
     ],
     "key": "relay-start-recent-127.0.0.1",
-    "label": "Длинная страница, 127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
     "type": "Link"
    },
    {
     "frame": [
      16,
-     446,
-     370,
-     56
-    ],
-    "key": "relay-start-recent-localhost",
-    "label": "DHL Tracking, localhost",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     552,
+     496,
      162,
      36
     ],
@@ -561,18 +550,7 @@
    {
     "frame": [
      16,
-     596,
-     226,
-     36
-    ],
-    "key": "relay-start-ask-localhost-whatsNew",
-    "label": "Что нового · DHL Tracking",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     682,
+     582,
      66,
      74
     ],
@@ -583,7 +561,7 @@
    {
     "frame": [
      90,
-     682,
+     582,
      66,
      74
     ],

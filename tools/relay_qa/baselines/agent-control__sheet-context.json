@@ -705,12 +705,12 @@
  },
  "notifications-page.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-194625-integ2-agent-control"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "4ea7085900df577779f2b7bdd474926b8de1976e3b47b47203b519aff0add331",
+  "png": "492dcde14270fd8e97205ea37224e603b80de2724663147d6cc8a972af529fc9",
   "tree": [
    {
     "frame": [
@@ -1530,12 +1530,12 @@
  },
  "question-sent.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-194625-integ2-agent-control"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "2fba9d76f2600149f2c1458e7d71a8d03a863b235731c3d7dd278688ba6c6641",
+  "png": "bf73549fd7b1ae352f479ff1a7725761d07ca9f41f08040c680706e4efdd1392",
   "tree": [
    {
     "frame": [
@@ -2289,10 +2289,10 @@
  },
  "sheet-closed.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-194625-integ2-agent-control"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
   "png": "a54f609eebcae1ed95fae7351ae7da4dd132fb084842e0bda4b3d0122e1daf45",
   "tree": [
@@ -3103,12 +3103,12 @@
  },
  "sheet-context.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-194625-integ2-agent-control"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "aa7b3ea6fb5d4947e07ac30ce57736bd7413ba446de163d121f18cfe59b101c1",
+  "png": "e8c977cd42e4973179766e4cab708f225be5ff25dfa76a493b4fa995a08584f9",
   "tree": [
    {
     "frame": [

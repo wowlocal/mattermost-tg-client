@@ -463,12 +463,12 @@
  },
  "storage-opened.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
   },
-  "png": "17e8b163bcab7ec3c9d9beea76c55bba56932253649428d4bcee5ef06050efc6",
+  "png": "f76071fb7ba7bfc3de03fc83d68908736d61963230ac9a9261aabac0cddbee3c",
   "tree": [
    {
     "frame": [
@@ -505,9 +505,9 @@
    },
    {
     "frame": [
-     32,
-     556,
-     338,
+     16,
+     548,
+     370,
      52
     ],
     "key": "Button:",
@@ -516,9 +516,9 @@
    },
    {
     "frame": [
-     16,
-     725,
-     370,
+     32,
+     608,
+     338,
      52
     ],
     "key": "Button:",
@@ -551,13 +551,24 @@
  },
  "storage-opened.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T20:13:48",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
   },
-  "png": "2fe76abe87f892fc9fd82c99cb3b4d4c208e55215c643214e49786b6f1635596",
+  "png": "aa8a452a82e662405fb90250c9b38a26011a8aca3c92a9ae9ae61233830c0a50",
   "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -576,8 +587,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -615,9 +626,9 @@
    },
    {
     "frame": [
-     336,
-     459,
-     482,
+     352,
+     467,
+     450,
      52
     ],
     "key": "Button:",
@@ -626,9 +637,9 @@
    },
    {
     "frame": [
-     352,
-     519,
-     450,
+     336,
+     636,
+     482,
      52
     ],
     "key": "Button:",
@@ -661,17 +672,6 @@
     "frame": [
      336,
      792,
-     482,
-     52
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     336,
-     844,
      482,
      52
     ],

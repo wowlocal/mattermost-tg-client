@@ -164,6 +164,50 @@
    }
   ]
  },
+ "agent-settings.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "e6543ceae2676bbe0f3bc0c90bdec40b108f5e7505fe576f9a27ae2a86d711ce",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     44
+    ],
+    "key": "Button:Agent Browser",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "agent-settings.rc3-full-ipad.dark.en": {
   "approved": {
    "at": "2026-12-19T14:08:35",
@@ -254,12 +298,12 @@
  },
  "agent-settings.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T06:09:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-032337-qa-final-ipad-otter"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "e5fa38449bf31ac2449b073c7d706deb913a40268e03d0f736397bba0d6e47a2",
+  "png": "955d3b673fc0f6e8b0361ff554d465448b43eeb06700d7f8e591c7a69ff4f289",
   "tree": [
    {
     "frame": [
@@ -290,8 +334,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -659,6 +703,94 @@
    }
   ]
  },
+ "menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "65fffbd5a4b4bb390f03bdc0ab7424af279eab65a2f880701a669a7772ff5f39",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     158,
+     477,
+     228,
+     62
+    ],
+    "key": "Button:Спросить про этот экран",
+    "label": "Спросить про этот экран",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     158,
+     539,
+     228,
+     42
+    ],
+    "key": "Button:Сказать голосом",
+    "label": "Сказать голосом",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     158,
+     581,
+     228,
+     42
+    ],
+    "key": "Button:Скрыть выдру",
+    "label": "Скрыть выдру",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     158,
+     623,
+     228,
+     42
+    ],
+    "key": "Button:Настройки",
+    "label": "Настройки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "menu.rc3-full-ipad.dark.en": {
   "approved": {
    "at": "2026-12-19T14:08:35",
@@ -738,12 +870,12 @@
  },
  "menu.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T18:51:31",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
   },
-  "png": "abf5feb5f1431e4fd9a44605f3085703b1abd18b0199c513c3646d72d737421a",
+  "png": "04bc9917a2dc9485a0be484a3db43d576375b4b071060c0d307768af30f9be09",
   "tree": [
    {
     "frame": [
@@ -759,12 +891,23 @@
    {
     "frame": [
      590,
-     901,
+     859,
      228,
      62
     ],
     "key": "Button:Спросить про этот экран",
     "label": "Спросить про этот экран",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     590,
+     921,
+     228,
+     42
+    ],
+    "key": "Button:Сказать голосом",
+    "label": "Сказать голосом",
     "type": "Button"
    },
    {

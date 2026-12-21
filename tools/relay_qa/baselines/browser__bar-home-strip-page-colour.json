@@ -1,12 +1,12 @@
 {
  "day-dark-page-strip.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "cd60a24719c4708402078c70ac86724fb34fbb7c3d6027c1ea189b2a3a7b7cd9",
+  "png": "831f4754dff0b9b0331ec78f50ace7f473070c41e0e96e1306e4b42afcf2eb4b",
   "tree": [
    {
     "frame": [
@@ -21,9 +21,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -43,7 +43,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -199,12 +199,12 @@
  },
  "night-light-page-strip.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "7bb7a42ad8d22ba56caafb57425220bf5878d7d03ed59b0e81f7dd8d514bb585",
+  "png": "6b747b7fcc8ee7df904a150fe0169cb06589175ef9e469e4850b44ee831d42fc",
   "tree": [
    {
     "frame": [
@@ -219,9 +219,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -241,7 +241,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -275,7 +275,7 @@
    {
     "frame": [
      302,
-     690,
+     631,
      96,
      104
     ],
@@ -286,7 +286,7 @@
    {
     "frame": [
      370,
-     696,
+     637,
      22,
      22
     ],

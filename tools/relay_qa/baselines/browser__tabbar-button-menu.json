@@ -1,0 +1,200 @@
+{
+ "button-menu-otter-hidden.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
+  },
+  "png": "96c4548acc73723fee616fd5be98163afe2b0bb7a55fa4e698a0aa03cdcf004f",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     647,
+     220,
+     42
+    ],
+    "key": "Button:Новая вкладка",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     689,
+     220,
+     42
+    ],
+    "key": "Button:Все вкладки",
+    "label": "Все вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     731,
+     220,
+     42
+    ],
+    "key": "Button:Показать выдру",
+    "label": "Показать выдру",
+    "type": "Button"
+   }
+  ]
+ },
+ "button-menu-otter-hidden.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
+  },
+  "png": "d36f7ee8ab4df2c1a6d12da6afa41948b29753a20ffaa83458cc4f236074ec62",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     999,
+     220,
+     42
+    ],
+    "key": "Button:Новая вкладка",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1041,
+     220,
+     42
+    ],
+    "key": "Button:Все вкладки",
+    "label": "Все вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1083,
+     220,
+     42
+    ],
+    "key": "Button:Показать выдру",
+    "label": "Показать выдру",
+    "type": "Button"
+   }
+  ]
+ },
+ "button-menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
+  },
+  "png": "a848c6aba8593e1f1941cc7ee0f3e2e022b4198afd274a9d7e7d62a370a3edf4",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     689,
+     220,
+     42
+    ],
+    "key": "Button:Новая вкладка",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     731,
+     220,
+     42
+    ],
+    "key": "Button:Все вкладки",
+    "label": "Все вкладки",
+    "type": "Button"
+   }
+  ]
+ },
+ "button-menu.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
+  },
+  "png": "7dda8be868becb7d8deb99ad7df013f2dbaefb571075e2640d549b72b649d93b",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1041,
+     220,
+     42
+    ],
+    "key": "Button:Новая вкладка",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1083,
+     220,
+     42
+    ],
+    "key": "Button:Все вкладки",
+    "label": "Все вкладки",
+    "type": "Button"
+   }
+  ]
+ }
+}

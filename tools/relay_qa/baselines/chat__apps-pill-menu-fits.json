@@ -606,12 +606,12 @@
  },
  "apps-pill-menu.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T20:37:38",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-201319-ipad-chat"
   },
-  "png": "e26fda8e2431c041bf91c0b6b2c1bd462ae7c2940c343cc80c15ce7cca2ae3da",
+  "png": "1afa16a05a63443109434b3e6eebd2842728232612cbc3810801c229d5ffff0a",
   "tree": [
    {
     "frame": [
@@ -631,8 +631,8 @@
      250,
      137
     ],
-    "key": "Button:Clock · HW Live",
-    "label": "Clock · HW Live",
+    "key": "Button:Ближайшая печать · Печати",
+    "label": "Ближайшая печать · Печати",
     "type": "Button"
    },
    {
@@ -642,8 +642,8 @@
      250,
      137
     ],
-    "key": "Button:Drawer Cart · Drawer Cart",
-    "label": "Drawer Cart · Drawer Cart",
+    "key": "Button:Карточка QA · Карточка QA",
+    "label": "Карточка QA · Карточка QA",
     "type": "Button"
    },
    {
@@ -653,25 +653,14 @@
      250,
      59
     ],
-    "key": "Button:Order Tracker",
-    "label": "Order Tracker",
+    "key": "Button:Печати",
+    "label": "Печати",
     "type": "Button"
    },
    {
     "frame": [
      328,
      827,
-     250,
-     59
-    ],
-    "key": "Button:QA Notes",
-    "label": "QA Notes",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     328,
-     886,
      250,
      59
     ],
@@ -682,12 +671,23 @@
    {
     "frame": [
      328,
+     886,
+     250,
+     59
+    ],
+    "key": "Button:Order Tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
      945,
      250,
      59
     ],
-    "key": "Button:Quiet Notes 10",
-    "label": "Quiet Notes 10",
+    "key": "Button:QA Notes",
+    "label": "QA Notes",
     "type": "Button"
    },
    {
@@ -697,8 +697,8 @@
      250,
      59
     ],
-    "key": "Button:Reading 8",
-    "label": "Reading 8",
+    "key": "Button:Quiet Notes 10",
+    "label": "Quiet Notes 10",
     "type": "Button"
    },
    {

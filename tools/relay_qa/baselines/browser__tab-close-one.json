@@ -1200,10 +1200,10 @@
  },
  "overview-after-close.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
   "png": "02cb505126cb306442381f09b226daf0fba30254088f4571e4b08853b0026cc3",
   "tree": [
@@ -1299,12 +1299,12 @@
  },
  "overview-after-close.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "44ffbe00f60eb30711f30b68885f946d96f2b00182a7aa8f88d8168b0cf3783f",
+  "png": "cb7a39379a76b223cca19c267629b097d7f59ebc7f9a2aeb06f8c2e5855eb35b",
   "tree": [
    {
     "frame": [
@@ -3180,10 +3180,10 @@
  },
  "overview-two-pages.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
   "png": "c2248925736b8f24b5d92b15f5d871dbf570b89bc25b02b98ea06c87beb06226",
   "tree": [
@@ -3323,12 +3323,12 @@
  },
  "overview-two-pages.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "6f5db983d585c7def1b7333055ec43b648bc97a888621c24d433d6c5e673dc30",
+  "png": "97267da552e725997f63ae1336eb73d2b671bc6a56362dd97f32c0188d6b367d",
   "tree": [
    {
     "frame": [

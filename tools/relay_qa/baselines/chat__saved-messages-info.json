@@ -694,12 +694,12 @@
  },
  "saved-empty-title-tapped.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T20:37:38",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-201319-ipad-chat"
   },
-  "png": "ab7c7f77f9a00884a66df8320100f103ccdf30151331dcb0269884b775302e47",
+  "png": "de0f88b3dff1c7197c29923d6601506787cae10af2b1bc508e7e39d11beeab16",
   "tree": [
    {
     "frame": [
@@ -865,28 +865,6 @@
     "key": "Button:Голосовое сообщение",
     "label": "Голосовое сообщение",
     "type": "Button"
-   },
-   {
-    "frame": [
-     718,
-     104,
-     112,
-     122
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     802,
-     110,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
@@ -1073,36 +1051,13 @@
  },
  "saved-messages-info.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T20:37:38",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-201319-ipad-chat"
   },
-  "png": "0e431cab6dc7f9ad5e49705bba33eabdae439fdb1b0fd98cc667e29e74871ba9",
-  "tree": [
-   {
-    "frame": [
-     718,
-     916,
-     112,
-     122
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     802,
-     922,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
-   }
-  ]
+  "png": "cdc75de7b7a3778e0e5df895d67911206e8cf0076ea0518c8edea752736116c2",
+  "tree": []
  },
  "saved-messages-info.rc3-full.light.ru": {
   "approved": {

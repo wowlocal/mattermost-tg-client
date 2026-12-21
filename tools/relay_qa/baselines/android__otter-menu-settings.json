@@ -1,4 +1,59 @@
 {
+ "agent-settings.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "38983b3374c37307ac1d0124fc31b05ddbab4a2ccc41dc09ec6fa6e405f16b66",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     112,
+     387,
+     50
+    ],
+    "key": "relay-settings-otter",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     6,
+     57,
+     46,
+     46
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     311,
+     166,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ },
  "agent-settings.rc3-full-android.dark.en": {
   "approved": {
    "at": "2026-12-19T14:17:47",
@@ -105,6 +160,61 @@
     ],
     "key": "relay-otter",
     "label": "Agent Browser, ассистент",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "3c7934fd03b8b6ca1a7d4cb04e032e90808d11964bdb3086fc401edb9a34b679",
+  "tree": [
+   {
+    "frame": [
+     136,
+     224,
+     267,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     272,
+     267,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     320,
+     267,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     368,
+     267,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    }
   ]

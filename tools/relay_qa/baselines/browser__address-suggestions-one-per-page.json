@@ -331,12 +331,12 @@
  },
  "opened-from-list.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-17T01:22:01",
-   "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
-   "run": "20261217-011737-fdc-sug2-r"
+   "at": "2026-12-21T18:54:39",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "e8109fea20b2ccc855fd15c2f7a0bf62a9aef7afe028c74f5922480a1435ea63",
+  "png": "511b3c4c96b629beb0725dcf98df8e592743d844ae96e4d20a8ab8df80b012ae",
   "tree": [
    {
     "frame": [
@@ -351,24 +351,46 @@
    },
    {
     "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
      16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
      804,
      44,
      44
     ],
     "key": "relay-browser-back",
     "label": "Назад",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     54,
-     804,
-     242,
-     44
-    ],
-    "key": "relay-browser-address",
-    "label": "Адрес",
     "type": "Button"
    },
    {
@@ -392,6 +414,28 @@
     "key": "relay-browser-menu",
     "label": "Меню",
     "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     684,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     690,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -661,12 +705,12 @@
  },
  "opened-other-site.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-17T01:22:01",
-   "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
-   "run": "20261217-011737-fdc-sug2-r"
+   "at": "2026-12-21T18:54:39",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "c9603e135f441f516bf3df53259874dc953de8d8c1ea1da72562ccef45ecdc8f",
+  "png": "abf0b5cd39371f1a1994f107af35c8661b6ea56fee9be70d242d4432c894988a",
   "tree": [
    {
     "frame": [
@@ -692,24 +736,46 @@
    },
    {
     "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
      16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
      804,
      44,
      44
     ],
     "key": "relay-browser-back",
     "label": "Назад",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     54,
-     804,
-     242,
-     44
-    ],
-    "key": "relay-browser-address",
-    "label": "Адрес",
     "type": "Button"
    },
    {
@@ -733,6 +799,28 @@
     "key": "relay-browser-menu",
     "label": "Меню",
     "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     684,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     690,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -1519,12 +1607,12 @@
  },
  "typing-sites.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-17T01:22:01",
-   "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
-   "run": "20261217-011737-fdc-sug2-r"
+   "at": "2026-12-21T18:54:39",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "aa348b00b8b1bffbca229ea99fdef62894369455e37c0f7034d50e2c09335645",
+  "png": "fa61918ac92cba435a96639ba06bc29019d9e13167a31301a7f36e6fd65791e8",
   "tree": [
    {
     "frame": [
@@ -1542,44 +1630,11 @@
      0,
      64,
      402,
-     734
+     24
     ],
-    "key": "relay-browser-start-typing",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     12,
-     109,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-0",
-    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     165,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-1",
-    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     221,
-     378,
-     56
-    ],
-    "key": "relay-typing-site-2",
-    "label": "127.0.0.1/github.html, wowlocal · сегодня",
-    "type": "Link"
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
    },
    {
     "frame": [
@@ -1624,17 +1679,83 @@
     "key": "relay-browser-address-cancel",
     "label": "Закрыть",
     "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     133,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     189,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     245,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-2",
+    "label": "127.0.0.1/github.html, wowlocal · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     302,
+     684,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     690,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
  "typing-sites.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:12",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:23",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "24a6a87fc6ac2762405b0e4abfff696f11abd70998e68715021c06f17d0731c0",
+  "png": "7f3cd9b0a07bc63778e6cd480c259a2e45f56586941bad5f799c3240a7313ef6",
   "tree": [
    {
     "frame": [

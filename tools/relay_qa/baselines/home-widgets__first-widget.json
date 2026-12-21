@@ -1277,12 +1277,12 @@
  },
  "gallery-m.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-234710-integ3-first-widget"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "c72abd3da31873ffe5f597aa8d0fd6fbd1350ead1c8f389f6c05bdb5a311c0c9",
+  "png": "dae1b8d2bdfd19fdb46acb1cf128aadd04aaef94f2bfdc1b9cf1da58618f8ecd",
   "tree": [
    {
     "frame": [
@@ -1463,9 +1463,9 @@
    {
     "frame": [
      306,
-     188,
-     68,
-     91
+     177,
+     79,
+     102
     ],
     "key": "Relay",
     "label": "Relay",
@@ -2806,12 +2806,12 @@
  },
  "placed-medium.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-234710-integ3-first-widget"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "2802182dc088b7882b2186f976d44be0992a0ddbd812d8e43703c361895ba80c",
+  "png": "9c135df04bfdf621fce1cc5b0ee0281261794331a06443161d5345e3f40ca934",
   "tree": [
    {
     "frame": [
@@ -2992,9 +2992,9 @@
    {
     "frame": [
      306,
-     389,
-     68,
-     91
+     378,
+     79,
+     102
     ],
     "key": "Relay",
     "label": "Relay",
@@ -3279,12 +3279,12 @@
  },
  "sheet.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-234710-integ3-first-widget"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "285e4200d31cee61d1195433bac3b0435e2a25ff541e20b923724bb81abeab01",
+  "png": "08e7eba3d19f56181377ce82849569432cbe588c7fe8f53abfa844c10380f085",
   "tree": [
    {
     "frame": [
@@ -4390,12 +4390,12 @@
  },
  "unconfigured.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-234710-integ3-first-widget"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "ce4261b62ae47c0bbbaea009b3bd85e5d010bb3ba2fb0f39a21f11dd57152a10",
+  "png": "c2b735dd45b40a8a97b150166d64cccfef73d5171d02be8ec1932c77b334b832",
   "tree": [
    {
     "frame": [
@@ -4576,9 +4576,9 @@
    {
     "frame": [
      306,
-     389,
-     68,
-     91
+     378,
+     79,
+     102
     ],
     "key": "Relay",
     "label": "Relay",

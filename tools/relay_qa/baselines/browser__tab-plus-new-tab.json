@@ -2344,12 +2344,12 @@
  },
  "new-tab-start-page.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "42530a3a03af3cc7d0d93ae91a372e23371c91d564dd7f6b86163053a095e5b0",
+  "png": "845b0bfe032484d7c094d95abed89f8e321d9f8ba79e8c1433cac8c56e5b7001",
   "tree": [
    {
     "frame": [
@@ -2375,9 +2375,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -2397,7 +2397,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -2531,12 +2531,12 @@
  },
  "new-tab-start-page.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "d6ccbd2fb17eb70bd9860349aff47b9c336fe3a038efa59fc2b29faa8c4a4e45",
+  "png": "3b676495b28f0f936bcc24c4b688f176f910a689be72cfbc7fce2b237e4b6d44",
   "tree": [
    {
     "frame": [
@@ -2656,7 +2656,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · 2 дн",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · вчера",
     "type": "Link"
    },
    {
@@ -2762,12 +2762,12 @@
  },
  "new-tab-start-page.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-181336-integ2-browser"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "fdc92bbb2ebfc12c5f4ef3c7c97cfe8f598a61beb2abff26d44e94d1755122d1",
+  "png": "429a5ac7ccced82d0df4e1b142c7886bc954e025b2ef432189364a7b32cc1423",
   "tree": [
    {
     "frame": [
@@ -2793,9 +2793,9 @@
    },
    {
     "frame": [
-     106,
+     118,
      804,
-     190,
+     178,
      44
     ],
     "key": "relay-browser-address",
@@ -2815,7 +2815,7 @@
    },
    {
     "frame": [
-     68,
+     80,
      804,
      44,
      44
@@ -2881,8 +2881,30 @@
    },
    {
     "frame": [
+     16,
+     298,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-2gis.by",
+    "label": "Как проехать до Минск, Минск — 2ГИС, 2gis.by",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     354,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-example.com",
+    "label": "Example Domain, example.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
      350,
-     312,
+     424,
      34,
      37
     ],
@@ -2893,40 +2915,18 @@
    {
     "frame": [
      16,
-     348,
+     460,
      370,
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full Start: Payment: I stop be, example.com · Agent Browser · вчера",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full Start: Payment: I stop be, example.com · Agent Browser · 20 ч",
     "type": "Link"
    },
    {
     "frame": [
      16,
-     454,
-     162,
-     36
-    ],
-    "key": "relay-start-ask-127.0.0.1-whatsNew",
-    "label": "Что нового · 127",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     498,
-     226,
-     36
-    ],
-    "key": "relay-start-ask-localhost-whatsNew",
-    "label": "Что нового · DHL Tracking",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     584,
+     566,
      66,
      74
     ],
@@ -2937,7 +2937,7 @@
    {
     "frame": [
      90,
-     584,
+     566,
      66,
      74
     ],
@@ -2948,7 +2948,7 @@
    {
     "frame": [
      164,
-     584,
+     566,
      66,
      74
     ],
@@ -2959,7 +2959,7 @@
    {
     "frame": [
      238,
-     584,
+     566,
      66,
      74
     ],
@@ -2970,35 +2970,13 @@
    {
     "frame": [
      312,
-     584,
+     566,
      66,
      74
     ],
     "key": "relay-start-app-drawer-reading-list-3-10",
     "label": "Reading 3",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     684,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     690,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
@@ -4280,12 +4258,12 @@
  },
  "overview-one-tab.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
-  "png": "d395e479bbd1c94f03e6e9d22ca8b56dc5aa11da2287b2106812bdb75cef127e",
+  "png": "d53b0a2738a1f1975db948a8f6f33e6e556faef1b81ec6fbf2e449d9d2fe2d91",
   "tree": [
    {
     "frame": [
@@ -4356,7 +4334,7 @@
    {
     "frame": [
      302,
-     670,
+     631,
      96,
      104
     ],
@@ -4367,7 +4345,7 @@
    {
     "frame": [
      370,
-     676,
+     637,
      22,
      22
     ],
@@ -4379,12 +4357,12 @@
  },
  "overview-one-tab.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "952a25cc7c8c1fd90b652c76c94a79c875cfafc1f589abf673172af324bef55f",
+  "png": "3d44fc4f1efc1890aa909f1b4c41db0f42567e4cc370bc725a9db08e5865e09d",
   "tree": [
    {
     "frame": [
@@ -4478,12 +4456,12 @@
  },
  "overview-one-tab.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-181336-integ2-browser"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "3d1523a51f5ae05e54095693e2c12f7dbd3b7790ebd3f23965ce1d31ece1a9bd",
+  "png": "8550f36b929ce6dce674ce9813fc09691db6f408b7d4e81d7f0b0350f4d7b5f6",
   "tree": [
    {
     "frame": [
@@ -4550,28 +4528,6 @@
     "key": "relay-tab-overview-done",
     "label": "Готово",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     670,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     676,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
@@ -6975,10 +6931,10 @@
  },
  "overview-two-tabs.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:58:24",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-033057-qa-final-iphone-focus"
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
   },
   "png": "ea9f3a5fbec0c7cbd2e818a6e7bacd7c386b842ecdd99d4e75783707179880fc",
   "tree": [
@@ -7118,12 +7074,12 @@
  },
  "overview-two-tabs.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
   },
-  "png": "968281a96d5add1df0e67bffc1de461a5353de3715b3ab4f19622f099686ae58",
+  "png": "1b67cc68c2dee07131b3b2e2d1d3e123e8629766d6941f3975267f8ad9211a78",
   "tree": [
    {
     "frame": [
@@ -7250,12 +7206,12 @@
  },
  "overview-two-tabs.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-181336-integ2-browser"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "35ff930f7f6e11187f13ef994bf089306af0211cb73ff3f4933b24ed5fc2fbfd",
+  "png": "cca080562a0d6b6b6b550c74177deadd6e912ac38c1b6eea0985cf0884bb89ad",
   "tree": [
    {
     "frame": [
@@ -7366,28 +7322,6 @@
     "key": "relay-tab-overview-done",
     "label": "Готово",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     670,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     676,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  }

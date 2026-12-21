@@ -1277,12 +1277,12 @@
  },
  "strip-working-chat.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-120955-rerun-142b"
+   "at": "2026-12-21T19:13:13",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185339-ip2-strip"
   },
-  "png": "6994c597e106883cb91a02a6c400b86b29cc546e97b50e86fe52a9ec2afe105a",
+  "png": "62f471a52f50d511e30e91c2b1745bce6a77b08e7d3f8e1add4414c0c020ba14",
   "tree": [
    {
     "frame": [
@@ -1298,72 +1298,6 @@
    {
     "frame": [
      9,
-     -9,
-     336,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     -9,
-     336,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     98,
-     296,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     98,
-     296,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     205,
-     294,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     205,
-     294,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
      311,
      297,
      42
@@ -1408,19 +1342,8 @@
    {
     "frame": [
      9,
-     649,
-     338,
-     42
-    ],
-    "key": "Button:2  ответа",
-    "label": "2  ответа",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     750,
-     351,
+     524,
+     286,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -1430,8 +1353,30 @@
    {
     "frame": [
      9,
-     750,
-     351,
+     524,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     631,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     631,
+     286,
      42
     ],
     "key": "Button:",
@@ -1695,12 +1640,12 @@
  },
  "strip-working-chat.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-191653-integ2-strip"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "e4ad436828f9d209a70044c9acb28bfb1dcb470c09ea78520f398daa5ff7ae3d",
+  "png": "c0d3957e6e8f8647a19cca5007e9e26fa4f77ac3546ba504c8a5f8bec87b87bf",
   "tree": [
    {
     "frame": [
@@ -1716,73 +1661,7 @@
    {
     "frame": [
      9,
-     20,
-     336,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     20,
-     336,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     126,
-     296,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     126,
-     296,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     233,
-     294,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     233,
-     294,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     340,
+     11,
      297,
      42
     ],
@@ -1793,7 +1672,7 @@
    {
     "frame": [
      9,
-     340,
+     11,
      297,
      42
     ],
@@ -1804,7 +1683,29 @@
    {
     "frame": [
      9,
-     446,
+     500,
+     341,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     500,
+     341,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     607,
      336,
      42
     ],
@@ -1815,8 +1716,30 @@
    {
     "frame": [
      9,
-     446,
+     607,
      336,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     750,
+     297,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     750,
+     297,
      42
     ],
     "key": "Button:",
@@ -1910,28 +1833,6 @@
     "key": "Button:Голосовое сообщение",
     "label": "Голосовое сообщение",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     146,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     152,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
@@ -2278,12 +2179,12 @@
  },
  "strip-working-chatlist.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-120955-rerun-142b"
+   "at": "2026-12-21T19:13:13",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185339-ip2-strip"
   },
-  "png": "1c981868046250677fa3fea042d06acb77290cc7b2398e174d7cf1167320160b",
+  "png": "752efa7e89f28d17719ddf677a72eda3a91f9da75cc95f8c743708f9532ea0ca",
   "tree": [
    {
     "frame": [
@@ -2294,17 +2195,6 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Агент работает · DNS · корзина",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     179,
-     83,
-     57,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
     "type": "Button"
    },
    {
@@ -2325,8 +2215,8 @@
      64,
      64
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -2339,6 +2229,28 @@
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
     "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -2421,12 +2333,12 @@
  },
  "strip-working-chatlist.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-191653-integ2-strip"
+   "at": "2026-12-21T18:47:28",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173235-ip1-smoke"
   },
-  "png": "75449443a4978de7a3c6f3a362e931fac30d62a88129a28ae5f5fe304e354ecb",
+  "png": "eded3fa05f54ef51133165641f1759d19a49bb3ed2ee6b16355242f876277aec",
   "tree": [
    {
     "frame": [
@@ -2468,8 +2380,8 @@
      64,
      64
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
