@@ -689,6 +689,34 @@ var taskStateLineRu = map[string]string{
 // taskErrorRu: the plugin's own error texts in Russian (a bot's error, in its own words, stays as written).
 var taskErrorRu = map[string]string{
 	"You stopped the agent": "вы остановили агента",
+	"The agent did not start (its Hermes may be offline or busy)": "агент не начал (его Hermes, видимо, офлайн или занят)",
+	"The agent stopped reporting":                                 "агент перестал отвечать",
+	"Nobody took the page back within a day":                      "за сутки никто не вернул страницу",
+}
+
+// taskProgressRu: the plugin's own progress lines in Russian («On <host>» is «На <host>»); the bot's own words and
+// the hand-over's request stay as written.
+var taskProgressRu = map[string]string{
+	"Waiting for you on the page":         "ждёт вас на странице",
+	"You have the page":                   "страница у вас",
+	"You gave the page back":              "вы вернули страницу",
+	"You couldn't do it on the page":      "на странице не получилось",
+	"You closed the page":                 "вы закрыли страницу",
+	"Relay closed while you had the page": "Relay закрылся, пока страница была у вас",
+	"Running":                             "в работе",
+}
+
+func taskProgressText(t *appTaskRecord) string {
+	if taskLang(t) != "ru" {
+		return t.Progress
+	}
+	if text, ok := taskProgressRu[t.Progress]; ok {
+		return text
+	}
+	if host, ok := strings.CutPrefix(t.Progress, "On "); ok && !strings.Contains(host, " ") {
+		return "На " + host
+	}
+	return t.Progress
 }
 
 // taskStopped: the error of a task the person stopped while the agent was working.
@@ -734,7 +762,7 @@ func (p *Plugin) taskCard(t *appTaskRecord, app *appRecord) string {
 			status += " (" + t.Progress + ")"
 		}
 	case t.Progress != "" && !t.terminal():
-		status += ": " + t.Progress
+		status += ": " + taskProgressText(t)
 	}
 	if ru {
 		fmt.Fprintf(&b, "Статус: %s", status)
@@ -1445,7 +1473,8 @@ var handOverEndProgress = map[string]string{
 }
 
 // appTaskHandOver: a hand-over in a task's topic: started (result non-nil) → needs_you with the request; ended →
-// running again (the bot carries on, it is told), or failed when the person stopped the agent.
+// running again (the bot carries on, it is told), failed when the person stopped the agent while it worked, or
+// cancelled in their name when they stopped it while the page was theirs.
 func (p *Plugin) appTaskHandOver(h *handOverRecord, result map[string]any) {
 	t := p.taskOfRoot(h.RootID, h.Bot)
 	if t == nil || t.terminal() {

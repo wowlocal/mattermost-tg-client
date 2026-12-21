@@ -358,8 +358,8 @@ On the device, in order:
 2. The page's origin must match `eval_allowed_sites`; otherwise `site_not_allowed` (`approval: refused`) and the
    person sees nothing.
 3. A bot the person always allows (Always Allow, and not stopped since) is fully trusted: its code runs at once on
-   every site the server allows, with `approval: trusted`, no sheet, and the plugin's note per run ("— always
-   allowed"). While it drives, the bar says "</> Always allowed to run code on <site>" on a site the server allows
+   every site the server allows, with `approval: trusted`, no sheet, and no note in the chat (server plugin 0.23.1; before it, a note per
+   run "— always allowed"). While it drives, the bar says "</> Always allowed to run code on <site>" on a site the server allows
    ("… on allowed sites" before the device has seen the list in an eval command); the DEBUG
    state lists it in `trustedBots` and the last list in `evalAllowedSites`.
 4. Otherwise a sheet (`RelayAgentEvalSheet`, over the window like Telegram's action sheets, action-sheet theme): the

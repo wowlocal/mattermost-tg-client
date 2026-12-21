@@ -322,7 +322,9 @@ class ToolTests(unittest.TestCase):
     def test_replace_leaves_other_posts_alone(self):
         for other in ({"id": "o" * 26, "user_id": "u" * 26, "channel_id": "c" * 26, "props": {"relay_widget": {}}},
                       {"id": "o" * 26, "user_id": "b" * 26, "channel_id": "x" * 26, "props": {"relay_widget": {}}},
-                      {"id": "o" * 26, "user_id": "b" * 26, "channel_id": "c" * 26, "props": {}}):
+                      {"id": "o" * 26, "user_id": "b" * 26, "channel_id": "c" * 26, "props": {}},
+                      {"id": "o" * 26, "user_id": "b" * 26, "channel_id": "c" * 26, "props": {"relay_widget": {}},
+                       "root_id": "", "reply_count": 2}):
             out, deleted = self._post_replacing(other)
             self.assertTrue(out["ok"], out)
             self.assertIsNone(out["replaced"])

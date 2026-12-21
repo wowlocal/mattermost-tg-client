@@ -500,6 +500,9 @@ def _replace_old(base: str, token: str, channel: str, old: str, new: str) -> dic
     if (status_me != 200 or post.get("user_id") != me.get("id") or post.get("channel_id") != channel
             or not any(k in props for k in ("relay_widget", "tg_widget"))):
         return {"replaced": None, "replace_note": f"{old} is not your widget in this chat: left as is"}
+    if not post.get("root_id") and int(post.get("reply_count") or 0) > 0:
+        # deleting a root deletes its thread: the replies of the person (or of others in a group) would go with it
+        return {"replaced": None, "replace_note": f"{old} has replies in its thread: left as is"}
     status, _ = _request("DELETE", f"{base}/api/v4/posts/{old}", token, None, timeout_s=10)
     if status not in (200, 204):
         return {"replaced": None, "replace_note": f"the earlier widget {old} could not be deleted (HTTP {status})"}

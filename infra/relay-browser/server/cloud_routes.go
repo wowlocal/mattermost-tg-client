@@ -393,7 +393,8 @@ const takeoverNoteEvery = 30 * time.Minute
 // takeoverNotes: "<bot> continues in the cloud on <site>" for each bot with a task on the route, once per takeover
 // (only the request that moved the route to cloud gets here) and at most once per takeoverNoteEvery for the bot and
 // the site, in the conversation's language. It goes into the task's thread when the plugin knows it (a reply there
-// pushes like a DM), else into the bot's DM with the person.
+// notifies the person in a DM channel), else into the bot's DM with the person; a note that could not be posted
+// frees the half hour for the next takeover.
 func (p *Plugin) takeoverNotes(r *cloudRoute) {
 	done := map[string]bool{}
 	for _, t := range r.Tasks {
@@ -409,13 +410,19 @@ func (p *Plugin) takeoverNotes(r *cloudRoute) {
 			name = p.personName(t.Bot)
 		}
 		text := takeoverNoteText(name, r.Site, t.Lang)
+		posted := false
 		if t.Channel != "" && t.Root != "" {
 			if _, appErr := p.createNote(t.Bot, t.Channel, t.Root, text); appErr != nil {
 				p.API.LogWarn("relay browser: cloud note not posted", "error", appErr.Error())
+			} else {
+				posted = true
 			}
-			continue
+		} else {
+			posted = p.cloudDM(t.Bot, r.User, text)
 		}
-		p.cloudDM(t.Bot, r.User, text)
+		if !posted {
+			_ = p.API.KVDelete(hashedKey("cloudnote:"+r.User+":"+t.Bot+":", r.Site)) // the next takeover tries again
+		}
 	}
 }
 
@@ -427,15 +434,17 @@ func takeoverNoteText(name, site, lang string) string {
 }
 
 // cloudDM posts a note as the bot in its direct channel with the person (Mattermost's push reaches a suspended phone).
-func (p *Plugin) cloudDM(bot, user, message string) {
+func (p *Plugin) cloudDM(bot, user, message string) bool {
 	ch, appErr := p.API.GetDirectChannel(bot, user)
 	if appErr != nil || ch == nil {
 		p.API.LogWarn("relay browser: no direct channel for a cloud note", "bot", bot)
-		return
+		return false
 	}
 	if _, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: ch.Id, Message: message}); appErr != nil {
 		p.API.LogWarn("relay browser: cloud note not posted", "error", appErr.Error())
+		return false
 	}
+	return true
 }
 
 // routeTaskFor builds a route's task entry from what the plugin keeps of the task.

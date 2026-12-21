@@ -1617,22 +1617,32 @@ class Entry:
         with self._turn_lock:  # parallel tool calls report from several threads at once
             return self._make_turn(runner, ctx)
 
+    def turn_lang(self, key: str, chat: str, message: Any) -> str:
+        """The language of a turn: its message's, else the session's, else the chat's (a reply that opens a new
+        topic in a Russian DM is a new session key, vitalik review 2026-12-21), else English. A short Latin message
+        keeps a known Russian language (keeps_lang)."""
+        detected = detect_lang(message)
+        chat_key = "chat:" + chat if chat else ""
+        with self._lock:
+            known = self._langs.get(key) or (self._langs.get(chat_key) if chat_key else None)
+            lang = keeps_lang(message, known, detected)
+            if lang:
+                self._langs[key] = lang
+                if chat_key:
+                    self._langs[chat_key] = lang
+                while len(self._langs) > _LANG_SESSIONS:
+                    self._langs.pop(next(iter(self._langs)))
+                return lang
+            return known or "en"
+
     def _make_turn(self, runner: Any, ctx: Any) -> Turn:
         turn = getattr(ctx, _TURN_ATTR, None)
         if turn is None:
             key = str(getattr(ctx, "session_key", "") or "")
             lang = self.lang if self.lang in ("ru", "en") else None
             if lang is None:
-                message = getattr(ctx, "message", None)
-                lang = detect_lang(message)
-                with self._lock:
-                    lang = keeps_lang(message, self._langs.get(key), lang)
-                    if lang:
-                        self._langs[key] = lang
-                        while len(self._langs) > _LANG_SESSIONS:
-                            self._langs.pop(next(iter(self._langs)))
-                    else:
-                        lang = self._langs.get(key, "en")
+                chat = str(getattr(getattr(ctx, "source", None), "chat_id", "") or "")
+                lang = self.turn_lang(key, chat, getattr(ctx, "message", None))
             options = self.options_for(str(getattr(getattr(ctx, "source", None), "user_id", "") or ""))
             turn = Turn(lang=lang, after=self.after, reasoning_mode=options["reasoning"],
                         summary_mode=options["summary"], cadence=options["cadence"])

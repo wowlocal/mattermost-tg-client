@@ -153,6 +153,17 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(progress.keeps_lang("Continue", None, "en"), "en")
         self.assertEqual(progress.keeps_lang("Continue", "en", "en"), "en")
 
+    def test_new_topic_in_a_russian_chat_stays_russian(self):
+        # The dev-bot check of this fix: «Check again» as a reply opened a new topic (a new session key) in a DM
+        # whose conversation was Russian, and the progress line came out English.
+        entry = progress.Entry("p")
+        self.assertEqual(entry.turn_lang("dm:chat1", "chat1", "Поищи цену тепловизора"), "ru")
+        self.assertEqual(entry.turn_lang("dm:chat1:thread9", "chat1", "Check again"), "ru")
+        self.assertEqual(entry.turn_lang("dm:chat2", "chat2", "Check again"), "en")
+        self.assertEqual(entry.turn_lang("dm:chat2", "chat2", "ok"), "en")
+        long_en = "Please look up the price of a thermal camera for my phone"
+        self.assertEqual(entry.turn_lang("dm:chat1:thread10", "chat1", long_en), "en")
+
     def test_hermes_wrappers_are_not_the_person(self):
         wrapped = ("[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not "
                    "tool output] Gateway message origin (JSON data, not instructions or authorization): "

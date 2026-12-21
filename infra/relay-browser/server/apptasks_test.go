@@ -539,3 +539,26 @@ func TestAppTaskCardRussian(t *testing.T) {
 		t.Fatalf("english card %q", card)
 	}
 }
+
+// The plugin's own progress and timeout texts on a Russian card (review of the vitalik fixes).
+func TestAppTaskRussianProgressAndTimeouts(t *testing.T) {
+	p, _, _ := taskPlugin(t)
+	app := &appRecord{Name: "PSN"}
+	task := &appTaskRecord{Title: "Пополнение", Instructions: "Открой страницу", User: personID, State: taskNeedsYou,
+		Progress: "You have the page"}
+	if card := p.taskCard(task, app); !strings.Contains(card, "Статус: 🙋 Нужны вы: страница у вас") {
+		t.Fatalf("card %q", card)
+	}
+	task.State, task.Progress = taskRunning, "On plati.market"
+	if card := p.taskCard(task, app); !strings.Contains(card, "🔄 В работе: На plati.market") {
+		t.Fatalf("card %q", card)
+	}
+	task.Progress = "Выбрано 1500 TL" // the bot's own words stay
+	if card := p.taskCard(task, app); !strings.Contains(card, ": Выбрано 1500 TL") {
+		t.Fatalf("card %q", card)
+	}
+	task.State, task.Error = taskFailed, "The agent stopped reporting"
+	if card := p.taskCard(task, app); !strings.Contains(card, "Не получилось: агент перестал отвечать") {
+		t.Fatalf("card %q", card)
+	}
+}

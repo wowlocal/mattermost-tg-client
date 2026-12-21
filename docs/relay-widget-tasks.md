@@ -286,7 +286,7 @@ turn, so later injections into that session are admitted; the plugin already pos
 own reply never teaches Relay's thread follow "flat"; a bot root with a reply is promoted to a topic). Adopted:
 
 - **States on the server, not in Hermes memory**: running on the first command, needs_you / running from the
-  hand-over records, failed on Stop, the page id from the commands; Hermes keeps the brief, one tool and the turn-end
+  hand-over records, failed on Stop (cancelled when the page was the person's, 0.23.1), the page id from the commands; Hermes keeps the brief, one tool and the turn-end
   rule. A reload or a restart of Hermes loses nothing.
 - **Liveness**: queued 2 min, running 15 min without a word, needs_you 1 day → failed; settled when read.
 - **Cancel holds without Hermes**: commands from an ended task's topic are refused by the plugin.

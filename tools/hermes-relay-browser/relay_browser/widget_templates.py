@@ -1734,7 +1734,7 @@ def _tool_texts() -> None:
                                                           "quick_replies with the whole new data; any other only {closed}"},
              "root_id": {"type": "string", "description": "Post into this thread (default: where your replies go)"},
              "replace": {"type": "string", "description": "The post_id of your earlier card in this chat that this "
-                                                      "one corrects: it is deleted once this one is up"},
+                                                      "one corrects: it is deleted once this one is up (not for screen_offer)"},
              "thread": {"type": "boolean", "description": "false: post in the chat itself"},
              "snapshot": {"type": "boolean", "description": "Attach a picture of the posted card (default: only for "
                                                            "cards with an image; the gate checks the rest)"}},
