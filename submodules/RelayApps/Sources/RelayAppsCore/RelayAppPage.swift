@@ -849,6 +849,80 @@ final class RelayAppPage: NSObject {
         close: async (name) => bgCall('close', name == null ? {} : {name: String(name)}),
         on: (fn) => { const h = (e) => fn(e.detail); window.addEventListener('relay:background', h); return () => window.removeEventListener('relay:background', h); }
       };
+      // relay.location (docs/relay-location-widgets.md): the device location through Relay (CoreLocation; the OS
+      // prompt on first use), and navigator.geolocation over it: WebKit gives relayapp:// pages none that works.
+      const geoCodes = {PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3};
+      const geoError = (code, message) => {
+        const e = Object.create((typeof GeolocationPositionError === 'function' && GeolocationPositionError.prototype) || Object.prototype);
+        Object.defineProperties(e, {code: {value: code, enumerable: true}, message: {value: message || '', enumerable: true}});
+        for (const k in geoCodes) Object.defineProperty(e, k, {value: geoCodes[k]});
+        return e;
+      };
+      const geoRequest = async (opts) => {
+        opts = opts || {};
+        const body = {enableHighAccuracy: !!(opts.enableHighAccuracy || opts.accuracy === 'high'),
+          maximumAge: Number(opts.maximumAge != null ? opts.maximumAge : (opts.maxAge != null ? opts.maxAge : 0)) || 0,
+          timeout: (opts.timeout == null || opts.timeout === Infinity) ? 20000 : Math.max(0, Number(opts.timeout) || 0)};
+        let out;
+        try {
+          const r = await fetch('/__relay/location', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+          out = await r.json();
+        } catch (e) {
+          out = {ok: false, code: 2, error: 'unavailable', message: String(e && e.message || e)};
+        }
+        if (!out || !out.ok) throw geoError((out && out.code) || 2, (out && out.message) || 'Position unavailable');
+        return out;
+      };
+      const toPosition = (o) => {
+        const coords = {latitude: o.latitude, longitude: o.longitude, accuracy: o.accuracy, altitude: o.altitude, altitudeAccuracy: o.altitudeAccuracy, heading: o.heading, speed: o.speed};
+        coords.toJSON = () => Object.assign({}, coords, {toJSON: undefined});
+        const position = {coords: coords, timestamp: o.timestamp};
+        position.toJSON = () => ({coords: coords.toJSON(), timestamp: o.timestamp});
+        return position;
+      };
+      relay.location = async (opts) => {
+        try {
+          const o = await geoRequest(opts);
+          return {lat: o.latitude, lon: o.longitude, accuracy: o.accuracy, at: o.timestamp, altitude: o.altitude, heading: o.heading, speed: o.speed};
+        } catch (g) {
+          const e = new Error('relay.location: ' + g.message);
+          e.name = 'RelayLocationError';
+          e.code = g.code === 1 ? 'denied' : g.code === 3 ? 'timeout' : 'unavailable';
+          e.geoCode = g.code;
+          throw e;
+        }
+      };
+      const watches = new Map();
+      let watchSeq = 0;
+      const startWatch = (onFix, onError, opts) => {
+        const id = ++watchSeq;
+        const every = Math.max(5000, Number(opts && opts.interval) || 15000);
+        const tick = async () => {
+          if (!watches.has(id)) return;
+          if (document.visibilityState !== 'hidden') {
+            try { const o = await geoRequest(Object.assign({}, opts, {maximumAge: Math.min(every, Number(opts && opts.maximumAge) || every)})); if (watches.has(id)) onFix(o); }
+            catch (e) { if (watches.has(id) && onError) onError(e); if (e && e.code === 1) { watches.delete(id); return; } }
+          }
+          if (watches.has(id)) watches.set(id, setTimeout(tick, every));
+        };
+        watches.set(id, 0);
+        tick();
+        return id;
+      };
+      const stopWatch = (id) => { const t = watches.get(id); if (t) clearTimeout(t); watches.delete(id); };
+      relay.location.watch = (fn, opts) => startWatch((o) => fn({lat: o.latitude, lon: o.longitude, accuracy: o.accuracy, at: o.timestamp}), opts && opts.onError, opts);
+      relay.location.clear = stopWatch;
+      const geolocation = {
+        getCurrentPosition: (success, error, options) => {
+          geoRequest(options).then((o) => { try { success(toPosition(o)); } catch (e) { console.error(e); } },
+            (e) => { if (typeof error === 'function') { try { error(e); } catch (x) { console.error(x); } } });
+        },
+        watchPosition: (success, error, options) => startWatch((o) => { try { success(toPosition(o)); } catch (e) { console.error(e); } },
+          (e) => { if (typeof error === 'function') { try { error(e); } catch (x) { console.error(x); } } }, options),
+        clearWatch: (id) => stopWatch(id)
+      };
+      try { Object.defineProperty(Navigator.prototype, 'geolocation', {get: () => geolocation, configurable: true}); } catch (e) {}
+      try { Object.defineProperty(navigator, 'geolocation', {get: () => geolocation, configurable: true}); } catch (e) {}
       // relay.log (docs/relay-agent-browser.md, "Debugging an app's data refresh"): a line in the app's activity log,
       // which its bot reads with relay_app_log. relay.log.debug / .info / .warn / .error set the level (as on Android).
       const logLine = (level, args) => {
@@ -1256,6 +1330,9 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
     static let relevancePath = "/__relay/relevance"
     /// `relay.agent` calls in flight (answered later; cancelled when WebKit stops them).
     private var agentRunning: [ObjectIdentifier: Task<Void, Never>] = [:]
+    /// `relay.location` / `navigator.geolocation` (RelayAppLocation): the OS prompt and the fix take their time.
+    static let locationPath = "/__relay/location"
+    private var locationRunning: [ObjectIdentifier: Task<Void, Never>] = [:]
 
     func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
         MainActor.assumeIsolated {
@@ -1270,6 +1347,19 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
             }
             if url.path == RelayAppSchemeHandler.relevancePath, let page = self.page, url.host?.lowercased() == page.appId {
                 RelayAppSchemeHandler.send(page.respondRelevance(request), url: url, to: urlSchemeTask)
+                return
+            }
+            if url.path == RelayAppSchemeHandler.locationPath, let page = self.page, url.host?.lowercased() == page.appId {
+                // A page nobody sees (a snapshot, a Hub card's run) never shows the OS prompt.
+                let key = ObjectIdentifier(urlSchemeTask)
+                let mayAsk = !page.snapshotMode && page.cardRun == nil
+                self.locationRunning[key] = Task { @MainActor [weak self] in
+                    let response = await RelayAppLocation.shared.respond(request: request, mayAsk: mayAsk)
+                    guard let self, self.locationRunning.removeValue(forKey: key) != nil else {
+                        return
+                    }
+                    RelayAppSchemeHandler.send(response, url: url, to: urlSchemeTask)
+                }
                 return
             }
             if url.path == RelayAppSchemeHandler.agentPath, let page = self.page, url.host?.lowercased() == page.appId, let agent = page.agent {
@@ -1362,6 +1452,7 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
             // Files are answered synchronously in start; a native helper's request or an agent call is cancelled.
             self.running.removeValue(forKey: ObjectIdentifier(urlSchemeTask))?.cancel()
             self.agentRunning.removeValue(forKey: ObjectIdentifier(urlSchemeTask))?.cancel()
+            self.locationRunning.removeValue(forKey: ObjectIdentifier(urlSchemeTask))?.cancel()
         }
     }
 }

@@ -2,7 +2,7 @@
 
 /* MATTERMOST: Relay's texts; no Siri. */
 "NSContactsUsageDescription" = "Relay uses your contacts only when you choose one to share in a chat.";
-"NSLocationWhenInUseUsageDescription" = "When you share your location in a chat, Relay needs access to show it on a map.";
+"NSLocationWhenInUseUsageDescription" = "Relay uses your location when you share it in a chat, and for apps and widgets that show what is near you. It stays on your phone unless you send it.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Relay doesn't use your location in the background.";
 "NSLocationAlwaysUsageDescription" = "Relay doesn't use your location in the background.";
 "NSCameraUsageDescription" = "We need this so that you can take and share photos and videos.";
