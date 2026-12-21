@@ -1,8 +1,8 @@
 {
  "language-list.rc-fresh.light.en": {
   "approved": {
-   "at": "2026-12-21T04:33:15",
-   "by": "ux-reviewer",
+   "at": "2026-12-21T05:05:03",
+   "by": "ux-reviewer r4 (Opus 5.5)",
    "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
    "run": "20261221-042938-gate-ruf4"
   },
