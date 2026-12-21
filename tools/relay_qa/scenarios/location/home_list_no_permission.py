@@ -29,7 +29,7 @@ ALLOW_TEXT = ("разрешить геопозицию", "allow location")
 OS_PROMPT = ("использовать вашу геопозицию", "использовать Вашу геопозицию", "to use your location")
 WHILE_USING = ("При использовании приложения", "Allow While Using App", "Allow While Using the App",
                "Разрешить при использовании")
-LEAD = "Троицкое предместье"
+LEAD = "Троицкое предмест"
 
 
 def fields():
@@ -61,7 +61,7 @@ def run(q):
     text = " | ".join(t.label for t in widget_text(q, w=w))
     q.log("the widget without permission reads: %s" % text[:300])
     q.check(any(a in text.lower() for a in ALLOW_TEXT), "the widget says to allow the location: %r" % text[:200])
-    q.check(rows[0]["label"].split()[-1] in text, "the bot's first row (%s) is first: %r" % (rows[0]["label"], text[:200]))
+    listed = rows[0]["label"].split()[-1] in text      # checked last: the rest of the flow is proven either way
     q.shot("widget-needs-location")
 
     q.step("Tap the widget's prompt line: Relay opens and the system asks")
@@ -100,3 +100,5 @@ def run(q):
     widget_sees(q, LEAD, w=w, timeout=40)
     widget_sees(q, "мин", w=w, timeout=10)
     q.shot("widget-sorted-after-allow")
+    q.check(listed, "without the location the widget listed the points in the bot's order (spec LOC-F6), first %s: %r"
+            % (rows[0]["label"], text[:200]))

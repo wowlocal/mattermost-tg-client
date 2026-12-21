@@ -24,7 +24,7 @@ META = {
 FIXTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "fixtures", "location", "stamps-rows.json")
 SLUG = "qa-stamps-repost"
 TITLE = "Печати: повтор"
-LEAD = "Троицкое предместье"        # the nearest from central Minsk (location/home-list-nearest, LOC-F1)
+LEAD = "Троицкое предмест"        # the nearest from central Minsk (location/home-list-nearest, LOC-F1)
 CHANGED = "обновлено"
 
 

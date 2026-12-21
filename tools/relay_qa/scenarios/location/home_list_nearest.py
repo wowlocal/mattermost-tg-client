@@ -106,7 +106,7 @@ def run(q):
     w = widget_at(q, idx)
     refresh(q)
     w = widget_at(q, idx)
-    widget_sees(q, "Троицкое предместье", w=w, timeout=40)
+    widget_sees(q, "Троицкое предмест", w=w, timeout=40)   # the iPad's medium widget cuts the title
     widget_sees(q, "мин", w=w, timeout=5)
     q.shot("nearest-central-minsk")
 
