@@ -31,8 +31,10 @@ def run(q):
     before = otter(q)
     q.log("chat list: otter at %.0f,%.0f (%s)" % (before.x, before.y, corner_of(q, before)))
     q.flow_begin("OTTER-F1", "the agent's chat: no otter")
-    q.tap(BOT)
+    # The chat's row (drawn, read by OCR), never the tab bar's «Спросить <bot>» button (that opens the sheet).
+    q.tap_text(BOT, exact=True, above=q.screen_h * 0.85)
     q.see(("Message", "Сообщение"), timeout=10)
+    expect(q, q.find(BOT, ocr="only", above=q.screen_h * 0.12), "the agent's chat did not open (no «%s» in the header)" % BOT)
     time.sleep(1.2)
     q.not_see(id=OTTER, timeout=3)
     q.shot("agent-chat-no-otter")

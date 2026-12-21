@@ -779,10 +779,6 @@
   }
  },
  "quarantine": {
-  "chat/slash-confirm-buttons": {
-   "reason": "lane limit (rc-2 as on relay/consent-alert): needs a test user on the dev bot's allow-list (carol, bob, dave only; changing it needs a gateway restart, which is not allowed); chat code untouched by rc-2's merges; passed on rc-1 (a96234d8b1)",
-   "until": "2026-12-22"
-  },
   "home-widgets/lock-screen": {
    "reason": "HOME-F14: Lock Screen redaction is device-only (the spec: «device only»; the simulator does not redact a locked Lock Screen's widgets); on rc2 the iOS 27 widget gallery's Edit Widget sheet stays half-open, on hw the simulator stalls (axe tap TimeoutExpired). Covered by the coordinator's device smoke on a real iPhone before the wide release.",
    "until": "2027-01-15"
@@ -794,10 +790,6 @@
   "home-widgets/score-offline-open-relay": {
    "reason": "needs the network conditioner, which only the hw lane has, and the hw simulator stalls on it (axe button home TimeoutExpired; 20261216-194755-hw4-142b: timed out). HOME-008's fix is proven by the offline repro (~/relay-builds/rc2/hw008: a queued tap survives an offline relaunch, the server reads it once) and is in the coordinator's device smoke before the wide release",
    "until": "2027-01-15"
-  },
-  "browser/otter-clear-of-page-bottom-bar": {
-   "reason": "OTTE-017 (minor, open, accepted for rc-4): the otter at its default bottom-right corner covers a web page's own sticky bottom bar (dns.html «Перейти к оформлению»); the fix needs the page's bottom bar measured, planned for rc-4. The scenario is red on d8f0d3a1f7 by that known bug, not flaky; the person can drag the otter away. Quarantined for the 7 days the pipeline allows.",
-   "until": "2026-12-28"
   },
   "home-widgets/bot-updates": {
    "reason": "iPad lane only (rc3-full-ipad): SpringBoard never enters the Home Screen's edit mode for the scenario's long press on an empty spot (gate-ipad-hw2 and gate-ipad-hw3 on d8f0d3a1f7, two tries each; red on the iPad since d7aac2b422), so the widget is never configured there; not Relay. On the iPhone it is green on this head (20261221-030142-integ5-bot-updates). The quarantine is per scenario (regressions.json has no lane scope), so it also covers the iPhone run, which passed. 7 days, the pipeline's limit.",

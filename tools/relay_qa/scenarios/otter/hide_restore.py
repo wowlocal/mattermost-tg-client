@@ -33,10 +33,10 @@ def run(q):
     q.shot("otter-on-no-agent-button")
     q.flow_begin("OTTER-F8", "hide, stays hidden, back from Settings and from the agent button")
     hide(q)
-    q.flow_begin("AC-ANY-F1", "otter hidden: the round agent button is back")
-    q.see(id="relay-agent-entry-tabbar", timeout=4)
     q.see(q.L("Otter hidden", "Выдра спряталась"), ocr="only", timeout=4)
     q.shot("hidden-toast")
+    q.flow_begin("AC-ANY-F1", "otter hidden: the round agent button is back")
+    q.see(id="relay-agent-entry-tabbar", timeout=4)
     # This device's own value (the person's other devices have their own: the setting is per device).
     expect(q, otter_state(q).get("enabled") is False, "the setting is not off after «Скрыть выдру»")
     time.sleep(5.5)  # the toast goes
