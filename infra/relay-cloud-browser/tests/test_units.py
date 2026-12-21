@@ -101,11 +101,12 @@ class FakeEngine:
         self.start_ms = 0
         self.on_exit = None
 
-    async def open(self, ua, viewport, notify, site=None):
+    async def open(self, ua, viewport, notify, site=None, profile=None):
         if self.fail_open:
             raise RuntimeError("engine down")
         s = FakeSession(self)
         s.notify = notify
+        s.profile = profile
         self.sessions.append(s)
         return s
 
@@ -355,7 +356,9 @@ async def main():
     ok, why = RC.H.generic_verdict(device_sig, {**signed_in_cloud, "passwordField": True})
     t.check("a cloud page with a password field the phone lacked is refused", not ok, why)
     ok, why = RC.H.generic_verdict({**device_sig, "loginAffordance": False}, signed_in_cloud)
-    t.check("a reported affordance is still compared", not ok, why)
+    t.check("a sign-in link alone does not refuse the page", ok, why)
+    ok, why = RC.H.generic_verdict({**device_sig, "signedOutText": False}, {**signed_in_cloud, "signedOutText": True})
+    t.check("a page that says it is signed out is still refused", not ok, why)
     ok, why = RC.H.generic_verdict(device_sig, {**signed_in_cloud, "wall": "cf-chl"})
     t.check("a challenge page in the cloud is refused", not ok, why)
 

@@ -25,9 +25,11 @@ OBSERVER_JS = (ROOT / "js/observer.js").read_text()
 SPKI = Path(os.environ.get("RELAY_CLOUD_LAB_SPKI", str(Path.home() / "relay-builds/cloud-handoff/lab-tls/spki.txt")))
 LAB_SUFFIXES = (".127.0.0.1.sslip.io", ".127.0.0.1.nip.io", ".localtest.me")
 CLOUD_PRELUDE = "globalThis.__relayCloud = true;"
-# Scope (2026-12-05): the cloud engine is honest about what it is. No automation-flag hiding, no posing as the phone
-# beyond what a site needs to render its mobile layout (viewport, touch). Sites that detect or refuse the cloud get
-# the page back on the phone (the signed-in check).
+# Scope (2026-12-05, kept 2026-12-21): the cloud engine is honest about what it is. No automation-flag hiding, no
+# posing as the phone's hardware: no navigator/WebGL/canvas/audio/plugins/worker patches, no UA-CH metadata. When the
+# phone reports its page's device profile, the context takes only ordinary device emulation from it (device_context):
+# the User-Agent string, locale, timezone, viewport/screen, device scale factor, mobile and touch. Sites that detect or
+# refuse the cloud get the page back on the phone (the signed-in check).
 
 
 def origin_of(url):
@@ -140,47 +142,70 @@ def clean_stale_profiles():
     return removed
 
 
-def redirect_page(url):
-    """A navigation's checked redirect, as a page that replaces itself with the Location (no extra history entry)."""
-    j = json.dumps(url).replace("<", "\\u003c")
-    a = url.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
-    return (f'<!doctype html><meta http-equiv="refresh" content="0;url={a}">'
-            f'<script>location.replace({j})</script>')
-
-
-def redirect_headers(resp):
-    """The redirect's cookies go with the page that stands in for it."""
-    h = {"cache-control": "no-store"}
-    if resp.headers.get("set-cookie"):
-        h["set-cookie"] = resp.headers["set-cookie"]
-    return h
+def device_context(profile):
+    """Playwright context options from the device profile the phone reported for its page (Android:
+    cloud-profile.js), only ordinary device emulation: user_agent, locale, timezone_id, screen, device_scale_factor.
+    {} without a usable profile (Playwright's own defaults then). Nothing else of the phone is copied."""
+    if not isinstance(profile, dict):
+        return {}
+    kw = {}
+    ua = profile.get("ua")
+    if isinstance(ua, str) and 0 < len(ua) < 400 and ua.isprintable():
+        kw["user_agent"] = ua
+    langs = profile.get("languages")
+    lang = langs[0] if isinstance(langs, list) and langs and isinstance(langs[0], str) else profile.get("language")
+    if isinstance(lang, str) and 1 < len(lang) <= 35 and all(c.isalnum() or c == "-" for c in lang):
+        kw["locale"] = lang
+    tz = profile.get("tz")
+    if isinstance(tz, str) and 0 < len(tz) < 64 and all(c.isalnum() or c in "/_+-" for c in tz):
+        kw["timezone_id"] = tz
+    scr = profile.get("screen")
+    if isinstance(scr, dict):
+        w, h = scr.get("width"), scr.get("height")
+        if all(isinstance(v, (int, float)) and 100 <= v <= 8000 for v in (w, h)):
+            kw["screen"] = {"width": int(w), "height": int(h)}
+    dpr = profile.get("dpr")
+    if isinstance(dpr, (int, float)) and 0.5 <= dpr <= 5:
+        kw["device_scale_factor"] = float(dpr)
+    return kw
 
 
 class PlaywrightEngine:
     def __init__(self, pw, kind):
         self.pw, self.kind, self.browser = pw, kind, None
         self.on_exit = None
+        self.egress = None
 
     async def start(self):
         t = time.time()
         self.cleaned = clean_stale_profiles()
+        # every connection of a cloud page goes through the egress proxy (netpolicy.py): the hops of a redirect chain
+        # the browser follows itself are checked there, on the address actually connected to
+        self.egress = await NP.EgressProxy().start()
+        proxy = {"server": self.egress.url}
         if self.kind == "chromium":
             args = []
             if SPKI.exists():                         # trust the local lab's own certificate (lab hosts only)
                 args.append("--ignore-certificate-errors-spki-list=" + SPKI.read_text().strip())
             # the full browser in new headless mode, not the stripped headless shell: the shell loses seeded Cache Storage
             # (functional; its User-Agent still says HeadlessChrome)
-            self.browser = await self.pw.chromium.launch(args=args, channel="chromium")
+            # (<-loopback>: loopback addresses go through the proxy too, where they are refused)
+            args.append("--proxy-bypass-list=<-loopback>")
+            self.browser = await self.pw.chromium.launch(args=args, channel="chromium", proxy=proxy)
         else:
-            self.browser = await self.pw.webkit.launch()
+            self.browser = await self.pw.webkit.launch(proxy=proxy)
         self.start_ms = int((time.time() - t) * 1000)
         return self
 
-    async def open(self, ua, viewport, notify, site=None):
+    async def open(self, ua, viewport, notify, site=None, profile=None):
+        dev = device_context(profile)
         kw = {"viewport": {"width": int(viewport["width"]), "height": int(viewport["height"])},
-              "device_scale_factor": 2, "has_touch": True,
+              "device_scale_factor": dev.get("device_scale_factor", 2), "has_touch": True,
               # a service worker's requests would not pass the request guard: none run in a cloud page
               "service_workers": "block"}
+        for k in ("locale", "timezone_id", "screen"):
+            if k in dev:
+                kw[k] = dev[k]
         # A certificate WebKit cannot verify is accepted only in a session of a configured lab site (WebKit has no
         # SPKI pin switch, and the switch is per context, so it covers that session's other hosts too: the lab's pages
         # load their SDKs from public CDNs, which must keep working). Production has no lab hosts.
@@ -189,8 +214,8 @@ class PlaywrightEngine:
             kw["is_mobile"] = True
         elif lab_tls:
             kw["ignore_https_errors"] = True
-        if ua:
-            kw["user_agent"] = ua
+        if ua or dev.get("user_agent"):
+            kw["user_agent"] = ua or dev["user_agent"]
         profile = None
         if self.kind == "webkit":
             # WebKit's ephemeral contexts drop Cache Storage records on the next navigation (the cache name survives, its
@@ -198,7 +223,7 @@ class PlaywrightEngine:
             profile = tempfile.mkdtemp(prefix="ch-wk-", dir=os.environ.get("CH_PROFILES") or None)
             (Path(profile) / ".relay-owner").write_text(str(os.getpid()))
             try:
-                ctx = await self.pw.webkit.launch_persistent_context(profile, **kw)
+                ctx = await self.pw.webkit.launch_persistent_context(profile, proxy={"server": self.egress.url}, **kw)
             except Exception:
                 shutil.rmtree(profile, ignore_errors=True)
                 raise
@@ -213,10 +238,11 @@ class PlaywrightEngine:
 
         async def guard(route):
             # Every request of the session (pages, frames, popups, subresources): http(s) to public hosts only, or a
-            # configured lab host (netpolicy.py). Playwright calls this only for the first URL of a redirect chain and
-            # cannot fulfil a 3xx, so the request is made here without following redirects and each Location is
-            # checked before it is requested: a navigation is sent on with a page that replaces itself with the
-            # Location (its next request comes back through this guard); a subresource's chain is followed here.
+            # configured lab host (netpolicy.py). The browser's request is passed on with route.continue_(), not replayed
+            # through route.fetch(): a replayed request loses Sec-Fetch-* / Priority and gets Playwright's own
+            # Accept-Encoding, so sites see a request no browser sends. Playwright calls this only for the first URL of
+            # a redirect chain: the hops the browser follows go through the engine's egress proxy (refused there on a
+            # non-public address) and are noted in on_response.
             req = route.request
             url = req.url
             ok, why = await NP.check_url(url)
@@ -225,29 +251,21 @@ class PlaywrightEngine:
                 await route.abort("blockedbyclient")
                 return
             try:
-                resp = await route.fetch(max_redirects=0)
-                for _ in range(20):
-                    loc = resp.headers.get("location") if 300 <= resp.status < 400 else None
-                    if not loc:
-                        break
-                    nxt = urljoin(url, loc)
-                    ok, why = await NP.check_url(nxt)
-                    if not ok:
-                        refuse(f"a redirect to {why}")
-                        await route.abort("blockedbyclient")
-                        return
-                    keeps_method = resp.status in (307, 308) and req.method not in ("GET", "HEAD")
-                    if req.is_navigation_request() and not keeps_method:
-                        await route.fulfill(status=200, body=redirect_page(nxt), content_type="text/html; charset=utf-8",
-                                            headers=redirect_headers(resp))
-                        return
-                    url = nxt
-                    resp = await route.fetch(url=nxt, max_redirects=0,
-                                             **({} if keeps_method else {"method": "GET", "post_data": None}))
+                await route.continue_()
             except Exception:
-                await route.abort("failed")
-                return
-            await route.fulfill(response=resp)
+                pass                                    # the page or request went away meanwhile
+
+        async def check_redirect(nxt):
+            ok, why = await NP.check_url(nxt)
+            if not ok:
+                refuse(f"a redirect to {why}")
+
+        def on_response(resp):
+            try:
+                if 300 <= resp.status < 400 and resp.headers.get("location"):
+                    asyncio.get_running_loop().create_task(check_redirect(urljoin(resp.url, resp.headers["location"])))
+            except Exception:
+                pass
 
         async def guard_ws(ws):
             ok, _ = await NP.check_url("http" + ws.url[2:] if ws.url.startswith("ws") else ws.url)
@@ -258,6 +276,7 @@ class PlaywrightEngine:
 
         try:
             await ctx.route("**/*", guard)
+            ctx.on("response", on_response)
             if hasattr(ctx, "route_web_socket"):
                 await ctx.route_web_socket("**/*", guard_ws)
             await ctx.expose_binding("__relayNotifyBinding", lambda src, body: notify({"page": 0, "body": body}))
