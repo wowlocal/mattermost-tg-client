@@ -30,7 +30,7 @@ ALL_TABS = ("All Tabs", "Все вкладки")
 def menu(q, row):
     q.long_press(id=BUTTON, hold=0.9)
     q.see(row, ocr="only", timeout=5)
-    q.tap_text(row, exact=True)
+    q.tap_text(row)   # OCR reads the row with its icon («+ Новая вкладка»)
     time.sleep(1.5)
 
 

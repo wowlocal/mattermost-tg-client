@@ -65,7 +65,7 @@ def run(q):
     time.sleep(5.5)
     q.long_press(id="relay-browser-entry-tabbar", hold=0.9)
     q.see(q.L("Show Otter", "Показать выдру"), ocr="only", timeout=5)
-    q.tap_text(q.L("Show Otter", "Показать выдру"), exact=True)
+    q.tap_text(q.L("Show Otter", "Показать выдру"))
     time.sleep(1.2)
     otter(q)
     q.not_see(id="relay-agent-sheet", timeout=1.5)
