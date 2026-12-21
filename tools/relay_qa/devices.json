@@ -408,6 +408,15 @@
       "person": "qa-hw-android",
       "net_port": 18090,
       "note": "selftest 2026-12-21 lane (the owner's phone checks on emulators): the hw-android emulator (port 5660, AVD relay-api36), qa-hw-android signed in through the conditioner 127.0.0.1:18090 (q.net; the emulator reaches it by adb reverse: prepare with ports)"
+    },
+    "hubcond-android": {
+      "udid": "emulator-5710",
+      "platform": "android",
+      "avd": "relay-voice-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "voice-android",
+      "note": "hub-conditional QA (relay-hub-conditional), the voice lane's AVD lent for it; port 5710"
     }
   },
   "matrix": {
