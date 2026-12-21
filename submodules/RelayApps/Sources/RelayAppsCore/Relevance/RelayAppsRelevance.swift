@@ -112,7 +112,7 @@ public final class RelayAppsRelevance {
         // The Hub of this account asks this engine (per account, not the process-wide provider).
         let hub = RelayHubStore.store(for: manager)
         hub.relevance = self.provider
-        self.hubObserver = hub.addObserver { [weak self] in
+        self.hubObserver = hub.addObserver(early: true) { [weak self] in
             self?.hubChanged()
         }
         self.appsChanged()
@@ -194,10 +194,20 @@ public final class RelayAppsRelevance {
         let signature = widgets.map { "\($0.id)|\($0.relevance?.hashValue ?? 0)|\($0.dataRev)|\($0.updatedAt.timeIntervalSince1970)|\($0.data?.hashValue ?? 0)|\($0.checkedAt?.timeIntervalSince1970 ?? 0)" }.joined(separator: ",")
         guard signature != self.hubSignature else { return }
         self.hubSignature = signature
-        self.engine.setHubWidgets(widgets.map { widget in
-            let data = widget.data.flatMap { try? RelexValue(json: Data($0.utf8)) } ?? .emptyMap
-            return RelevanceHubWidget(id: widget.id, bot: widget.bot, slug: widget.slug, relevanceJSON: widget.relevance, data: data, dataUpdatedAt: widget.updatedAt, dataEtag: "\(widget.dataRev)")
-        })
+        self.engine.setHubWidgets(widgets.map(RelayAppsRelevance.hubInput))
+    }
+
+    /// A Hub widget as the engine reads it. The data's etag is the server's `data_rev` and, for a live card, its check
+    /// time: a live card's own check changes its data without moving `data_rev` (docs/relay-hub-live.md §8), and the
+    /// engine's cache keys on the etag, so without the check time it kept the verdict of the old data (rc-3: the rain
+    /// card's `now` went to 0 on the device and its "show while it rains" verdict stayed).
+    nonisolated static func hubInput(_ widget: RelayHubWidget) -> RelevanceHubWidget {
+        let data = widget.data.flatMap { try? RelexValue(json: Data($0.utf8)) } ?? .emptyMap
+        var etag = "\(widget.dataRev)"
+        if widget.live != nil, let checked = widget.checkedAt {
+            etag += "@\(Int64((checked.timeIntervalSince1970 * 1000.0).rounded()))"
+        }
+        return RelevanceHubWidget(id: widget.id, bot: widget.bot, slug: widget.slug, relevanceJSON: widget.relevance, data: data, dataUpdatedAt: widget.updatedAt, dataEtag: etag)
     }
 
     /// The bots' Hub scenes (`GET /v1/hub`'s `scenes: {<bot>: compiled}`).

@@ -262,6 +262,10 @@ truncates before it; the pin, when shown, sits before the stamp):
 
 - The local fields are applied into the record before the store hands it out (§1), and the relevance signature includes
   `checkedAt`, so the engine re-evaluates with live values; `dataUpdated` is `max(updatedAt, checkedAt)`.
+- **iOS: the engine's data etag is `data_rev@checkedAt` for a live card** (`RelayAppsRelevance.hubInput`), not
+  `data_rev` alone: the engine caches a bot's verdicts by that etag, and a local check does not move `data_rev`, so
+  before 2026-12-21 it kept the verdict of the old data until the server's echo arrived (rc-3: a "show while it rains"
+  card stayed after `now` went to 0, and did not appear when it started). Android keys on a hash of the data itself.
 - Server writes from devices move `data_rev` when the fields change and carry them inline, so other devices' engines
   see them too.
 - Cards hidden by relevance are also run on a reveal (after the visible ones) and in background (a value may bring

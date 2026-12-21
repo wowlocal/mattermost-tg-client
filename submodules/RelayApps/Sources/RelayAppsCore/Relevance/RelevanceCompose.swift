@@ -198,7 +198,8 @@ public enum RelevanceCompose {
     public struct HubOptions: Equatable {
         /// The budget in half-row units: 6 on a phone, 8 on a tablet; Compact 4, Large 10.
         public var capacity: Int
-        /// "Smart Hub": off, every widget shows in the person's order and nothing is hidden or resized.
+        /// "Smart Hub": off, the person's order with no ranking, budget, resizing, back-fill or scenes; a hide verdict
+        /// (the bot's rule, its group, the person's own Hide for Now) still hides (SPEC §4, "Smart Hub off").
         public var smart: Bool
         /// The ids shown at the last open: they get `sticky` for ordering, so near-equal widgets do not swap.
         public var previous: [String]
@@ -267,6 +268,10 @@ public enum RelevanceCompose {
         var hidden: [Hidden] = []
         if !options.smart {
             for item in live {
+                if let v = verdicts[item.id], !v.show {
+                    hidden.append(Hidden(key: item.id, reason: v.reason, until: v.until, by: v.by))
+                    continue
+                }
                 tiles.append(HubPlaced(id: item.id, bot: item.bot, size: item.personSize ?? item.size, section: .manual, priority: 50, reason: nil))
             }
             return self.finish(tiles: tiles, more: more, hidden: hidden, verdicts: verdicts)

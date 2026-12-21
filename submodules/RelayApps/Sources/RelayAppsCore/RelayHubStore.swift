@@ -84,6 +84,9 @@ public final class RelayHubStore {
     }
 
     private var observers: [Int: @MainActor () -> Void] = [:]
+    /// Observers that run before the others (the relevance engine's input sync): a surface that composes on the same
+    /// change then reads verdicts of the widgets as they are now, not "no spec" for a card the engine has not met yet.
+    private var earlyObservers: Set<Int> = []
     private var nextObserver = 0
     private var pulling = false
     private var pullAgain = false
@@ -164,20 +167,29 @@ public final class RelayHubStore {
     // MARK: Observers
 
     /// `changed` runs on every change of the widgets, their data, the layout, the feature or the seen revision.
-    public func addObserver(_ changed: @escaping @MainActor () -> Void) -> Int {
+    /// `early`: runs before every other observer (the relevance engine takes the new widgets before a surface composes).
+    public func addObserver(early: Bool = false, _ changed: @escaping @MainActor () -> Void) -> Int {
         self.nextObserver += 1
         self.observers[self.nextObserver] = changed
+        if early {
+            self.earlyObservers.insert(self.nextObserver)
+        }
         return self.nextObserver
     }
 
     public func removeObserver(_ token: Int) {
         self.observers[token] = nil
+        self.earlyObservers.remove(token)
     }
 
     private func notify() {
         self.scheduleClock()
-        for observer in self.observers.values {
-            observer()
+        let tokens = self.observers.keys.sorted { a, b in
+            let ea = self.earlyObservers.contains(a), eb = self.earlyObservers.contains(b)
+            return ea != eb ? ea : a < b
+        }
+        for token in tokens {
+            self.observers[token]?()
         }
     }
 
@@ -224,8 +236,9 @@ public final class RelayHubStore {
     /// The slot budget in half-row units (6 on a phone, 8 on a tablet).
     public var capacity: Int = 6
 
-    /// The person's Smart Hub switch (relevance design §2.6), per device; on by default. Off: every widget shows in
-    /// the person's order and nothing is hidden or resized by rules or scenes.
+    /// The person's Smart Hub switch (relevance design §2.6), per device; on by default. Off: no ranking (the person's
+    /// order, no budget, no resizing, no back-fill, no scenes, no new-card placement); a hide verdict still hides (a
+    /// bot's own "show only when" rule is its content, not ranking: relevance SPEC §4, "Smart Hub off").
     public var smartHub: Bool {
         get {
             return self.layout.smart ?? true
@@ -249,7 +262,8 @@ public final class RelayHubStore {
         }
         let smart = self.smartHub
         let widgets = self.widgets
-        return RelayHubComposer.compose(widgets: widgets, layout: self.layout, pins: source.hubPins, verdicts: smart ? source.hubVerdicts(for: widgets.map(\.id)) : [:], scenes: smart ? source.hubScenes() : [:], capacity: self.capacity, smart: smart, previous: self.layout.lastShown ?? [], fresh: smart ? self.freshIds : [], now: now)
+        // Verdicts with Smart Hub off too: a widget its bot's rules hide stays hidden (SPEC §4, "Smart Hub off").
+        return RelayHubComposer.compose(widgets: widgets, layout: self.layout, pins: source.hubPins, verdicts: source.hubVerdicts(for: widgets.map(\.id)), scenes: smart ? source.hubScenes() : [:], capacity: self.capacity, smart: smart, previous: self.layout.lastShown ?? [], fresh: smart ? self.freshIds : [], now: now)
     }
 
     // MARK: New cards (SPEC §4, "Hub composition: new cards")

@@ -496,10 +496,14 @@ public final class RelayHubInlineView: UIView {
             self.recomposeNow()
             return
         }
-        // Showing: the cards update in place; one that went (removed, muted, expired) leaves.
+        // Showing: the cards update in place; one that went (removed, muted, expired) leaves, and so does one its
+        // verdict now hides (the bot's "only while it rains" rule over new data: rc-3, a rain card stayed on the band
+        // with `now: 0` while the band stayed open).
         let now = Date()
+        let fresh = self.store.compose()
+        let hiddenNow = Set(fresh.hidden.map(\.widget.id))
         let refresh: (RelayHubTile) -> RelayHubTile? = { [store] tile in
-            guard let widget = store.widget(tile.id), !widget.muted, !widget.isExpired(now: now) else {
+            guard let widget = store.widget(tile.id), !widget.muted, !widget.isExpired(now: now), !hiddenNow.contains(tile.id) else {
                 return nil
             }
             var tile = tile
@@ -511,7 +515,6 @@ public final class RelayHubInlineView: UIView {
         // A card a bot posted while the band shows joins it at the end (nothing moves under the person's eyes), or,
         // when the budget is full, behind "N more"; before, it stayed out of sight (and out of the footer's count)
         // until the band was folded and pulled again, so a bot's "I put it in your Hub" found nothing there.
-        let fresh = self.store.compose()
         // With "N more" open its cards show too: they keep their places.
         let showing = self.expanded ? self.composed.tiles + self.composed.more : self.composed.tiles
         let shown = Set(showing.map(\.id))

@@ -192,6 +192,11 @@ no interaction, small, kept current, and each one has an end. A tap opens its li
   most once, into that one hole. The budget and "N more" are unchanged. With Smart Hub off the person's order is kept
   exactly. The rule is SPEC.md §4 "Hub composition: back-fill"; both platforms test it against
   `infra/relay-browser/relevance/vectors/compose-hub.json`.
+- **Smart Hub off is ranking off, not rules off** (owner report 2026-12-21, SPEC.md §4 "Smart Hub off"): a card its
+  bot's rules hide ("only while it rains": `otherwise: hide` over `data.now == 0`) is hidden with the switch either
+  way; off turns off only the priority order, the budget, sizes, back-fill, scenes and new-card placement. A shown
+  card whose verdict turns to hide (new data, a live card's own check) leaves the open band or panel at once; only a
+  card that becomes visible waits for the next appearance.
 
 ### 5.4 iOS rendering and pictures
 - `RelayHubStore` (RelayAppsCore): pulls `GET /v1/hub` on launch, on the `hub_changed` event, on panel open; fetches
