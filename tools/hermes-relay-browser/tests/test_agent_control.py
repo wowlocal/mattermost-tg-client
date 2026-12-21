@@ -64,7 +64,7 @@ class AgentControlTests(unittest.TestCase):
         manifest = (Path(agent_control.__file__).parent / "plugin.yaml").read_text()
         for name in ctx.tools:
             self.assertIn("  - " + name + "\n", manifest)
-        self.assertIn("version: 0.36.0", manifest)
+        self.assertIn("version: 0.36.1", manifest)
 
     def test_commands_carry_no_task_or_thread(self):
         self.answer = {"state": "done", "result": {"ok": True, "id": "appearance.night_mode", "value": True,

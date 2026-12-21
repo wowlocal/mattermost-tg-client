@@ -206,6 +206,10 @@ def relay_app_log(args: dict, **kw):
         return json.dumps({"ok": False, "error": "bad_args", "detail": "last is a number (1-50)"})
     if args.get("clear"):
         device_args["clear"] = True
+    if args.get("live"):
+        device_args["live"] = True
+        if args.get("picture"):
+            device_args["picture"] = True
     result = _command_result("app_log", device_args, timeout_s=40, caller_task_id=kw.get("task_id"))
     entries = result.get("entries") if isinstance(result.get("entries"), list) else []
     codes = sorted({str(e.get("code")) for e in entries if e.get("kind") != "log" and e.get("code") not in (None, "ok")})
@@ -213,7 +217,31 @@ def relay_app_log(args: dict, **kw):
         result["codes"] = {c: code_meaning(c) for c in codes}
     if result.get("error") == "unknown_action":
         result["detail"] = "the person's Relay app is older and has no app_log; ask them to update Relay"
+    image = result.pop("image_base64", None)
+    mime = result.pop("image_mime", "image/jpeg")
+    if args.get("live") and result.get("ok"):
+        tiles = result.get("tiles")
+        if not isinstance(tiles, list):
+            result["live_note"] = ("this Relay app reports no live tile state (it is older than the live view): "
+                                   "the entries above are all there is")
+        else:
+            result["live_note"] = LIVE_NOTE
+    if image:
+        saved = _save_picture(image, app["id"], mime)
+        if saved:
+            result["picture_saved"] = saved
+        text = json.dumps(result, ensure_ascii=False)
+        return {"_multimodal": True, "text_summary": text,
+                "content": [{"type": "text", "text": text + "\n\nThe tile as the person sees it is attached."},
+                            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{image}"}}]}
     return json.dumps(result, ensure_ascii=False)
+
+
+# How to read `tiles` (relay_app_log live: true, Relay app rc-4+): the person's own view of the app's tiles.
+LIVE_NOTE = ("tiles: what the person sees of each of your app's tiles now. shows: live (the page runs), picture (the "
+             "last picture; picture_taken_ago_s says how old, its code is not running) or nothing; text is the live "
+             "page's rendered text; errors and console are its own. A tile that shows a picture or an error is not "
+             "done: say what it shows, not what your test harness showed.")
 
 
 SCHEMAS = {
@@ -242,7 +270,12 @@ SCHEMAS = {
         "Read it first when an app's data does not refresh. " + DEBUG_GUIDANCE,
         {"app": {"type": "string", "description": "Your app's id (or name)"},
          "last": {"type": "integer", "description": "How many entries (default 20, at most 50)"},
-         "clear": {"type": "boolean", "description": "Empty the log (e.g. before a test run)"}},
+         "clear": {"type": "boolean", "description": "Empty the log (e.g. before a test run)"},
+         "live": {"type": "boolean", "description": "Also what the person sees of your app's tiles now (tiles: on "
+                  "screen, live or a picture and how old, the live page's text, its errors): check it before you say "
+                  "a tile is made or fixed"},
+         "picture": {"type": "boolean", "description": "With live: a picture of one of your tiles as the person "
+                     "sees it (only your app's tile, never the rest of their screen)"}},
         ["app"]),
 }
 
