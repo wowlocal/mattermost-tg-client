@@ -298,7 +298,6 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
         RelayAgentControl.shared.debugLog.append("agent model toast: \(text)")
         RelayAgentControl.shared.presentToast(context: context, followSheet: true, make)
     }
-    }
 
     /// One set: shown at once (the checkmark moves), applied by the agent, the toast offers Undo; a refusal puts the
     /// checkmark back and says why.
