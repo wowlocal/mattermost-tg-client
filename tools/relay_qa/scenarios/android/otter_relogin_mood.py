@@ -24,15 +24,17 @@ META = {
 def logout(q):
     q.tap(("Settings", "Настройки"), exact=True, below=q.screen_h * 0.85)
     time.sleep(1.5)
-    q.tap(("More options", "Другие параметры"), exact=True)
+    # Settings' ⋮ is «Дополнительные параметры» in Telegram-Android's Russian (older builds: «Другие параметры»), and
+    # its log-out item reads «Выход» (QA rc-3 final, bd54eca27; the lead's label check 20261220-123356).
+    q.tap(("More options", "Дополнительные параметры", "Другие параметры"), exact=True)
     time.sleep(1.2)
-    q.tap(("Log out", "Выйти"), exact=True)
+    q.tap(("Log out", "Выход", "Выйти"), exact=True)
     time.sleep(1.5)
-    rows = [e for e in q.find(("Log Out", "Выйти")) if e.y > 200]
+    rows = [e for e in q.find(("Log Out", "Выход", "Выйти")) if e.y > 200]
     expect(q, bool(rows), "no «Log Out» row")
     q.tap_xy(rows[0].cx, rows[0].cy, "«Log Out»")
     time.sleep(1.5)
-    btn = [e for e in q.find(("Log out", "Выйти"), type="Button")]
+    btn = [e for e in q.find(("Log out", "Выйти", "Выход"), type="Button")]
     expect(q, bool(btn), "no confirmation")
     q.tap_xy(btn[-1].cx, btn[-1].cy, "confirm «Log out»")
     time.sleep(4.0)
