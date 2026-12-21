@@ -69,7 +69,7 @@ def run(q):
     q.step("Hidden again; «Показать выдру» in the tab bar's browser button's menu brings it back (rc-4)")
     hide(q)
     q.not_see(id=OTTER, timeout=7)
-    q.long_press(BROWSER_BUTTON)
+    q.long_press(BROWSER_BUTTON, exact=True)   # a Hub card «…, Agent Browser» on the chat list also says Browser
     q.tap(SHOW_OTTER, ocr="only", timeout=4)
     o = otter(q, timeout=6)
     expect(q, o is not None, "the agent button's long press did not bring the otter back")
