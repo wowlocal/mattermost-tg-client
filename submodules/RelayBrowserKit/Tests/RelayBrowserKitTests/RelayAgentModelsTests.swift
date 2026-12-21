@@ -54,7 +54,7 @@ struct RelayAgentModelsTests {
         #expect(giga.displayTitle == "GigaChat-4-708B-A41")
         #expect(giga.subtitle(russian: true) == "1M контекст · инструменты · бесплатно")
         #expect(giga.subtitle(russian: false) == "1M context · tools · free")
-        #expect(s.providers[1].models[1].subtitle(russian: true) == "262K контекст · инструменты · рассуждения · $$")
+        #expect(s.providers[1].models[1].subtitle(russian: true) == "262K контекст · инструменты · $$ · рассуждения")
         #expect(s.providers[1].models[2].subtitle(russian: false) == "131K context · no tools · vision")
         #expect(s.providers[0].models[0].displayTitle == "GPT-6.2 Sol")
         #expect(s.providers[0].models[1].subtitle(russian: true) == "")

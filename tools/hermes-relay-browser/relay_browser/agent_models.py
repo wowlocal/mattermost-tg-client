@@ -43,7 +43,7 @@ SETTING = "agent.model"
 CATALOG_TTL_S = 600
 BACKUP_KEEP = 10
 SWITCH_TIMEOUT_S = 40
-MAX_MODELS_PER_PROVIDER = 60
+MAX_MODELS_PER_PROVIDER = 30
 # Undo records of «for all chats» picks (id → what was written, what was there), newest last, in memory.
 UNDO_KEEP = 20
 
@@ -353,9 +353,11 @@ def catalog(cfg: dict, home: Path, refresh: bool = False) -> list[dict]:
         if slug == current["provider"] and current["model"] and current["model"] not in models:
             models.insert(0, current["model"])
         out.append({"id": slug, "name": _clean(row.get("name") or slug, 60), "current": bool(row.get("is_current")),
+                    "own": bool(row.get("is_user_defined")),
                     "total": int(row.get("total_models") or len(models)),
                     "models": [_model_entry(cfg, slug, m) for m in models[:MAX_MODELS_PER_PROVIDER]]})
-    out.sort(key=lambda p: not p["current"])
+    # The current provider, then the profile's own (``providers:``, e.g. Cloud.ru), then Hermes's built-in ones.
+    out.sort(key=lambda p: (not p["current"], not p["own"]))
     with _lock:
         _catalogs[key] = (now, out)
     return out

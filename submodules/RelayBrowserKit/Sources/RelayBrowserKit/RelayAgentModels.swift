@@ -103,12 +103,7 @@ public struct RelayAgentModel: Equatable {
         case nil:
             break
         }
-        if self.reasoning {
-            parts.append(russian ? "рассуждения" : "reasoning")
-        }
-        if self.vision {
-            parts.append(russian ? "изображения" : "vision")
-        }
+        // The price before the capabilities: a narrow row cuts the end off.
         if let price {
             switch price {
             case .free:
@@ -116,6 +111,12 @@ public struct RelayAgentModel: Equatable {
             default:
                 parts.append(price.rawValue)
             }
+        }
+        if self.reasoning {
+            parts.append(russian ? "рассуждения" : "reasoning")
+        }
+        if self.vision {
+            parts.append(russian ? "изображения" : "vision")
         }
         return parts.joined(separator: " · ")
     }

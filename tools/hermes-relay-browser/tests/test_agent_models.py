@@ -205,6 +205,13 @@ class AgentModelsTests(unittest.TestCase):
         self.assertEqual(setting["providers"][0]["models"][0]["price"], "$$$")
         self.assertEqual(setting["running"], "gpt-6.2-sol")
 
+    def test_providers_order_current_then_own_then_built_in(self):
+        nous = {"slug": "nous", "name": "Nous Portal", "is_current": False, "models": ["a/b"], "total_models": 1}
+        own = dict(CLOUDRU, is_user_defined=True)
+        with mock.patch.object(self.fake, "providers", return_value=[nous, CODEX, own]):
+            rows = self.handle("get", {"refresh": True})["settings"][0]["providers"]
+        self.assertEqual([p["id"] for p in rows], ["openai-codex", "cloudru", "nous"])
+
     def test_get_without_a_session_in_that_topic_offers_default_only(self):
         out = self.handle("get", {"chat": {"root_id": "x" * 26}})
         self.assertEqual(out["settings"][0]["scopes"], ["default"])

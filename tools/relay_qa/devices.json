@@ -417,6 +417,23 @@
       "size": "large",
       "person": "voice-android",
       "note": "hub-conditional QA (relay-hub-conditional), the voice lane's AVD lent for it; port 5710"
+    },
+    "models-ios": {
+      "udid": "38AEBB2B-95F2-477C-B58B-ABAA0866F9B0",
+      "platform": "ios",
+      "model": "iPhone 17",
+      "size": "default",
+      "person": "carol",
+      "note": "agent-models lane (relay/agent-models, 2026-12-21): rc-fresh's iPhone 17 simulator, carol on mmdev; the real dev bot relaybrowser (agent-browser)"
+    },
+    "models-android": {
+      "udid": "emulator-5720",
+      "platform": "android",
+      "avd": "relay-cloudfirst-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "carol",
+      "note": "agent-models lane (relay-agent-models, 2026-12-21), port 5720, the cloud-first lane's AVD relay-cloudfirst-api36 (not running); carol on mmdev"
     }
   },
   "matrix": {
