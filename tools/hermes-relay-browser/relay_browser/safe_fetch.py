@@ -12,6 +12,7 @@ to an address the model chose, so it must not reach anything but a public web se
 """
 from __future__ import annotations
 
+import concurrent.futures
 import http.client
 import ipaddress
 import socket
@@ -26,6 +27,7 @@ MAX_REDIRECTS = 3
 USER_AGENT = "relay-widget-template/1"
 _BLOCKED_NAMES = {"localhost", "metadata", "metadata.google.internal", "instance-data"}
 _BLOCKED_SUFFIXES = (".localhost", ".internal", ".local", ".home.arpa")
+_NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
 
 
 class FetchError(Exception):
@@ -45,6 +47,9 @@ def address_refused(ip: str) -> str:
             a = a.sixtofour
         elif a.teredo:
             a = a.teredo[1]
+        elif a in _NAT64 or (int(a) >> 32 == 0 and int(a) > 1):
+            # NAT64 (64:ff9b::/96) and IPv4-compatible (::a.b.c.d) addresses carry an IPv4 address in their last 32 bits
+            a = ipaddress.IPv4Address(int(a) & 0xFFFFFFFF)
     if a.is_loopback:
         return "a loopback address"
     if a.is_link_local:
@@ -56,13 +61,18 @@ def address_refused(ip: str) -> str:
     return ""
 
 
-def _resolve(host: str, port: int) -> str:
+_RESOLVER = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="relay-image-dns")
+
+
+def _resolve(host: str, port: int, timeout: float = STEP_TIMEOUT_S) -> str:
     """The public address to connect to for host (every address it resolves to must be public)."""
     h = host.lower().rstrip(".")
     if h in _BLOCKED_NAMES or h.endswith(_BLOCKED_SUFFIXES):
         raise FetchError(f"{h} is a local name")
     try:
-        infos = socket.getaddrinfo(h, port, type=socket.SOCK_STREAM)
+        infos = _RESOLVER.submit(socket.getaddrinfo, h, port, type=socket.SOCK_STREAM).result(timeout=max(timeout, 0.1))
+    except concurrent.futures.TimeoutError:
+        raise FetchError(f"{h} did not resolve within {timeout:.0f} s") from None
     except OSError as e:
         raise FetchError(f"{h} does not resolve ({e.strerror or e})") from None
     addrs = []
@@ -116,7 +126,10 @@ def fetch(url: str) -> bytes:
     deadline = time.monotonic() + TIMEOUT_S
     for _hop in range(MAX_REDIRECTS + 1):
         host, port, path = _target(url)
-        address = _resolve(host, port)
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise FetchError(f"the image took longer than {TIMEOUT_S:.0f} s")
+        address = _resolve(host, port, min(STEP_TIMEOUT_S, left))
         left = deadline - time.monotonic()
         if left <= 0:
             raise FetchError(f"the image took longer than {TIMEOUT_S:.0f} s")

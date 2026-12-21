@@ -59,6 +59,7 @@ def device_context_cases():
         ("device profile: only the allowed options", set(kw) == {"user_agent", "locale", "timezone_id", "screen", "device_scale_factor"}),
         ("device profile: values", kw.get("locale") == "ru-RU" and kw.get("timezone_id") == "Europe/Moscow"
          and kw.get("screen") == {"width": 412, "height": 915} and kw.get("device_scale_factor") == 2.625),
+        ("device profile: an unknown timezone is dropped", "timezone_id" not in E.device_context({"ua": "UA", "tz": "Mars/Olympus_Mons"})),
         ("device profile: none gives Playwright's defaults", E.device_context(None) == {} and E.device_context("x") == {}),
         ("device profile: bad values dropped", E.device_context({"ua": "a\nb", "tz": "../x", "languages": ["<x>"],
                                                                 "screen": {"width": 9, "height": 9}, "dpr": 40}) == {}),
@@ -77,7 +78,11 @@ async def proxy_cases():
     seen = []
 
     async def origin(reader, writer):
-        head = await reader.readuntil(b"\r\n\r\n")
+        try:
+            head = await reader.readuntil(b"\r\n\r\n")
+        except asyncio.IncompleteReadError:          # an empty tunnel (the CONNECT case) closes without a request
+            writer.close()
+            return
         seen.append(head.decode("latin-1"))
         writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
         await writer.drain()
@@ -115,6 +120,7 @@ async def proxy_cases():
         os.environ[NP.ENV] = saved
     await proxy.close()
     srv.close()
+    await asyncio.sleep(0.1)
     fails = 0
     for name, ok in checks:
         print(f"  {'ok  ' if ok else 'FAIL'} {name}")

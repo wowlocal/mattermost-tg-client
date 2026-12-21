@@ -142,6 +142,16 @@ def clean_stale_profiles():
     return removed
 
 
+def known_timezone(tz):
+    """An IANA timezone this machine knows (an unknown one makes the engine refuse the page, not just the zone)."""
+    try:
+        import zoneinfo
+        zoneinfo.ZoneInfo(tz)
+        return True
+    except Exception:
+        return False
+
+
 def device_context(profile):
     """Playwright context options from the device profile the phone reported for its page (Android:
     cloud-profile.js), only ordinary device emulation: user_agent, locale, timezone_id, screen, device_scale_factor.
@@ -157,7 +167,7 @@ def device_context(profile):
     if isinstance(lang, str) and 1 < len(lang) <= 35 and all(c.isalnum() or c == "-" for c in lang):
         kw["locale"] = lang
     tz = profile.get("tz")
-    if isinstance(tz, str) and 0 < len(tz) < 64 and all(c.isalnum() or c in "/_+-" for c in tz):
+    if isinstance(tz, str) and 0 < len(tz) < 64 and all(c.isalnum() or c in "/_+-" for c in tz) and known_timezone(tz):
         kw["timezone_id"] = tz
     scr = profile.get("screen")
     if isinstance(scr, dict):
@@ -197,6 +207,17 @@ class PlaywrightEngine:
         self.start_ms = int((time.time() - t) * 1000)
         return self
 
+    @staticmethod
+    async def _with_device_retry(make, kw):
+        """A context from kw; when the phone's locale or timezone is one this engine does not know (its ICU), again
+        without them, so a device profile never costs the hand-off."""
+        try:
+            return await make(kw)
+        except Exception:
+            if "timezone_id" not in kw and "locale" not in kw:
+                raise
+            return await make({k: v for k, v in kw.items() if k not in ("timezone_id", "locale")})
+
     async def open(self, ua, viewport, notify, site=None, profile=None):
         dev = device_context(profile)
         kw = {"viewport": {"width": int(viewport["width"]), "height": int(viewport["height"])},
@@ -223,12 +244,13 @@ class PlaywrightEngine:
             profile = tempfile.mkdtemp(prefix="ch-wk-", dir=os.environ.get("CH_PROFILES") or None)
             (Path(profile) / ".relay-owner").write_text(str(os.getpid()))
             try:
-                ctx = await self.pw.webkit.launch_persistent_context(profile, proxy={"server": self.egress.url}, **kw)
+                ctx = await self._with_device_retry(
+                    lambda k: self.pw.webkit.launch_persistent_context(profile, proxy={"server": self.egress.url}, **k), kw)
             except Exception:
                 shutil.rmtree(profile, ignore_errors=True)
                 raise
         else:
-            ctx = await self.browser.new_context(**kw)
+            ctx = await self._with_device_retry(lambda k: self.browser.new_context(**k), kw)
         s = PWSession(self, ctx, notify)
         s.profile = profile
 

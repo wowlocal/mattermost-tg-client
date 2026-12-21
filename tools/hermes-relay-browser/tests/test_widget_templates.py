@@ -10,6 +10,7 @@ The image shrink test needs Pillow (Hermes's venv has it).
 from __future__ import annotations
 
 import base64
+import copy
 import json
 import re
 import sys
@@ -566,6 +567,41 @@ console.log(JSON.stringify({co:(els.co||{})._html||'',cb:((els.cb||{})._html||''
         self.assertIn("+511,62", co)
         self.assertIn("42,63", co)
         self.assertGreater(result["cb"], 500, "the growth chart is drawn")
+
+    def test_powers_compute_as_the_server_check_reads_them(self):
+        # rc-4 review: the widget used to rewrite ^ to ** textually, so -x^2 was a JS SyntaxError (shown as —) and
+        # 2^-1 was refused; now the expression goes out as parenthesised JS (expr_to_js), pow() for ^.
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        data = copy.deepcopy(T.TEMPLATES["calculator"].example)
+        data.pop("chart", None)
+        data["outputs"] = [{"label": "a", "expr": "-months^2"}, {"label": "b", "expr": "2^-1*100"}]
+        self.assertEqual(T.eval_expr("-months^2", {"months": 12}), -144)
+        out = T.build("calculator", data, "Minus months squared is -144, and half of 100 is 50.")
+        self.assertTrue(out["ok"], out)
+        js = out["html"].split("<script>", 1)[1].rsplit("</script>", 1)[0]
+        self.assertNotIn("^", js.split("D=", 1)[1].split(";", 1)[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "widget.js"
+            harness = Path(tmp) / "harness.js"
+            script.write_text(js)
+            harness.write_text(self.HARNESS)
+            proc = subprocess.run([node, str(harness), str(script)], capture_output=True, text=True, timeout=20)
+        result = json.loads(proc.stdout.strip().splitlines()[-1])
+        co = result["co"].replace("\u00a0", " ")
+        self.assertIn("144", co)
+        self.assertIn("50", co)
+        self.assertNotIn("\u2014", co)
+
+    def test_huge_powers_do_not_hang_the_check(self):
+        import time
+        t = time.monotonic()
+        self.assertIsNone(T.check_expr("9^9^9", set()))
+        self.assertIsNotNone(T.check_expr("pow(9, 99999999)", set()))
+        self.assertLess(time.monotonic() - t, 1.0)
 
 
 class CarouselRuntimeTests(unittest.TestCase):

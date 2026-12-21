@@ -475,7 +475,7 @@ _CALC_FUNCS = {
     "min": lambda *a: min(a), "max": lambda *a: max(a), "abs": abs,
     "round": lambda x, n=0: (math.floor(x * 10 ** int(n) + 0.5) / 10 ** int(n)) if x >= 0
     else -(math.floor(-x * 10 ** int(n) + 0.5) / 10 ** int(n)),
-    "floor": math.floor, "ceil": math.ceil, "pow": lambda a, b: a ** b if a >= 0 or float(b).is_integer() else
+    "floor": math.floor, "ceil": math.ceil, "pow": lambda a, b: math.pow(a, b) if a >= 0 or float(b).is_integer() else
     float("nan"), "sqrt": lambda a: math.sqrt(a) if a >= 0 else float("nan"),
     "log": lambda a: math.log(a) if a > 0 else float("nan"), "exp": math.exp,
 }
@@ -593,14 +593,18 @@ class _ExprParser:
         v = self.primary()
         if self.peek() == ("op", "^"):
             self.take("^")
-            return v ** self.power()
+            e = self.unary()  # right-associative, and the exponent may be negative (2^-1)
+            try:
+                return math.pow(v, e)
+            except (OverflowError, ValueError):
+                return float("nan")
         return v
 
     def primary(self):
         kind, val = self.peek()
         if kind == "num":
             self.take()
-            return float(val) if "." in val else int(val)
+            return float(val)  # floats only: an int power (9^9^9) would compute for ever
         if kind == "name":
             self.take()
             if self.peek() == ("op", "("):
@@ -627,6 +631,102 @@ class _ExprParser:
             self.take(")")
             return v
         raise ValueError(f"unexpected {val!r}" if val else "expression ended too early")
+
+
+class _ExprJS(_ExprParser):
+    """The same grammar, emitted as fully parenthesised JavaScript for the widget (``^`` becomes ``pow(a, b)``, so
+    ``-x^2`` and ``2^-1`` mean what the server-side check computed)."""
+
+    def ternary(self):
+        cond = self.or_()
+        if self.peek() == ("op", "?"):
+            self.take("?")
+            a = self.ternary()
+            self.take(":")
+            b = self.ternary()
+            return f"({cond}?{a}:{b})"
+        return cond
+
+    def _chain(self, ops, sub):
+        v = sub()
+        while self.peek()[0] == "op" and self.peek()[1] in ops:
+            op = self.take()[1]
+            v = f"({v}{op}{sub()})"
+        return v
+
+    def or_(self):
+        return self._chain(("||",), self.and_)
+
+    def and_(self):
+        return self._chain(("&&",), self.cmp)
+
+    def cmp(self):
+        v = self.add()
+        if self.peek()[0] == "op" and self.peek()[1] in (">", ">=", "<", "<=", "==", "!="):
+            op = self.take()[1]
+            return f"({v}{op}{self.add()})"
+        return v
+
+    def add(self):
+        return self._chain(("+", "-"), self.mul)
+
+    def mul(self):
+        return self._chain(("*", "/", "%"), self.unary)
+
+    def unary(self):
+        if self.peek() in (("op", "-"), ("op", "+"), ("op", "!")):
+            op = self.take()[1]
+            return f"({op}{self.unary()})"
+        return self.power()
+
+    def power(self):
+        v = self.primary()
+        if self.peek() == ("op", "^"):
+            self.take("^")
+            return f"pow({v},{self.unary()})"
+        return v
+
+    def primary(self):
+        kind, val = self.peek()
+        if kind == "num":
+            self.take()
+            return val
+        if kind == "name":
+            self.take()
+            if self.peek() == ("op", "("):
+                self.take("(")
+                args = []
+                if self.peek() != ("op", ")"):
+                    args.append(self.ternary())
+                    while self.peek() == ("op", ","):
+                        self.take(",")
+                        args.append(self.ternary())
+                self.take(")")
+                return f"{val}({','.join(args)})"
+            return val
+        if kind == "op" and val == "(":
+            self.take("(")
+            v = self.ternary()
+            self.take(")")
+            return f"({v})"
+        raise ValueError(f"unexpected {val!r}" if val else "expression ended too early")
+
+
+def expr_to_js(expr: str) -> str:
+    """A checked calculator expression as JavaScript (the widget compiles it with the helpers as parameters)."""
+    return _ExprJS(expr, {}).parse()
+
+
+def _render_calculator(data, words):
+    """The calculator's page with its expressions already in JavaScript (expr_to_js)."""
+    d = copy.deepcopy(data)
+    for o in d.get("outputs") or []:
+        o["expr"] = expr_to_js(o["expr"])
+    if isinstance(d.get("let"), dict):
+        d["let"] = {k: expr_to_js(v) for k, v in d["let"].items()}
+    for series in (d.get("chart") or {}).get("series") or []:
+        series["expr"] = expr_to_js(series["expr"])
+    return H.render_calculator(d, words)
 
 
 def eval_expr(expr: str, env: dict | None = None):
@@ -1159,7 +1259,7 @@ _add(Template(
           "expr": "cap ? amount*pow(1+r,n) + monthly*(pow(1+r,n)-1)/r : amount + monthly*n + amount*r*n + "
                   "monthly*r*n*(n-1)/2", "area": True},
          {"label": "Paid in", "expr": "amount + monthly*n"}]}},
-    H.render_calculator, H.text_calculator, check=_check_calculator,
+    _render_calculator, H.text_calculator, check=_check_calculator,
     hint="inputs [{id, label, value, min, max, step?, unit?, format?}] 1-5, toggles [{id, label, value?}] 0-2, let "
          "{name: expr}, outputs [{label, expr, unit?, format?, tone?, signed?}] 1-3, chart {kind?, x?, labels?, series "
          "[{label?, expr, area?}]} optional; expressions: + - * / % ^ ( ) ? :, min max abs round floor ceil pow "
