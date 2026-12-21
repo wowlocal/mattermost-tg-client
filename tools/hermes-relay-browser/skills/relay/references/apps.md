@@ -402,6 +402,16 @@ relay.background.on(e => { if (e.name === NAME && e.kind === 'message') show(e.d
   part of the page shows its error or loading state; `relay.fetch` works. Show the helpers' errors in the app anyway.
 - `browse: true` on `relay_app_snapshot` / `relay_widget_snapshot` lets the page's `relay.browse` run in the snapshot
   (on the phone, in the person's session, never shown to them); the result lists the page's calls in `native_calls`.
+- **A snapshot never runs `relay.browse` unless you pass `browse: true`.** The refusal (`code: "snapshot"`, logged
+  in `relay_app_log` as «skip: snapshot») is not a failed refresh: the widget's code skips it and keeps what it
+  showed. On any failed read keep the last good values on the tile and mark them as old («данные 20:48»); never
+  replace them with «нет связи».
+- **«Создан» / «готово» / «исправлено» for an app or a tile only after the person's own tile shows it:**
+  `relay_app_log(app, live: true)` answers what their Apps tab holds (`tiles`: on screen, `shows` live or a picture
+  and how old, the live page's `text`, `errors`; `picture: true` adds a picture of that tile). A snapshot, your Mac
+  harness or the app page are not the tile. If the tile shows an error, an old picture or nothing, say that, fix it,
+  look again; if their Relay is closed (`client_unavailable`), say it is not checked yet rather than done (vitalik
+  review 2026-12-21: «Виджет «Прогресс» создан» while the tile showed «нет связи» for both pages).
 - Pushed data: `relay_app_list(app)` shows the data keys and when they changed; the snapshot shows them drawn.
 - `rendered_on: mac, approximate: true`: the phone was away (Relay closed, offline, or an older Relay) and your Mac
   rendered it with WebKit from the server's files and data. Layout and errors are meaningful; fonts, the glass,
