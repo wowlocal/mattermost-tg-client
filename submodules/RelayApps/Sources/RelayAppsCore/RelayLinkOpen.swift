@@ -80,11 +80,12 @@ public enum RelayLinkOpen: String, Equatable, CaseIterable {
     /// The action for `rawURL` (which may carry a marker) opened with `explicit` (a card's `open` field), else the
     /// marker, else in-app.
     public static func action(for rawURL: String, explicit: RelayLinkOpen? = nil) -> Action {
-        let (url, marked) = self.split(rawURL.trimmingCharacters(in: .whitespacesAndNewlines))
+        let (written, marked) = self.split(rawURL.trimmingCharacters(in: .whitespacesAndNewlines))
         let open = explicit ?? marked ?? .inApp
-        guard let scheme = URLComponents(string: url)?.scheme?.lowercased(), !scheme.isEmpty else {
+        guard let parsed = self.parse(written), let scheme = parsed.scheme?.lowercased(), !scheme.isEmpty else {
             return .refuse
         }
+        let url = parsed.absoluteString
         if self.refusedSchemes.contains(scheme) {
             return .refuse
         }
@@ -103,6 +104,20 @@ public enum RelayLinkOpen: String, Equatable, CaseIterable {
         case .app:
             return .universalLink(url: url)
         }
+    }
+
+    /// A URL as written, or with its non-ASCII characters and spaces percent-encoded (iOS 15–16 refuse those, iOS 17
+    /// encodes them itself); nil when it still does not parse.
+    static func parse(_ text: String) -> URL? {
+        if let url = URL(string: text), url.scheme != nil {
+            return url
+        }
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.insert(charactersIn: "#")
+        guard let encoded = text.addingPercentEncoding(withAllowedCharacters: allowed), let url = URL(string: encoded), url.scheme != nil else {
+            return nil
+        }
+        return url
     }
 
     /// The address to show the person before opening (the confirmation of a widget's link): without the marker.

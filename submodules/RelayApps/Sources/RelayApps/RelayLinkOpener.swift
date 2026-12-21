@@ -36,24 +36,13 @@ public enum RelayLinkOpener {
                 self.openThroughTelegram(context: context, url: url, navigationController: navigationController)
                 return
             }
-            // The person's own choice in Settings ▸ Privacy ▸ Open Links In still wins over the bot's default.
-            let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.webBrowserSettings))
-            |> deliverOnMainQueue).startStandalone(next: { entry in
-                MainActor.assumeIsolated {
-                    let settings = entry?.get(AccountWebBrowserSettings.self) ?? AccountWebBrowserSettings.defaultSettings
-                    if settings.openExternalBrowser {
-                        self.note(url, "external (the person's setting)")
-                        self.openInSystemBrowser(context: context, url: url)
-                    } else {
-                        self.openInApp(context: context, url: url, navigationController: navigationController)
-                    }
-                }
-            })
+            self.openInAppUnlessThePersonChoseABrowser(context: context, url: url, navigationController: navigationController, how: "in_app")
         case let .systemBrowser(url):
             self.note(url, "external")
             self.openInSystemBrowser(context: context, url: url)
         case let .universalLink(url):
             guard let target = URL(string: url) else {
+                self.note(url, "refused")
                 return
             }
             UIApplication.shared.open(target, options: [.universalLinksOnly: true], completionHandler: { opened in
@@ -61,8 +50,8 @@ public enum RelayLinkOpener {
                     if opened {
                         self.note(url, "app")
                     } else {
-                        // No app takes it: the page in Relay's browser.
-                        self.openInApp(context: context, url: url, navigationController: navigationController, how: "in_app (no app)")
+                        // No app takes it: the page, as an in-app link opens.
+                        self.openInAppUnlessThePersonChoseABrowser(context: context, url: url, navigationController: navigationController, how: "in_app (no app)")
                     }
                 }
             })
@@ -82,6 +71,40 @@ public enum RelayLinkOpener {
         }
     }
 
+    /// Asks first with the whole address (sdk-v1 §5.2; a widget's link), then opens it. `before` runs on Open.
+    @MainActor
+    public static func confirmAndOpen(context: AccountContext, url: String, navigationController: NavigationController?, before: (() -> Void)? = nil) {
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let alert = textAlertController(context: context, title: RelayAppsStrings.current.openLinkTitle, text: RelayLinkOpen.displayed(url), actions: [
+            TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}),
+            TextAlertAction(type: .defaultAction, title: RelayAppsStrings.current.open, action: {
+                MainActor.assumeIsolated {
+                    before?()
+                    self.open(context: context, url: url, navigationController: navigationController)
+                }
+            })
+        ])
+        context.sharedContext.presentGlobalController(alert, nil)
+    }
+
+    /// The person's own Settings ▸ Privacy ▸ Open Links In wins over the bot's default: Relay's browser unless they chose
+    /// an external one (Relay never writes that remote setting today, so it is Relay's browser in practice).
+    @MainActor
+    private static func openInAppUnlessThePersonChoseABrowser(context: AccountContext, url: String, navigationController: NavigationController?, how: String) {
+        let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.webBrowserSettings))
+        |> deliverOnMainQueue).startStandalone(next: { entry in
+            MainActor.assumeIsolated {
+                let settings = entry?.get(AccountWebBrowserSettings.self) ?? AccountWebBrowserSettings.defaultSettings
+                if settings.openExternalBrowser {
+                    self.note(url, "external (the person's setting)")
+                    self.openInSystemBrowser(context: context, url: url)
+                } else {
+                    self.openInApp(context: context, url: url, navigationController: navigationController, how: how)
+                }
+            }
+        })
+    }
+
     @MainActor
     private static func openInApp(context: AccountContext, url: String, navigationController: NavigationController?, how: String = "in_app") {
         guard let navigationController else {
@@ -92,7 +115,9 @@ public enum RelayLinkOpener {
         navigationController.pushViewController(BrowserScreen(context: context, subject: .webPage(url: url)))
     }
 
-    /// The system browser: the default browser the person chose in iOS Settings (Safari unless they changed it).
+    /// The system's handling of a web link: the default browser the person chose in iOS Settings (Safari unless they
+    /// changed it). iOS has no public way to skip an installed app that claims the site by a universal link, so such
+    /// an app may take it (docs/relay-inline-widgets.md §9).
     @MainActor
     private static func openInSystemBrowser(context: AccountContext, url: String) {
         context.sharedContext.applicationBindings.openUrl(url)

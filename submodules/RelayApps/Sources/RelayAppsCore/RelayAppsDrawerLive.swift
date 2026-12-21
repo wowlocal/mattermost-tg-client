@@ -60,6 +60,8 @@ final class RelayAppsDrawerLiveWidgets {
     var onShown: ((RelayWidgetHost.Key) -> Void)?
     /// The page asked to open its app (a tap outside its controls, a link, `relay.widget.open`).
     var onOpen: ((RelayWidgetHost.Key, String) -> Void)?
+    /// A shown page opens a link out of its app (a link, `relay.openLink`; docs/relay-inline-widgets.md, "Links").
+    var onLink: ((String) -> Void)?
     private(set) var log: [String] = []
 
     init(manager: RelayAppsManager) {
@@ -105,6 +107,11 @@ final class RelayAppsDrawerLiveWidgets {
                 guard let self else { return }
                 self.noteUsed(key, .tap)
                 self.onOpen?(key, path)
+            }
+            page.openLink = { [weak self] url in
+                // Only a page its tile shows (never one still loading or parked).
+                guard let self, self.entries[key]?.shown == true else { return }
+                self.onLink?(url)
             }
             page.onWidgetUsed = { [weak self] in
                 self?.used(key)
@@ -185,6 +192,7 @@ final class RelayAppsDrawerLiveWidgets {
         page.onWidgetReady = nil
         page.onWidgetOpen = nil
         page.onWidgetUsed = nil
+        page.openLink = nil
         page.onProcessTerminated = nil
         page.webView.stopLoading()
         page.webView.removeFromSuperview()

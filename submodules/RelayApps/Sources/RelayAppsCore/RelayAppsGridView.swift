@@ -97,8 +97,13 @@ public final class RelayAppsGridView: UIView {
         manager.widgets.onOpen = { [weak self] key, path in
             self?.openWidget(app: key.app, widget: key.widget, path: path)
         }
-        manager.widgets.onLink = { [weak self] url in
-            self?.host?.relayAppsOpenLink(url, open: nil)
+        manager.widgets.onLink = { [weak self] url, opened in
+            // The whole address first (sdk-v1 §5.2), as for a Telegram-renderer widget (RelayNativeWidgets).
+            guard let host = self?.host else { return }
+            host.relayAppsConfirm(title: RelayAppsStrings.current.openLinkTitle, message: RelayLinkOpen.displayed(url), action: RelayAppsStrings.current.open) { [weak host] in
+                opened()
+                host?.relayAppsOpenLink(url, open: nil)
+            }
         }
         // The agent's app_open on an app whose card is up: the card goes full screen (one view of the app).
         manager.promoteCard = { [weak self] appId in
