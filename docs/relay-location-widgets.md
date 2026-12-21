@@ -174,10 +174,11 @@ nothing). Relay now answers it natively:
 
 | part | branch | commits |
 |---|---|---|
-| server plugin 0.25.0 | `relay/location` | `bee182fc2c` (+ review fixes) |
-| Hermes 0.35.0, skill 0.18.0 | `relay/location` | `15bec82249` (+ review fixes) |
-| iOS | `relay/location-app` | `6d117023f7` Apps location, `8286f91903` list bindings, `e6654cde6f` build fixes, `ee4886aac1` client_location, `3b058c6cd8` review fixes |
-| Android | `relay-location` | `d1e892b3f` Apps location, `0b5308689` list bindings (+ review fixes) |
+| server plugin 0.25.0 | `relay/location` | `bee182fc2c`, review fixes `4dd6d23ebb` |
+| Hermes 0.35.0, skill 0.18.0 | `relay/location` | `15bec82249`, review fixes `4dd6d23ebb` |
+| QA scenarios, fixtures, this spec | `relay/location` | `528dc846de` and after |
+| iOS | `relay/location-app` | `6d117023f7` Apps location, `8286f91903` list bindings, `e6654cde6f` build fixes, `ee4886aac1` client_location, `3b058c6cd8` review fixes, `605ed8b7de` |
+| Android | `relay-location` | `d1e892b3f` Apps location, `0b5308689` list bindings, `7cace3bcf` review fixes |
 
 Platform limits met:
 
