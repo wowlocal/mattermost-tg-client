@@ -38,7 +38,7 @@ H.WORDS["en"].update({
     "st_failed": "Did not work", "st_partial": "Partly done", "st_unknown": "Status unknown, checking",
     "not_done": "What did not happen", "reason": "Why", "next": "What next", "confirmed": "Confirmed",
     "cancel": "Cancel", "cancelled_by_you": "Cancelled", "irreversible": "This cannot be undone",
-    "empty": "Nothing here yet", "more": "more", "more_rows": "{n} more: ask to see them all", "eta_label": "Expected", "updated_at": "Updated",
+    "empty": "Nothing here yet", "more": "more", "more_rows": "{n} more not on this card", "eta_label": "Expected", "updated_at": "Updated",
     "add_screen": "Add to screen", "not_now": "No thanks", "adding": "Added to your screen",
     "no_more_offers": "I won't offer this again", "where_hub": "On your screen · Hub",
     "where_home": "On your Home Screen", "recommended": "Recommended", "offer_q": "Keep «{t}» on your screen?",
@@ -49,7 +49,7 @@ H.WORDS["ru"].update({
     "st_failed": "Не получилось", "st_partial": "Сделано частично", "st_unknown": "Статус неизвестен, проверяю",
     "not_done": "Что не произошло", "reason": "Почему", "next": "Что дальше", "confirmed": "Подтверждено",
     "cancel": "Отмена", "cancelled_by_you": "Отменено", "irreversible": "Отменить будет нельзя",
-    "empty": "Пока ничего нет", "more": "ещё", "more_rows": "Ещё {n}: попроси показать все", "eta_label": "Ожидается", "updated_at": "Обновлено",
+    "empty": "Пока ничего нет", "more": "ещё", "more_rows": "Ещё {n} не вошли в карточку", "eta_label": "Ожидается", "updated_at": "Обновлено",
     "add_screen": "Добавить на экран", "not_now": "Не надо", "adding": "Добавлено на экран",
     "no_more_offers": "Больше не предложу", "where_hub": "На экран · Хаб", "where_home": "На главный экран",
     "recommended": "Рекомендую", "offer_q": "Показывать «{t}» на экране?", "value": "Значение",
@@ -470,6 +470,8 @@ def check_row_links(rows, path, link_key="link") -> list[str]:
             errors += W._check_link(r[link_key], f"{path}[{i}].{link_key}")
         if r.get("action"):
             ids.append(r["action"].get("id"))
+            if not W._ID_RE.match(str(r["action"].get("id") or "")):
+                errors.append(f"{path}[{i}].action.id: 1-12 letters, digits, - or _")
     if len(set(ids)) != len(ids):
         errors.append(f"{path}: each row's action.id must be unique (the tap says which row: row:<id>)")
     return errors
@@ -534,10 +536,12 @@ def list_count(data) -> int:
 
 
 def _row_height(it) -> int:
-    return 17 + max(34, 20 * _lines(it["title"], 24) + (17 * _lines(it.get("subtitle"), 30) if it.get("subtitle") else 0)
-                    + (17 * _lines(it.get("detail"), 30) if it.get("detail") else 0)
-                    + (18 if it.get("status") and it.get("value") is not None else 0)
-                    + (34 if it.get("action") else 0))
+    """The taller of the row's two columns: the text (title, subtitle, detail) and the right one (value, status,
+    the row's button)."""
+    left = 20 * _lines(it["title"], 24) + (17 * _lines(it.get("subtitle"), 30) if it.get("subtitle") else 0) \
+        + (17 * _lines(it.get("detail"), 30) if it.get("detail") else 0)
+    right = (20 if it.get("value") is not None else 0) + (18 if it.get("status") else 0) + (36 if it.get("action") else 0)
+    return 17 + max(34, left, right)
 
 
 def _list_frame_height(data) -> int:
@@ -611,6 +615,7 @@ def render_list(data, words):
         avatars = len(items) > 1 and not any(i.get("value") is not None for i in items) and \
             not any(i.get("group") for i in items)
     pages = list_pages(data)
+    tallest = _pages_height(items, pages) if len(pages) > 1 else 0
     if items:
         html_pages = []
         for p, idx in enumerate(pages):
@@ -622,8 +627,10 @@ def render_list(data, words):
                     rows.append(f"<div class=lg>{D.esc(g)}</div>")
                 last_group = g
                 rows.append(_list_row(it, avatars))
-            hide = "" if p == 0 else " style=\"display:none\""
-            html_pages.append(f"<div id=pg{p}{hide}>" + "".join(rows) + "</div>")
+            hide = "" if p == 0 else "display:none;"
+            # every page as tall as the tallest, so «Ещё N» does not move and the bubble does not jump
+            style = hide + (f"min-height:{tallest}px" if tallest else "")
+            html_pages.append(f"<div id=pg{p}" + (f" style=\"{style}\"" if style else "") + ">" + "".join(rows) + "</div>")
         body += "".join(html_pages)
         if len(pages) > 1:
             body += f"<button type=button class=lmore id=lmore>{D.esc(words['show_more'].format(n=len(items) - len(pages[0])))}</button>"
@@ -665,11 +672,7 @@ def text_list(data, words):
     return "\n".join(lines)
 
 
-def height_list(data):
-    items = data.get("items") or []
-    pages = list_pages(data)
-    if not items:
-        return _list_frame_height(data) + 50
+def _pages_height(items, pages) -> int:
     heights = []
     for idx in pages:
         h, last = 0, None
@@ -680,7 +683,15 @@ def height_list(data):
             last = g
             h += _row_height(items[n])
         heights.append(h)
-    return _list_frame_height(data) + max(heights) + (48 if len(pages) > 1 else 0)
+    return max(heights) if heights else 0
+
+
+def height_list(data):
+    items = data.get("items") or []
+    pages = list_pages(data)
+    if not items:
+        return _list_frame_height(data) + 50
+    return _list_frame_height(data) + _pages_height(items, pages) + (48 if len(pages) > 1 else 0)
 
 
 def _check_list(data):
@@ -693,7 +704,8 @@ _add(Template(
             "the card («Ещё N»)",
     "'what apps do I have', 'my reminders', search results, places with addresses and hours, links to open: several "
     "records of one kind (the turn type data-lookup, and discover when the options are places or links). Give ALL "
-    f"the records (up to {LIST_PAGE_ROWS}): the card pages them itself, never ask the person to say «more»; a "
+    f"the records (up to {LIST_PAGE_ROWS}; with long route links about 40 fit the 32 KB card): the card pages them "
+    "itself, never ask the person to say «more»; a "
     "link per row (link.url, link.open) instead of markdown links; group for sections (a city, a day); one list per "
     "answer, never split into several posts",
     "one record (details); options to choose between by attributes (compare); a single fact (text); 1-3 links (text)",
@@ -1200,6 +1212,19 @@ def normalize(name: str, data: dict) -> tuple[dict, list[str]]:
         data["items"] = [({"title": str(x)} if isinstance(x, (str, int, float)) else
                           (dict(x, title=x.pop("name")) if isinstance(x, dict) and "title" not in x and "name" in x
                            else x)) for x in data["items"]]
+    if name in ("list", "compare"):
+        rows = data.get("items" if name == "list" else "options")
+        for x in rows if isinstance(rows, list) else []:
+            if not isinstance(x, dict):
+                continue
+            if "link" not in x and isinstance(x.get("url"), str):
+                x["link"] = {"url": x.pop("url")}
+                if x.get("open") is not None:
+                    x["link"]["open"] = x.pop("open")
+                accepted.append("url → link {url}")
+            elif isinstance(x.get("link"), str):
+                x["link"] = {"url": x["link"]}
+                accepted.append("link '…' → link {url}")
     if name == "compare" and isinstance(data.get("options"), list):
         taken = set()
         for i, o in enumerate(data["options"]):

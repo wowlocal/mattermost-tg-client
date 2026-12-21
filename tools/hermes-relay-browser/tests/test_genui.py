@@ -166,7 +166,7 @@ class TemplateTests(unittest.TestCase):
     def test_list_empty_state_and_more(self):
         out = build("list", {"title": "Напоминания", "items": [], "empty": "Напоминаний нет."}, "Нет напоминаний.")
         self.assertIn("class=empty>Напоминаний нет.", out["html"])
-        self.assertIn("Ещё 2: попроси показать все", build("list")["html"])
+        self.assertIn("Ещё 2 не вошли в карточку", build("list")["html"])
         self.assertIn("<span class=cnt>5</span>", build("list")["html"])
 
 
@@ -243,7 +243,7 @@ class ListFitTests(unittest.TestCase):
         for i in range(14):
             self.assertIn(f"Приложение {i}<", out["html"])
         self.assertIn("id=lmore", out["html"])
-        self.assertIn("id=pg1 style=\"display:none\"", out["html"])
+        self.assertIn("id=pg1 style=\"display:none;min-height:", out["html"])  # pages as tall as the tallest
 
     def test_rows_with_links_actions_and_groups(self):
         items = [{"title": f"Печать {i}", "subtitle": "ул. Немига, 5", "detail": "9:00–22:00",
@@ -267,6 +267,22 @@ class ListFitTests(unittest.TestCase):
         dup = T.build("list", {"title": "x", "items": [{"title": "a", "action": {"id": "a", "label": "A"}},
                                                       {"title": "b", "action": {"id": "a", "label": "B"}}]}, "Две.")
         self.assertFalse(dup["ok"])
+
+    def test_rows_take_url_aliases_and_plain_ids_only(self):
+        out = T.build("list", {"title": "Маршруты", "items": [{"title": "A", "url": "https://2gis.by/x"},
+                                                               {"title": "B", "link": "https://2gis.by/y"}]},
+                      "Два маршрута по центру.")
+        self.assertTrue(out["ok"], out)
+        self.assertIn("data-u=\"https://2gis.by/x\"", out["html"])
+        bad = T.build("list", {"title": "x", "items": [{"title": "a", "action": {"id": "a b", "label": "A"}}]}, "Один.")
+        self.assertFalse(bad["ok"])
+
+    def test_the_same_static_card_is_held_back_but_not_a_card_with_buttons(self):
+        T._RECENT_POSTS.clear()
+        static = T.build("list", T.TEMPLATES["list"].example, "У тебя пять приложений.")
+        self.assertTrue(T._dedupe_kind(static))
+        confirm = T.build("confirm", T.TEMPLATES["confirm"].example, None)
+        self.assertFalse(T._dedupe_kind(confirm))
 
     def test_compare_options_open_their_links(self):
         data = copy.deepcopy(T.TEMPLATES["compare"].example)

@@ -759,6 +759,8 @@ def _check_cards(data):
                 errors.append(f"data.items[{i}].url: {problem}")
         if item.get("action"):
             ids.append(item["action"].get("id"))
+            if not _ID_RE.match(str(item["action"].get("id") or "")):
+                errors.append(f"data.items[{i}].action.id: 1-12 letters, digits, - or _")
     if len(set(ids)) != len(ids):
         errors.append("data.items: each card's action.id must be unique (the tap says which card: row:<id>)")
     return errors
@@ -1835,8 +1837,14 @@ def build(name: str, data, caption: str | None = None) -> dict:
     html = H.page(body, css, script)
     size = len(html.encode("utf-8"))
     if size > MAX_HTML_BYTES:
-        return {"ok": False, "error": "too_large", "template": tpl.name,
-                "detail": f"the widget is {size} bytes, at most {MAX_HTML_BYTES}: less data (fewer rows or lines)"}
+        detail = f"the widget is {size} bytes, at most {MAX_HTML_BYTES}: less data (fewer rows or lines)"
+        rows = data.get("items") if tpl.name in ("list", "cards") else None
+        if isinstance(rows, list) and len(rows) > 1:
+            fit = max(1, int(len(rows) * (MAX_HTML_BYTES - 1024) / size))
+            detail = (f"the widget is {size} bytes, at most {MAX_HTML_BYTES}: about {fit} of the {len(rows)} rows fit "
+                      "with these links and lines. Keep the first ones and put how many are left in more, or shorten "
+                      "subtitles and details (long route links take the most room)")
+        return {"ok": False, "error": "too_large", "template": tpl.name, "detail": detail}
     out["html"] = html
     if tpl.default_caption is not None:
         out["caption"] = final_caption
@@ -2042,6 +2050,7 @@ def _relay_widget_template(args: dict, **kw):
     # was refused not_live and posted it again): the second call answers with the first post, nothing is posted.
     same = _recent_same(name, built, args)
     if same:
+        _remember_caption(json.dumps({"post_id": same}), built["caption"], args)
         return json.dumps({"ok": True, "post_id": same, "template": name, "already_posted": True,
                            "note": "This exact card is already in the chat (posted a moment ago): nothing was posted "
                                    "again. Your reply is the answer in a sentence."}, ensure_ascii=False)
@@ -2090,16 +2099,27 @@ _RECENT_LOCK = threading.Lock()
 
 
 def _card_key(name, built, args):
+    """Where the card goes and what it shows: the turn's person and topic (the session key: one per thread, so two
+    threads of a DM never share a key), the explicit root/thread args, the card's page and caption."""
     try:
-        from . import _target
-        user, channel, _ = _target()
+        from . import screen_offers
+        person, topic = screen_offers._where()
     except Exception:
-        user, channel = "", ""
+        person, topic = "", ""
     digest = hashlib.sha256((name + "\0" + built["html"] + "\0" + str(built.get("caption") or "")).encode("utf-8")).hexdigest()
-    return (user, channel, str(args.get("root_id") or ""), str(args.get("thread")), digest)
+    return (person, topic, str(args.get("root_id") or ""), str(args.get("thread")), digest)
+
+
+def _dedupe_kind(built) -> bool:
+    """Only a static card is held back: a card with buttons that answer (actions, choice, progress) is posted again
+    (the first may have been tapped or closed meanwhile)."""
+    state = _json(built.get("public_data")) if built.get("public_data") else None
+    return not state or state.get("tpl") == "rows"
 
 
 def _recent_same(name, built, args) -> str | None:
+    if not _dedupe_kind(built):
+        return None
     key = _card_key(name, built, args)
     now = time.time()
     with _RECENT_LOCK:
@@ -2114,7 +2134,7 @@ def _remember_post(name, built, args, result):
         post_id = json.loads(result).get("post_id") if isinstance(result, str) else (result or {}).get("post_id")
     except (TypeError, ValueError, AttributeError):
         post_id = None
-    if post_id:
+    if post_id and _dedupe_kind(built):
         with _RECENT_LOCK:
             _RECENT_POSTS[_card_key(name, built, args)] = (str(post_id), time.time())
             if len(_RECENT_POSTS) > 500:
