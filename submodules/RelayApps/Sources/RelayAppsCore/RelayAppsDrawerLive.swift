@@ -17,6 +17,13 @@ import WebKit
 @MainActor
 final class RelayAppsDrawerLiveWidgets {
     nonisolated static let maxLive = 4
+    /// The tiles on screen at once can be more than `maxLive` (a full drawer of S squares): each of them gets a page,
+    /// up to this many, so none on screen stands still in time.
+    nonisolated static let maxOnScreen = 8
+
+    nonisolated static func limit(onScreen: Int) -> Int {
+        return max(RelayAppsDrawerLiveWidgets.maxLive, min(onScreen, RelayAppsDrawerLiveWidgets.maxOnScreen))
+    }
 
     /// A tile the drawer shows: its key, and whether it is interactive and drawn by a web page (not Telegram's
     /// renderer, whose widgets the drawer shows as pictures).

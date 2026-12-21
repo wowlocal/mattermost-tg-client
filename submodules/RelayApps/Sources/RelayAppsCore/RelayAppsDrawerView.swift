@@ -1072,7 +1072,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
                 onScreen.insert(key)
             }
         }
-        let keys = RelayAppsDrawerLiveWidgets.liveKeys(candidates, promoted: self.livePromoted, onScreen: onScreen)
+        // Every web tile on screen is live (time moves in it), up to `maxOnScreen`; at least `maxLive` overall.
+        let limit = RelayAppsDrawerLiveWidgets.limit(onScreen: onScreen.count)
+        let keys = RelayAppsDrawerLiveWidgets.liveKeys(candidates, promoted: self.livePromoted, onScreen: onScreen, limit: limit)
         self.live.update(keys.compactMap { key in specs[key].map { (key: key, spec: $0, size: self.portraitTileSize(key.size)) } }, holder: self.liveHolder)
         for cell in self.collectionView.visibleCells {
             if let cell = cell as? RelayAppsDrawerWidgetCell {
