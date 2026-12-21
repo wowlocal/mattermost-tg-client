@@ -55,7 +55,15 @@ def check_settles(q, name, state, flow):
     late = [m for t, m in motion if t >= SETTLED_AFTER + 0.5]
     q.log("MOTION %s early %s late %s" % (name, [round(m, 1) for m in early], [round(m, 1) for m in late]))
     q.check(bool(early) and max(early) >= MOVING, "%s: the waves move right after the change (max %.1f)" % (name, max(early or [0])))
-    q.check(bool(late) and max(late) <= STILL, "%s: the waves are still %.1f s after it (max %.1f)" % (name, SETTLED_AFTER, max(late or [99])))
+    if late:
+        q.check(max(late) <= STILL, "%s: the waves are still %.1f s after it (max %.1f)" % (name, SETTLED_AFTER, max(late)))
+    else:
+        # simctl recordVideo writes a frame only when the screen changes: a recording that ends before the action did
+        # (it slept SETTLED_AFTER + 2 s) means nothing on screen moved after its last frame, the waves included (rc-4
+        # smoke: 44 frames for "needs" in a still DM). Waves that kept moving would have kept the frames coming.
+        end = motion[-1][0] if motion else 0.0
+        q.check(bool(motion) and end < SETTLED_AFTER + 0.5,
+                "%s: the screen stopped changing %.1f s after the change (no frame after it; the waves are still)" % (name, end))
     s = strip_state(q)
     q.check(s.get("wavesMoving") is False, "%s: the strip's waves stopped drawing (strip.wavesMoving = %r)" % (name, s.get("wavesMoving")))
     q.shot("strip-settled-" + state)

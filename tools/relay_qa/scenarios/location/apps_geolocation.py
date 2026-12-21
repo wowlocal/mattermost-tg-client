@@ -19,6 +19,10 @@ META = {
 
 FIXTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "fixtures", "location", "stamps")
 NEAREST = "Троицкое предместье"     # 960 m from 53.9023,27.5619 (points.js, straight line)
+# OCR reads one line at a time and the first card's title wraps on an iPhone («…Троицкое / предместье»): look for
+# the title's first word with the distance the app prints for it, not the whole name.
+NEAREST_SEEN = "Троицкое"
+NEAREST_DISTANCE = "960 м"
 ALLOW = ("Allow While Using App", "Allow While Using the App", "При использовании приложения", "Разрешить при использовании")
 
 
@@ -60,7 +64,8 @@ def run(q):
     # The runner's `prepare` grants the location before a run, so the prompt shows only on a lane reset by hand
     # (`simctl privacy … reset location`); the prompt flow is checked that way (LOC-F10 evidence).
     q.log("OS location prompt %s" % ("shown and allowed" if asked else "not shown (already granted)"))
-    q.see(NEAREST, ocr="only", timeout=25)
+    q.see(NEAREST_SEEN, ocr="only", timeout=25)
+    q.see(NEAREST_DISTANCE, ocr="only", timeout=5)
     q.check(not q.find(("нет доступа к геолокации", "Не удалось получить геолокацию", "не разрешён"), ocr="only"),
             "no geolocation error on the page")
     q.shot("app-nearest-central-minsk")
@@ -68,5 +73,6 @@ def run(q):
     q.tap_text(("Обновить гео",), timeout=8)
     time.sleep(3.0)
     q.check(not q.find(("Запрашиваю GPS",), ocr="only"), "the request answered within 3 s (no «Запрашиваю GPS…» left)")
-    q.see(NEAREST, ocr="only", timeout=10)
+    q.see(NEAREST_SEEN, ocr="only", timeout=10)
+    q.see(NEAREST_DISTANCE, ocr="only", timeout=5)
     q.shot("app-after-refresh")
