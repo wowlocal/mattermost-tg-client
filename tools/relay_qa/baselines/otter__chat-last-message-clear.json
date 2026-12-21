@@ -144,13 +144,24 @@
  },
  "otter-top-in-chat.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
+   "at": "2026-12-21T06:09:24",
    "by": "ux-reviewer r4 (Opus 5.5)",
    "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "run": "20261221-032337-qa-final-ipad-otter"
   },
-  "png": "6a39ab3d97d8744f6ef6f1e7221b9580b81b3a423577a3224b09af9e72321a17",
+  "png": "4355dfc5b1a8fa6884b683eba85a31f117f9761f115ee4793dde69efea6e60c1",
   "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -1013,13 +1024,24 @@
  },
  "tucked-in-chat.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
+   "at": "2026-12-21T06:09:24",
    "by": "ux-reviewer r4 (Opus 5.5)",
    "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "run": "20261221-032337-qa-final-ipad-otter"
   },
-  "png": "632c721ef89dd512254c1ad42a6d5f44a88792567fb0cbf572f21548b6891606",
+  "png": "89a1a2ddd011d8e794e734de45e2c4c5edc80beed96fd4b5aa58081fe8db8b55",
   "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,

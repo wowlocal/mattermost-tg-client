@@ -166,13 +166,24 @@
  },
  "done.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
+   "at": "2026-12-21T06:09:24",
    "by": "ux-reviewer r4 (Opus 5.5)",
    "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "run": "20261221-032337-qa-final-ipad-otter"
   },
-  "png": "9ebefbe920138ce17b16fc5b9f9dfb797eeb48402a88cc09d75116f363621083",
+  "png": "9b6c5db684216f5ec5157581875dd84cb004fa8e145b5ddc3ece2033f5e172dc",
   "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -562,12 +573,12 @@
  },
  "needs-you.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
+   "at": "2026-12-21T06:09:24",
    "by": "ux-reviewer r4 (Opus 5.5)",
    "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "run": "20261221-032337-qa-final-ipad-otter"
   },
-  "png": "c880370b8fd1c193e9fd528195c63d4c64611098d65b62d7c6fb97ddf2df1bf3",
+  "png": "19765fb6cb807e295911a85a195853e93dbe8323ed394eb0582b229e643e12b0",
   "tree": [
    {
     "frame": [
@@ -578,6 +589,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     142,
+     50,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
     "type": "Button"
    },
    {
@@ -991,12 +1013,12 @@
  },
  "thinking.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
+   "at": "2026-12-21T06:09:24",
    "by": "ux-reviewer r4 (Opus 5.5)",
    "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "run": "20261221-032337-qa-final-ipad-otter"
   },
-  "png": "428742db4949b88718957330ede2d3c999e978d1ebd4a436281c25104270f601",
+  "png": "c6553e8e6ddbd4b1c6a211567fd3316323968739363817db4a6df68ff1b7fca4",
   "tree": [
    {
     "frame": [
@@ -1007,6 +1029,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     142,
+     50,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
     "type": "Button"
    },
    {

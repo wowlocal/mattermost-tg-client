@@ -1,8 +1,8 @@
 {
  "badge.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T04:29:55",
-   "by": "ux-reviewer",
+   "at": "2026-12-21T06:09:24",
+   "by": "ux-reviewer r4 (Opus 5.5)",
    "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
    "run": "20261221-041802-gate-coverage"
   },
@@ -78,8 +78,8 @@
  },
  "sheet-from-badge.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T04:29:55",
-   "by": "ux-reviewer",
+   "at": "2026-12-21T06:09:24",
+   "by": "ux-reviewer r4 (Opus 5.5)",
    "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
    "run": "20261221-041802-gate-coverage"
   },

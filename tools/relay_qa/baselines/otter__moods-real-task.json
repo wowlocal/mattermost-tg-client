@@ -1,12 +1,12 @@
 {
  "consent-alert.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
+   "at": "2026-12-21T06:09:24",
    "by": "ux-reviewer r4 (Opus 5.5)",
    "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "run": "20261221-032337-qa-final-ipad-otter"
   },
-  "png": "c099f01b30b8386fd553218f3eea730a18af1dfed6495e932fcd7ab9d86285e7",
+  "png": "c66750bd7b8e91f5802082f5898356f264c7189840a0292d5009ff3f667eba36",
   "tree": [
    {
     "frame": [
@@ -17,6 +17,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Нужны вы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     142,
+     50,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
     "type": "Button"
    },
    {
@@ -122,13 +133,24 @@
  },
  "idle-again.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
+   "at": "2026-12-21T06:09:24",
    "by": "ux-reviewer r4 (Opus 5.5)",
    "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "run": "20261221-032337-qa-final-ipad-otter"
   },
-  "png": "2b7ad9c1562e01e6787a742be384ad72fa6ceeaf41bb76e443764e55a226153c",
+  "png": "3a1f4f44234aa2fc5b54dc0d32e5d1069c90cbdbb2503135a39682656b84d616",
   "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -265,12 +287,12 @@
  },
  "thinking.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
+   "at": "2026-12-21T06:09:24",
    "by": "ux-reviewer r4 (Opus 5.5)",
    "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "run": "20261221-032337-qa-final-ipad-otter"
   },
-  "png": "d0e6ce23623f5de68e08618477bf37b59dcf94fae1aa1e3253771a34f57841f6",
+  "png": "7c26677ed86de222fee4bce7745372fece97942c2bac213b7a96f8b42312c202",
   "tree": [
    {
     "frame": [
@@ -281,6 +303,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Агент работает · otter mood",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     142,
+     50,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
     "type": "Button"
    },
    {
