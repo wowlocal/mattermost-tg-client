@@ -131,3 +131,15 @@ Independent review (Opus, 2026-12-21) on the first commit; fixed in the second:
 
 Not changed: the per-chat pick does not run Hermes's selection guard (`_selection_guard_refusal` needs the session
 authority the messaging picks have); its warning is passed back instead.
+
+## Status (2026-12-21)
+
+- Server plugin 0.27.0 on mmdev (0.26.0's installed tree backed up in `~/relay-builds/agent-models/mmdev-backup/`);
+  Hermes `relay_browser` 0.37.0 + skill 0.20.0 on the dev profile `relaybrowser` only (reloaded, no gateway restart).
+- Cloud.ru through the LiteLLM gateway: GigaChat 4 708B answered and called tools through Hermes on the dev profile
+  (a CLI run with `todo`, four tool calls in a row) and served the dev bot's DM turns after picks from both apps
+  (`session_model_usage`: `cloudru-key2/gigachat-4-708b-a41`, base URL `https://llm.my-max.ru/v1`).
+- After a «По умолчанию» pick the agent named its old model from the chat history (Hermes notes only /model switches):
+  `pre_llm_call` now tells a session once when its model changed; checked live (it then answered GigaChat).
+- Undo of a default pick restores `config.yaml` byte for byte (checked from the API and from Android's toast).
+- Non-owners (`agentctl`, `qa-rc3-fresh` on mmdev) get `forbidden` from the gateway's own authorization.
