@@ -9,6 +9,30 @@ public enum RelayHomeLink {
         case open(key: String?, check: Bool)
         /// The chat button: the sheet for the bot's card.
         case add(bot: String, slug: String)
+        /// A list card's row (docs/relay-location-widgets.md): the row's own link.
+        case row(key: String, row: String)
+        /// A card that needs the location and has none: Relay asks for it (or opens its Settings page when denied).
+        case location(key: String?)
+    }
+
+    /// `relay://home/row?key=&row=`.
+    public static func row(key: String, row: String) -> URL {
+        var components = URLComponents()
+        components.scheme = "relay"
+        components.host = "home"
+        components.path = "/row"
+        components.queryItems = [URLQueryItem(name: "key", value: key), URLQueryItem(name: "row", value: row)]
+        return components.url ?? URL(string: "relay://home")!
+    }
+
+    /// `relay://home/location?key=`.
+    public static func location(key: String?) -> URL {
+        var components = URLComponents()
+        components.scheme = "relay"
+        components.host = "home"
+        components.path = "/location"
+        components.queryItems = key.map { [URLQueryItem(name: "key", value: $0)] }
+        return components.url ?? URL(string: "relay://home")!
     }
 
     public static func open(account: String?, key: String?, check: Bool = false) -> URL {
@@ -49,6 +73,15 @@ public enum RelayHomeLink {
                 return nil
             }
             return .add(bot: bot, slug: slug)
+        }
+        if path == "row" {
+            guard let key = value("key"), let row = value("row") else {
+                return nil
+            }
+            return .row(key: key, row: row)
+        }
+        if path == "location" {
+            return .location(key: value("key"))
         }
         guard path.isEmpty else {
             return nil

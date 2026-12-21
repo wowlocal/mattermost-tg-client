@@ -1480,6 +1480,10 @@ plist_fragment(
         <key>NSExtensionPointIdentifier</key>
         <string>com.apple.widgetkit-extension</string>
     </dict>
+    <key>NSWidgetWantsLocation</key>
+    <true/>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Relay uses your location when you share it in a chat, and for apps and widgets that show what is near you. It stays on your phone unless you send it.</string>
     """.format(
         telegram_bundle_id = telegram_bundle_id,
     )
