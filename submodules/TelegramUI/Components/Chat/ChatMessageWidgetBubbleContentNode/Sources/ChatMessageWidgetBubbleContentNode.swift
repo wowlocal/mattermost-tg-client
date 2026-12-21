@@ -16,6 +16,7 @@ import ChatMessageItemCommon
 import MessageWidget
 import WidgetCoreValues
 import RelayTGWidgetKit
+import RelayAppsCore
 import PresentationDataUtils
 
 /// A Telegram-format widget in a bot's Mattermost post (docs/relay-telegram-widgets.md, §3.3), run by Telegram's
@@ -25,6 +26,11 @@ import PresentationDataUtils
 /// the widget). Main-thread passes make widgets (CoreList lays out on main); an off-main pass takes the placeholder or
 /// the cached height and the widget comes with the next main-thread pass.
 public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentNode, RelayTGWidgetHosting {
+    /// Opens a widget's link after the person confirmed it (docs/relay-inline-widgets.md, "Links"): Relay's in-app
+    /// browser unless the link's open marker says the system browser or an app. Installed by Relay's adapter
+    /// (`RelayLinkOpener`, which this module cannot depend on); without it, the chat's own link handling.
+    public static var relayOpenLink: ((_ context: AccountContext, _ url: String, _ navigationController: NavigationController?) -> Void)?
+
     private static let path: [Int] = []
 
     private let registry: MessageWidgetRegistry
@@ -383,13 +389,21 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
         // reported while it is up (MessageWidgetLinkDialog: one at a time, held weakly, so a dismissed one stops
         // blocking), and nil when either button closes it.
         let presentationData = item.context.sharedContext.currentPresentationData.with { $0 }
-        let controller = textAlertController(context: item.context, title: presentationData.strings.Relay_Widget_OpenLinkTitle, text: url, actions: [
+        // The address is shown without the open marker (`RelayLinkOpen`): the site never sees it either.
+        let controller = textAlertController(context: item.context, title: presentationData.strings.Relay_Widget_OpenLinkTitle, text: RelayLinkOpen.displayed(url), actions: [
             TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {
                 displayUpdated(nil)
             }),
             TextAlertAction(type: .defaultAction, title: presentationData.strings.Conversation_LinkDialogOpen, action: { [weak self] in
                 displayUpdated(nil)
-                self?.item?.controllerInteraction.openUrl(ChatControllerInteraction.OpenUrl(url: url, concealed: false))
+                guard let item = self?.item else {
+                    return
+                }
+                if let open = ChatMessageWidgetBubbleContentNode.relayOpenLink {
+                    open(item.context, url, item.controllerInteraction.navigationController())
+                } else {
+                    item.controllerInteraction.openUrl(ChatControllerInteraction.OpenUrl(url: RelayLinkOpen.displayed(url), concealed: false))
+                }
             }),
         ])
         displayUpdated(controller)

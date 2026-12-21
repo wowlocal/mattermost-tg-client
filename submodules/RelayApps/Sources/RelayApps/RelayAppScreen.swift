@@ -206,6 +206,11 @@ public final class RelayAppScreen: ViewController, AgentPageHost, RelayAppViewHo
         RelayAppsNavigation.confirm(context: self.context, on: self, title: title, message: message, action: action, perform: perform)
     }
 
+    /// A link out of the app: Relay's browser over the app screen (back returns to the app), unless it opts out.
+    public func relayAppsOpenLink(_ url: String, open: RelayLinkOpen?) {
+        RelayLinkOpener.open(context: self.context, url: url, open: open, navigationController: self.navigationController as? NavigationController)
+    }
+
     // MARK: AgentPageHost
 
     public var agentPageWebView: WKWebView? {

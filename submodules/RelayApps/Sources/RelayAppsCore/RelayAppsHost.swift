@@ -108,6 +108,9 @@ public protocol RelayAppsUIHost: AnyObject {
     func relayAppsAskBot(_ app: RelayAppSummary)
     /// A destructive action's confirmation (Cancel / `action`); `perform` runs on the confirm.
     func relayAppsConfirm(title: String, message: String, action: String, perform: @escaping () -> Void)
+    /// A link out of an app or one of its widgets (docs/relay-inline-widgets.md, "Links"): Relay's in-app browser
+    /// unless `open` (else the URL's marker) says the system browser or another app (Relay: `RelayLinkOpener`).
+    func relayAppsOpenLink(_ url: String, open: RelayLinkOpen?)
 }
 
 /// The Apps tab's host (Relay: `RelayAppsTabController`).

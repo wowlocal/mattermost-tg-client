@@ -438,7 +438,7 @@ extension RelayWidgetHost {
         let since = Int64(started.timeIntervalSince1970 * 1000.0)
         page.startPath = path
         page.webView.overrideUserInterfaceStyle = dark ? .dark : .light
-        page.openExternal = { _ in }
+        page.openLink = { _ in }
         let holder = self.offscreenHolder()
         holder.addSubview(page.webView)
         defer {

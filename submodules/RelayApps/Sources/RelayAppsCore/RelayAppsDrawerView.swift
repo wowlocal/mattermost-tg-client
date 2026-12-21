@@ -11,6 +11,9 @@ public protocol RelayAppsDrawerHost: AnyObject {
     func relayAppsDrawerOpenBrowser()
     /// The drawer is gone (closed, or removed under an app that went full screen).
     func relayAppsDrawerDidClose(_ drawer: RelayAppsDrawerView)
+    /// A live widget's link (docs/relay-inline-widgets.md, "Links"): the whole address first, then Relay's browser
+    /// unless the link opts out.
+    func relayAppsDrawerOpenLink(_ url: String)
 }
 
 /// The Apps drawer (docs/relay-apps-drawer.md): a sheet over the current screen, opened by a tap on the round Apps
@@ -125,6 +128,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         }
         self.live.onOpen = { [weak self] key, path in
             self?.liveAskedToOpen(key, path: path)
+        }
+        self.live.onLink = { [weak self] url in
+            self?.host?.relayAppsDrawerOpenLink(url)
         }
         self.pictures.tileSize = { [weak self] key in
             return self?.portraitTileSize(key.size) ?? .zero

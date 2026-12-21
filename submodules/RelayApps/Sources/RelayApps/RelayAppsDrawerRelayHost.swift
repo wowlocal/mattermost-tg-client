@@ -125,6 +125,14 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
         root.pushViewController(browser)
     }
 
+    public func relayAppsDrawerOpenLink(_ url: String) {
+        guard let context = self.context, let root = self.rootController else { return }
+        RelayLinkOpener.confirmAndOpen(context: context, url: url, navigationController: root, before: { [weak self] in
+            // Like the Browser tile: the drawer's own push, it goes when the browser covers it.
+            self?.ownPush = true
+        })
+    }
+
     public func relayAppsDrawerDidClose(_ drawer: RelayAppsDrawerView) {
         guard drawer === self.drawer else { return }
         self.drawer = nil

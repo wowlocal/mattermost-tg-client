@@ -80,8 +80,9 @@ final class RelayAppPage: NSObject {
     private(set) var lastLoad: LoadReport?
     private var loadWaiters: [(id: UUID, version: String?, continuation: CheckedContinuation<LoadReport?, Never>)] = []
     private var resetContinuation: CheckedContinuation<[String: Any]?, Never>?
-    /// http(s) links the page opens.
-    var openExternal: ((URL) -> Void)?
+    /// Links out of the app the page opens (a link, `location`, `window.open`, `relay.openLink`), as written, with
+    /// the open marker `relay.openLink` adds (`RelayLinkOpen`); the host opens them in Relay's browser by default.
+    var openLink: ((String) -> Void)?
     var onLoad: ((LoadReport) -> Void)?
     /// Widgets: the page became ready (again after a reload; a `signal` after an `auto` one too).
     var onWidgetReady: ((WidgetReady) -> Void)?
@@ -704,6 +705,26 @@ final class RelayAppPage: NSObject {
           return Math.floor(s / 86400) + ' d ago';
         }
       };
+      // Links (docs/relay-inline-widgets.md, "Links"): in Relay's browser by default; {open: 'external'} the system
+      // browser, {open: 'app'} another app. The mode rides in the URL's fragment as the navigation leaves the app.
+      relay.openLink = async (url, opts) => {
+        let u;
+        try { u = new URL(String(url), location.href); } catch (e) { return { ok: false, error: 'invalid_url' }; }
+        const scheme = u.protocol.slice(0, -1).toLowerCase();
+        if (['javascript', 'data', 'file', 'about', 'blob', 'vbscript', 'content', 'intent', 'ftp', 'ws', 'wss'].includes(scheme)) return { ok: false, error: 'invalid_url' };
+        const open = opts && opts.open;
+        // With open given, an earlier marker in the fragment goes (never the query's), then this call's; without, a
+        // marker the URL already has stays and says how it opens.
+        let href = u.href;
+        const h = href.indexOf('#');
+        if (h >= 0 && open) href = href.slice(0, h) + href.slice(h).replace(/([#&])relay-open=[^&#]*$/, '');
+        if (open === 'external' || open === 'app') {
+          const i = href.indexOf('#');
+          href += (i < 0 ? '#' : (i === href.length - 1 ? '' : '&')) + 'relay-open=' + open;
+        }
+        location.assign(href);
+        return { ok: true };
+      };
       // Native helpers (docs/relay-agent-browser.md, "Native helpers"): Relay makes the request, or loads the page,
       // with the cookies of its browser; no CORS.
       const b64 = (text) => {
@@ -1228,9 +1249,10 @@ extension RelayAppPage: WKNavigationDelegate {
             return
         }
         if navigationAction.targetFrame?.isMainFrame != false {
-            // Links out of the app open outside it.
+            // Links out of the app open in Relay's browser, or as `relay.openLink`'s marker says
+            // (docs/relay-inline-widgets.md, "Links"); before, they left Relay for the system browser.
             decisionHandler(.cancel)
-            self.openExternal?(url)
+            self.openLink?(url.absoluteString)
             return
         }
         decisionHandler(.allow)

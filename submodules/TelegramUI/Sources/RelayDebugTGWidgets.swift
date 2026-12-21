@@ -8,6 +8,7 @@ import MessageWidget
 import WidgetCoreValues
 import RelayTGWidgetKit
 import ChatMessageWidgetBubbleContentNode
+import RelayApps
 
 // MATTERMOST: debug only. Telegram-format widgets in posts (docs/relay-telegram-widgets.md), through the debug remote
 // (`tools/relay-remote.py <udid> tgwidget do=…`):
@@ -44,6 +45,8 @@ extension TelegramRootController {
                 "sentinel_disabled": RelayTGWidgetSentinel.shared.disabledKeys,
                 "sentinel_strikes": RelayTGWidgetSentinel.shared.strikes,
                 "notes": RelayTGWidgets.debugNotes,
+                // The last widget, card or app link opened and how (docs/relay-inline-widgets.md, "Links").
+                "last_link": MainActor.assumeIsolated { RelayLinkOpener.last },
             ])
         case "sentinel-clear":
             if let key = command["key"] as? String {

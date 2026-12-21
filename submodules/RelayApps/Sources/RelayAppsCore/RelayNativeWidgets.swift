@@ -268,14 +268,16 @@ public final class RelayNativeWidgetHost {
     }
 
     private func confirmOpen(_ url: String, keepAlive: AnyObject) {
-        guard let target = URL(string: url), let host = self.uiHost else {
+        guard URL(string: url) != nil, let host = self.uiHost else {
             return
         }
-        // The whole address, always (sdk-v1 §5.2): opening it tells that host the person's address. The alert keeps
-        // this closure, and with it `keepAlive`, until it goes (either button).
-        host.relayAppsConfirm(title: RelayAppsStrings.current.openLinkTitle, message: url, action: RelayAppsStrings.current.open) {
+        // The whole address, always (sdk-v1 §5.2): opening it tells that host the person's address (shown without the
+        // open marker). The alert keeps this closure, and with it `keepAlive`, until it goes (either button). Then
+        // Relay's browser, unless the marker says the system browser or an app (docs/relay-inline-widgets.md, "Links");
+        // before, it always left Relay.
+        host.relayAppsConfirm(title: RelayAppsStrings.current.openLinkTitle, message: RelayLinkOpen.displayed(url), action: RelayAppsStrings.current.open) { [weak host] in
             withExtendedLifetime(keepAlive) {}
-            UIApplication.shared.open(target)
+            host?.relayAppsOpenLink(url, open: nil)
         }
     }
 

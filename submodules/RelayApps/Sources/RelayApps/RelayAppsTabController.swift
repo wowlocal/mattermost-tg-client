@@ -203,6 +203,11 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
         RelayAppsNavigation.confirm(context: self.context, on: self, title: title, message: message, action: action, perform: perform)
     }
 
+    /// A link from an app's card or widget on the tab: Relay's browser over the tab, unless it opts out.
+    public func relayAppsOpenLink(_ url: String, open: RelayLinkOpen?) {
+        RelayLinkOpener.open(context: self.context, url: url, open: open, navigationController: self.navigationController as? NavigationController)
+    }
+
     #if DEBUG
     public func debugOpenBrowser() {
         self.relayAppsOpenBrowser()

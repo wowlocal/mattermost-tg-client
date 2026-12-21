@@ -369,7 +369,7 @@ public final class RelayHubLiveRunner {
         page.snapshotMode = true
         page.snapshotAllowsBrowse = true
         page.cardRun = run
-        page.openExternal = { _ in }
+        page.openLink = { _ in }
         let holder = manager.widgets.offscreenHolder()
         holder.addSubview(page.webView)
         defer {
