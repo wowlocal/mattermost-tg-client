@@ -136,7 +136,11 @@ public final class RelayAppLocation: NSObject, CLLocationManagerDelegate {
     }
 
     public func current(_ options: Options) async -> Result<Fix, Failure> {
-        guard CLLocationManager.locationServicesEnabled() else {
+        // A synchronous call to locationd: never on the main thread (Apple: it can make the UI unresponsive).
+        let enabled = await Task.detached(priority: .userInitiated) {
+            CLLocationManager.locationServicesEnabled()
+        }.value
+        guard enabled else {
             return .failure(.denied)
         }
         if self.manager.authorizationStatus == .notDetermined {
