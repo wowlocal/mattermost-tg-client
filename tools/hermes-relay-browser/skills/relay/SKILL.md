@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay playbooks: the person's in-app browser, apps, Hub and Home Screen widgets. Not needed for chat cards (receipts, lists, comparisons…): the Relay turn note covers them."
-version: 0.15.0
+version: 0.18.0
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.32.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.35.0) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -194,7 +194,10 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
   «Домой»», "home screen widget"; a parcel's status, notes for the next meeting, a scoreboard they tap). Relay draws
   the card natively in small, medium and large (stat, progress, list, note, scoreboard); you keep it current with
   updates or `live`. Only the person adds it: tell them how (the result's `how_to_add`), never say it was added; no
-  secrets on it. Not a Hub card (that one is inside Relay). Playbook: `references/home-widgets.md`.
+  secrets on it. Not a Hub card (that one is inside Relay). Playbook: `references/home-widgets.md`. A list the phone
+  works itself (the nearest of a set of points with walking minutes, a checklist to tick off, a tally): rows with
+  coordinates and links, `bind` and an `action` ("Home Screen list"); `relay_geocode` turns addresses into
+  coordinates. `client_location` asks the phone once where it is, for a chat question («где ближайшая?»).
 - **When a widget shows** (`relay_relevance`): a widget useful only some of the time (buy coffee when the beans run
   low, the commute on weekday mornings, a task's progress while it runs) gets rules in the app folder's
   `relevance.json` that every device evaluates itself; hide, promote, resize, with a reason that says when it comes

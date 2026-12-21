@@ -277,6 +277,8 @@ var featureFor = map[string]string{
 	"app_log":              "app_log",
 	// the device returns the page the person has to the cloud (docs/relay-cloud-first.md)
 	"take_back": "cloud_take_back",
+	// the phone's location, once, after the system permission (docs/relay-location-widgets.md)
+	"location": "location",
 }
 
 // lacksFeature: the action needs a feature the device's ack did not list (a v1 client lists none).

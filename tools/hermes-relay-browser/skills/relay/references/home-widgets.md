@@ -47,7 +47,7 @@ Screen, `relay_home_widget_list`'s `line`):
 |---|---|---|---|---|
 | `stat` | value, unit?, caption?, delta?, trend? up\|down\|flat, spark? (≤ 12 numbers), tone? | value + unit (no space for `%`, `‰`, `°`, `°C`, `°F`), else value + caption | title, the big value | + the spark chart, the caption |
 | `progress` | steps? (≤ 6 labels), current? (index), percent? 0–100, eta?, caption?, tone? | current step · percent (from the step when not given), else the eta | title, step, a ring | + every step with ✓, the eta |
-| `list` | rows: ≤ 8 of {label, value?, state? ok\|warn\|bad\|info} | the first row · value +N | title, the first 2 rows | 3–4 rows (medium), all 8 (large) |
+| `list` | rows: ≤ 8 of {label, value?, state? ok\|warn\|bad\|info, id?, detail?, lat?, lon?, link?}; bind?, action?, row_state? (below: ≤ 30 rows then) | the first row · value +N | title, the first 2 rows | 3–4 rows (medium), all 8 (large) |
 | `note` | text (≤ 600 characters: lines, «• » bullets) and/or when (a time with its offset), caption?, tone? | the first line of text | title, the first lines | more lines (medium), the whole text (large); `when` as «через 25 мин» |
 | `scoreboard` | sides: [{name ≤ 20, score 0–9999} × 2], caption? («Сет 2»), serving? 0\|1, step? 1–100 | «Мы 7 : 5 Они» | the names and scores | + ± buttons per side, the caption, the serving dot |
 
@@ -59,6 +59,46 @@ from a stat's spark, a progress percent or a list's numbers. `link`: what a tap 
 an app path, a URL). A URL opens in Relay's own browser; `{url, open: "external"}` (the person asked for their
 browser) or `{url, open: "app"}` (a deep link into an installed app, also `tel:` or an app's scheme) opts out
 (inline-widgets.md §9).
+
+## Home Screen list: items near you, actions, links
+
+A `list` card can do more than show rows: the phone works with them by itself (server plugin 0.25.0; older servers
+refuse the new keys). Each row may carry `id` (a-z, 0-9, `-`, `_`; made from the label when you leave it out),
+`detail` (a second line: the address, the hours, ≤ 96 characters), `lat`/`lon` and `link` (what a tap on that row
+opens: a URL, or `{url, open?, fallback?}`; `fallback` is an https page for when an app link cannot open). Then:
+
+- **`bind`** `{sort?: "distance" | "none", filter?: {<key>: value}, limit?: 1–8, show?: ["distance", "walk"]}`: the
+  phone sorts the rows by its own distance to them, hides the rows whose `row_state` does not match `filter`
+  (`{done: false}`: only the ones not marked yet), draws `limit` of them, and shows the distance and the walking
+  minutes. **The person's location never reaches you**: you cannot read it, so never say how far they are. The phone
+  asks them for location the first time (the system prompt); ask nothing else.
+- **`action`** `{type: "toggle", key, label, on_label?}` or `{type: "counter", key, label, step?, min?, max?}`: a
+  button on each row (the label ≤ 16 characters: «Уже есть», «Куплено», «+1»). The person's taps are kept on the
+  phone until the server has them (offline too, each tap once), and come back to you as `row_state`
+  (`{<row id>: {<key>: value}}`) and as `marks` in `relay_home_widget_list` (a toggle's rows `on` and `off`, a
+  counter's `values`). Undo is a second tap.
+- With `bind` or `action` a list takes up to 30 rows and 6144 bytes (else 8 and 2048); every row needs its `id`.
+  **Keep the ids** when you update rows (`relay_home_widget_update(fields={rows: [...]})`): the person's marks are
+  kept by id, and a replace (posting the slug again) keeps `row_state` unless you send one.
+- Coordinates come from the person, a page, or `relay_geocode(queries, city?, country?)` (OpenStreetMap; it says
+  which addresses it could not find): **never guess a coordinate**, and check each `display_name` is the right city.
+
+Examples:
+
+- **The nearest of a set of points, with a mark** («виджет: ближайшая точка из этого списка, и чтобы отмечать, где
+  уже был»): geocode the addresses, then `relay_home_widget_post(slug="stamps", title="Печати рядом",
+  template="list", visual={"icon": "📍"}, fields={rows: [{id: "kupala", label: "Музей Купалы", detail: "ул. Янки
+  Купалы, 4", lat: 53.9058, lon: 27.5602, link: {url: "https://2gis.by/directions/points/%7C27.5602%2C53.9058",
+  open: "app"}}, …], bind: {sort: "distance", filter: {done: false}, limit: 3, show: ["distance", "walk"]},
+  action: {type: "toggle", key: "done", label: "Уже есть", on_label: "Есть"}})`. The small widget shows the nearest
+  place not marked and its walking minutes; a tap on a row opens the walking route in 2GIS (its site when the app is
+  not installed). Any map works the same way (a Yandex Maps or Apple Maps route URL as the row's `link`).
+- **A checklist with a toggle** («список покупок на экран, чтобы вычёркивать»): `fields={rows: [{label: "Молоко"},
+  {label: "Хлеб"}], action: {type: "toggle", key: "done", label: "Купил"}, bind: {filter: {done: false}}}`: a bought
+  row disappears; `marks.on` tells you what is bought.
+- **A counter list** («считать стаканы воды и кофе»): `fields={rows: [{label: "Вода"}, {label: "Кофе"}], action:
+  {type: "counter", key: "cups", label: "+1", max: 20}}`; `marks.values` are the counts. Reset only when they ask
+  (`fields={row_state: null}`).
 
 ## Write for each size
 

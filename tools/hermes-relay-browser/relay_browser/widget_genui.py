@@ -786,7 +786,8 @@ def offer_actions(data, words):
 
 
 LIVE_SOURCE_RE = re.compile(r"([a-z0-9-]+\.[a-z]{2,}\b|\bapi\b|https?://|relay_|трек|tracking|отслежив|приложени|"
-                            r"\bapp\b|виджет|widget|биржа|exchange|цб|cbr|kraken|binance|github)", re.I)
+                            r"\bapp\b|виджет|widget|биржа|exchange|цб|cbr|kraken|binance|github|"
+                            r"геопозиц|местоположен|\blocation\b|\bgps\b)", re.I)
 DEAD_SOURCE_RE = re.compile(r"(по тво|с тво|твои[мх]? (слов|данн)|ты (сказал|написал|сообщил)|со слов|вручную|"
                             r"не подключ|не обновля|без (авто)?обновлен|нет (авто)?обновлен|manual|you (said|told)|"
                             r"from you|not (auto)?updat|no (auto)?update)", re.I)
@@ -838,7 +839,9 @@ _add(Template(
     "screen_offer", "a one-tap offer to put something the person keeps checking on their screen (a Hub tile or a Home "
                     "Screen widget): a preview of the tile, «Добавить на экран», «Не надо»",
     "after you answered about something they will keep checking and that can stay current on the screen (a rate or "
-    "price you can re-read, a countdown, a job you poll, a delivery with a tracking source): at most once per topic. "
+    "price you can re-read, a countdown, a job you poll, a delivery with a tracking source, the nearest of a set of "
+    "places they will keep visiting: source 'геопозиция телефона', where: home, then a list with bind): at most once "
+    "per topic. "
     "Write your answer as your reply: the card follows it. On act:add (or a yes in words: data {answer: 'add'}) post "
     "it with relay_hub_post (or relay_home_widget_post) and confirm with a receipt; on act:no (or a no in words: data "
     "{answer: 'no'}) nothing more about it",

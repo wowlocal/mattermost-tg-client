@@ -171,7 +171,9 @@ price you can re-read, a countdown, a job you poll, a delivery with a tracking s
 `screen_offer {preview: {title, value, sub?}, where?, why?, source?}`. Your reply is the answer itself (the value,
 the fact); the card goes out right after it, with the question «Показывать «…» на экране?» made from the preview.
 Not for one-off answers, not for a value that would never change on the tile (a delivery you know only from their
-words: offer a reminder on the day instead), not twice in a topic.
+words: offer a reminder on the day instead), not twice in a topic. A set of places they will keep coming back to
+(«где ближайшая точка», stamps, shops, stops) stays current from the phone itself: offer a Home Screen list with
+`bind` (`where: "home"`, `source: "геопозиция телефона"`; home-widgets.md, "Home Screen list").
 
 The plugin keys the offer itself (a currency pair, a tracking number, a date; never your name for it) and refuses it
 when that thing is already on their Hub or Home Screen, was added, or was declined in the last 30 days. A Home Screen

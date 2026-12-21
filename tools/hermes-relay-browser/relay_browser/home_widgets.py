@@ -23,6 +23,11 @@ Templates: ``stat``, ``progress`` and ``list`` are the Hub's (lists up to 8 rows
 characters, when? (a time with its offset), caption?, tone?}; ``scoreboard`` {title?, sides: [{name ≤ 20, score
 0-9999} × 2], caption?, serving? 0|1, step? 1-100, tone?}. Fields are at most 2048 bytes as JSON. The one-line value
 (``home_line``) follows infra/relay-browser/hub/home-vectors.json, shared with the iOS and Android widgets.
+
+A home ``list`` may also be worked by the phone (home_lists.py; server plugin 0.25.0): rows with id, detail, lat/lon
+and link; ``bind`` (sort by the phone's own distance, filter by the person's marks, limit, show distance and walking
+minutes); an ``action`` (toggle or counter) on each row whose taps come back as ``row_state``: up to 30 rows and 6144
+bytes then.
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ import urllib.parse
 from decimal import Decimal
 
 from . import PLUGIN_ROOT, _credentials, _request, _schema, _target
+from . import home_lists
 from . import hub
 from . import links
 
@@ -78,7 +84,12 @@ HOME_GUIDANCE = (
     "caption?, tone?}; scoreboard {title?, sides: [{name, score}, {name, score}], caption?, serving? 0|1, step?} (the "
     "person scores with ± on the medium and large widget; never reset the scores unless they ask). tone: neutral, ok, "
     "warn, bad, info. A small widget shows one fact (title and the value line), medium and large show more (rows, "
-    "steps, text): write for each size. Never put a secret on a widget (codes, passwords, balances the person did not "
+    "steps, text): write for each size. A list can also be worked by the phone: rows with id, detail (a second line), "
+    "lat/lon and link; bind {sort: distance, filter: {done: false}, limit, show: [distance, walk]} sorts by the "
+    "phone's own distance (the location never reaches you) and hides marked rows; action {type: toggle, key, label: "
+    "«Уже есть»} or {type: counter, key, label: «+1»} puts a button on each row, and the person's taps come back as "
+    "row_state (up to 30 rows then): the nearest of a set of points, a checklist, a tally. For places, look addresses "
+    "up with relay_geocode; a row's link {url, open: app, fallback} can be a walking route in a maps app. Never put a secret on a widget (codes, passwords, balances the person did not "
     "ask to show): it is visible on the Home Screen. One card per topic (its slug): update it rather than posting "
     "again; at most 8 of yours. Only the person can add a widget to their Home Screen: after posting, tell them how "
     "(the result's how_to_add) and never claim it was added. Remove a card (relay_home_widget_remove) when its topic "
@@ -301,6 +312,9 @@ def normalize_fields(template: str, fields) -> tuple[dict | None, str | None]:
         if template in ("chart", "snapshot"):
             return None, f"the {template} template is not available for Home Screen widgets yet: use " + ", ".join(TEMPLATES)
         return None, "template is " + ", ".join(TEMPLATES)
+    if template == "list":
+        # Rows the phone binds: ids, details, coordinates, links, bind, a row action and its row_state (home_lists.py).
+        return home_lists.normalize(fields)
     return hub.normalize_fields(template, fields, home=True)
 
 
@@ -527,6 +541,9 @@ def _card(widget: dict) -> dict:
         out["link"] = links.strip_for_report(out["link"])
     out["line"] = home_line(template, fields)
     out["fields"] = fields
+    marks = home_lists.marks(fields) if template == "list" else None
+    if marks:
+        out["marks"] = marks
     if widget.get("updated_at"):
         out["updated"] = hub._ago(widget["updated_at"])
     if widget.get("live"):
@@ -568,6 +585,9 @@ def relay_home_widget_post(args: dict, **_kw):
     out["keep_current"] = (f"Update it with relay_home_widget_update(slug=\"{payload['slug']}\", fields={{...only the "
                            "keys that change}}) (a cron job for a value that changes on its own). Remove it when its topic "
                            "is over and the person agrees.")
+    if payload["template"] == "list" and (home_lists.is_active(payload["fields"]) or any(
+            "lat" in r for r in payload["fields"].get("rows") or [])):
+        out["device_note"] = home_lists.DEVICE_NOTE
     if payload["template"] == "scoreboard":
         out["scores"] = ("The person scores with ± on the medium and large widget; the server keeps their taps. Change "
                          "the caption or names with relay_home_widget_update; never send scores unless they ask for a reset.")
@@ -686,7 +706,11 @@ def relay_home_widget_list(args: dict | None = None, **_kw):
 _FIELDS = {"type": ["object", "string"], "description": (
     "The template's values. stat: {title?, value, unit?, caption?, delta?, trend?: up|down|flat, spark?: [<= 12 "
     "numbers], tone?}. progress: {title?, steps?: [<= 6 labels], current?: index, percent?: 0-100, eta?, caption?, "
-    "tone?}. list: {title?, rows: [<= 8 {label, value?, state?: ok|warn|bad|info}]}. note: {title?, text (<= 600 "
+    "tone?}. list: {title?, rows: [<= 8 {label, value?, state?: "
+    "ok|warn|bad|info, id?, detail?, lat?, lon?, link?: url | {url, open?: in_app|external|app, fallback?: https}}], "
+    "bind?: {sort?: distance|none, filter?: {<key>: value}, limit?: 1-8, show?: [distance, walk]}, action?: {type: "
+    "toggle, key, label, on_label?} | {type: counter, key, label, step?, min?, max?}, row_state?: {<row id>: {<key>: "
+    "value}}} (with bind or action: <= 30 rows and 6144 bytes; ids required, made from labels when missing). note: {title?, text (<= 600 "
     "characters; lines, \"• \" bullets), when? (a time with its offset, 2026-12-15T14:30:00+03:00), caption?, tone?}. "
     "scoreboard: {title?, sides: [{name (<= 20), score}, {name, score}], caption? (\"Сет 2\"), serving?: 0|1, step?: "
     "1-100}. tone: neutral|ok|warn|bad|info. At most 2048 bytes as JSON; title defaults to the card's title.")}
