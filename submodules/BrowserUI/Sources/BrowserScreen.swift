@@ -2625,6 +2625,15 @@ public class BrowserScreen: ViewController, MinimizableController {
         return self.isNodeLoaded ? self.node.relayOverlayBottomInset : 0.0
     }
 
+    /// Relay (rc-4 OTTE-017): the bars the page on top pins to the bottom of its viewport (a shop's checkout bar), in
+    /// window coordinates; empty for the start page, an instant page or a document. Asking refreshes the measurement.
+    public func relayPageBottomBarFrames() -> [CGRect] {
+        guard self.isNodeLoaded, !self.relayShowsStartPage, let content = self.node.content.last as? BrowserWebContent else {
+            return []
+        }
+        return content.relayPageBottomBarFrames()
+    }
+
     /// Relay (docs/relay-browser-v2.md, review 14): ✕ on a page an agent drives. True when the app handled it (it asks
     /// «Свернуть / Остановить задачу»); false closes as usual.
     public static var relayCloseOverride: ((BrowserScreen) -> Bool)?

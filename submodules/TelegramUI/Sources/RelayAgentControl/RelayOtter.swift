@@ -884,6 +884,16 @@ final class RelayOtter {
                 let rect = CGRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
                 if !covered(CGPoint(x: rect.midX, y: rect.minY + 10.0), after: index) {
                     rects.append(rect)
+                    // rc-4 OTTE-017: what the page itself pins to its bottom (a shop's «Перейти к оформлению», a form's
+                    // Send) is the page's own bar: the otter keeps above it too, over the part of the width it spans.
+                    // Bars in the page's upper half are not bottom bars (a page zoomed in, a pinned header).
+                    for bar in browser.relayPageBottomBarFrames() {
+                        let spanned = bar.intersection(frame)
+                        guard !spanned.isNull, spanned.height > 1.0, spanned.minY > frame.minY + frame.height * 0.5, spanned.minY < rect.minY else {
+                            continue
+                        }
+                        rects.append(CGRect(x: spanned.minX, y: spanned.minY, width: spanned.width, height: frame.maxY - spanned.minY))
+                    }
                 }
             }
         }

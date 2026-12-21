@@ -962,6 +962,51 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
     }
     private var relayUnderPageObservation: NSKeyValueObservation?
 
+    /// Relay (rc-4 OTTE-017): what the page pins to the bottom of its viewport, in window coordinates, as last measured
+    /// (`PageBottomBar`), and for which page. The floating otter keeps above it.
+    private var relayPageBottomBars: (url: String, rects: [CGRect])?
+    private var relayPageBottomBarsMeasuredAt: Double = 0.0
+    private var relayPageBottomBarsMeasuring = false
+
+    /// The page's bottom-pinned bars in window coordinates (the last measurement of this page), and a new measurement
+    /// at most every 0.4 s: the otter asks four times a second while it is up, and the bars move as the browser's bar
+    /// collapses or the page changes them.
+    func relayPageBottomBarFrames() -> [CGRect] {
+        let url = self.webView.url?.absoluteString ?? ""
+        guard !url.isEmpty, url != "about:blank", !self.webView.alpha.isZero, self.webView.window != nil else {
+            self.relayPageBottomBars = nil
+            return []
+        }
+        let now = CACurrentMediaTime()
+        if !self.relayPageBottomBarsMeasuring, now - self.relayPageBottomBarsMeasuredAt > 0.4 {
+            self.relayPageBottomBarsMeasuring = true
+            self.relayPageBottomBarsMeasuredAt = now
+            self.webView.evaluateJavaScript(PageBottomBar.script, in: nil, in: .defaultClient, completionHandler: { [weak self] result in
+                guard let self else {
+                    return
+                }
+                self.relayPageBottomBarsMeasuring = false
+                guard case let .success(value) = result, self.webView.window != nil, (self.webView.url?.absoluteString ?? "") == url else {
+                    self.relayPageBottomBars = nil
+                    return
+                }
+                // Document CSS px → the web view's content (page zoom) → the window. A fixed bar stays where it is on
+                // screen while the page scrolls, so the window frame is what is kept.
+                let scrollView = self.webView.scrollView
+                let zoom = scrollView.zoomScale
+                let frames = PageBottomBar.rects(from: value).map { rect -> CGRect in
+                    let content = CGRect(x: rect.minX * zoom, y: rect.minY * zoom, width: rect.width * zoom, height: rect.height * zoom)
+                    return scrollView.convert(content, to: nil)
+                }
+                self.relayPageBottomBars = (url, frames)
+            })
+        }
+        if let bars = self.relayPageBottomBars, bars.url == url {
+            return bars.rects
+        }
+        return []
+    }
+
     /// Relay (BROW-080): under Relay's glass bar the page draws on past the web view (its scroll view does not clip),
     /// but not down to the screen's edge, and this view's theme colour showed below it: a black strip under a light
     /// page at night, a white one under a dark page by day. With Relay's bar this view takes the colour WebKit shows
