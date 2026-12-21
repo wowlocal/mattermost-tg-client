@@ -52,6 +52,8 @@ def run(q):
     q.tap_xy(HEADER[0], HEADER[1], "the browser's title (Telegram's WebActionBar opens the address field)")
     q.type(URL)
     q.key("return")
+    if not q.wait_for(FIRST, ocr="only", exact=True, timeout=10):
+        q.key("return")   # the on-screen keyboard came up as the key went (rc-4 lane): once more
     q.see(FIRST, ocr="only", exact=True, timeout=15)
     q.tap(("Minimize", "Свернуть"), exact=True)
     q.see(("Web tabs", "Веб-вкладки"), timeout=8)
