@@ -119,10 +119,13 @@ struct RelayHomeBody: View {
                         .frame(width: 44, height: 44)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(label.isEmpty ? (percentText ?? "") : label)
+                    // rc-4: one word stays on one line and scales (the iPad's small widget broke «Отправлена» into
+                    // «Отправлен / а»: SwiftUI wraps mid-word before it scales); a phrase may take two lines.
+                    let shown = label.isEmpty ? (percentText ?? "") : label
+                    Text(shown)
                         .font(.system(size: 17, weight: .semibold))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
+                        .lineLimit(shown.contains(" ") ? 2 : 1)
+                        .minimumScaleFactor(0.6)
                         .widgetAccentable()
                     if let percentText, !label.isEmpty {
                         Text(percentText)
