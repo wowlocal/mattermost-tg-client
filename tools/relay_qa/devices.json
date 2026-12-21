@@ -905,6 +905,30 @@
         "appearance": "dark",
         "lang": "en"
       }
+    ],
+    "rc4-vlad-ios": [
+      {
+        "device": "rc-fresh",
+        "appearance": "light",
+        "lang": "en"
+      },
+      {
+        "device": "rc-fresh",
+        "appearance": "dark",
+        "lang": "en"
+      }
+    ],
+    "rc4-vlad-android": [
+      {
+        "device": "hw-android",
+        "appearance": "light",
+        "lang": "en"
+      },
+      {
+        "device": "hw-android",
+        "appearance": "dark",
+        "lang": "en"
+      }
     ]
   },
   "env": {

@@ -1,0 +1,36 @@
+{
+ "name": "cards",
+ "data": {
+  "title": "Беспроводные наушники до 15 000 ₽",
+  "layout": "carousel",
+  "lang": "ru",
+  "items": [
+   {
+    "title": "HUAWEI FreeBuds 6i",
+    "value": "4 853 ₽",
+    "badge": "Для поездок",
+    "detail": "Адаптивное шумоподавление и до 35 часов с кейсом без шумоподавления.",
+    "image": "https://consumer.huawei.com/dam/content/dam/huawei-cbg-site/common/mkt/pdp/headphones/freebuds6i/new/img/huawei-freebuds-6i-key-vision.jpg",
+    "url": "https://www.mvideo.ru/products/naushniki-true-wireless-huawei-freebuds-6i-chernyi-400672699"
+   },
+   {
+    "title": "Xiaomi Redmi Buds 6 Pro",
+    "value": "6 990 ₽",
+    "badge": "Для музыки",
+    "detail": "Три динамика в каждом наушнике, кодек LDAC для совместимых устройств и активное шумоподавление.",
+    "image": "https://i02.appmifile.com/964_operatorx_operatorx_opx/10/01/2025/659aea3cbf8efea894d759e3a36cb8b1.png",
+    "url": "https://mi-shop.com/catalog/audio/besprovodnye-naushniki/redmi-buds-pro/"
+   },
+   {
+    "title": "Samsung Galaxy Buds3 FE",
+    "value": "8 461 ₽",
+    "badge": "Для Samsung Galaxy",
+    "detail": "Шумоподавление, регулировка громкости свайпом и автопереключение между совместимыми устройствами Galaxy.",
+    "image": "https://images.samsung.com/is/image/samsung/p6pim/ru/sm-r420nzkacis/gallery/ru-galaxy-buds3-fe-sm-r420nzkacis-548584246?$1164_776_PNG$",
+    "url": "https://www.mvideo.ru/products/404514938"
+   }
+  ]
+ },
+ "caption": "Для метро я бы взял FreeBuds 6i, а если у тебя телефон и планшет Galaxy — Buds3 FE ради автопереключения.",
+ "source": "relaybrowser real model, rc-4 run 2026-12-21 (vlad-photo-cards)"
+}
