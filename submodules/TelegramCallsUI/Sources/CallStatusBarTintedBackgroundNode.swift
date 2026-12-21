@@ -29,7 +29,50 @@ public final class CallStatusBarTintedBackgroundNode: ASDisplayNode {
     public var animationsEnabled: Bool = true {
         didSet {
             self.wavesLayer.isFlat = !self.animationsEnabled
+            if !self.animationsEnabled {
+                self.stopWaves()
+            }
         }
+    }
+
+    /// PERF-004: off, the waves move only in bursts (`playWaves(for:)`) and rest as a still frame in between, with no
+    /// display link and no drawing. On (the default), they move as long as the bar shows, as a call's bar.
+    public var wavesMoveContinuously: Bool = true {
+        didSet {
+            self.wavesLayer.movesContinuously = self.wavesMoveContinuously
+        }
+    }
+
+    /// Whether the node is in a window now (the waves never move outside one).
+    public private(set) var isInWindow = false
+
+    /// A burst asked for before the node reached a window (the strip is filled in, then put on the bar): played when
+    /// it gets there soon after, else dropped.
+    private var pendingBurst: (duration: Double, requestedAt: Double)?
+
+    /// Moves the waves for `duration` s, then lets them settle; only with `wavesMoveContinuously` off and animations
+    /// on. Out of a window it waits up to a second for the node to get there.
+    public func playWaves(for duration: Double) {
+        guard !self.wavesMoveContinuously, self.animationsEnabled else {
+            return
+        }
+        if self.isInWindow {
+            self.pendingBurst = nil
+            self.wavesLayer.playMotion(for: duration)
+        } else {
+            self.pendingBurst = (duration, CACurrentMediaTime())
+        }
+    }
+
+    /// Stops a burst at once; the waves stay as they are.
+    public func stopWaves() {
+        self.pendingBurst = nil
+        self.wavesLayer.stopMotion()
+    }
+
+    /// Whether the waves are moving now (continuously, or in a burst).
+    public var wavesAreMoving: Bool {
+        return self.isInWindow && self.animationsEnabled && self.wavesLayer.isMoving
     }
 
     public init(colors: (UIColor, UIColor)) {
@@ -48,7 +91,22 @@ public final class CallStatusBarTintedBackgroundNode: ASDisplayNode {
         self.isUserInteractionEnabled = false
 
         updateInHierarchy = { [weak self] value in
-            self?.wavesLayer.isInWindow = value
+            guard let self else {
+                return
+            }
+            self.isInWindow = value
+            self.wavesLayer.isInWindow = value
+            if value {
+                if let pending = self.pendingBurst {
+                    self.pendingBurst = nil
+                    if CACurrentMediaTime() - pending.requestedAt < 1.0 {
+                        self.playWaves(for: pending.duration)
+                    }
+                }
+            } else if !self.wavesMoveContinuously {
+                // Off-screen: a burst under way ends here, and does not resume when the bar comes back.
+                self.wavesLayer.stopMotion()
+            }
         }
     }
 

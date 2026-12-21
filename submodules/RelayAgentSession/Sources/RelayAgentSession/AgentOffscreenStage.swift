@@ -39,6 +39,18 @@ public final class AgentOffscreenStage {
         }
     }
 
+    /// Whether `view` lies on a stage (a page the person does not see).
+    public static func isStaged(_ view: UIView) -> Bool {
+        var current = view.superview
+        while let candidate = current {
+            if candidate is StageView {
+                return true
+            }
+            current = candidate.superview
+        }
+        return false
+    }
+
     public init() {
         self.view.alpha = 0.01
         self.view.isUserInteractionEnabled = false

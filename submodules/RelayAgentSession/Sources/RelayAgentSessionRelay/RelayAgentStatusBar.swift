@@ -47,16 +47,30 @@ final class RelayAgentStatusBarNode: CallStatusBarNode {
     static let agentColors = (UIColor(rgb: 0x7d63ff), UIColor(rgb: 0xa48fff))
     static let attentionColors = (UIColor(rgb: 0xff8a00), UIColor(rgb: 0xffb340))
 
+    /// PERF-004: an agent task keeps the strip up for minutes, and Telegram's waves redrawn 60 times a second for all
+    /// that time cost ~43 % of a core on the simulator (render server, its log stream, the app's Metal drawing). The
+    /// waves play as a call's bar does only when something happens, then settle into a still frame with nothing drawn:
+    /// `burst` when the strip appears or its state changes (working, needs you, done, the task it names), `stepBurst`
+    /// for the agent's next step, at most once every `stepBurstRest`.
+    static let burst: Double = 2.5
+    static let stepBurst: Double = 1.5
+    static let stepBurstRest: Double = 30.0
+
     let placement: Placement
     private let backgroundNode: CallStatusBarTintedBackgroundNode
     private let titleNode = ImmediateTextNode()
     private var currentSize: CGSize?
     private(set) var strip: RelayAgentStrip?
+    /// The step the waves last played for (the front task's step icon).
+    private var step: String?
+    private var lastBurstAt: Double = -.infinity
+    private var observers: [NSObjectProtocol] = []
     var tapped: (() -> Void)?
 
     init(placement: Placement) {
         self.placement = placement
         self.backgroundNode = CallStatusBarTintedBackgroundNode(colors: RelayAgentStatusBarNode.agentColors)
+        self.backgroundNode.wavesMoveContinuously = false
         super.init()
         self.setViewBlock({
             return RelayAgentStatusBarView()
@@ -67,6 +81,42 @@ final class RelayAgentStatusBarNode: CallStatusBarNode {
         self.titleNode.truncationType = .end
         self.titleNode.isUserInteractionEnabled = false
         self.addSubnode(self.titleNode)
+
+        // In the background and in Low Power Mode the waves do not move at all: a burst under way stops where it is.
+        let center = NotificationCenter.default
+        self.observers = [
+            center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.backgroundNode.stopWaves()
+                }
+            },
+            center.addObserver(forName: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    if ProcessInfo.processInfo.isLowPowerModeEnabled {
+                        self?.backgroundNode.stopWaves()
+                    }
+                }
+            }
+        ]
+    }
+
+    deinit {
+        for observer in self.observers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    /// The app in front and Low Power Mode off.
+    static var mayPlayWaves: Bool {
+        let active = MainActor.assumeIsolated {
+            UIApplication.shared.applicationState == .active
+        }
+        return active && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+
+    /// Whether the waves move now (the debug remote's state).
+    var wavesAreMoving: Bool {
+        return self.backgroundNode.wavesAreMoving
     }
 
     override var bottomOverhang: CGFloat {
@@ -94,11 +144,26 @@ final class RelayAgentStatusBarNode: CallStatusBarNode {
         }
     }
 
-    func update(strip: RelayAgentStrip, hint: String, isDark: Bool, animationsEnabled: Bool) {
+    func update(strip: RelayAgentStrip, step: String, hint: String, isDark: Bool, animationsEnabled: Bool) {
+        let previous = self.strip
+        let previousStep = self.step
         self.strip = strip
+        self.step = step
         self.backgroundNode.isDarkAppearance = isDark
         self.backgroundNode.animationsEnabled = animationsEnabled
         self.backgroundNode.update(colors: strip.tint == .attention ? RelayAgentStatusBarNode.attentionColors : RelayAgentStatusBarNode.agentColors)
+        // The waves play when something happens, as a call's bar does when its state changes; otherwise they rest.
+        let now = CACurrentMediaTime()
+        var burst: Double?
+        if previous == nil || previous?.kind != strip.kind || previous?.text != strip.text {
+            burst = RelayAgentStatusBarNode.burst
+        } else if previousStep != step, now - self.lastBurstAt >= RelayAgentStatusBarNode.stepBurstRest {
+            burst = RelayAgentStatusBarNode.stepBurst
+        }
+        if let burst, RelayAgentStatusBarNode.mayPlayWaves {
+            self.lastBurstAt = now
+            self.backgroundNode.playWaves(for: burst)
+        }
         // As the call bar: the state in semibold («Агент работает»), what it is about in regular («· DNS · корзина»).
         let text = NSMutableAttributedString()
         if let range = strip.text.range(of: " · ") {
@@ -198,7 +263,7 @@ public enum RelayAgentStatusBar {
     private static weak var hookedWindow: Window1?
     private static weak var context: AccountContext?
     /// What the strip says now (nil: no strip), and in which language its hint is.
-    private static var wanted: (strip: RelayAgentStrip, hint: String)?
+    private static var wanted: (strip: RelayAgentStrip, step: String, hint: String)?
     private static var syncTimer: SwiftSignalKit.Timer?
     private static var refreshGeneration = 0
     /// The floating otter (TelegramUI, docs/relay-otter.md): told the strip's kind on every change of the agent's
@@ -263,7 +328,7 @@ public enum RelayAgentStatusBar {
                     RelayAgentStatusBar.tapped?()
                 }
             }
-            row.update(strip: wanted.strip, hint: wanted.hint, isDark: isDark, animationsEnabled: animationsEnabled)
+            row.update(strip: wanted.strip, step: wanted.step, hint: wanted.hint, isDark: isDark, animationsEnabled: animationsEnabled)
             if self.rowNode !== row {
                 self.rowNode = row
                 controller.setInCallStatusBarAccessory(row, height: RelayAgentStatusBarNode.rowHeight, transition: transition)
@@ -280,7 +345,7 @@ public enum RelayAgentStatusBar {
                     RelayAgentStatusBar.tapped?()
                 }
             }
-            bar.update(strip: wanted.strip, hint: wanted.hint, isDark: isDark, animationsEnabled: animationsEnabled)
+            bar.update(strip: wanted.strip, step: wanted.step, hint: wanted.hint, isDark: isDark, animationsEnabled: animationsEnabled)
             if !self.barIsOurs {
                 self.barNode = bar
                 controller.setForceInCallStatusBar(bar, transition: transition)
@@ -350,7 +415,8 @@ public enum RelayAgentStatusBar {
     /// DEBUG: where the strip is («bar», «row», «none») and what it says.
     static var debugState: [String: Any] {
         let placement = self.rowNode != nil ? "row" : (self.barIsOurs ? "bar" : "none")
-        return ["enabled": self.enabled, "placement": placement, "text": self.wanted?.strip.text ?? "", "kind": self.wanted?.strip.kind.rawValue ?? "", "callOngoing": self.callOngoing, "fakeCall": self.fakeCallNode != nil]
+        let node = self.rowNode ?? (self.barIsOurs ? self.barNode : nil)
+        return ["enabled": self.enabled, "placement": placement, "text": self.wanted?.strip.text ?? "", "kind": self.wanted?.strip.kind.rawValue ?? "", "callOngoing": self.callOngoing, "fakeCall": self.fakeCallNode != nil, "wavesMoving": node?.wavesAreMoving ?? false]
     }
 
     /// Installs the hook (once per process; the main navigation controller comes from the session's coordinator).
@@ -422,7 +488,10 @@ public enum RelayAgentStatusBar {
                 if model.mode == .hidden {
                     self.wanted = nil
                 } else if let strip = RelayAgentStrip.make(model, strings: strings, now: now) {
-                    self.wanted = (strip, strings.stripHint)
+                    // The step the strip's task is on (its icon changes with each command): a new one replays the
+                    // waves now and then (PERF-004).
+                    let step = model.tasks.first(where: { $0.id == strip.taskId })?.icon ?? ""
+                    self.wanted = (strip, step, strings.stripHint)
                 } else {
                     self.wanted = nil
                 }
