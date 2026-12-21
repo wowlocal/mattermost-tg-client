@@ -416,9 +416,22 @@ class AgentModelsTests(unittest.TestCase):
         with mock.patch.object(agent_models, "_session", return_value=""):
             self.assertEqual(json.loads(agent_models.relay_agent_model({"action": "status"}))["error"], "unsupported")
 
+    def test_the_turn_after_a_model_change_is_told(self):
+        with mock.patch.object(agent_models, "_session", return_value="mattermost"):
+            self.assertIsNone(agent_models.on_llm_call(session_id="s1", model="gpt-6.2-sol", platform="mattermost"))
+            self.assertIsNone(agent_models.on_llm_call(session_id="s1", model="gpt-6.2-sol", platform="mattermost"))
+            note = agent_models.on_llm_call(session_id="s1", model="cloudru-key2/gigachat-4-708b-a41", platform="mattermost")
+            self.assertIn("cloudru-key2/gigachat-4-708b-a41", note["context"])
+            self.assertIn("gpt-6.2-sol", note["context"])
+            self.assertIsNone(agent_models.on_llm_call(session_id="s1", model="cloudru-key2/gigachat-4-708b-a41", platform="mattermost"))
+            self.assertIsNone(agent_models.on_llm_call(session_id="s2", model="x", platform="telegram"))
+
     def test_register(self):
         tools = {}
-        agent_models.register(SimpleNamespace(register_tool=lambda **kw: tools.setdefault(kw["name"], kw)))
+        hooks = []
+        agent_models.register(SimpleNamespace(register_tool=lambda **kw: tools.setdefault(kw["name"], kw),
+                                              register_hook=lambda name, cb: hooks.append(name)))
+        self.assertEqual(hooks, ["pre_llm_call"])
         self.assertEqual(tools["relay_agent_model"]["toolset"], "relay_browser")
         self.assertIn("status", tools["relay_agent_model"]["schema"]["parameters"]["properties"]["action"]["enum"])
 

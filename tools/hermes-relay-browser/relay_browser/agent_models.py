@@ -759,5 +759,49 @@ def relay_agent_model(args: dict, **_kw) -> str:
         return _dumps({"ok": False, "error": "failed", "detail": _clean(e, 300)})
 
 
+# MARK: the turn's note when the model changed
+
+SEEN_FILE = "agent_models_seen.json"
+SEEN_KEEP = 500
+_seen_lock = threading.Lock()
+
+
+def _seen_path(home: Path) -> Path:
+    return home / "relay_browser" / SEEN_FILE
+
+
+def on_llm_call(session_id: str = "", model: str = "", platform: str = "", **_kw):
+    """``pre_llm_call``: when a session runs on another model than at its previous turn (a «По умолчанию» pick in
+    Relay changes every chat without the note Hermes gives a /model switch), one line says so, so the agent does not
+    name its old model from the conversation's history. Nothing on a session's first turn here, nor when unchanged."""
+    try:
+        if not session_id or not model or (platform or _session("HERMES_SESSION_PLATFORM")) != "mattermost":
+            return None
+        path = _seen_path(hermes.home())
+        with _seen_lock:
+            try:
+                seen = json.loads(path.read_text())
+                seen = seen if isinstance(seen, dict) else {}
+            except (OSError, ValueError):
+                seen = {}
+            before = seen.pop(session_id, None)
+            seen[session_id] = model
+            while len(seen) > SEEN_KEEP:
+                seen.pop(next(iter(seen)))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(seen))
+            os.replace(tmp, path)
+        if before is None or before == model:
+            return None
+        return {"context": f"[Relay] Your model changed since your previous reply: you now run on {model} (it was "
+                           f"{before}). If asked which model you are, say this one (relay_agent_model status has the "
+                           "provider); earlier messages in this chat name the old one."}
+    except Exception as e:  # a hook never stops a turn
+        logger.debug("relay_browser: agent model note failed: %s", e)
+        return None
+
+
 def register(ctx) -> None:
     ctx.register_tool(name="relay_agent_model", toolset=TOOLSET, schema=SCHEMA, handler=relay_agent_model, emoji="🧠")
+    ctx.register_hook("pre_llm_call", on_llm_call)
