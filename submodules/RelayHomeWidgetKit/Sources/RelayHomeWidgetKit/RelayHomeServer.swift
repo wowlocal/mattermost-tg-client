@@ -145,9 +145,25 @@ public enum RelayHomeServer {
     /// The server takes at most this many ops in one request (`homeMaxOpsPerCall`).
     public static let maxOpsPerCall = 50
 
-    /// `{ops: [{op_id, side, delta}]}`.
+    /// `{ops: [{op_id, side, delta}]}` (a scoreboard), `{ops: [{op_id, row, key, set | add}]}` (a list card's row action).
     public static func opsBody(_ ops: [RelayHomeOverlay.Op]) -> Data? {
-        let body: [String: Any] = ["ops": ops.map { ["op_id": $0.opId, "side": $0.side, "delta": $0.delta] }]
+        let body: [String: Any] = ["ops": ops.map { op -> [String: Any] in
+            if let row = op.row, let stateKey = op.stateKey {
+                var out: [String: Any] = ["op_id": op.opId, "row": row, "key": stateKey]
+                if let set = op.set {
+                    switch set {
+                    case let .bool(value):
+                        out["set"] = value
+                    case let .int(value):
+                        out["set"] = value
+                    }
+                } else {
+                    out["add"] = op.add ?? 0
+                }
+                return out
+            }
+            return ["op_id": op.opId, "side": op.side, "delta": op.delta]
+        }]
         return try? JSONSerialization.data(withJSONObject: body)
     }
 

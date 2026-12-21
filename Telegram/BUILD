@@ -1480,6 +1480,10 @@ plist_fragment(
         <key>NSExtensionPointIdentifier</key>
         <string>com.apple.widgetkit-extension</string>
     </dict>
+    <key>NSWidgetWantsLocation</key>
+    <true/>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Relay uses your location when you share it in a chat, and for apps and widgets that show what is near you. It stays on your phone unless you send it.</string>
     """.format(
         telegram_bundle_id = telegram_bundle_id,
     )
@@ -2035,7 +2039,7 @@ plist_fragment(
     <key>NSLocationAlwaysUsageDescription</key>
     <string>Relay doesn't use your location in the background.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>When you share your location in a chat, Relay needs access to show it on a map.</string>
+    <string>Relay uses your location when you share it in a chat, and for apps and widgets that show what is near you. It stays on your phone unless you send it.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Relay uses the microphone for voice messages and calls. During a call, your audio is shared with the other participants.</string>
     <key>RTCAppGroupIdentifier</key>

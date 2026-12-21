@@ -128,6 +128,8 @@ struct RelayHomeEntry: TimelineEntry {
     let url: URL?
     /// The gallery's sample.
     let isPreview: Bool
+    /// The location and the last row op's undo, for a list card with bindings (nil: none needed).
+    var device: RelayHomeDeviceContext? = nil
 }
 
 @available(iOS 17.0, *)
@@ -169,7 +171,7 @@ enum RelayHomeTimeline {
 
     /// What the widget shows now (review decisions 3, 4, 10, 11): Relay's lock first, then the chosen card resolved
     /// over the app's catalog, the extension's fetched copy and the pending score taps.
-    static func entry(key rawKey: String?, family: WidgetFamily, now: Date) -> RelayHomeEntry {
+    static func entry(key rawKey: String?, family: WidgetFamily, now: Date, location: Location? = nil) -> RelayHomeEntry {
         let key = rawKey == RelayHomeItemEntity.chooseId ? nil : rawKey
         guard let store = RelayHomeStore.shared(), let catalog = store.readCatalog() else {
             return RelayHomeEntry(date: now, state: key == nil ? .unconfigured : .openRelay, lang: self.systemLanguage(), url: nil, isPreview: false)
@@ -195,15 +197,48 @@ enum RelayHomeTimeline {
             return entry(.removed, url: RelayHomeLink.open(account: account, key: key))
         case let .item(item):
             let picture = (item.kind == .app || item.template == "snapshot") ? store.picture(key: key, family: self.familyName(family)) : RelayHomePicture(light: nil, dark: nil, takenAt: nil)
-            return entry(.item(item, picture: picture), url: RelayHomeLink.open(account: account, key: key))
+            var made = entry(.item(item, picture: picture), url: RelayHomeLink.open(account: account, key: key))
+            if item.template == "list", let rows = RelayHomeRows.parse(item.fields) {
+                // A bound list (docs/relay-location-widgets.md): the location (when it sorts or shows by distance) and
+                // the undo; a tap on the small widget opens its first row's link (small widgets have no Links).
+                let access = rows.needsLocation ? (location?.access ?? .notAsked) : .allowed
+                let fix = rows.needsLocation ? location?.fix : nil
+                let undo = store.readRowUndo().current(key: key, now: Int64(now.timeIntervalSince1970 * 1000.0))
+                made.device = RelayHomeDeviceContext(access: access, fix: fix, undo: undo)
+                if rows.needsLocation && access != .allowed {
+                    made = RelayHomeEntry(date: made.date, state: made.state, lang: made.lang, url: RelayHomeLink.location(key: key), isPreview: false, device: made.device)
+                } else if let first = rows.drawn(from: fix, cap: 1).first, first.row.link != nil {
+                    made = RelayHomeEntry(date: made.date, state: made.state, lang: made.lang, url: RelayHomeLink.row(key: key, row: first.row.id), isPreview: false, device: made.device)
+                }
+            }
+            return made
         }
+    }
+
+    /// The phone's location as a bound card sees it (read before drawing; nil: not asked for).
+    struct Location {
+        var access: RelayHomeLocationAccess
+        var fix: RelayHomeLocationFix?
+    }
+
+    /// Whether the card behind `key` needs the location.
+    static func needsLocation(key: String?) -> Bool {
+        guard let key, let store = RelayHomeStore.shared(), let catalog = store.readCatalog() else {
+            return false
+        }
+        let account = RelayHomeKey.account(of: key)
+        let fetched = account.flatMap { store.readFetched(account: $0) }
+        guard case let .item(item) = RelayHomeResolve.resolve(key: key, catalog: catalog, fetched: fetched, overlay: store.readOverlay()), item.template == "list" else {
+            return false
+        }
+        return RelayHomeRows.parse(item.fields)?.needsLocation ?? false
     }
 
     /// Entries now and at the moments the drawing changes by itself (the stamp at midnight and when it goes stale, a
     /// note's «через N мин» minute by minute in its last hour, the auto-lock); the system asks again after 30 min, or
     /// 60 with a widget push token (review decision 7).
-    static func timeline(key: String?, family: WidgetFamily, now: Date) -> Timeline<RelayHomeEntry> {
-        let first = self.entry(key: key, family: family, now: now)
+    static func timeline(key: String?, family: WidgetFamily, now: Date, location: Location? = nil) -> Timeline<RelayHomeEntry> {
+        let first = self.entry(key: key, family: family, now: now, location: location)
         var moments: [Date] = []
         if let autolockAt = RelayHomeExtensionSync.lockState().autolockAt {
             moments.append(autolockAt)
@@ -224,11 +259,16 @@ enum RelayHomeTimeline {
                 moments.append(contentsOf: RelayHomeWhenText.moments(when: when, now: now))
             }
         }
+        if let undo = first.device?.undo {
+            // The undo goes when its time is up.
+            moments.append(Date(timeIntervalSince1970: Double(undo.at + RelayHomeRowUndo.keepMs) / 1000.0 + 1))
+        }
         var entries = [first]
         for moment in Set(moments).sorted() where moment > now && moment < now.addingTimeInterval(24 * 3600) {
-            entries.append(self.entry(key: key, family: family, now: moment))
+            entries.append(self.entry(key: key, family: family, now: moment, location: location))
         }
-        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(30 * 60)))
+        // A card drawn by distance asks again sooner (the system still decides: WidgetKit's daily budget).
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(location != nil ? 15 * 60 : 30 * 60)))
     }
 
     /// Before drawing: note the placement, fetch the card's account when its copy is old, send pending taps.
@@ -263,12 +303,24 @@ struct RelayHomeProvider: AppIntentTimelineProvider {
         if context.isPreview && (configuration.item == nil || configuration.item?.id == RelayHomeItemEntity.chooseId) {
             return self.placeholder(in: context)
         }
-        return RelayHomeTimeline.entry(key: configuration.item?.id, family: context.family, now: Date())
+        let location = await RelayHomeProvider.location(key: configuration.item?.id)
+        return RelayHomeTimeline.entry(key: configuration.item?.id, family: context.family, now: Date(), location: location)
     }
 
     func timeline(for configuration: RelayHomeConfigIntent, in context: Context) async -> Timeline<RelayHomeEntry> {
         await RelayHomeTimeline.prepare(key: configuration.item?.id, family: context.family, displaySize: context.displaySize)
-        return RelayHomeTimeline.timeline(key: configuration.item?.id, family: context.family, now: Date())
+        let location = await RelayHomeProvider.location(key: configuration.item?.id)
+        return RelayHomeTimeline.timeline(key: configuration.item?.id, family: context.family, now: Date(), location: location)
+    }
+
+    /// The location for a card that needs it (a fresh fix at most every few minutes; the stored one otherwise).
+    static func location(key: String?) async -> RelayHomeTimeline.Location? {
+        guard RelayHomeTimeline.needsLocation(key: key), let store = RelayHomeStore.shared() else {
+            return nil
+        }
+        return await MainActor.run {
+            RelayHomeWidgetLocation.shared
+        }.locate(store: store)
     }
 }
 
@@ -350,6 +402,13 @@ enum RelayHomeWidgetButtons {
         .buttonStyle(.plain)
         .accessibilityIdentifier("relay-home-score-\(delta > 0 ? "plus" : "minus")-\(side)")
         .accessibilityLabel(russian ? "\(name), \(delta > 0 ? "плюс" : "минус") \(abs(delta) == 1 ? "один" : String(abs(delta)))" : "\(name), \(delta > 0 ? "plus" : "minus") \(abs(delta) == 1 ? "one" : String(abs(delta)))"))
+        }, row: { key, op, title, undo, label in
+            return AnyView(Button(intent: RelayHomeRowIntent(key: key, op: op, undo: undo)) {
+                RelayHomeRowActionGlyph(title: title, undo: undo, on: op.set.map { !$0.isOn } ?? false)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(undo ? "relay-home-row-undo-\(op.row)" : "relay-home-row-action-\(op.row)")
+            .accessibilityLabel(label))
         })
     }
 }
@@ -363,6 +422,7 @@ struct RelayHomeEntryView: View {
     var body: some View {
         RelayHomeLayoutReader {
             RelayHomeWidgetView(state: self.entry.state, lang: self.entry.lang, lockDetails: false, now: self.entry.date, buttons: self.entry.isPreview ? .inert : RelayHomeWidgetButtons.live(lang: self.entry.lang))
+                .environment(\.relayHomeDeviceContext, self.entry.device)
         }
         .widgetURL(self.entry.url)
     }

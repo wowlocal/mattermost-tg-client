@@ -42,10 +42,17 @@ public enum RelayHomePalette {
 public struct RelayHomeButtons {
     public var refresh: (_ key: String, _ live: Bool) -> AnyView
     public var score: (_ key: String, _ side: Int, _ delta: Int, _ label: String) -> AnyView
+    /// A list card's row action (a toggle or a counter), or its undo.
+    public var row: (_ key: String, _ op: RelayHomeRowOp, _ title: String?, _ undo: Bool, _ label: String) -> AnyView
 
-    public init(refresh: @escaping (_ key: String, _ live: Bool) -> AnyView, score: @escaping (_ key: String, _ side: Int, _ delta: Int, _ label: String) -> AnyView) {
+    public init(refresh: @escaping (_ key: String, _ live: Bool) -> AnyView, score: @escaping (_ key: String, _ side: Int, _ delta: Int, _ label: String) -> AnyView, row: @escaping (_ key: String, _ op: RelayHomeRowOp, _ title: String?, _ undo: Bool, _ label: String) -> AnyView = RelayHomeButtons.inertRow) {
         self.refresh = refresh
         self.score = score
+        self.row = row
+    }
+
+    public static let inertRow: (_ key: String, _ op: RelayHomeRowOp, _ title: String?, _ undo: Bool, _ label: String) -> AnyView = { _, _, title, undo, _ in
+        AnyView(RelayHomeRowActionGlyph(title: title, undo: undo, on: false))
     }
 
     /// The preview's: the same glyphs, no action.
@@ -119,7 +126,9 @@ public struct RelayHomeWidgetView: View {
             case .removed:
                 RelayHomeMessageView(glyph: "trash", title: self.strings.removed, subtitle: self.strings.longPressToEdit)
             case let .item(item, picture):
-                if item.kind == .app || item.template == "snapshot" {
+                if item.template == "list", item.kind != .app, let rows = RelayHomeRows.parse(item.fields) {
+                    RelayHomeRowsView(item: item, rows: rows, buttons: self.buttons, now: self.now)
+                } else if item.kind == .app || item.template == "snapshot" {
                     RelayHomePictureView(item: item, picture: (self.colorScheme == .dark ? picture.dark : picture.light) ?? picture.light ?? picture.dark, pictureTime: picture.takenAt, lang: self.lang, now: self.now)
                 } else {
                     RelayHomeCardView(item: item, content: RelayHomeContent.make(item), stamp: RelayHomeStamp.make(item: item, now: self.now, lang: self.lang), redact: !self.lockDetails, buttons: self.buttons, now: self.now)

@@ -3,7 +3,7 @@
 /* MATTERMOST: Relay's texts in Russian (en.lproj/InfoPlist.strings; docs/relay-ru-locale.md). iOS shows these permission
    prompts in the system's language for the app. */
 "NSContactsUsageDescription" = "Relay использует контакты, только когда вы выбираете контакт, чтобы отправить его в чат.";
-"NSLocationWhenInUseUsageDescription" = "Когда вы отправляете геопозицию в чат, Relay нужен доступ, чтобы показать её на карте.";
+"NSLocationWhenInUseUsageDescription" = "Relay использует геопозицию, когда вы отправляете её в чат, и для приложений и виджетов, которые показывают, что рядом. Она остаётся на телефоне, пока вы её не отправите.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Relay не использует вашу геопозицию в фоновом режиме.";
 "NSLocationAlwaysUsageDescription" = "Relay не использует вашу геопозицию в фоновом режиме.";
 "NSCameraUsageDescription" = "Это необходимо, чтобы вы могли снимать и отправлять фото и видео.";

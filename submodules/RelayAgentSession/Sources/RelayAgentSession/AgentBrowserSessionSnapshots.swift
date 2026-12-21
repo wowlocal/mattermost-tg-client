@@ -9,13 +9,14 @@ import RelayAppsCore
 /// no permission (only the app's own bot, or the post's author) and render fresh pages in the widget host's holder,
 /// never the person's tiles or app screens. Each answers one PNG and the render's report.
 extension AgentBrowserSession {
-    static let snapshotActions: Set<String> = ["widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub_snapshot", "relevance_explain", "relevance_snapshot", "app_browse_debug", "app_log"]
+    static let snapshotActions: Set<String> = ["widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub_snapshot", "relevance_explain", "relevance_snapshot", "app_browse_debug", "app_log", "location"]
 
     /// What this device runs, for its claims' `features`: the server refuses it a snapshot it does not list.
     var snapshotFeatures: [String] {
         // app_browse_debug, app_log: a bot debugging its app's data refresh (docs/relay-agent-browser.md, "Debugging an
         // app's data refresh"); snapshot_browse: app_snapshot / widget_snapshot take `browse: true`.
-        var features = ["widget_snapshot", "app_snapshot", "app_browse_debug", "app_log", "snapshot_browse"]
+        // location: `client_location` (docs/relay-location-widgets.md), the phone's fix once, after the OS prompt.
+        var features = ["widget_snapshot", "app_snapshot", "app_browse_debug", "app_log", "snapshot_browse", "location"]
         if self.screens?.runsChatWidgetSnapshots ?? false {
             features.append("chat_widget_snapshot")
         }
@@ -55,6 +56,8 @@ extension AgentBrowserSession {
             return await self.runRelevanceCommand(command)
         case "app_browse_debug", "app_log":
             result = await self.appDebugCommand(command)
+        case "location":
+            return await AgentBrowserSession.locationCommand(command)
         default:
             result = .failure("unknown_action", "unknown snapshot \(command.action)")
         }
@@ -320,5 +323,30 @@ extension AgentBrowserSession {
             result.imageJPEG = jpeg
         }
         return result
+    }
+}
+
+// MARK: - client_location (docs/relay-location-widgets.md)
+
+extension AgentBrowserSession {
+    /// The phone's current location, once (`{accuracy: best|approximate, max_age_ms, timeout_ms}`) → `{lat, lon,
+    /// accuracy_m, at}` or `location_denied | location_unavailable | location_timeout`. The only permission is the OS
+    /// prompt, which iOS shows only while Relay is in front (otherwise a never-asked phone answers denied at once).
+    @MainActor
+    static func locationCommand(_ command: AgentBrowserCommand) async -> AgentBrowserResult {
+        let maxAge = Double(command.int("max_age_ms") ?? 60_000) / 1000.0
+        let timeout = Double(command.int("timeout_ms") ?? 12_000) / 1000.0
+        let options = RelayAppLocation.Options(highAccuracy: command.string("accuracy") != "approximate", maxAge: max(0.0, maxAge), timeout: min(30.0, max(3.0, timeout)), mayAsk: UIApplication.shared.applicationState == .active)
+        switch await RelayAppLocation.shared.current(options) {
+        case let .success(fix):
+            var result = AgentBrowserResult(ok: true, outcome: "location")
+            result.extra["lat"] = fix.latitude
+            result.extra["lon"] = fix.longitude
+            result.extra["accuracy_m"] = Int(fix.accuracy.rounded())
+            result.extra["at"] = fix.timestamp
+            return result
+        case let .failure(failure):
+            return .failure("location_" + failure.rawValue, failure.message)
+        }
     }
 }

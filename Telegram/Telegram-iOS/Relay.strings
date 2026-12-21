@@ -54,7 +54,7 @@
 "WebBrowser.Telegram" = "Relay";
 "WebBrowser.ClearCookies.Info" = "Delete all cookies in the Relay in-app browser. This action will sign you out of most websites.";
 "WebBrowser.OpenLinksInfo" = "Open links inside Relay instead of your default browser for more privacy.";
-"InfoPlist.NSLocationWhenInUseUsageDescription" = "When you send your location to your friends, Relay needs access to show them a map.";
+"InfoPlist.NSLocationWhenInUseUsageDescription" = "Relay uses your location when you share it in a chat, and for apps and widgets that show what is near you. It stays on your phone unless you send it.";
 "InfoPlist.NSLocationAlwaysAndWhenInUseUsageDescription" = "When you choose to share your Live Location with friends in a chat, Relay needs background access to your location to keep them updated for the duration of the live sharing.";
 "InfoPlist.NSLocationAlwaysUsageDescription" = "When you choose to share your live location with friends in a chat, Relay needs background access to your location to keep them updated for the duration of the live sharing. You also need this to send locations from an Apple Watch.";
 

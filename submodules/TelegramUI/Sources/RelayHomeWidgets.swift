@@ -8,6 +8,8 @@ import MattermostSync
 import RelayAppsCore
 import RelayApps
 import RelayHomeWidgetKit
+import WidgetKit
+import CoreLocation
 
 // MATTERMOST: Home Screen widgets that bots build (docs/relay-home-widgets.md): the app's side. It tells the catalog
 // writer the signed-in accounts and Relay's language, keeps every account's home cards pulled (launch, foreground,
@@ -41,6 +43,7 @@ enum RelayHomeWidgets {
             MainActor.assumeIsolated {
                 RelayHomeWidgets.refreshAccounts(reason: "active", confirmed: false)
                 RelayHomeCatalogWriter.shared.reloadIfTapsPending()
+                RelayHomeWidgets.refreshLocation(ask: false)
             }
         }
         // Leaving the app moves Relay's auto-lock deadline: the widgets compute their locked entry from it.
@@ -100,6 +103,130 @@ enum RelayHomeWidgets {
         }
     }
 
+    // MARK: Bound lists (docs/relay-location-widgets.md)
+
+    /// The catalog has a card drawn by distance.
+    private static func locationCardKeys() -> [String] {
+        guard let catalog = RelayHomeStore.shared()?.readCatalog() else {
+            return []
+        }
+        return catalog.items.filter { $0.template == "list" && (RelayHomeRows.parse($0.fields)?.needsLocation ?? false) }.map(\.key)
+    }
+
+    private static var lastLocationRefresh: Date?
+
+    /// The app may use the location but its widgets may not (Settings › Relay › Location).
+    static func widgetsDenied() -> Bool {
+        let manager = CLLocationManager()
+        let status = manager.authorizationStatus
+        return (status == .authorizedWhenInUse || status == .authorizedAlways) && !manager.isAuthorizedForWidgetUpdates
+    }
+
+    /// A fresh fix for the widgets that sort by distance (at foreground, at most every 2 min; `ask`: the person tapped
+    /// the widget's location state, so the OS prompt may show), then their timelines reload.
+    static func refreshLocation(ask: Bool) {
+        guard ask || !self.locationCardKeys().isEmpty else {
+            return
+        }
+        if !ask, let last = self.lastLocationRefresh, -last.timeIntervalSinceNow < 120 {
+            return
+        }
+        self.lastLocationRefresh = Date()
+        let location = RelayAppLocation.shared
+        if !ask && location.authorization == .notDetermined {
+            return
+        }
+        // Denied before this tap (or allowed for the app but not its widgets): only Settings can change it (a «Don't
+        // Allow» answered just now is respected).
+        let deniedBefore = location.authorization == .denied || location.authorization == .restricted || (ask && RelayHomeWidgets.widgetsDenied())
+        Task { @MainActor in
+            let result = await location.current(RelayAppLocation.Options(highAccuracy: false, maxAge: 60, timeout: 15, mayAsk: ask))
+            if ask, deniedBefore, RelayHomeWidgets.widgetsDenied() || { if case .failure(.denied) = result { return true }; return false }() {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                }
+            }
+            WidgetCenter.shared.reloadTimelines(ofKind: "org.relaychat.home")
+        }
+    }
+
+    /// A row's own link (`relay://home/row`): `in_app` in Relay's browser, `external` in the system's, `app` its app
+    /// (an https universal link, or the app's own scheme), else its `fallback` (or the URL itself) in Relay's browser.
+    static func openRow(context: AccountContext, key: String, row: String) {
+        let item = RelayHomeStore.shared()?.readCatalog()?.item(key)
+        guard let link = RelayHomeRows.parse(item?.fields)?.row(row)?.link, let url = URL(string: link.url) else {
+            self.open(context: context, key: key, check: false)
+            return
+        }
+        let inApp: @MainActor (String) -> Void = { text in
+            guard let card = RelayHomeLink.card(of: key), let account = RelayHomeCatalogWriter.shared.accounts.first(where: { $0.id == card.account }) ?? RelayHomeStore.shared()?.readCatalog()?.account(card.account), let record = Int64(account.recordId) else {
+                if let url = URL(string: text) {
+                    UIApplication.shared.open(url)
+                }
+                return
+            }
+            let accountId = AccountRecordId(rawValue: record)
+            let go: @MainActor () -> Void = {
+                self.openLink(accountId: accountId, bot: card.bot, slug: card.slug, item: item, url: text, attempt: 0)
+            }
+            if accountId != context.account.id {
+                context.sharedContext.switchToAccount(id: accountId, fromSettingsController: nil, withChatListController: nil)
+                Queue.mainQueue().after(1.0) {
+                    MainActor.assumeIsolated {
+                        go()
+                    }
+                }
+            } else {
+                go()
+            }
+        }
+        let scheme = url.scheme?.lowercased() ?? ""
+        let web = scheme == "http" || scheme == "https"
+        switch link.open {
+        case "external":
+            UIApplication.shared.open(url)
+        case "app":
+            UIApplication.shared.open(url, options: web ? [.universalLinksOnly: true] : [:]) { opened in
+                MainActor.assumeIsolated {
+                    if !opened {
+                        if let fallback = link.fallback {
+                            inApp(fallback)
+                        } else if web {
+                            inApp(link.url)
+                        }
+                    }
+                }
+            }
+        default:
+            if web {
+                inApp(link.url)
+            } else {
+                UIApplication.shared.open(url) { opened in
+                    MainActor.assumeIsolated {
+                        if !opened, let fallback = link.fallback {
+                            inApp(fallback)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static func openLink(accountId: AccountRecordId, bot: String, slug: String, item: RelayHomeItem?, url: String, attempt: Int) {
+        guard let host = RelayHubRelayHost.host(accountId: accountId) else {
+            if attempt < 20 {
+                Queue.mainQueue().after(0.25) {
+                    MainActor.assumeIsolated {
+                        self.openLink(accountId: accountId, bot: bot, slug: slug, item: item, url: url, attempt: attempt + 1)
+                    }
+                }
+            }
+            return
+        }
+        let widget = RelayHubWidget(id: bot + "." + slug, bot: bot, botDisplayName: item?.botName ?? "", channelId: item?.channelId ?? "", slug: slug, title: item?.title ?? slug, link: RelayHubLink(json: ["url": url]), createdAt: Date())
+        host.relayHubOpen(widget)
+    }
+
     /// The Hub host does what a card's link says (it is the same link model); it exists once the account's UI is up,
     /// so a cold launch waits for it a little.
     private static func openCard(accountId: AccountRecordId, bot: String, slug: String, item: RelayHomeItem?, attempt: Int) {
@@ -137,6 +264,10 @@ func relayOpenHomeWidgetLink(context: AccountContext, url: String) -> Bool {
                 }
             case let .add(bot, slug):
                 RelayHomeAddSheet.present(context: context, bot: bot, slug: slug)
+            case let .row(key, row):
+                RelayHomeWidgets.openRow(context: context, key: key, row: row)
+            case .location:
+                RelayHomeWidgets.refreshLocation(ask: true)
             }
         }
     })

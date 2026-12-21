@@ -123,6 +123,40 @@ actor RelayHomeExtensionSync {
         await self.drain()
     }
 
+    // MARK: Row actions (docs/relay-location-widgets.md)
+
+    /// A row action's tap: as a score tap (into the overlay, then the queue is sent), and its undo is noted (the value
+    /// before, for 10 minutes); an undo tap clears it.
+    func rowOp(key: String, op: RelayHomeRowOp, undo: Bool) async {
+        guard let store = self.store() else {
+            return
+        }
+        let now = Int64(Date().timeIntervalSince1970 * 1000.0)
+        var before: RelayHomeRowValue?
+        if !undo, let catalog = store.readCatalog() {
+            let account = RelayHomeKey.account(of: key)
+            let overlay = store.readOverlay()
+            let fetched = account.flatMap { store.readFetched(account: $0) }
+            if case let .item(item) = RelayHomeResolve.resolve(key: key, catalog: catalog, fetched: fetched, overlay: overlay) {
+                let rows = RelayHomeRows.parse(item.fields)
+                let value = rows?.value(row: op.row, key: op.stateKey)
+                // A toggle's undo is always a bool (the server refuses a number for a toggle, review fix).
+                before = op.add != nil ? .int(value?.number ?? 0) : .bool(value?.isOn ?? false)
+            }
+        }
+        let entry = RelayHomeOverlay.Op(opId: UUID().uuidString.lowercased(), key: key, row: op.row, stateKey: op.stateKey, set: op.set, add: op.add, at: now)
+        store.mutateOverlay { $0.ops.append(entry) }
+        var undoState = store.readRowUndo()
+        if undo {
+            undoState.cards[key] = nil
+        } else if let before {
+            undoState.cards[key] = RelayHomeRowUndo.Entry(row: op.row, key: op.stateKey, before: before, at: now)
+        }
+        undoState.cards = undoState.cards.filter { now - $0.value.at <= RelayHomeRowUndo.keepMs }
+        store.writeRowUndo(undoState)
+        await self.drain()
+    }
+
     private var draining: Task<Void, Never>?
     private var drainAgain = false
 

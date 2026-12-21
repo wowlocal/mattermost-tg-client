@@ -114,6 +114,13 @@ public struct RelayHomeOverlay: Codable, Equatable {
         public var delta: Int
         /// ms since 1970.
         public var at: Int64
+        /// A list card's row action (docs/relay-location-widgets.md): the row, the state key and either the value it
+        /// is set to (a toggle: set, not flip, so a replayed or undone op is still exact) or a counter's delta. nil
+        /// row: a scoreboard op.
+        public var row: String?
+        public var stateKey: String?
+        public var set: RelayHomeRowValue?
+        public var add: Int?
 
         public init(opId: String, key: String, side: Int, delta: Int, at: Int64) {
             self.opId = opId
@@ -121,6 +128,22 @@ public struct RelayHomeOverlay: Codable, Equatable {
             self.side = side
             self.delta = delta
             self.at = at
+            self.row = nil
+            self.stateKey = nil
+            self.set = nil
+            self.add = nil
+        }
+
+        public init(opId: String, key: String, row: String, stateKey: String, set: RelayHomeRowValue?, add: Int?, at: Int64) {
+            self.opId = opId
+            self.key = key
+            self.side = 0
+            self.delta = 0
+            self.at = at
+            self.row = row
+            self.stateKey = stateKey
+            self.set = set
+            self.add = add
         }
 
         enum CodingKeys: String, CodingKey {
@@ -129,6 +152,10 @@ public struct RelayHomeOverlay: Codable, Equatable {
             case side
             case delta
             case at
+            case row
+            case stateKey = "state_key"
+            case set
+            case add
         }
     }
 
@@ -145,8 +172,21 @@ public struct RelayHomeOverlay: Codable, Equatable {
         return self.ops.filter { $0.key == key }
     }
 
+    /// `fields` (a list card's JSON text) with its row ops applied in order.
+    public static func applyRows(_ ops: [Op], to fields: String?) -> String? {
+        let action = RelayHomeRows.parse(fields)?.action
+        var fields = fields
+        for op in ops {
+            if let row = op.row, let stateKey = op.stateKey {
+                fields = RelayHomeRows.apply(row: row, key: stateKey, set: op.set, add: op.add, action: action, to: fields)
+            }
+        }
+        return fields
+    }
+
     /// `fields` (a scoreboard's JSON text) with `ops` applied: each side's score moved by its deltas, clamped at 0.
     public static func apply(_ ops: [Op], to fields: String?) -> String? {
+        let ops = ops.filter { $0.row == nil }
         guard !ops.isEmpty, let fields, let data = fields.data(using: .utf8), var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], var sides = object["sides"] as? [Any], sides.count == 2 else {
             return fields
         }
@@ -394,6 +434,8 @@ public enum RelayHomeResolve {
         }
         if !ops.isEmpty, item.template == "scoreboard" {
             item.fields = RelayHomeOverlay.apply(ops, to: item.fields)
+        } else if !ops.isEmpty, item.template == "list" {
+            item.fields = RelayHomeOverlay.applyRows(ops, to: item.fields)
         }
         return .item(item)
     }
