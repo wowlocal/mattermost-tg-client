@@ -1123,7 +1123,7 @@ var cloudOutcomes = map[string]string{
 	"stopped":          "the person stopped this task",
 	"no_browser":       "the page of this task was closed",
 	"cancelled":        "the bot cancelled it",
-	"needs_person":     "The person hasn't allowed this bot to use their browser while their phone is away. Ask them in the chat to open Relay and allow it; nothing was run.",
+	"needs_person":     "The person hasn't allowed this bot to use their browser while their phone is away; nothing was run. Ask them in the chat to open Relay and then send the command again: it runs on their phone, which asks them there if it needs to (opening Relay alone shows no request: do not tell them to look for one).",
 	"unavailable":      "the cloud browser could not take the page over just now (it may next time): the page stays on the person's phone until they open Relay",
 }
 
