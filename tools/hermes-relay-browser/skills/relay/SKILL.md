@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Any Relay reply: tables/charts as widgets, apps, browser. Relay does not render markdown tables; load this before answering with a comparison, numbers or steps."
-version: 0.13.0
+version: 0.14.0
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.32.0) gives you four toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.33.0) gives you four toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect. The fourth toolset, `client_phone_*` (toolset
@@ -253,7 +253,9 @@ links), `calculator` (live sliders/toggles, computed outputs, chart), `progress`
 caption is your conclusion in one sentence; your reply never repeats it or the rows: one short line with a next step
 or a question. A person's message always gets that line: `[SILENT]` there posts an error. Check the returned
 picture. Custom HTML (`relay_widget_post`) only when no template fits; its `<img src="https://...">` images are
-fetched and embedded by the tool too. Playbook, which template fits which
+fetched and embedded by the tool too. No native inner scroll: `overflow-x:auto` does not pan, and a horizontal swipe
+over a widget without `touch-action: pan-y` is the chat's (back/reply); `cards` with `layout: "carousel"` or a custom
+track moved with `left` from pointer events on a `touch-action: pan-y` viewport gives a working horizontal carousel. Playbook, which template fits which
 explanation, and data examples: `references/inline-widgets.md`. "Show me how X works" or "what
 changed" means a picture in the chat, not a live demo in their browser (open their browser only for a site).
 

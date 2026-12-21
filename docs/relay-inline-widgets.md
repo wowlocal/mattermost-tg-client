@@ -202,6 +202,15 @@ What changed:
   `http(s)` or workspace-path src is fetched, shrunk and replaced by a data URI before the precheck (with the same
   32 KB budget split across images and named errors when an image cannot be fetched). `TG_WIDGET_GUIDANCE` says
   so; base64 in the model's call is no longer needed.
+- **Horizontal swipe (follow-up from the lab chat):** `overflow-x:auto` does not pan in the native widget runtime.
+  With the default `touch-action:auto` a horizontal drag on a widget goes to the chat (swipe-to-reply opens the
+  post's thread); with `touch-action: pan-y` the widget receives the pointer events (no `pointercancel`) but
+  `scrollLeft` stays 0. Moving the track's `left` from `pointerdown`/`pointermove`/`pointerup` does work. Added
+  `cards` `layout: "carousel"`: 78%-wide cards, a `touch-action: pan-y` viewport, pointer drag with snap, prev/next
+  buttons and dots, `object-fit: contain` so tall photos are not cropped, and card-link clicks suppressed after a
+  drag. `TG_WIDGET_GUIDANCE`, `SKILL.md` and `references/inline-widgets.md` now state the rule (no `overflow-x:auto`;
+  use `cards` carousel or a `pan-y` track moved with `left`); verified on the emulator (swipe and arrow taps) and
+  the iPhone timeline widget was rebuilt with it. Plugin 0.33.0 / skill 0.14.0.
 - **Client security unchanged:** templates still produce profile-1 HTML (no form controls, no network, theme
   variables only, 32 KB max, 1024-byte state); `calculator` uses the `Function` constructor the widget-sandbox
   profile already allows (conformance `js.eval`).
@@ -218,9 +227,10 @@ Measured on the same lab bot (deepseek-v4.1-flash-1214-abliterated, emulator `re
 | hotel question (no "show" word, another domain) | — | `cards` widget (4 items, budget filter), 36.8 s |
 | loan question ("Рассчитай ежемесячный платёж…") | — | `calculator` with rate/term sliders, 55 s after two caption/schema retries |
 
-Tests (Hermes plugin, `python3 -m unittest discover -s tests`): 644 tests, 15 skipped; new
+Tests (Hermes plugin, `python3 -m unittest discover -s tests`): 645 tests, 15 skipped; new
 `CardsAndCalculatorTests`, `HtmlImageTests`, `CalculatorRuntimeTests` (runs the generated calculator script in
-Node: outputs 10 511,62 / +511,62 and a chart) and hint tests. The calculator template's script is larger than real
+Node: outputs 10 511,62 / +511,62 and a chart), `CarouselRuntimeTests` (swipe moves the track to -242 px, dots
+follow, a click right after a drag opens no link, a tap opens it, prev returns to 0) and hint tests. The calculator template's script is larger than real
 Telegram's 4 KB zlib limit (Relay draws it and precheck warns; the examples of all other templates stay within
 4 KB). The lab profile has only relay toolsets, so the skill file was not in context there; the fixes live in the
 plugin hints, which reach every turn, and in the skill for profiles that load it (skill 0.13.0). A phone snapshot in

@@ -1136,11 +1136,52 @@ CARDS_CSS = (
     ".cdgi img{width:100%;height:100%;object-fit:cover;display:block}"
     ".cdgb{padding:6px 8px 8px}.cdgb .cdn{font-size:13px}.cdgb .cds{font-size:11.5px}.cdgb .cdv{font-size:14px;"
     "margin-top:2px}.cdgb .cdg{font-size:10px}"
+    ".cdc{overflow:hidden;touch-action:pan-y;position:relative}"
+    ".cdt2{display:flex;gap:8px;position:relative;left:0}"
+    ".cdc .cdgc{flex:0 0 78%;box-sizing:border-box}.cdc .cdgi{height:150px}"
+    ".cdc .cdgi img{object-fit:contain}"
+    ".cdnv{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:4px}"
+    ".cdnb{min-height:30px;min-width:36px;padding:0 10px;border-radius:8px;background:var(--fill);color:var(--fg);"
+    "font-size:17px;line-height:1}.cdnb.off{color:var(--hint)}"
+    ".cddot{display:flex;align-items:center;gap:5px}"
+    ".cddot i{width:6px;height:6px;border-radius:3px;background:var(--sep)}"
+    ".cddot i.on{background:var(--btn)}"
 )
 
 CARD_CLICK_JS = (
     "var TW=window.TelegramWidget;document.addEventListener('click',function(ev){var t=ev.target&&ev.target.closest&&"
     "ev.target.closest('[data-u]');if(!t)return;var u=t.getAttribute('data-u');if(u&&TW&&TW.openLink)TW.openLink(u)});"
+)
+
+CAROUSEL_JS = (
+    "var TW=window.TelegramWidget,cdv=document.getElementById('cdc'),cdt=document.getElementById('cdt'),"
+    "cdp=document.getElementById('cdp'),cdnx=document.getElementById('cdnext'),cdd=document.getElementById('cdd');"
+    "var cdi=0,cdn=cdt?cdt.children.length:0,cddt=cdd?cdd.children:[],cdp0=null,cdm=0,cdsup=0;"
+    "function cdw(){return(cdv&&cdv.clientWidth)||260}"
+    "function cds(){return cdw()*0.78+8}"
+    "function cddr(x){if(cdt)cdt.style.left=Math.round(x)+'px'}"
+    "function cdgo(k){if(!cdn)return;cdi=Math.max(0,Math.min(cdn-1,k));cddr(-cdi*cds());"
+    "for(var j=0;j<cddt.length;j++)cddt[j].className=(j===cdi?'on':'');"
+    "if(cdp)cdp.className='cdnb'+(cdi===0?' off':'');if(cdnx)cdnx.className='cdnb'+(cdi===cdn-1?' off':'');}"
+    "if(cdv&&cdt){cdv.addEventListener('pointerdown',function(e){cdsup=0;"
+    "if(e.target&&e.target.closest&&e.target.closest('button'))return;"
+    "cdp0={id:e.pointerId,x:e.clientX,s:-cdi*cds(),t:Date.now()};cdm=0;"
+    "try{cdv.setPointerCapture(e.pointerId)}catch(_){}});"
+    "cdv.addEventListener('pointermove',function(e){if(!cdp0||e.pointerId!==cdp0.id)return;"
+    "var dx=e.clientX-cdp0.x;if(Math.abs(dx)>6)cdm=1;var x=cdp0.s+dx;"
+    "if(x>0)x=x/3;var mx=-(cdn-1)*cds();if(x<mx)x=mx+(x-mx)/3;cddr(x);});"
+    "cdv.addEventListener('pointerup',function(e){if(!cdp0||e.pointerId!==cdp0.id)return;"
+    "var dx=e.clientX-cdp0.x,s=cds(),fast=Math.abs(dx)>24&&Date.now()-cdp0.t<250;cdp0=null;"
+    "cdgo(dx<-s*0.25||(fast&&dx<0)?cdi+1:dx>s*0.25||(fast&&dx>0)?cdi-1:cdi);if(cdm)cdsup=1;});"
+    "cdv.addEventListener('pointercancel',function(){if(cdp0){cdp0=null;cdgo(cdi)}});}"
+    "if(cdp)cdp.addEventListener('click',function(){cdgo(cdi-1)});"
+    "if(cdnx)cdnx.addEventListener('click',function(){cdgo(cdi+1)});"
+    "document.addEventListener('pointerdown',function(){cdsup=0},true);"
+    "document.addEventListener('click',function(ev){"
+    "if(cdsup){cdsup=0;if(ev.stopPropagation)ev.stopPropagation();if(ev.preventDefault)ev.preventDefault();return;}"
+    "var t=ev.target&&ev.target.closest&&ev.target.closest('[data-u]');if(!t)return;var u=t.getAttribute('data-u');"
+    "if(u&&TW&&TW.openLink)TW.openLink(u);},true);"
+    "cdgo(0);"
 )
 
 
@@ -1159,7 +1200,9 @@ def _card_badge(item) -> str:
 
 
 def render_cards(data, words):
-    grid = data.get("layout") == "grid"
+    layout = data.get("layout") or "list"
+    grid = layout == "grid"
+    carousel = layout == "carousel"
     items_html = []
     has_url = False
     for item in data["items"]:
@@ -1173,19 +1216,30 @@ def render_cards(data, words):
         detail = f"<div class=cdd>{esc(item['detail'])}</div>" if item.get("detail") else ""
         value = (f"<div class=cdv>{esc(fmt_num(item['value'], item.get('unit') or ''))}</div>"
                  if item.get("value") is not None else "")
-        if grid:
-            image = (f"<div class=cdgi>{img_tag(item['image'], (120, 88))}</div>" if item.get("image") else "")
+        if grid or carousel:
+            image = (f"<div class=cdgi>{img_tag(item['image'], (180, 150) if carousel else (120, 88))}</div>"
+                     if item.get("image") else "")
             inner = f"<div class=cdgb><div class=cdt>{title}{badge}</div>{sub}{detail}{value}</div>"
             items_html.append(f"<div class=cdgc{ua}>{image}{inner}</div>")
         else:
             image = (f"<div class=cdim>{img_tag(item['image'], (56, 56))}</div>" if item.get("image") else "")
             inner = f"<div class=cdt>{title}{badge}</div>{sub}{detail}{value}"
             items_html.append(f"<div class=cdi{ua}>{image}<div class=cdb>{inner}</div>{arrow}</div>")
-    list_html = (f"<div class=cdgrid>{''.join(items_html)}</div>" if grid
-                 else "".join(items_html))
+    if carousel:
+        dots = "".join("<i class=on></i>" if i == 0 else "<i></i>" for i in range(len(data["items"])))
+        nav = ("<div class=cdnv><button type=button class=\"cdnb\" id=cdp>&lsaquo;</button>"
+               f"<span class=cddot id=cdd>{dots}</span>"
+               "<button type=button class=\"cdnb\" id=cdnext>&rsaquo;</button></div>")
+        list_html = f"<div class=cdc id=cdc><div class=cdt2 id=cdt>{''.join(items_html)}</div></div>{nav}"
+    elif grid:
+        list_html = f"<div class=cdgrid>{''.join(items_html)}</div>"
+    else:
+        list_html = "".join(items_html)
     body = header(data) + list_html + footer(data)
     body, css, script = with_actions(body, CARDS_CSS, None, data, words)
-    if has_url:
+    if carousel:
+        script = (script + CAROUSEL_JS) if script else (CAROUSEL_JS + READY_SCRIPT)
+    elif has_url:
         script = (script + CARD_CLICK_JS) if script else (CARD_CLICK_JS + READY_SCRIPT)
     return body, css, script
 

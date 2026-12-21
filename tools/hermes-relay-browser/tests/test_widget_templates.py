@@ -451,6 +451,15 @@ class CardsAndCalculatorTests(unittest.TestCase):
                        "The first product is the pick.")
         self.assertTrue(grid["ok"], grid)
         self.assertIn("cdgc", grid["html"])
+        carousel = T.build("cards", {"layout": "carousel", "items": [
+            dict(item, image=T.TINY_IMAGE), dict(item, title="Second", image=T.TINY_IMAGE)]},
+            "The first product is the pick; swipe for the second.")
+        self.assertTrue(carousel["ok"], carousel)
+        car = carousel["html"]
+        for token in ("id=cdc", "id=cdt", "touch-action:pan-y", "id=cdp", "id=cdnext",
+                      "pointermove", "cdt.style.left", "cdsup"):
+            self.assertIn(token, car)
+        self.assertNotIn("overflow-x", car)
 
     def test_cards_validate_urls_and_refuse_too_tall(self):
         self.assertIn("http:// or https:// only", T._check_cards(
@@ -555,7 +564,68 @@ console.log(JSON.stringify({co:(els.co||{})._html||'',cb:((els.cb||{})._html||''
         self.assertGreater(result["cb"], 500, "the growth chart is drawn")
 
 
-class LiveTemplateTests(unittest.TestCase):
+class CarouselRuntimeTests(unittest.TestCase):
+    """Runs the generated carousel script in Node: a swipe moves the track, dots follow, taps open links."""
+
+    HARNESS = r"""
+const fs=require('fs');
+function mkEl(id){return {id,style:{},className:'',textContent:'',children:[],clientWidth:300,handlers:{},
+  addEventListener(t,fn){(this.handlers[t]=this.handlers[t]||[]).push(fn)},
+  setPointerCapture(){},closest(){return null},getAttribute(){return null}};}
+const els={};
+for(const id of ['cdc','cdt','cdp','cdnext','cdd']) els[id]=mkEl(id);
+for(let i=0;i<4;i++){els.cdt.children.push(mkEl('c'+i));els.cdd.children.push(mkEl('d'+i));}
+const card={getAttribute(n){return n==='data-u'?'https://x/card':null},closest(s){return s==='[data-u]'?card:null}};
+const opened=[];
+const docHandlers={};
+global.TelegramWidget={openLink(u){opened.push(u)},ready(){}};
+global.window={TelegramWidget:global.TelegramWidget};
+global.document={getElementById(id){return els[id]||null},addEventListener(t,fn){(docHandlers[t]=docHandlers[t]||[]).push(fn)}};
+try{eval(fs.readFileSync(process.argv[2],'utf8'));}catch(e){console.log(JSON.stringify({error:String(e)}));process.exit(0);}
+function fire(el,type,ev){(el.handlers[type]||[]).forEach(fn=>fn(ev));}
+const down=x=>({pointerId:1,clientX:x,target:{closest(){return null}}});
+fire(els.cdc,'pointerdown',down(280));
+fire(els.cdc,'pointermove',{pointerId:1,clientX:120});
+fire(els.cdc,'pointerup',{pointerId:1,clientX:120});
+const afterDrag={left:els.cdt.style.left,dots:els.cdd.children.map(c=>c.className),prev:els.cdp.className,next:els.cdnext.className};
+const clickEv={target:card,stopPropagation(){},preventDefault(){}};
+(docHandlers.click||[]).forEach(fn=>fn(clickEv));
+const openedAfterDrag=opened.slice();
+fire(els.cdc,'pointerdown',down(100));
+fire(els.cdc,'pointerup',{pointerId:1,clientX:100});
+(docHandlers.click||[]).forEach(fn=>fn(clickEv));
+fire(els.cdp,'click',{});
+console.log(JSON.stringify({error:null,afterDrag,openedAfterDrag,opened,afterPrev:els.cdt.style.left}));
+"""
+
+    def test_swipe_moves_track_and_tap_opens_link(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        carousel = T.build("cards", {"layout": "carousel", "items": [
+            {"title": "One", "image": T.TINY_IMAGE}, {"title": "Two", "image": T.TINY_IMAGE},
+            {"title": "Three", "image": T.TINY_IMAGE}, {"title": "Four", "image": T.TINY_IMAGE}]},
+            "Swipe through the four items.")
+        self.assertTrue(carousel["ok"], carousel)
+        js = carousel["html"].split("<script>", 1)[1].rsplit("</script>", 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "widget.js"
+            harness = Path(tmp) / "harness.js"
+            script.write_text(js)
+            harness.write_text(self.HARNESS)
+            proc = subprocess.run([node, str(harness), str(script)], capture_output=True, text=True, timeout=20)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        result = json.loads(proc.stdout.strip().splitlines()[-1])
+        self.assertIsNone(result.get("error"))
+        self.assertEqual(result["afterDrag"]["left"], "-242px")
+        self.assertEqual(result["afterDrag"]["dots"], ["", "on", "", ""])
+        self.assertEqual(result["afterDrag"]["prev"], "cdnb")
+        self.assertEqual(result["afterDrag"]["next"], "cdnb")
+        self.assertEqual(result["openedAfterDrag"], [], "the click after a drag must not open a card link")
+        self.assertEqual(result["opened"], ["https://x/card"])
+        self.assertEqual(result["afterPrev"], "0px")
     def test_choice_answer_mode(self):
         out = built("choice", {"question": "Which?", "options": [{"label": "A"}, {"label": "B", "id": "bee"}],
                                "recommended": "bee"})
@@ -859,7 +929,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(ctx.tools["relay_widget_template"].schema["parameters"]["properties"]["name"]["enum"],
                          list(T.TEMPLATES))
         manifest = (PLUGIN_DIR / "plugin.yaml").read_text()
-        self.assertIn("version: 0.32.0", manifest)
+        self.assertIn("version: 0.33.0", manifest)
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())
