@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Печати</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  body {
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 10px 12px 9px;
+    font: 12px/1.2 system-ui, -apple-system, "SF Pro Text", sans-serif;
+    color: var(--relay-text, #fff);
+    -webkit-user-select: none; user-select: none;
+  }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
+    font-size: 10px; color: var(--relay-secondary, rgba(255,255,255,.65)); white-space: nowrap; overflow: hidden; }
+  #who { overflow: hidden; text-overflow: ellipsis; }
+  .mid { min-width: 0; }
+  #dist { font-size: 25px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
+  #name { font-size: 11.5px; line-height: 1.15; color: var(--relay-secondary, rgba(255,255,255,.85));
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 1px; }
+  .relay-m #name { -webkit-line-clamp: 1; white-space: nowrap; text-overflow: ellipsis; display: block; }
+  #next { font-size: 10px; color: var(--relay-secondary, rgba(255,255,255,.55)); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row { display: flex; gap: 6px; align-items: stretch; }
+  .btn { flex: 1 1 0; min-height: 44px; border: 0; border-radius: 12px; margin: 0; padding: 0 8px;
+    font: 600 12px/1 system-ui, -apple-system, "SF Pro Text", sans-serif; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+  #got { background: rgba(255,255,255,.16); color: var(--relay-text, #fff); }
+  #open { background: var(--relay-accent, #2f7cf6); color: #fff; }
+</style>
+<body>
+  <div class="head"><span id="who">—</span><span id="cnt"></span></div>
+  <div class="mid">
+    <div id="dist">—</div>
+    <div id="name">ищу ближайшую печать…</div>
+    <div id="next"></div>
+  </div>
+  <div class="row">
+    <button id="got" class="btn" data-relay-action="got" type="button">✓ Есть</button>
+    <button id="open" class="btn" data-relay-action="route" type="button">2ГИС</button>
+  </div>
+<script src="points.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  var LOG = "stamps.log.v1";
+  var distEl = document.getElementById("dist");
+  var nameEl = document.getElementById("name");
+  var nextEl = document.getElementById("next");
+  var whoEl = document.getElementById("who");
+  var cntEl = document.getElementById("cnt");
+  var gotBtn = document.getElementById("got");
+  var openBtn = document.getElementById("open");
+  var readySent = false;
+
+  function ready() { if (readySent) return; readySent = true; try { if (window.relay && relay.widget && relay.widget.ready) relay.widget.ready(); } catch (e) {} }
+  function log(s) { try { if (window.relay && relay.log) relay.log(s); } catch (e) {} }
+  try { window.__logs = JSON.parse(localStorage.getItem(LOG) || "[]"); } catch (e) { window.__logs = []; }
+  function addLog(s) { window.__logs.push(s); if (window.__logs.length > 30) window.__logs.shift(); try { localStorage.setItem(LOG, JSON.stringify(window.__logs)); } catch (e) {} log(s); }
+
+  var current = null; // nearest point shown
+  var geo = null;
+
+  function paint(g) {
+    geo = g;
+    var c = stampGot.count();
+    cntEl.textContent = c ? c + "/99" : "";
+    if (!g) {
+      var saved = stampGeo.get();
+      if (!saved) {
+        distEl.textContent = "—";
+        nameEl.textContent = "нет гео";
+        nextEl.textContent = "открой приложение";
+        whoEl.textContent = "Печати";
+        gotBtn.disabled = true; openBtn.disabled = true;
+        return;
+      }
+      g = saved;
+    }
+    var list = stampNearest(g.lat, g.lng, { n: 2, skipGot: true });
+    if (!list.length) {
+      distEl.textContent = "все 99 ✓";
+      nameEl.textContent = "все печати собраны";
+      whoEl.textContent = "Печати";
+      gotBtn.disabled = true; openBtn.disabled = true;
+      current = null;
+      return;
+    }
+    current = list[0];
+    var noun = list[0].name.replace(/^\d+\.\s*(?:\d+\.\d+\s*)?/, "").replace(/^(Минск|Гомель|Гродно|Брест)\s+([\d.\s]*)(?=\S)/, function (m, c, n) { return n.trim() ? c + " " : ""; });
+    distEl.textContent = stampFmt(current.dist);
+    nameEl.textContent = noun;
+    nextEl.textContent = list[1] ? "следующая — " + stampFmt(list[1].dist) : "";
+    whoEl.textContent = (g.src === "gps" ? "📍 " : "≈ ") + "Печати";
+    gotBtn.disabled = false; openBtn.disabled = false;
+    gotBtn.textContent = "✓ Есть";
+  }
+
+  // Geolocation: available in the app page (not in the tile WebView); falls back to the last saved
+  // GPS/IP position from the app page (stamps.geo.v1) — never to a Mac-side guess.
+  function locate() {
+    if (!window.navigator || !navigator.geolocation) {
+      addLog("geo: no navigator.geolocation");
+      paint(null);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var g = stampGeo.set(pos.coords.latitude, pos.coords.longitude, "gps");
+      addLog("geo=gps " + g.lat.toFixed(5) + "," + g.lng.toFixed(5));
+      paint(g);
+    }, function (err) {
+      addLog("geo: error " + (err && err.code) + " " + (err && err.message || "") + " cached=" + (stampGeo.get() ? "yes" : "no"));
+      paint(null);
+    }, { enableHighAccuracy: true, maximumAge: 20000, timeout: 12000 });
+  }
+
+  gotBtn.addEventListener("click", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    if (!current) return;
+    var on = stampGot.toggle(current.id);
+    addLog("got " + current.id + " -> " + on);
+    paint(geo);
+  });
+  openBtn.addEventListener("click", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    if (!current) return;
+    var url = stampRoute(current);
+    addLog("route " + current.id + " " + url);
+    try {
+      if (window.relay && relay.widget && relay.widget.open) relay.widget.open("/#go=" + current.id);
+    } catch (x) {}
+    try { window.open(url, "_blank"); } catch (x) {}
+  });
+
+  paint(null);
+  ready();
+  locate();
+  if (window.relay && relay.widget && relay.widget.onRefresh) relay.widget.onRefresh(function () { locate(); });
+})();
+</script>
+</body>
+</html>

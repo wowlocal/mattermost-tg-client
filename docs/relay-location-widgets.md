@@ -136,6 +136,14 @@ null` only when the person asks to start over.
 **LOC-F9.** In chat «где ближайшая?» → the bot calls `client_location` → the answer names the nearest point and
 distance → still true: the coordinates are not repeated or stored.
 
+**LOC-F10 (Apps).** A Relay App written for the web (`navigator.geolocation.getCurrentPosition`, unchanged: the copy
+of a live agent's «Печати» app, 99 points, `tools/relay_qa/fixtures/location/stamps`) is opened → the OS prompt the
+first time (no Relay prompt) → the page shows its position and the nearest point → still true: a page nobody sees
+(a snapshot, a Hub card's run) never prompts and gets `denied` (code 1) at once when not allowed.
+
+**LOC-F11 (Apps).** The app's «Обновить гео» → an answer within seconds (a fix, or the error callback with code 1, 2
+or 3) → still true: nothing hangs (rc-3: no prompt, no error, nothing).
+
 ## Tests
 
 - Go (`mbp-test go`): `TestHomeListRowsValidation`, `TestHomeListRowOps`, `TestHomeListCounterOps`,
@@ -144,3 +152,42 @@ distance → still true: the coordinates are not repeated or stored.
   marks, post/update/list against the fake plugin, geocode with a fake Nominatim: rate limit, cache, not found;
   `client_location`'s command), and the suites whose version and tool lists moved.
 - Device: the flows above as `tools/relay_qa/scenarios/location/` on the iOS lane, then Android.
+
+## Location in Relay Apps (the enabler the owner's app needed first)
+
+WebKit gives a `relayapp://` page no working `navigator.geolocation` (rc-3, on the owner's iPhone: «Обновить гео» did
+nothing). Relay now answers it natively:
+
+- `POST /__relay/location {enableHighAccuracy, maximumAge (ms), timeout (ms)}` → `{ok, latitude, longitude, accuracy,
+  altitude, altitudeAccuracy, heading, speed, timestamp}` or `{ok: false, code: 1|2|3, error: denied|unavailable|
+  timeout, message}` (iOS `RelayAppLocation` over CoreLocation when-in-use; Android `AppLocation` over LocationManager
+  with the runtime permission).
+- The bridge script: `relay.location({accuracy: 'high', maxAge, timeout})` → `{lat, lon, accuracy, at}` (a
+  `RelayLocationError` with `code` denied/unavailable/timeout), `relay.location.watch(fn, {interval, onError})` /
+  `relay.location.clear(id)`, and `navigator.geolocation` (`getCurrentPosition`, `watchPosition` (polls every
+  `interval`, default 15 s, while the page is visible), `clearWatch`) with GeolocationPositionError-shaped errors.
+- The OS prompt only for a page on screen; the wait for it ends after 90 s; a fix older than `maximumAge` is never
+  answered; every fix is also kept in the App Group for the Home Screen lists.
+- Not covered: chat widgets (Telegram's widget runtime, not a WebView) get no location on either platform.
+
+## As built (2026-12-21)
+
+| part | branch | commits |
+|---|---|---|
+| server plugin 0.25.0 | `relay/location` | `bee182fc2c` (+ review fixes) |
+| Hermes 0.35.0, skill 0.18.0 | `relay/location` | `15bec82249` (+ review fixes) |
+| iOS | `relay/location-app` | `6d117023f7` Apps location, `8286f91903` list bindings, `e6654cde6f` build fixes, `ee4886aac1` client_location, `3b058c6cd8` review fixes |
+| Android | `relay-location` | `d1e892b3f` Apps location, `0b5308689` list bindings (+ review fixes) |
+
+Platform limits met:
+
+- **iOS asks twice, both OS prompts:** the app's when-in-use prompt, then (once, while Relay is in front)
+  «Разрешить виджетам из приложения «Relay» использовать Вашу геопозицию?» for `NSWidgetWantsLocation`. A widget can
+  ask for neither: it shows «Нажмите, чтобы разрешить геопозицию» and the tap opens Relay, which asks.
+- **Refresh cadence:** an iOS widget gets a fix only when its timeline runs (we ask `.after(15 min)` for cards drawn by
+  distance; WidgetKit's daily budget decides) and whenever Relay comes to the front (a fresh fix at most every 2 min,
+  then a reload). Walking past a point does not redraw the widget at once. Android: Relay's foreground and the 30-min
+  widget job; a background job gets no new fix without background location, which Relay does not ask for.
+- **2GIS:** the row link `https://2gis.ru/directions/tab/pedestrian/points/%7C<lon>%2C<lat>` with `open: app` opens
+  2GIS when it claims the link, else the page in Relay's browser. A `dgis://` app link with that page as `fallback`
+  works on servers from 0.23 (widget-links) on.
