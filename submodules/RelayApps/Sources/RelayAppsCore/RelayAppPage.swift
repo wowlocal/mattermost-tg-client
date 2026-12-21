@@ -713,8 +713,11 @@ final class RelayAppPage: NSObject {
         const scheme = u.protocol.slice(0, -1).toLowerCase();
         if (['javascript', 'data', 'file', 'about', 'blob', 'vbscript', 'content', 'intent', 'ftp', 'ws', 'wss'].includes(scheme)) return { ok: false, error: 'invalid_url' };
         const open = opts && opts.open;
-        // An earlier marker on the URL goes (the site never sees one), then this call's.
-        let href = u.href.replace(/([#&])relay-open=[^&#]*$/, '');
+        // With open given, an earlier marker in the fragment goes (never the query's), then this call's; without, a
+        // marker the URL already has stays and says how it opens.
+        let href = u.href;
+        const h = href.indexOf('#');
+        if (h >= 0 && open) href = href.slice(0, h) + href.slice(h).replace(/([#&])relay-open=[^&#]*$/, '');
         if (open === 'external' || open === 'app') {
           const i = href.indexOf('#');
           href += (i < 0 ? '#' : (i === href.length - 1 ? '' : '&')) + 'relay-open=' + open;
