@@ -38,7 +38,7 @@ def overlap(a, b):
 def run(q):
     q.see(("All Chats", "Все чаты"), timeout=20)
     q.step("Open the person's own browser: Apps → Browser, the long page")
-    q.tap(("Apps", "Приложения"), exact=True)
+    q.tap(("Apps", "Приложения"))   # its label carries the new-apps count («Приложения, новых или обновлённых: 1»)
     q.tap_text(("Browser", "Браузер"), exact=True, timeout=8)
     time.sleep(1.5)
     q.tap_xy(HEADER[0], HEADER[1], "the browser's title (Telegram's WebActionBar opens the address field)")

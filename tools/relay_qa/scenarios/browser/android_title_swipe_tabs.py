@@ -19,7 +19,7 @@ MINIMIZE = (330, 79)
 
 
 def open_browser(q):
-    q.tap(("Приложения", "Apps"), exact=True)
+    q.tap(("Приложения", "Apps"))   # its label carries the new-apps count («Приложения, новых или обновлённых: 1»)
     q.tap(("Браузер", "Browser"), exact=True)
     q.see(("Назад", "Go back"), exact=True, ocr=False, timeout=10)
 
