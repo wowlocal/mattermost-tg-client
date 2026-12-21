@@ -364,6 +364,16 @@
       "size": "large",
       "person": "qa-rc3-full-android",
       "note": "rc-3 full-suite QA lane (Android), port 5690, AVD relay-api36; qa-rc3-full-android on mmdev (the UX re-check r2 uses it)"
+    },
+    "selftest-android": {
+      "udid": "emulator-5660",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36 (Pixel launcher)",
+      "size": "large",
+      "person": "qa-hw-android",
+      "net_port": 18090,
+      "note": "selftest 2026-12-21 lane (the owner's phone checks on emulators): the hw-android emulator (port 5660, AVD relay-api36), qa-hw-android signed in through the conditioner 127.0.0.1:18090 (q.net; the emulator reaches it by adb reverse: prepare with ports)"
     }
   },
   "matrix": {
