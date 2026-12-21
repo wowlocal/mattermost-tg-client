@@ -130,3 +130,48 @@ def run_cards(q):
         time.sleep(1.5)
         q.shot("carousel-next")
         q.check(second_in_front(), "the › button shows «%s»" % c2)
+
+
+OPEN_PROMPT = ("Open this link?", "Открыть эту ссылку?", "Open link", "Открыть ссылку", "Виджет хочет открыть")
+CANCEL = ("Cancel", "Отмена", "ОТМЕНА")
+
+
+def run_row_links(q):
+    """The real model's answer to «где брать печатки … дай ссылки на маршрут в 2ГИС» (fixtures/rc4-widgets/
+    stamps_list.json): one list card, every place a row with its route, grouped, paged with «Ещё N»."""
+    q.flow_begin("ROWS-1", "a long list of places: grouped rows, the first page, «Ещё N» shows the next page")
+    card = post(q, "stamps_list")
+    items = card["data"]["items"]
+    first = items[0]["title"][:18]
+    q.see(first, ocr="only", timeout=40)
+    time.sleep(2.5)
+    middle(q, first)
+    q.shot("stamps-list")
+    more = [e for e in q.find(("Ещё", "more"), ocr="only") if 120 < e.cy < q.screen_h - 150]
+    if not more:
+        more = [middle(q, ("Ещё 5", "Ещё", "more"))]
+    q.check(bool(more), "the card has «Ещё N»")
+    if more:
+        q.tap_xy(more[-1].cx, more[-1].cy, "«Ещё N»")
+        time.sleep(1.5)
+        q.shot("stamps-page-2")
+        q.check(not q.find(first, ocr="only"), "the next page replaced the first one inside the card")
+    q.flow_begin("ROWS-2", "a row opens its route: Relay asks «Open this link?» first")
+    rows = [e for e in q.find("›", exact=True, ocr="only") if 120 < e.cy < q.screen_h - 200] or \
+        [e for e in q.find("↗", exact=True, ocr="only") if 120 < e.cy < q.screen_h - 200]
+    title = None
+    for it in items:
+        hit = [e for e in q.find(it["title"][:14], ocr="only") if 120 < e.cy < q.screen_h - 200]
+        if hit:
+            title = hit[0]
+            break
+    q.check(title is not None, "a row of the page is on screen")
+    if title is not None:
+        q.tap_xy(title.cx, title.cy, "a place's row")
+        time.sleep(2.0)
+        asked = bool(q.find(OPEN_PROMPT, ocr="only"))
+        q.shot("stamps-row-tapped")
+        q.check(asked, "the row's tap asks «Open this link?» (the route)")
+        if asked:
+            q.tap_text(CANCEL, timeout=6)
+            time.sleep(1.0)

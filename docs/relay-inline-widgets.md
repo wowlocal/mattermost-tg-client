@@ -760,3 +760,35 @@ visually on the emulator instead.
 - **Design system.** The cards and calculator CSS use `--sec` for secondary text and `--sep` for a disabled arrow, not
   the theme hint colour (GENU-019: contrast in dark); `tests/test_genui.py` checks every template.
 
+
+## 11. Rows that open links, grouped and paged (rc-4, 2026-12-21)
+
+Owner, about the stamps thread with Vitalik (0.29.6): «меня смущает … что агент вывел все списком и не использовал
+возможности genui чтобы изобразить чуть более богато». He asked where to get stamps for the passport and then for 2GIS
+routes; the bot sent three markdown messages with 99, 49 and 9 numbered route links and one `list` card (5 rows,
+«Ещё 6»), posted twice.
+
+**Why it chose text** (the session in the default profile's state.db, read only): its own reasoning at the 2GIS turn was
+«A card? data-lookup → list max 8 items. Links in card values maybe not clickable. Text with markdown link…». So:
+1. `list` rows could not carry a link or an action: markdown was the only way to keep 99 routes clickable;
+2. a list drew at most 8 rows and turned the rest into a static «Ещё N» (the model had sent 11 rows and saw 5 + «Ещё 6»);
+3. the guide said nothing about records with links or places, so the model weighed only those two limits;
+4. the deferred-tool cost was small here (one `tool_search` + `tool_describe` before the first card).
+The card was posted twice because the model tried to change the posted list in place (`post_id`, refused `not_live`)
+and then posted the same card again.
+
+**What changed** (generic, no special case):
+- `list` rows: `link {url, open}` (the row opens it; the open modes of §9; › or ↗ at its end), `detail` (a second
+  small line: hours), `group` (section headers), `action {id, label}` (a small button; the tap comes back as
+  `row:<id>`, with the card-tap guidance); up to 60 rows, paged inside the card: a page fits the bubble and «Ещё N»
+  shows the next (no hidden rows); `compare` options and `cards` items take the same link/open and action.
+- The guide (Relay mechanics, regenerated from genui-principles 81ceac0, budget 2150 bytes): records with links or
+  places → one list, all rows, a link per row, groups, it pages itself; text only for 1-3 or when asked.
+- A card identical to one posted in the same place within 10 minutes is not posted again; `not_live` says the card is
+  already in the chat.
+
+**Checked**: the real model on relaybrowser, «где брать печатки пашпарта вандроўніка в Минске, дай ссылки на маршрут
+в 2ГИС» → one `list` with 59 rows, 59 route links (open: app), 8 groups and a one-line reply (369 s, mostly research);
+replayed into the lanes (`widgets/rc4-row-links`, `android/rc4-row-links`): grouped rows with ↗, «Ещё 52» pages inside
+the card, a row's tap asks «Open this link?» with the 2GIS route; iOS and Android, light and dark. GenUI eval subset
+(data-lookup, discover and their text neighbours, 10 cases): flow 10/10, widget hit 8/8, over-widget 0/2.
