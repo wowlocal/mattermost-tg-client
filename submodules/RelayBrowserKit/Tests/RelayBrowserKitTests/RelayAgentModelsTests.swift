@@ -66,6 +66,17 @@ struct RelayAgentModelsTests {
         #expect(RelayAgentModelTexts.toast(russian: false, label: "X", chat: true) == "Model in this chat: X")
     }
 
+    @Test func testChatUnavailableAndCopies() throws {
+        let object: [String: Any] = ["ok": true, "settings": [["id": "agent.model", "default": ["provider": "p", "model": "m"], "chat_available": false, "chat_unavailable": "no_session", "providers": []]]]
+        let s = try #require(RelayAgentModelSetting(answer: object))
+        #expect(s.chatUnavailable == "no_session")
+        #expect(!s.chatAvailable)
+        let moved = s.with(chatRoute: RelayAgentModelRoute(provider: "p", model: "x"))
+        #expect(moved.chatRoute?.model == "x")
+        #expect(moved.chatUnavailable == "no_session")
+        #expect(moved.with(defaultRoute: nil).defaultRoute == nil)
+    }
+
     @Test func testRejectsOtherAnswers() {
         #expect(RelayAgentModelSetting(answer: ["ok": true, "settings": [["id": "agent.voice"]]]) == nil)
         #expect(RelayAgentModelSetting(answer: ["ok": false, "error": "forbidden"]) == nil)

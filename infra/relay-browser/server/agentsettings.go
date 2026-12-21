@@ -40,9 +40,10 @@ const (
 )
 
 func init() {
-	// get reads the providers' model lists (a cache, and one live /models when it is cold); set resolves the model
-	// as /model does and may write config.yaml.
-	callTimeouts[kindAgentSettings] = [2]time.Duration{25 * time.Second, 45 * time.Second}
+	// get reads the providers' model lists (a cache, and live /models when it is cold); set resolves the model as
+	// /model does (a models.dev fetch on a cold cache) and may write config.yaml. The worker refuses a set it could not
+	// finish within the call's remaining time, so a timeout here never hides a change.
+	callTimeouts[kindAgentSettings] = [2]time.Duration{45 * time.Second, 60 * time.Second}
 	pluginFeatures = append(pluginFeatures, featureAgentSettings)
 }
 

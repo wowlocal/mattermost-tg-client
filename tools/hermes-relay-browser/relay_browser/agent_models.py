@@ -96,8 +96,9 @@ class Hermes:
     def model_info(self, provider: str, model: str, cfg: dict):
         from agent.models_dev import get_model_info
         info = get_model_info(provider, model, config=cfg)
-        if info is None and provider.startswith("custom:"):
-            info = get_model_info(provider[len("custom:"):], model, config=cfg)
+        if info is None:
+            other = provider[len("custom:"):] if provider.startswith("custom:") else "custom:" + provider
+            info = get_model_info(other, model, config=cfg)
         return info
 
     def resolve(self, cfg: dict, model: str, provider: str):
@@ -130,15 +131,38 @@ class Hermes:
         from hermes_cli.config import _CONFIG_LOCK, atomic_config_replace, read_user_config_raw
         with _CONFIG_LOCK:
             config = read_user_config_raw(path) or {}
-            if _plain(config.get("model")) != _plain(expected):
+            current = config.get("model")
+            if _plain(current) != _plain(expected):
                 return False
-            config["model"] = copy.deepcopy(block)
+            if isinstance(current, dict):
+                # In place, as persist_model_selection edits it: a YAML anchor on ``model:`` keeps its aliases.
+                current.clear()
+                current.update(copy.deepcopy(block))
+            else:
+                config["model"] = copy.deepcopy(block)
             atomic_config_replace(path, config)
         try:
             os.chmod(path, 0o600)
         except OSError:
             pass
         return True
+
+    def config_lock(self):
+        """Hermes's in-process config lock (an RLock: ``persist_model_selection`` takes it again inside)."""
+        from hermes_cli.config import _CONFIG_LOCK
+        return _CONFIG_LOCK
+
+    def authorized(self, runner, home: Path, channel: str, person: str, username: str):
+        """The gateway's own verdict for the person in this DM (allowlists, pairing, allow-all), or None when there
+        is no live gateway to ask."""
+        if runner is None or not hasattr(runner, "_is_user_authorized_for_source"):
+            return None
+        from gateway.config import Platform
+        from gateway.session import SessionSource
+        profile = None if (home / "profiles").is_dir() or home.parent.name != "profiles" else home.name
+        source = SessionSource(platform=Platform.MATTERMOST, chat_id=channel, chat_type="dm", user_id=person,
+                               user_name=username or None, profile=profile)
+        return bool(runner._is_user_authorized_for_source(source))
 
     def runner(self):
         from gateway.run import _gateway_runner_ref
@@ -175,7 +199,8 @@ class Hermes:
                 if error is not None:
                     raise Refused("model_resolution_failed", _clean(error, 400))
                 await runner._record_model_switch(result, ctx, source=source, one_turn=False, picker=True)
-                return {"previous": previous, "value": {"provider": result.target_provider, "model": result.new_model}}
+                return {"previous": previous, "value": {"provider": result.target_provider, "model": result.new_model},
+                        "warning": str(getattr(result, "warning_message", "") or "")}
 
     def chat_override(self, runner, key: str) -> dict | None:
         override = runner._session_model_override(key)
@@ -238,7 +263,8 @@ def _bare(slug: str) -> str:
 
 def _override_entry(cfg: dict, provider: str, model: str) -> dict:
     overrides = cfg.get("model_overrides") if isinstance(cfg.get("model_overrides"), dict) else {}
-    for key in (provider, _bare(provider)):
+    # The provider as Hermes lists it («cloudru») or routes it («custom:cloudru»): either key works.
+    for key in dict.fromkeys((provider, _bare(provider), "custom:" + _bare(provider))):
         section = overrides.get(key)
         if isinstance(section, dict):
             entry = section.get(model)
@@ -335,6 +361,19 @@ def catalog(cfg: dict, home: Path, refresh: bool = False) -> list[dict]:
     return out
 
 
+def _cached_catalog(home: Path, cfg: dict | None = None) -> list[dict]:
+    """The catalog as last read (no provider is asked): a set only needs the providers' names. Without one, the
+    profile's own ``providers:`` names stand in."""
+    with _lock:
+        hit = _catalogs.get(str(home))
+    if hit:
+        return hit[1]
+    providers = (cfg or {}).get("providers") if isinstance((cfg or {}).get("providers"), dict) else {}
+    return [{"id": slug, "name": _clean(entry.get("name") or slug, 60)} for slug, entry in providers.items()
+            if isinstance(entry, dict)] + [{"id": "custom:" + slug, "name": _clean(entry.get("name") or slug, 60)}
+                                            for slug, entry in providers.items() if isinstance(entry, dict)]
+
+
 def _provider_name(rows: list[dict], slug: str) -> str:
     return next((p["name"] for p in rows if p["id"] == slug), _bare(slug) or slug)
 
@@ -343,23 +382,43 @@ def _named(route: dict | None, rows: list[dict]) -> dict | None:
     return None if route is None else dict(route, provider_name=_provider_name(rows, route["provider"]))
 
 
+def _admits(runner, home: Path, channel: str, user_id: str, username: str) -> bool:
+    """Whether this profile's Hermes lets the person in: the gateway's own check (allowlists, pairing, allow-all) when a
+    gateway runs, else the env allowlists."""
+    try:
+        verdict = hermes.authorized(runner, home, channel, user_id, username)
+    except Exception as e:
+        logger.warning("relay_browser: agent settings: the gateway's authorization check failed (%s); env allowlists", e)
+        verdict = None
+    return verdict if verdict is not None else _allowlist_admits(user_id, username)
+
+
 def _allowlist_admits(user_id: str, username: str) -> bool:
     """Hermes's allowlists for Mattermost (``MATTERMOST_ALLOWED_USERS``, ``GATEWAY_ALLOWED_USERS``, allow-all)."""
     def truthy(name: str) -> bool:
         return hermes.secret(name).strip().lower() in ("1", "true", "yes", "on")
 
+    if truthy("MATTERMOST_ALLOW_ALL_USERS") or truthy("GATEWAY_ALLOW_ALL_USERS"):
+        return True
     lists = [hermes.secret("MATTERMOST_ALLOWED_USERS"), hermes.secret("GATEWAY_ALLOWED_USERS")]
     entries = {e.strip().lower().lstrip("@") for raw in lists for e in raw.replace(";", ",").replace(" ", ",").split(",") if e.strip()}
     if not entries:
-        return truthy("MATTERMOST_ALLOW_ALL_USERS") or truthy("GATEWAY_ALLOW_ALL_USERS")
+        return False
     return "*" in entries or user_id.lower() in entries or (bool(username) and username.lower() in entries)
 
 
-def _chat_session(runner, channel: str, root: str, person: str):
+def _namespace(home: Path) -> str:
+    """This profile's session-key prefix (``agent:main`` for the root home, ``agent:<name>`` for a profile)."""
+    return "agent:" + (home.name if home.parent.name == "profiles" else "main")
+
+
+def _chat_session(runner, channel: str, root: str, person: str, home: Path | None = None):
     """The person's session in this DM (its topic ``root``, or the DM itself), newest first; None when none yet."""
     if runner is None or not channel:
         return None
     for entry in hermes.sessions(runner):
+        if home is not None and not str(getattr(entry, "session_key", "")).startswith(_namespace(home) + ":"):
+            continue
         origin = getattr(entry, "origin", None)
         platform = getattr(getattr(origin, "platform", None), "value", getattr(origin, "platform", None))
         if origin is None or str(platform) != "mattermost" or getattr(origin, "chat_id", None) != channel:
@@ -375,7 +434,8 @@ def _chat_session(runner, channel: str, root: str, person: str):
 # MARK: the setting
 
 
-def describe(cfg: dict, home: Path, *, runner=None, session_key: str = "", refresh: bool = False) -> dict:
+def describe(cfg: dict, home: Path, *, runner=None, session_key: str = "", refresh: bool = False,
+             chat_asked: bool = False) -> dict:
     rows = catalog(cfg, home, refresh)
     default = _default_route(cfg)
     chat = hermes.chat_override(runner, session_key) if runner is not None and session_key else None
@@ -384,6 +444,9 @@ def describe(cfg: dict, home: Path, *, runner=None, session_key: str = "", refre
                "default": _named(default, rows), "chat": _named(chat, rows), "chat_available": bool(session_key),
                "value": _named(chat or default, rows), "providers": rows,
                "applies": "next_message"}
+    if chat_asked and not session_key:
+        # Opened from a topic the agent has not seen yet: «Для этого чата» once the person writes there.
+        setting["chat_unavailable"] = "no_session"
     running = hermes.running_model(runner, session_key) if runner is not None and session_key else ""
     if running:
         setting["running"] = running
@@ -411,19 +474,63 @@ def _backup(path: Path) -> Path | None:
     return target
 
 
-def set_default(cfg: dict, home: Path, model: str, provider: str, undo_id: str = "") -> dict:
+UNDO_FILE = "undo.json"
+INLINE_SECRET_KEYS = ("api_key", "apiKey")
+
+
+def _undo_file(home: Path) -> Path:
+    return home / "backups" / "relay-agent-model" / UNDO_FILE
+
+
+def _load_undo(home: Path) -> dict:
+    try:
+        data = json.loads(_undo_file(home).read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_undo(home: Path, records: dict) -> None:
+    """The undo records beside the backups (0600; ``model:`` blocks only, which hold no secret: see set_default)."""
+    target = _undo_file(home)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps(dict(list(records.items())[-UNDO_KEEP:]), ensure_ascii=False))
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, target)
+
+
+def _take_undo(home: Path, undo_id: str) -> dict | None:
+    with _lock:
+        record = _undo.pop(undo_id, None)
+        stored = _load_undo(home)
+        if undo_id in stored:
+            record = record or stored[undo_id]
+            stored.pop(undo_id, None)
+            try:
+                _save_undo(home, stored)
+            except OSError:
+                pass
+    return record
+
+
+def _left(deadline: float | None) -> float:
+    return float("inf") if deadline is None else deadline - time.monotonic()
+
+
+def set_default(cfg: dict, home: Path, model: str, provider: str, undo_id: str = "", deadline: float | None = None) -> dict:
     """«Для всех чатов»: config.yaml's ``model:`` (Hermes's resolution and writer), backed up first."""
     path = home / "config.yaml"
-    rows = catalog(cfg, home)
+    rows = _cached_catalog(home, cfg)
     previous = _default_route(cfg)
     if undo_id:
-        with _lock:
-            record = _undo.pop(undo_id, None)
-        if record is not None and record["home"] == str(home):
-            before = _plain(hermes.read_raw(path).get("model"))
-            _backup(path)
-            if hermes.write_model_block(path, record["written"], record["previous_block"]):
-                _drop_catalog(home)
+        record = _take_undo(home, undo_id)
+        if record is not None and record.get("home") == str(home):
+            with hermes.config_lock():
+                before = _plain(hermes.read_raw(path).get("model"))
+                _backup(path)
+                wrote = hermes.write_model_block(path, record["written"], record["previous_block"])
+            if wrote:
                 restored = _default_route({"model": record["previous_block"]})
                 return {"ok": True, "setting": SETTING, "scope": "default", "value": _named(restored, rows),
                         "previous": _named(_default_route({"model": before}), rows), "restored": True}
@@ -433,19 +540,34 @@ def set_default(cfg: dict, home: Path, model: str, provider: str, undo_id: str =
     if previous == {"provider": provider or previous["provider"], "model": model}:
         return {"ok": True, "setting": SETTING, "scope": "default", "unchanged": True,
                 "value": _named(previous, rows), "previous": _named(previous, rows)}
+    block = hermes.read_raw(path).get("model")
+    if isinstance(block, dict) and any(block.get(k) for k in INLINE_SECRET_KEYS):
+        # A key written into ``model:`` itself would be dropped by Hermes's writer on a provider change: never lose it.
+        raise Refused("inline_key", "the agent's config.yaml has its API key inside model: (move it to the provider's "
+                                    "key_env or .env first); nothing changed")
     result, error = hermes.resolve(cfg, model, provider)
     if error is not None:
         raise Refused("model_resolution_failed", _clean(error, 400))
-    before = copy.deepcopy(_plain(hermes.read_raw(path).get("model")))
-    backup = _backup(path)
-    hermes.persist(result, path)
-    written = _plain(hermes.read_raw(path).get("model"))
-    _drop_catalog(home)
+    if _left(deadline) < 3.0:
+        raise Refused("timeout", "the model check took too long; nothing changed, try again")
+    with hermes.config_lock():
+        # One section: another /model --global or pick can't land between the read, the write and the read back.
+        before = copy.deepcopy(_plain(hermes.read_raw(path).get("model")))
+        backup = _backup(path)
+        hermes.persist(result, path)
+        written = _plain(hermes.read_raw(path).get("model"))
     new_id = uuid.uuid4().hex
+    record = {"home": str(home), "written": written, "previous_block": before, "at": time.time()}
     with _lock:
-        _undo[new_id] = {"home": str(home), "written": written, "previous_block": before, "at": time.time()}
+        _undo[new_id] = record
         while len(_undo) > UNDO_KEEP:
             _undo.pop(next(iter(_undo)))
+        try:
+            stored = _load_undo(home)
+            stored[new_id] = record
+            _save_undo(home, stored)
+        except OSError as e:
+            logger.warning("relay_browser: agent model undo record not stored: %s", e)
     value = {"provider": str(result.target_provider or provider), "model": str(result.new_model or model)}
     out = {"ok": True, "setting": SETTING, "scope": "default", "value": _named(value, rows),
            "previous": _named(previous, rows), "undo_id": new_id, "applies": "next_message"}
@@ -457,24 +579,24 @@ def set_default(cfg: dict, home: Path, model: str, provider: str, undo_id: str =
     return out
 
 
-def set_chat(cfg: dict, home: Path, runner, entry, model: str | None, provider: str) -> dict:
+def set_chat(cfg: dict, home: Path, runner, entry, model: str | None, provider: str, deadline: float | None = None) -> dict:
     """«Для этого чата»: the chat session's ``/model`` override (``model`` None clears it)."""
-    rows = catalog(cfg, home)
+    rows = _cached_catalog(home, cfg)
     if runner is None or entry is None:
         raise Refused("no_chat", "this chat has no conversation with the agent yet: write to it first, or change it for all chats")
     if model is not None and not model:
         raise Refused("bad_value", "value.model is required (null clears this chat's own model)")
-    outcome = hermes.run_on_gateway(runner, lambda: hermes.chat_switch(runner, entry, home, model, provider),
-                                    SWITCH_TIMEOUT_S)
+    budget = min(SWITCH_TIMEOUT_S, _left(deadline) - 2.0)
+    if budget < 3.0:
+        raise Refused("timeout", "too little time left to switch; nothing changed, try again")
+    outcome = hermes.run_on_gateway(runner, lambda: hermes.chat_switch(runner, entry, home, model, provider), budget)
     default = _default_route(cfg)
-    return {"ok": True, "setting": SETTING, "scope": "chat", "value": _named(outcome.get("value"), rows),
-            "previous": _named(outcome.get("previous"), rows), "effective": _named(outcome.get("value") or default, rows),
-            "applies": "next_message"}
-
-
-def _drop_catalog(home: Path) -> None:
-    with _lock:
-        _catalogs.pop(str(home), None)
+    out = {"ok": True, "setting": SETTING, "scope": "chat", "value": _named(outcome.get("value"), rows),
+           "previous": _named(outcome.get("previous"), rows), "effective": _named(outcome.get("value") or default, rows),
+           "applies": "next_message"}
+    if outcome.get("warning"):
+        out["warning"] = _clean(outcome["warning"], 300)
+    return out
 
 
 # MARK: Relay's Settings (the app-call worker: kind agent_settings, server plugin 0.27.0)
@@ -488,18 +610,21 @@ def handle_call(bridge, call: dict) -> dict:
     person = str(call.get("user_id") or "")
     username = str((request.get("from") or {}).get("username") or "")
     channel = str(call.get("channel_id") or request.get("channel_id") or "")
+    # The plugin's deadline for this call (its answer after it is refused): keep a margin for posting the result.
+    deadline = time.monotonic() + max(0.0, (call.get("remaining_ms") or 25000) / 1000.0 - 2.0)
     try:
-        if not _allowlist_admits(person, username):
-            raise Refused("forbidden", "only a person this agent works for may change its settings")
-        home = getattr(bridge, "home", None) or hermes.home()
-        cfg = hermes.config()
+        home = Path(getattr(bridge, "home", None) or hermes.home())
         runner = hermes.runner()
+        if not _admits(runner, home, channel, person, username):
+            raise Refused("forbidden", "only a person this agent works for may change its settings")
+        cfg = hermes.config()
         root = str((args.get("chat") or {}).get("root_id") or "") if isinstance(args.get("chat"), dict) else ""
-        entry = _chat_session(runner, channel, root, person) if isinstance(args.get("chat"), dict) else None
+        chat_asked = isinstance(args.get("chat"), dict)
+        entry = _chat_session(runner, channel, root, person, home) if chat_asked else None
         key = getattr(entry, "session_key", "") if entry is not None else ""
         if op == "get":
-            return {"ok": True, "settings": [describe(cfg, Path(home), runner=runner, session_key=key,
-                                                      refresh=bool(args.get("refresh")))]}
+            return {"ok": True, "settings": [describe(cfg, home, runner=runner, session_key=key,
+                                                      refresh=bool(args.get("refresh")), chat_asked=chat_asked)]}
         if op == "set":
             if str(args.get("setting") or SETTING) != SETTING:
                 raise Refused("unknown_setting", f"this agent has one setting: {SETTING}")
@@ -512,11 +637,11 @@ def handle_call(bridge, call: dict) -> dict:
             if scope == "default":
                 if value is None and not args.get("undo_id"):
                     raise Refused("bad_value", "the default model cannot be cleared")
-                return set_default(cfg, Path(home), model or "", provider, str(args.get("undo_id") or ""))
+                return set_default(cfg, home, model or "", provider, str(args.get("undo_id") or ""), deadline)
             if scope == "chat":
                 if not isinstance(args.get("chat"), dict):
                     raise Refused("bad_args", "scope chat needs chat: {root_id}")
-                return set_chat(cfg, Path(home), runner, entry, model, provider)
+                return set_chat(cfg, home, runner, entry, model, provider, deadline)
             raise Refused("bad_args", "scope is default or chat")
         raise Refused("bad_args", f"unknown op {op!r} (get, set)")
     except Refused as e:
@@ -605,7 +730,7 @@ def relay_agent_model(args: dict, **_kw) -> str:
                 out.pop("providers", None)
             out["ok"] = True
             return _dumps(out)
-        if _session("HERMES_SESSION_CHAT_TYPE") not in ("dm", ""):
+        if _session("HERMES_SESSION_CHAT_TYPE") != "dm":
             raise Refused("forbidden", "the model is changed only in your direct chat with the person; tell them to "
                                        "ask there or use Relay › Настройки › Агент › Модель агента")
         if action == "reset":

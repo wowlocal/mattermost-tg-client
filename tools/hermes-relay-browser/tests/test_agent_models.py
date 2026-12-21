@@ -7,6 +7,7 @@ Run from tools/hermes-relay-browser without Hermes installed:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import sys
 import tempfile
@@ -27,7 +28,7 @@ ROOT = "r" * 26
 
 CODEX = {"slug": "openai-codex", "name": "ChatGPT or Codex Subscription", "is_current": True,
          "models": ["gpt-6.2-sol", "gpt-6-luna"], "total_models": 2}
-CLOUDRU = {"slug": "custom:cloudru", "name": "Cloud.ru", "is_current": False,
+CLOUDRU = {"slug": "cloudru", "name": "Cloud.ru", "is_current": False,
            "models": ["GigaChat/GigaChat-4-708B-A41", "GigaChat/GigaChat-4-37B-A3"], "total_models": 2}
 
 
@@ -73,8 +74,10 @@ class FakeHermes(agent_models.Hermes):
         self.secrets = {"MATTERMOST_ALLOWED_USERS": PERSON}
         self.resolved = []
         self.chat_calls = []
+        self.gateway_verdict = None  # no live gateway: the env allowlists decide
         (home / "config.yaml").write_text(json.dumps({"model": {"default": "gpt-6.2-sol", "provider": "openai-codex",
                                                                 "base_url": "https://chatgpt.com/backend-api/codex"},
+                                                      "providers": {"cloudru": {"name": "Cloud.ru", "base_url": "https://llm.example/v1"}},
                                                       "model_overrides": {"custom:cloudru": {
                                                           "GigaChat/GigaChat-4-708B-A41": {"context_window": 1000000,
                                                                                            "supports_tools": True,
@@ -122,6 +125,12 @@ class FakeHermes(agent_models.Hermes):
 
     def runner(self):
         return self._runner
+
+    def config_lock(self):
+        return contextlib.nullcontext()
+
+    def authorized(self, runner, home, channel, person, username):
+        return self.gateway_verdict
 
     async def chat_switch(self, runner, entry, home, model, provider):
         self.chat_calls.append((entry.session_key, model, provider))
@@ -188,7 +197,7 @@ class AgentModelsTests(unittest.TestCase):
         self.assertEqual(setting["default"], {"provider": "openai-codex", "model": "gpt-6.2-sol",
                                               "provider_name": "ChatGPT or Codex Subscription"})
         self.assertIsNone(setting["chat"])
-        self.assertEqual([p["id"] for p in setting["providers"]], ["openai-codex", "custom:cloudru"])
+        self.assertEqual([p["id"] for p in setting["providers"]], ["openai-codex", "cloudru"])
         giga = setting["providers"][1]["models"]
         self.assertEqual(giga[0], {"id": "GigaChat/GigaChat-4-708B-A41", "context": 1000000, "tools": True, "price": "free"})
         self.assertEqual(giga[1], {"id": "GigaChat/GigaChat-4-37B-A3", "title": "GigaChat 4 37B", "context": 262144,
@@ -200,8 +209,11 @@ class AgentModelsTests(unittest.TestCase):
         out = self.handle("get", {"chat": {"root_id": "x" * 26}})
         self.assertEqual(out["settings"][0]["scopes"], ["default"])
         self.assertFalse(out["settings"][0]["chat_available"])
-        # No chat asked (Settings): default only too.
-        self.assertEqual(self.handle("get")["settings"][0]["scopes"], ["default"])
+        self.assertEqual(out["settings"][0]["chat_unavailable"], "no_session")
+        # No chat asked (Settings): default only too, and nothing to explain.
+        got = self.handle("get")["settings"][0]
+        self.assertEqual(got["scopes"], ["default"])
+        self.assertNotIn("chat_unavailable", got)
 
     def test_catalog_is_cached_and_refresh_reads_again(self):
         with mock.patch.object(self.fake, "providers", wraps=self.fake.providers) as providers:
@@ -222,20 +234,30 @@ class AgentModelsTests(unittest.TestCase):
         self.assertEqual(self.handle("get")["error"], "forbidden")
         self.fake.secrets = {"GATEWAY_ALLOW_ALL_USERS": "true"}
         self.assertTrue(self.handle("get")["ok"])
+        # Allow-all wins over a list that does not name the person, as in Hermes.
+        self.fake.secrets = {"MATTERMOST_ALLOW_ALL_USERS": "1", "MATTERMOST_ALLOWED_USERS": "someone"}
+        self.assertTrue(self.handle("get")["ok"])
+        # With a live gateway its verdict decides (pairing included), either way.
+        self.fake.secrets = {}
+        self.fake.gateway_verdict = True
+        self.assertTrue(self.handle("get")["ok"])
+        self.fake.secrets = {"MATTERMOST_ALLOWED_USERS": PERSON}
+        self.fake.gateway_verdict = False
+        self.assertEqual(self.handle("get")["error"], "forbidden")
 
     # set: for all chats
 
     def test_set_default_writes_config_through_hermes_with_a_backup_and_undo_restores_exactly(self):
         before = (self.home / "config.yaml").read_text()
         out = self.handle("set", {"setting": "agent.model", "scope": "default",
-                                  "value": {"provider": "custom:cloudru", "model": "GigaChat/GigaChat-4-708B-A41"}})
+                                  "value": {"provider": "cloudru", "model": "GigaChat/GigaChat-4-708B-A41"}})
         self.assertTrue(out["ok"], out)
-        self.assertEqual(out["value"], {"provider": "custom:cloudru", "model": "GigaChat/GigaChat-4-708B-A41",
+        self.assertEqual(out["value"], {"provider": "cloudru", "model": "GigaChat/GigaChat-4-708B-A41",
                                         "provider_name": "Cloud.ru"})
         self.assertEqual(out["previous"]["model"], "gpt-6.2-sol")
-        self.assertEqual(self.fake.resolved, [("GigaChat/GigaChat-4-708B-A41", "custom:cloudru")])
+        self.assertEqual(self.fake.resolved, [("GigaChat/GigaChat-4-708B-A41", "cloudru")])
         cfg = json.loads((self.home / "config.yaml").read_text())
-        self.assertEqual(cfg["model"], {"default": "GigaChat/GigaChat-4-708B-A41", "provider": "custom:cloudru"})
+        self.assertEqual(cfg["model"], {"default": "GigaChat/GigaChat-4-708B-A41", "provider": "cloudru"})
         self.assertEqual(cfg["other"], {"kept": True})
         backups = list((self.home / "backups" / "relay-agent-model").glob("config.yaml.*"))
         self.assertEqual(len(backups), 1)
@@ -248,8 +270,45 @@ class AgentModelsTests(unittest.TestCase):
         self.assertEqual(json.loads((self.home / "config.yaml").read_text()), json.loads(before))
         self.assertEqual(len(self.fake.resolved), 1)  # no second resolution
 
+    def test_undo_survives_a_reload_of_the_plugin(self):
+        before = (self.home / "config.yaml").read_text()
+        out = self.handle("set", {"scope": "default", "value": {"provider": "cloudru", "model": "GigaChat/GigaChat-4-708B-A41"}})
+        agent_models._undo.clear()  # a plugin reload or a gateway restart: only the record on disk is left
+        record = json.loads((self.home / "backups" / "relay-agent-model" / "undo.json").read_text())
+        self.assertIn(out["undo_id"], record)
+        self.assertEqual(oct((self.home / "backups" / "relay-agent-model" / "undo.json").stat().st_mode & 0o777), "0o600")
+        undo = self.handle("set", {"scope": "default", "undo_id": out["undo_id"], "value": out["previous"]})
+        self.assertTrue(undo.get("restored"), undo)
+        self.assertEqual(json.loads((self.home / "config.yaml").read_text()), json.loads(before))
+        # Used once.
+        self.assertNotIn(out["undo_id"], json.loads((self.home / "backups" / "relay-agent-model" / "undo.json").read_text()))
+
+    def test_an_inline_key_in_model_is_never_dropped(self):
+        cfg = json.loads((self.home / "config.yaml").read_text())
+        cfg["model"]["api_key"] = "sk-inline"
+        (self.home / "config.yaml").write_text(json.dumps(cfg))
+        out = self.handle("set", {"scope": "default", "value": {"provider": "cloudru", "model": "GigaChat/GigaChat-4-708B-A41"}})
+        self.assertEqual(out["error"], "inline_key")
+        self.assertEqual(json.loads((self.home / "config.yaml").read_text())["model"]["api_key"], "sk-inline")
+        self.assertNotIn("sk-inline", json.dumps(out))
+
+    def test_too_little_time_left_changes_nothing(self):
+        call = _call("set", {"scope": "chat", "chat": {"root_id": ROOT}, "value": {"provider": "cloudru", "model": "m"}})
+        call["remaining_ms"] = 3000
+        out = agent_models.handle_call(self.bridge, call)
+        self.assertEqual(out["error"], "timeout")
+        self.assertEqual(self.runner.overrides, {})
+        call = _call("set", {"scope": "default", "value": {"provider": "cloudru", "model": "m"}})
+        call["remaining_ms"] = 3000
+        self.assertEqual(agent_models.handle_call(self.bridge, call)["error"], "timeout")
+        self.assertFalse((self.home / "backups").exists())
+
+    def test_another_profiles_session_in_the_dm_is_not_this_ones(self):
+        self.runner.sessions = [_entry("agent:other:mattermost:dm:" + DM + ":" + ROOT, thread=ROOT)]
+        self.assertEqual(self.handle("get", {"chat": {"root_id": ROOT}})["settings"][0]["scopes"], ["default"])
+
     def test_undo_after_another_change_is_a_normal_pick(self):
-        out = self.handle("set", {"scope": "default", "value": {"provider": "custom:cloudru", "model": "GigaChat/GigaChat-4-708B-A41"}})
+        out = self.handle("set", {"scope": "default", "value": {"provider": "cloudru", "model": "GigaChat/GigaChat-4-708B-A41"}})
         cfg = json.loads((self.home / "config.yaml").read_text())
         cfg["model"]["default"] = "GigaChat/GigaChat-4-37B-A3"  # a hand edit or another pick since
         (self.home / "config.yaml").write_text(json.dumps(cfg))
@@ -260,7 +319,7 @@ class AgentModelsTests(unittest.TestCase):
         self.assertEqual(self.fake.resolved[-1], ("gpt-6.2-sol", "openai-codex"))
 
     def test_set_default_refusals(self):
-        bad = self.handle("set", {"scope": "default", "value": {"provider": "custom:cloudru", "model": "nope"}})
+        bad = self.handle("set", {"scope": "default", "value": {"provider": "cloudru", "model": "nope"}})
         self.assertEqual(bad["error"], "model_resolution_failed")
         self.assertIn("nope", bad["detail"])
         self.assertFalse((self.home / "backups").exists())  # nothing written, nothing backed up
@@ -275,10 +334,10 @@ class AgentModelsTests(unittest.TestCase):
     def test_set_chat_records_the_session_override_and_null_resets_it(self):
         key = "agent:main:mattermost:dm:" + DM + ":" + ROOT
         out = self.handle("set", {"scope": "chat", "chat": {"root_id": ROOT},
-                                  "value": {"provider": "custom:cloudru", "model": "GigaChat/GigaChat-4-708B-A41"}})
+                                  "value": {"provider": "cloudru", "model": "GigaChat/GigaChat-4-708B-A41"}})
         self.assertTrue(out["ok"], out)
         self.assertIsNone(out["previous"])
-        self.assertEqual(self.runner.overrides[key], {"provider": "custom:cloudru", "model": "GigaChat/GigaChat-4-708B-A41"})
+        self.assertEqual(self.runner.overrides[key], {"provider": "cloudru", "model": "GigaChat/GigaChat-4-708B-A41"})
         self.assertEqual(self.fake.chat_calls[-1][0], key)
         got = self.handle("get", {"chat": {"root_id": ROOT}})["settings"][0]
         self.assertEqual(got["chat"]["model"], "GigaChat/GigaChat-4-708B-A41")
@@ -327,16 +386,16 @@ class AgentModelsTests(unittest.TestCase):
         self.assertEqual(status["running_now"], "gpt-6.2-sol")
         self.assertNotIn("providers", status)
         listed = self._tool({"action": "list", "provider": "cloudru"})
-        self.assertEqual([p["provider"] for p in listed["providers"]], ["custom:cloudru"])
+        self.assertEqual([p["provider"] for p in listed["providers"]], ["cloudru"])
         self.assertEqual(listed["providers"][0]["models"][0], "GigaChat/GigaChat-4-708B-A41, 1M ctx, tools, free")
-        switched = self._tool({"action": "set", "provider": "custom:cloudru", "model": "GigaChat/GigaChat-4-708B-A41"})
+        switched = self._tool({"action": "set", "provider": "cloudru", "model": "GigaChat/GigaChat-4-708B-A41"})
         self.assertTrue(switched["ok"], switched)
         self.assertEqual(switched["scope"], "chat")
         self.assertIn("next reply", switched["guidance"])
         self.assertEqual(self._tool({"action": "status"})["this_chat"]["model"], "GigaChat/GigaChat-4-708B-A41")
         self.assertTrue(self._tool({"action": "reset"})["ok"])
         self.assertIsNone(self._tool({"action": "status"})["this_chat"])
-        everywhere = self._tool({"action": "set", "scope": "default", "provider": "custom:cloudru",
+        everywhere = self._tool({"action": "set", "scope": "default", "provider": "cloudru",
                                  "model": "GigaChat/GigaChat-4-37B-A3"})
         self.assertEqual(everywhere["scope"], "default")
         self.assertEqual(json.loads((self.home / "config.yaml").read_text())["model"]["default"], "GigaChat/GigaChat-4-37B-A3")
@@ -344,6 +403,8 @@ class AgentModelsTests(unittest.TestCase):
     def test_tool_refuses_outside_a_dm_and_outside_mattermost(self):
         out = self._tool({"action": "set", "model": "m", "provider": "p"}, chat_type="channel")
         self.assertEqual(out["error"], "forbidden")
+        # A turn without a chat type (cron, a subagent) never changes the model either.
+        self.assertEqual(self._tool({"action": "set", "model": "m", "provider": "p"}, chat_type="")["error"], "forbidden")
         self.assertTrue(self._tool({"action": "status"}, chat_type="channel")["ok"])  # reading is fine
         with mock.patch.object(agent_models, "_session", return_value=""):
             self.assertEqual(json.loads(agent_models.relay_agent_model({"action": "status"}))["error"], "unsupported")

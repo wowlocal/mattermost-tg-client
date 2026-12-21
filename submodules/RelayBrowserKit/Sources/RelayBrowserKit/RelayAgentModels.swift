@@ -162,13 +162,24 @@ public struct RelayAgentModelSetting: Equatable {
     public let providers: [RelayAgentModelProvider]
     /// The model the chat's live agent runs on right now (may differ until the next message).
     public let running: String?
+    /// Opened from a chat the agent has no conversation in yet (`no_session`): «Для этого чата» is shown disabled.
+    public let chatUnavailable: String?
 
-    public init(defaultRoute: RelayAgentModelRoute?, chatRoute: RelayAgentModelRoute?, chatAvailable: Bool, providers: [RelayAgentModelProvider], running: String? = nil) {
+    public init(defaultRoute: RelayAgentModelRoute?, chatRoute: RelayAgentModelRoute?, chatAvailable: Bool, providers: [RelayAgentModelProvider], running: String? = nil, chatUnavailable: String? = nil) {
         self.defaultRoute = defaultRoute
         self.chatRoute = chatRoute
         self.chatAvailable = chatAvailable
         self.providers = providers
         self.running = running
+        self.chatUnavailable = chatUnavailable
+    }
+
+    public func with(defaultRoute: RelayAgentModelRoute?) -> RelayAgentModelSetting {
+        return RelayAgentModelSetting(defaultRoute: defaultRoute, chatRoute: self.chatRoute, chatAvailable: self.chatAvailable, providers: self.providers, running: self.running, chatUnavailable: self.chatUnavailable)
+    }
+
+    public func with(chatRoute: RelayAgentModelRoute?) -> RelayAgentModelSetting {
+        return RelayAgentModelSetting(defaultRoute: self.defaultRoute, chatRoute: chatRoute, chatAvailable: self.chatAvailable, providers: self.providers, running: self.running, chatUnavailable: self.chatUnavailable)
     }
 
     /// From the `get` answer: `{ok, settings: [{id: "agent.model", ...}]}` (also accepts the setting itself).
@@ -182,6 +193,7 @@ public struct RelayAgentModelSetting: Equatable {
         self.chatAvailable = setting["chat_available"] as? Bool ?? false
         self.providers = (setting["providers"] as? [Any] ?? []).compactMap(RelayAgentModelProvider.init)
         self.running = (setting["running"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        self.chatUnavailable = (setting["chat_unavailable"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// The model this chat runs on: its own, else the default.
@@ -231,6 +243,9 @@ public enum RelayAgentModelTexts {
     public static func scopeChat(russian: Bool) -> String { russian ? "Для этого чата" : "This Chat" }
     public static func scopeChatSubtitle(russian: Bool) -> String { russian ? "Только в этой теме" : "Only in this topic" }
     public static func resetChat(russian: Bool) -> String { russian ? "Как по умолчанию" : "Use Default" }
+    public static func chatUnavailable(russian: Bool) -> String {
+        russian ? "Чтобы выбрать модель только для этого чата, сначала напишите агенту здесь." : "To pick a model for this chat only, write to the agent here first."
+    }
     public static func footer(russian: Bool) -> String {
         russian ? "Агент переключится на выбранную модель со следующего сообщения. Список — из провайдеров, настроенных у агента."
             : "The agent switches to the chosen model from your next message. The list comes from the providers set up for the agent."
@@ -249,6 +264,9 @@ public enum RelayAgentModelTexts {
         russian ? "Сервер ещё не умеет менять модель агента: нужен плагин Relay 0.27 или новее." : "The server cannot change the agent's model yet: it needs the Relay plugin 0.27 or later."
     }
     public static func failed(russian: Bool) -> String { russian ? "Не удалось сменить модель" : "Could not change the model" }
+    public static func pending(russian: Bool) -> String {
+        russian ? "Агент ещё не ответил: модель может смениться чуть позже." : "The agent has not answered yet: the model may still change in a moment."
+    }
     public static func toast(russian: Bool, label: String, chat: Bool) -> String {
         russian ? (chat ? "Модель в этом чате: \(label)" : "Модель агента: \(label)") : (chat ? "Model in this chat: \(label)" : "Agent model: \(label)")
     }

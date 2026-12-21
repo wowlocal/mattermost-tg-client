@@ -24,6 +24,8 @@ enum RelayAgentSettingsClient {
         case unavailable
         case forbidden
         case oldServer
+        /// The agent had not answered when Relay stopped waiting: it may still apply (the page reads it again).
+        case pending
         case failed(String)
     }
 
@@ -47,6 +49,8 @@ enum RelayAgentSettingsClient {
         switch response.status {
         case 200:
             break
+        case 202:
+            return .failure(.pending)
         case 404:
             return .failure(.oldServer)
         case 403:
@@ -92,7 +96,7 @@ private final class RelayAgentModelArguments {
 
 private enum RelayAgentModelEntry: ItemListNodeEntry {
     case scopeHeader(String)
-    case scope(Int, String, String, Bool, RelayAgentModelSetting.Scope)
+    case scope(Int, String, String, Bool, Bool, RelayAgentModelSetting.Scope)  // index, title, subtitle, checked, enabled, scope
     case resetChat(String)
     case scopeInfo(String)
     case status(String)
@@ -117,7 +121,7 @@ private enum RelayAgentModelEntry: ItemListNodeEntry {
     var stableId: Int {
         switch self {
         case .scopeHeader: return 0
-        case let .scope(index, _, _, _, _): return 1 + index
+        case let .scope(index, _, _, _, _, _): return 1 + index
         case .resetChat: return 10
         case .scopeInfo: return 11
         case .status: return 20
@@ -136,8 +140,8 @@ private enum RelayAgentModelEntry: ItemListNodeEntry {
         switch (lhs, rhs) {
         case let (.scopeHeader(a), .scopeHeader(b)), let (.resetChat(a), .resetChat(b)), let (.scopeInfo(a), .scopeInfo(b)), let (.status(a), .status(b)):
             return a == b
-        case let (.scope(a1, a2, a3, a4, a5), .scope(b1, b2, b3, b4, b5)):
-            return a1 == b1 && a2 == b2 && a3 == b3 && a4 == b4 && a5 == b5
+        case let (.scope(a1, a2, a3, a4, a5, a6), .scope(b1, b2, b3, b4, b5, b6)):
+            return a1 == b1 && a2 == b2 && a3 == b3 && a4 == b4 && a5 == b5 && a6 == b6
         case let (.providerHeader(a1, a2), .providerHeader(b1, b2)), let (.providerInfo(a1, a2), .providerInfo(b1, b2)), let (.footer(a1, a2), .footer(b1, b2)):
             return a1 == b1 && a2 == b2
         case let (.model(a1, a2, a3, a4, a5, a6, a7), .model(b1, b2, b3, b4, b5, b6, b7)):
@@ -152,8 +156,8 @@ private enum RelayAgentModelEntry: ItemListNodeEntry {
         switch self {
         case let .scopeHeader(text), let .providerHeader(_, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
-        case let .scope(_, title, subtitle, checked, scope):
-            return ItemListCheckboxItem(presentationData: presentationData, title: title, subtitle: subtitle, style: .left, checked: checked, zeroSeparatorInsets: false, sectionId: self.section, action: {
+        case let .scope(_, title, subtitle, checked, enabled, scope):
+            return ItemListCheckboxItem(presentationData: presentationData, title: title, subtitle: subtitle, style: .left, checked: checked, enabled: enabled, zeroSeparatorInsets: false, sectionId: self.section, action: {
                 arguments.selectScope(scope)
             }, tag: RelayAgentModelTag.scope(scope.rawValue))
         case let .resetChat(title):
@@ -194,6 +198,8 @@ private func relayAgentModelEntries(state: RelayAgentModelState, russian: Bool, 
             text = RelayAgentModelTexts.forbidden(russian: russian)
         case .oldServer?:
             text = RelayAgentModelTexts.oldServer(russian: russian)
+        case .pending?:
+            text = RelayAgentModelTexts.loading(russian: russian)
         case let .failed(detail)?:
             text = RelayAgentModelTexts.failed(russian: russian) + ": " + detail
         case nil:
@@ -202,10 +208,13 @@ private func relayAgentModelEntries(state: RelayAgentModelState, russian: Bool, 
         entries.append(.status(text))
         return entries
     }
-    if setting.chatAvailable {
+    if setting.chatAvailable || setting.chatUnavailable != nil {
         entries.append(.scopeHeader(RelayAgentModelTexts.scopeHeader(russian: russian)))
-        entries.append(.scope(0, RelayAgentModelTexts.scopeDefault(russian: russian), RelayAgentModelTexts.scopeDefaultSubtitle(russian: russian), state.scope == .defaultScope, .defaultScope))
-        entries.append(.scope(1, RelayAgentModelTexts.scopeChat(russian: russian), RelayAgentModelTexts.scopeChatSubtitle(russian: russian), state.scope == .chat, .chat))
+        entries.append(.scope(0, RelayAgentModelTexts.scopeDefault(russian: russian), RelayAgentModelTexts.scopeDefaultSubtitle(russian: russian), state.scope == .defaultScope, true, .defaultScope))
+        entries.append(.scope(1, RelayAgentModelTexts.scopeChat(russian: russian), RelayAgentModelTexts.scopeChatSubtitle(russian: russian), state.scope == .chat, setting.chatAvailable, .chat))
+        if !setting.chatAvailable {
+            entries.append(.scopeInfo(RelayAgentModelTexts.chatUnavailable(russian: russian)))
+        }
         if state.scope == .chat, setting.chatRoute != nil {
             entries.append(.resetChat(RelayAgentModelTexts.resetChat(russian: russian)))
         }
@@ -289,8 +298,8 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
     /// One set: shown at once (the checkmark moves), applied by the agent, the toast offers Undo; a refusal puts the
     /// checkmark back and says why.
     func apply(scope: RelayAgentModelSetting.Scope, value: RelayAgentModelRoute?, undoId: String?, isUndo: Bool) {
-        let before = stateValue.with { $0.setting }
-        guard let before else {
+        let current = stateValue.with { $0 }
+        guard let before = current.setting, !current.applying else {
             return
         }
         updateState { state in
@@ -299,9 +308,9 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
             if let setting = state.setting {
                 switch scope {
                 case .defaultScope:
-                    state.setting = RelayAgentModelSetting(defaultRoute: value ?? setting.defaultRoute, chatRoute: setting.chatRoute, chatAvailable: setting.chatAvailable, providers: setting.providers, running: setting.running)
+                    state.setting = setting.with(defaultRoute: value ?? setting.defaultRoute)
                 case .chat:
-                    state.setting = RelayAgentModelSetting(defaultRoute: setting.defaultRoute, chatRoute: value, chatAvailable: setting.chatAvailable, providers: setting.providers, running: setting.running)
+                    state.setting = setting.with(chatRoute: value)
                 }
             }
             return state
@@ -354,6 +363,8 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
                     state.setting = before
                     return state
                 }
+                // What the agent has now decides (a slow answer may still have applied): read it again.
+                load(refresh: false)
                 let detail: String
                 switch error {
                 case .unavailable:
@@ -362,6 +373,8 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
                     detail = RelayAgentModelTexts.forbidden(russian: russian)
                 case .oldServer:
                     detail = RelayAgentModelTexts.oldServer(russian: russian)
+                case .pending:
+                    detail = RelayAgentModelTexts.pending(russian: russian)
                 case let .failed(text):
                     detail = RelayAgentModelTexts.failed(russian: russian) + ": " + text
                 }

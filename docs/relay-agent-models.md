@@ -95,7 +95,8 @@ Facts (checked 2026-12-21 against the docs and the live API):
 - The Hermes host reaches it through the owner's LiteLLM gateway `https://llm.my-max.ru/v1` (the Mac's own route to
   the API is blocked by its VPN): the Hermes provider is that gateway with an inference-only virtual key.
 
-Profile config (example; the key in the profile's `.env`):
+Profile config (the key in the profile's `.env` as `CLOUDRU_API_KEY`, or read from its file with `key_cmd`; models
+are listed by the gateway's `/v1/models` for that key; prices in `cost` are USD per 1M at 84.0954 ₽/USD):
 
 ```yaml
 providers:
@@ -103,9 +104,30 @@ providers:
     name: Cloud.ru
     base_url: https://llm.my-max.ru/v1
     transport: chat_completions
-    key_env: CLOUDRU_API_KEY
+    key_env: CLOUDRU_API_KEY            # or: key_cmd: /bin/cat /Users/michael/.relay-secrets/cloudru/relay-agents-gateway.key
     default_model: cloudru-key2/gigachat-4-708b-a41
 model_overrides:
-  custom:cloudru:
-    cloudru-key2/gigachat-4-708b-a41: {display_name: GigaChat 4 Max, context_window: 1000000, supports_tools: true, cost: {input: 0, output: 0}}
+  custom:cloudru:                       # also found as `cloudru`
+    cloudru-key2/gigachat-4-708b-a41: {display_name: GigaChat 4 708B, context_window: 1000000, supports_tools: true, cost: {input: 0, output: 0}}
+    cloudru-key2/gigachat-4-37b-a3: {display_name: GigaChat 4 37B, context_window: 262144, supports_tools: true, supports_reasoning: true, cost: {input: 0.535, output: 2.2}}
+    # … one line per alias the key lists (deployment.md of the gateway has the table)
 ```
+
+## Review and decisions
+
+Independent review (Opus, 2026-12-21) on the first commit; fixed in the second:
+
+- A slow set could apply after the plugin had already answered «timeout»: the call's deadline is 45 s (60 max), the
+  worker reads `remaining_ms`, refuses a set it cannot finish in time before writing anything, and the apps read the
+  setting again after any failure (a 202 after their waits is «may still apply», not a refusal).
+- The owner check is the gateway's own (`_is_user_authorized_for_source`: allowlists, pairing, allow-all); the env
+  allowlists only without a live gateway.
+- The default write holds Hermes's config lock across read → write → read back; Undo edits `model:` in place (anchors
+  and comments kept); undo records are kept on disk beside the backups (0600, `model:` blocks only); a `model:` with an
+  inline API key is never rewritten (`inline_key`).
+- «Для этого чата» returns Hermes's switch warning; the session lookup is this profile's; the tool changes the model
+  only in a DM (an empty chat type is refused); a topic the agent has not seen shows «Для этого чата» disabled with a
+  hint instead of silently switching to «По умолчанию»; one change at a time in the apps.
+
+Not changed: the per-chat pick does not run Hermes's selection guard (`_selection_guard_refusal` needs the session
+authority the messaging picks have); its warning is passed back instead.
