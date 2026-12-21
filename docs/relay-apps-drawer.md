@@ -110,7 +110,7 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
   sheet settles, the tiles on screen first (all of them, up to 10; else at most 4), interactive ones first; the page of a widget that is
   not interactive takes no touches (its tile stays the button and opens it as its picture did), and (b) a picture
   older than `RelayWidgetHost.pictureMaxAge` (120 s, the meta's `takenAt`) is stale as well, so the tiles past the
-  live cap and the launcher's peek render again. Regression: `apps/drawer-clock-matches-card`.
+  live cap and the launcher's peek render again. Regression: `apps/drawer-tiles-live`.
 - Widgets: pictures (web ones live once the sheet settles: "Interactive widgets" and "Time moves" above), each at the size the tab places it (S, M or L) with the tab's geometry. All the widgets are
   packed once, on their own, in layout order, with the tab's packer and metrics (`RelayAppsGridPacker` + `RelayAppsGridMetrics.frames` + the tab's centring, tile-geometry.json): the tab's
   sizes and corner radii, no holes where the tab has icons (x may differ from the tab's). The packing's bands (runs
