@@ -300,8 +300,8 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
     // MARK: Content
 
     /// The store changed (data, a removal, a mute, a bot's update): the shown tiles take their widgets' new state in
-    /// place; a tile whose widget went (removed, muted, expired) leaves; nothing new comes in and nothing moves until
-    /// the next appearance.
+    /// place; a tile whose widget went (removed, muted, expired) or whose verdict now hides it leaves (to "Hidden for
+    /// now"); nothing new comes in and nothing moves until the next appearance.
     private func storeChanged() {
         if self.menuUp {
             self.rebuildPending = true
@@ -313,8 +313,11 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
 
     private func refreshFromStore() {
         let now = Date()
+        // A verdict that now hides a shown tile (its bot's rule over new data) takes it off: hide is the bot's content.
+        let nowHidden = self.store.compose().hidden
+        let hiddenNow = Set(nowHidden.map(\.widget.id))
         let refresh: (RelayHubTile) -> RelayHubTile? = { [store] tile in
-            guard let widget = store.widget(tile.id), !widget.muted, !widget.isExpired(now: now) else {
+            guard let widget = store.widget(tile.id), !widget.muted, !widget.isExpired(now: now), !hiddenNow.contains(tile.id) else {
                 return nil
             }
             var tile = tile
@@ -324,7 +327,10 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         }
         self.composed.tiles = self.composed.tiles.compactMap(refresh)
         self.composed.more = self.composed.more.compactMap(refresh)
-        self.composed.hidden = self.composed.hidden.filter { self.store.widget($0.widget.id).map { !$0.muted } ?? false }
+        var hidden = self.composed.hidden.filter { self.store.widget($0.widget.id).map { !$0.muted } ?? false }
+        let listed = Set(hidden.map(\.widget.id))
+        hidden += nowHidden.filter { !listed.contains($0.widget.id) }
+        self.composed.hidden = hidden
     }
 
     /// The person acted (a menu item, Show Now, the switch): the panel composes again at once (the expected

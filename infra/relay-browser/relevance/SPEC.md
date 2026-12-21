@@ -228,12 +228,39 @@ top:
 3. **Only `s` moves.** Every other size counts as a full row and keeps its place.
 4. **Once, one hole:** a tile moves at most once, only into that one hole, so it never passes a higher-priority tile
    by more than that hole; the tiles after it keep their order.
-5. **Smart Hub off:** no back-fill; the person's exact order.
+5. **Smart Hub off:** no back-fill; the person's exact order (hidden widgets still left out, below).
 
 Units, the budget and "N more" do not change (the pass only reorders the shown tiles); "N more" stays after the last
 tile. `vectors/compose-hub.json` holds the shared cases, among them catalog `hub_day` at 11:00 (`notes s` pinned,
 then `meeting m`, `weather m`, `pills s` by priority → `notes s, pills s, meeting m, weather m`, 6 of 6 units,
 `water` behind "1 more").
+
+### Hub composition: Smart Hub off, and what a hide means everywhere
+
+A hide verdict (`show: false`) takes the widget off **every Hub surface, with Smart Hub on or off**: the chat list's
+band, the Hub panel, and their "Hidden for now". The bot's own rule (`do: "hide"`, `otherwise: {do: "hide"}`, a data
+condition such as "only while it rains") is the bot's content decision, not ranking; the person's own Hide for Now is
+theirs. The person's Smart Hub switch governs only ranking:
+
+| | Smart Hub on | Smart Hub off |
+|---|---|---|
+| A rule's hide, a group's "After: …", the person's Hide for Now | hidden | **hidden** |
+| Priority order, budget and "N more", the rule's size, back-fill | yes | no: the person's order and sizes |
+| Scenes (`by: "scene"`), new-card placement, stickiness | yes | no |
+
+A verdict that changes while a surface shows applies at once to that surface: a shown card whose verdict turns to
+hide leaves it (it goes to "Hidden for now"), the same as a removed, muted or expired one. A card that becomes
+visible joins an open chat-list band at its end (nothing already there moves); the open panel takes it at its next
+appearance. A surface composes with the
+verdicts of the widgets as they are now: the engine takes a new or changed Hub widget (its spec, data, a live card's
+local value) before any surface composes on that change, so a new card whose rules hide it never flashes as "no
+spec". Owner report 2026-12-21 (rc-3): a rain card with `otherwise: hide` and `data.now = 0` stayed on the chat
+list's band. Cases in `vectors/compose-hub.json`.
+
+The answer to the bot's post or update (`relay_hub_post`, `relay_hub_update`) says whether the card shows now: the
+Hermes tool evaluates the compiled spec against the stored data at the server's clock (`visible: false` and
+`relevance: {show, rule, reason}` when a rule hides it). Device inputs (place, events, the person's choices) can still
+differ: `relay_relevance` / `GET /v1/relevance?user_id=` has each device's own verdict.
 
 ### Hub composition: new cards (Smart Hub on)
 

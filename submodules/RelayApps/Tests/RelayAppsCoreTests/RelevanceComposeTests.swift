@@ -229,12 +229,13 @@ final class RelevanceComposeTests: XCTestCase {
         XCTAssertEqual(RelevanceCompose.hub(items, verdicts: [:]).tiles.map(\.id), ["c", "a", "b"])
     }
 
-    func testSmartHubOffShowsEverythingInThePersonsOrder() {
-        let items = [Hub(id: "a", bot: "b", slug: "a", sizes: ["s", "m"], size: "m", personSize: "s"), Hub(id: "b", bot: "b", slug: "b", sizes: ["s"], size: "s")]
-        let result = RelevanceCompose.hub(items, verdicts: ["a": self.rule(false), "b": self.rule(true, 90)], options: .init(smart: false))
-        XCTAssertEqual(result.tiles.map(\.id), ["a", "b"])
+    /// Off is ranking off, not rules off (SPEC §4, "Smart Hub off"): the person's order and sizes; a hide still hides.
+    func testSmartHubOffIsThePersonsOrderAndAHideStillHides() {
+        let items = [Hub(id: "a", bot: "b", slug: "a", sizes: ["s", "m"], size: "m", personSize: "s"), Hub(id: "b", bot: "b", slug: "b", sizes: ["s"], size: "s"), Hub(id: "c", bot: "b", slug: "c", sizes: ["s", "m"], size: "s")]
+        let result = RelevanceCompose.hub(items, verdicts: ["a": self.rule(false), "b": self.rule(true, 10), "c": self.rule(true, 90)], options: .init(smart: false))
+        XCTAssertEqual(result.tiles.map(\.id), ["b", "c"])
         XCTAssertEqual(result.tiles.map(\.size), ["s", "s"])
-        XCTAssertTrue(result.hidden.isEmpty)
+        XCTAssertEqual(result.hidden.map(\.key), ["a"])
     }
 
     func testHintLabelAndBots() {
@@ -364,7 +365,7 @@ final class RelevanceComposeTests: XCTestCase {
             var verdicts: [String: V] = [:]
             if case let .map(map) = c["verdicts"] {
                 for (id, v) in map {
-                    verdicts[id] = V(show: v["show"].isTrue, by: .rule, rule: "r", priority: Int(v["priority"].number ?? 50), size: v["size"].string, reason: v["reason"].string)
+                    verdicts[id] = V(show: v["show"].isTrue, by: v["by"].string.flatMap(V.By.init(rawValue:)) ?? .rule, rule: "r", priority: Int(v["priority"].number ?? 50), size: v["size"].string, reason: v["reason"].string)
                 }
             }
             let result = RelevanceCompose.hub(items, verdicts: verdicts, options: .init(capacity: Int(c["capacity"].number ?? 6), smart: c["smart"] != .bool(false)))
@@ -380,6 +381,9 @@ final class RelevanceComposeTests: XCTestCase {
             XCTAssertEqual(result.tiles.map { "\($0.id):\($0.size)" }, tiles, name)
             XCTAssertEqual(result.units, Int(expect["units"].number ?? -1), name)
             XCTAssertEqual(result.more.map(\.id), more, name)
+            if case let .list(list) = expect["hidden"] {
+                XCTAssertEqual(result.hidden.map(\.key), list.compactMap(\.string), name + " (hidden)")
+            }
             if case let .list(list) = c["before_backfill"] {
                 // Without back-fill the order is the plain priority order.
                 let raw = RelevanceCompose.hub(items, verdicts: verdicts, options: .init(capacity: Int(c["capacity"].number ?? 6), smart: true, backfill: false))

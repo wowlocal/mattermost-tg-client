@@ -120,15 +120,17 @@ final class HubCompositionTests: XCTestCase {
         XCTAssertNil(result.hintLabel)
     }
 
-    func testSmartHubOffIsThePersonsOrderWithNothingHidden() {
-        let widgets = [self.widget("a", created: 1), self.widget("b", created: 2), self.widget("c", created: 3)]
-        let verdicts: [String: RelevanceVerdict] = ["bot1.a": self.shown(99, reason: "Needs you"), "bot1.b": RelevanceVerdict(show: false, by: .rule, reason: "x")]
+    /// Off is ranking off, not rules off (owner report 2026-12-21): the bot's hide still hides (SPEC §4, "Smart Hub off").
+    func testSmartHubOffIsThePersonsOrderAndABotsHideStillHides() {
+        let widgets = [self.widget("a", created: 1), self.widget("b", created: 2), self.widget("c", created: 3), self.widget("d", created: 4)]
+        let verdicts: [String: RelevanceVerdict] = ["bot1.a": self.shown(99, reason: "Needs you"), "bot1.b": RelevanceVerdict(show: false, by: .rule, reason: "x"), "bot1.d": self.shown(10)]
         var layout = RelayHubLayoutState()
         layout.moveToTop("bot1.a", now: self.t0.addingTimeInterval(50))
         let result = self.compose(widgets, verdicts: verdicts, capacity: 1, smart: false, layout: layout)
-        XCTAssertEqual(self.ids(result.tiles), ["a", "c", "b"], "the static order: the move, then newest")
+        XCTAssertEqual(self.ids(result.tiles), ["a", "d", "c"], "the static order: the move, then newest; b's rule hides it")
         XCTAssertTrue(result.more.isEmpty, "no budget when off")
-        XCTAssertTrue(result.hidden.isEmpty)
+        XCTAssertEqual(result.hidden.map(\.widget.slug), ["b"])
+        XCTAssertEqual(result.hidden.first?.reason, "x")
         XCTAssertNil(result.hintLabel)
         XCTAssertFalse(result.smart)
         XCTAssertEqual(result.tiles.first?.section, "manual")

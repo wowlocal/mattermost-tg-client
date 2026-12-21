@@ -1,5 +1,5 @@
 {
-  "about": "Hub composition with back-fill (SPEC.md §4, Hub composition). Each case: the Hub widgets in the person's order (items), each widget's verdict (verdicts; a widget without one has no spec: shown at 50), pins in the pinned items' order in items (no separate pin order), the capacity in units (s = 1, m = 2, l = 4) and Smart Hub on or off. expect: the shown tiles in display order as [id, size], the units they take, and the ids behind \"N more\" (the More row comes after the last tile). Read by iOS (RelevanceComposeTests) and Android (RelevanceComposeTest). No stickiness (previous is empty) unless a case says so. An item with \"fresh\": true is new to the person (created or changed since they last saw it): after the pins it is placed first, whatever its priority, and even past the budget (its smallest size); a hide verdict still hides it (SPEC.md §4, Hub composition: new cards).",
+  "about": "Hub composition with back-fill (SPEC.md §4, Hub composition). Each case: the Hub widgets in the person's order (items), each widget's verdict (verdicts; a widget without one has no spec: shown at 50), pins in the pinned items' order in items (no separate pin order), the capacity in units (s = 1, m = 2, l = 4) and Smart Hub on or off. expect: the shown tiles in display order as [id, size], the units they take, and the ids behind \"N more\" (the More row comes after the last tile). Read by iOS (RelevanceComposeTests) and Android (RelevanceComposeTest). No stickiness (previous is empty) unless a case says so. An item with \"fresh\": true is new to the person (created or changed since they last saw it): after the pins it is placed first, whatever its priority, and even past the budget (its smallest size); a hide verdict still hides it (SPEC.md §4, Hub composition: new cards). An optional verdict \"by\" (default \"rule\") and an optional expect \"hidden\" (the ids left out, in the person's order) are read too. With Smart Hub off a hide verdict still hides; Smart Hub governs only ranking (SPEC.md §4, Smart Hub off).",
   "cases": [
     {
       "name": "day 25 at 11:00 (catalog hub_day): the pill tile fills the hole beside the pinned notes",
@@ -142,6 +142,50 @@
       ],
       "verdicts": {"n": {"show": false, "priority": 50, "reason": "You asked to be reminded later"}},
       "expect": {"tiles": [["a", "s"]], "units": 1, "more": []}
+    },
+    {
+      "name": "rain card (otherwise: hide, data.now == 0), Smart Hub on: hidden",
+      "capacity": 6, "smart": true,
+      "items": [
+      {"id": "notes", "bot": "b1", "sizes": ["s"], "size": "s"},
+      {"id": "rain", "bot": "b2", "sizes": ["s", "m"], "size": "s"},
+      {"id": "deploys", "bot": "b3", "sizes": ["m"], "size": "m"}
+      ],
+      "verdicts": {"rain": {"show": false, "by": "rule", "priority": 50, "reason": "Дождь не идет"}},
+      "expect": {"tiles": [["notes", "s"], ["deploys", "m"]], "units": 3, "more": [], "hidden": ["rain"]}
+    },
+    {
+      "name": "rain card (otherwise: hide, data.now == 0), Smart Hub off: still hidden (ranking off, not rules off)",
+      "capacity": 6, "smart": false,
+      "items": [
+      {"id": "notes", "bot": "b1", "sizes": ["s"], "size": "s"},
+      {"id": "rain", "bot": "b2", "sizes": ["s", "m"], "size": "s"},
+      {"id": "deploys", "bot": "b3", "sizes": ["m"], "size": "m"}
+      ],
+      "verdicts": {"rain": {"show": false, "by": "rule", "priority": 50, "reason": "Дождь не идет"}},
+      "expect": {"tiles": [["notes", "s"], ["deploys", "m"]], "units": 3, "more": [], "hidden": ["rain"]}
+    },
+    {
+      "name": "rain card (data.now == 1), Smart Hub off: shown in the person's order at its own size",
+      "capacity": 6, "smart": false,
+      "items": [
+      {"id": "notes", "bot": "b1", "sizes": ["s"], "size": "s"},
+      {"id": "rain", "bot": "b2", "sizes": ["s", "m"], "size": "s"},
+      {"id": "deploys", "bot": "b3", "sizes": ["m"], "size": "m"}
+      ],
+      "verdicts": {"rain": {"show": true, "by": "rule", "priority": 88, "size": "m", "reason": "Дождь идет сейчас"}},
+      "expect": {"tiles": [["notes", "s"], ["rain", "s"], ["deploys", "m"]], "units": 4, "more": [], "hidden": []}
+    },
+    {
+      "name": "Smart Hub off: the person's Hide for Now and a group's After: still hide",
+      "capacity": 6, "smart": false,
+      "items": [
+      {"id": "notes", "bot": "b1", "sizes": ["s"], "size": "s"},
+      {"id": "rain", "bot": "b2", "sizes": ["s", "m"], "size": "s"},
+      {"id": "deploys", "bot": "b3", "sizes": ["m"], "size": "m"}
+      ],
+      "verdicts": {"notes": {"show": false, "by": "snooze", "priority": 50, "reason": "You asked to be reminded later"}, "deploys": {"show": false, "by": "group", "priority": 50, "reason": "After: Rain"}},
+      "expect": {"tiles": [["rain", "s"]], "units": 1, "more": [], "hidden": ["notes", "deploys"]}
     }
   ]
 }
