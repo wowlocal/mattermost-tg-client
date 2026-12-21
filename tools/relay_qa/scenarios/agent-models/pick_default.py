@@ -34,7 +34,7 @@ def run(q):
     q.check(bool(rows), "the GigaChat 4 row is listed")
     q.tap(MODEL)
     time.sleep(2.5)
-    toast = q.L("Agent model: %s" % MODEL, "Модель агента: %s" % MODEL)
+    toast = q.L("Agent model: GigaChat 4", "Модель агента: GigaChat 4")
     q.see(toast, timeout=20, ocr=True)
     q.see(q.L("Undo", "Отменить"), timeout=5, ocr=True)
     q.shot("picked-toast")

@@ -250,8 +250,6 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
     }
     let chatArgs: [String: Any]? = chatRoot.map { ["root_id": $0] }
 
-    weak var pageController: ViewController?
-
     func load(refresh: Bool) {
         Task { @MainActor in
             var args: [String: Any] = [:]
@@ -295,15 +293,11 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
             toast.tag = "relay-agent-model-toast"
             return toast
         }
-        // On the page itself, as Telegram's settings pages show their «Undo» toasts; the shared placement only when the
-        // page is gone (the person went back while the agent applied it).
-        if let page = pageController, page.isViewLoaded, page.view.window != nil {
-            RelayAgentControl.shared.debugLog.append("agent model toast on the page: \(text)")
-            page.present(make(RelayAgentControl.placement(on: page)), in: .current)
-        } else {
-            RelayAgentControl.shared.debugLog.append("agent model toast, shared placement (page \(pageController == nil ? "gone" : "not in a window")): \(text)")
-            RelayAgentControl.shared.presentToast(context: context, followSheet: false, make)
-        }
+        // Through agent control's toasts: on the screen in front (this page), registered as live so the floating otter
+        // keeps above it instead of covering «Отменить».
+        RelayAgentControl.shared.debugLog.append("agent model toast: \(text)")
+        RelayAgentControl.shared.presentToast(context: context, followSheet: true, make)
+    }
     }
 
     /// One set: shown at once (the checkmark moves), applied by the agent, the toast offers Undo; a refusal puts the
@@ -427,7 +421,6 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
         return (controllerState, (listState, arguments))
     }
     let controller = ItemListController(context: context, state: signal)
-    pageController = controller
     load(refresh: false)
     return controller
 }
