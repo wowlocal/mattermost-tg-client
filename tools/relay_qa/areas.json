@@ -4,22 +4,29 @@
     "submodules/RelayBrowserKit/*",
     "submodules/RelayAgentSession/*",
     "infra/relay-browser/*",
-    "tools/hermes-relay-browser/*"
+    "tools/hermes-relay-browser/*",
+    "submodules/RelayAgentBrowser/*",
+    "tools/relay-deploy-profiles.sh"
   ],
   "hub": [
     "submodules/RelayApps/*",
     "submodules/RelayHub*",
-    "infra/relay-browser/hub/*"
+    "infra/relay-browser/hub/*",
+    "RelayLab/*",
+    "tools/relay_qa/fixtures/apps-hang/*"
   ],
   "chat": [
     "submodules/TelegramUI/*",
     "submodules/Mattermost*",
-    "submodules/ChatListUI/*"
+    "submodules/ChatListUI/*",
+    "tools/relay_qa/fixtures/rc4-widgets/*",
+    "Telegram/Telegram-iOS/*.lproj/InfoPlist.strings"
   ],
   "calls": [
     "submodules/TelegramCallsUI/*",
     "submodules/RelayCalls*",
-    "infra/relay-calls/*"
+    "infra/relay-calls/*",
+    "Telegram/Telegram-iOS/*.lproj/InfoPlist.strings"
   ],
   "live-activity": [
     "Telegram/RelayLiveActivity*",
@@ -59,6 +66,20 @@
     "submodules/RelayAgentSession/Sources/RelayAgentSession/AgentBrowserSessionCloud*.swift",
     "infra/relay-browser/server/cloud*.go",
     "infra/relay-cloud-browser/*",
-    "tools/hermes-relay-browser/*"
+    "tools/hermes-relay-browser/*",
+    "submodules/RelayAgentBrowser/Sources/RelayAgentBrowser/AgentBrowserCommand.swift"
+  ],
+  "location": [
+    "submodules/RelayApps/Sources/RelayAppsCore/RelayAppLocation*",
+    "Telegram/RelayLiveActivity/RelayHomeWidgetLocation*",
+    "submodules/RelayHomeWidgetKit/Sources/RelayHomeWidgetKit/RelayHomeLocation*",
+    "submodules/RelayHomeWidgetKit/Sources/RelayHomeWidgetKit/RelayHomeRows*",
+    "submodules/RelayHomeWidgetUI/Sources/RelayHomeRows*",
+    "infra/relay-browser/server/home_rows*",
+    "tools/hermes-relay-browser/relay_browser/location.py",
+    "tools/hermes-relay-browser/relay_browser/geocode.py",
+    "tools/hermes-relay-browser/relay_browser/home_lists.py",
+    "tools/relay_qa/fixtures/location/*",
+    "Telegram/Telegram-iOS/*.lproj/InfoPlist.strings"
   ]
 }

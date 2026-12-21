@@ -189,6 +189,29 @@ device that has the task's page ends its hand-over or Take over (`done`, `auto: 
 страницу в облако») and returns it. Answer: `{ok, runs_on, state}`; `runs_on: "phone"` with `error: "not_moved"`
 when no device moved it (Relay closed: the page stays until the person ends the hand-over, or the hide commit moves it).
 
+## Acceptance flows (rc-4, added by the rc-4 QA coordinator 2026-12-21)
+
+rc-4 ships with the plugin's `CloudPhoneFirst=true` (phone-first, relay-cloud-handoff.md), so these flows are not live
+for people in rc-4; they are declared so the cloud-first scenarios have a spec to prove and the gate can say what is
+not proven. The standard invariants apply (create adds exactly one; close removes exactly that one; cancel/back
+changes nothing; survives a relaunch).
+
+**CF-F1.** the bot starts a new task on a site while the person's cloud browser is on (cloud-first plugin) → the strip
+and the task's row show it «в облаке» with the cloud glyph; tapping the strip opens Watch (view only) with «Взять
+управление», «Стоп», «Закрыть» → still true: the phone holds no page of the task; «Закрыть» changes nothing (the task
+keeps running in the cloud, one task, one row). Scenario `cloud-first/start-in-cloud`.
+
+**CF-F2.** the agent hands the page over (`hand_over`, a sign-in) → the page comes to the phone with the request card
+(the reason, «Готово», «Не могу»); the person taps «Готово» → the card goes, the toast «… продолжает в облаке» shows,
+the page closes on the phone → still true: the bot's next command runs in the cloud (`runs_on: cloud`) with the
+person's note; the phone holds no page of the task; exactly one hand-over ended. Scenario
+`cloud-first/handover-done-returns`.
+
+**CF-F3.** the person taps «Взять управление» on a task in the cloud → the page opens on the phone in Take over (the
+bot's commands are refused `person_in_control`); «Продолжить» → the page goes back to the cloud → still true: only that
+task moved; its next command runs in the cloud; the strip shows the cloud glyph again. Scenario
+`cloud-first/take-over-cloud-task`.
+
 ## Edge cases
 
 | Case | What happens |

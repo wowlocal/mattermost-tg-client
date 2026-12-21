@@ -792,3 +792,35 @@ and then posted the same card again.
 replayed into the lanes (`widgets/rc4-row-links`, `android/rc4-row-links`): grouped rows with ↗, «Ещё 52» pages inside
 the card, a row's tap asks «Open this link?» with the 2GIS route; iOS and Android, light and dark. GenUI eval subset
 (data-lookup, discover and their text neighbours, 10 cases): flow 10/10, widget hit 8/8, over-widget 0/2.
+
+## 12. Acceptance flows (rc-4, added by the rc-4 QA coordinator 2026-12-21)
+
+The cards are posted by the dev bot as the real model posted them (`tools/relay_qa/fixtures/rc4-widgets/`, SEED), then
+looked at and used with real touches. The standard invariants apply (a tap inside a card never leaves the chat or
+opens the thread; back from a page leaves the chat as it was).
+
+**IW-F1.** the bot posts a live `calculator` (deposit: sliders, a toggle, totals, a chart) → the card draws with its
+title, inputs and totals in ₽; the person drags the rate slider's thumb, or taps its track → the totals change in the
+bubble with no model round trip → still true: the chat stays open on the DM (no thread opened, no swipe-back).
+Scenarios `widgets/rc4-new-templates` (lane rc-fresh), `widgets/rc4-cards-lane`.
+
+**IW-F2.** the bot posts `cards` with photos → each item shows its photo, title and price → still true: the card is
+one message, the chat does not jump. Same scenarios.
+
+**IW-F3.** the bot posts a `cards` carousel → the person swipes it sideways, or taps its › button → the next card comes
+into view → still true: the chat stays on the DM (Telegram's swipe-to-reply does not take the card's drag away when
+the card claims it). Same scenarios.
+
+**IW-F4.** the bot posts a long `list` of places, grouped, with a route per row → the first page fits the bubble with
+«Ещё N»; tapping «Ещё N» shows the next page inside the card → still true: no rows hidden, the card stays one message.
+Scenarios `widgets/rc4-row-links` (lane rc-fresh), `widgets/rc4-rows-lane`.
+
+**IW-F5.** the person taps a row of that list → Relay asks «Открыть эту ссылку?» with the route; Cancel → nothing
+opens and the chat is as it was. Same scenarios.
+
+**LINK-F1.** a widget's link with no `open` (§9) → the person taps it and confirms → the page opens in Relay's in-app
+browser, Relay stays in front → still true: closing the browser returns to the same chat. Scenario
+`widgets/link-opens-in-app`.
+
+**LINK-F2.** a widget's link with `open: external` → the person taps it and confirms → the system browser opens →
+still true: back in Relay the chat is as it was. Scenario `widgets/link-open-external`.
