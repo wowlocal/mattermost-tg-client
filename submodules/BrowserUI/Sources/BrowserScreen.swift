@@ -2911,9 +2911,9 @@ public class BrowserScreen: ViewController, MinimizableController {
     /// rc-4 BROW-085: when the screen last started to come up (shown, or maximized from Telegram's strip).
     private var relayCameUpAt: Double = 0.0
     /// The bar's ⌄ comes up exactly where the tab bar's browser button was: the second tap of a double tap on that
-    /// button must not minimize what the first one opened, so ⌄ waits out the transition, as Telegram's buttons do.
+    /// button (a slow one, 0.7 s, lands once the page is up) must not minimize what the first one opened, so ⌄ waits.
     var relayIsComingUp: Bool {
-        return CACurrentMediaTime() - self.relayCameUpAt < 0.6
+        return CACurrentMediaTime() - self.relayCameUpAt < 1.0
     }
 
     public override func viewWillAppear(_ animated: Bool) {

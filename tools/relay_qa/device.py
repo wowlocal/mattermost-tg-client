@@ -290,12 +290,12 @@ class Q:
         self.log("TAP-XY %.0f,%.0f (%s)" % (x, y, why))
         time.sleep(settle)
 
-    def quick_taps(self, points, why, gap=0.15, settle=0.8):
-        """A person's double (or triple) tap: every touch in one HID session, `gap` s apart (`tap_xy` calls are > 1 s
-        apart on Mojo)."""
-        self.d.op("taps", points=[tuple(p) for p in points], gap=gap)
+    def quick_taps(self, points, why, gap=0.15, hold=0.06, settle=0.8):
+        """A person's double (or triple) tap: every touch in one HID session, `gap` s apart plus AXe's own ~0.7 s
+        (`tap_xy` calls are > 1 s apart on Mojo)."""
+        self.d.op("taps", points=[tuple(p) for p in points], gap=gap, hold=hold)
         self.real_inputs += len(points)
-        self.log("QUICK-TAPS %s, %.2f s apart (%s)" % (" ".join("%.0f,%.0f" % tuple(p) for p in points), gap, why))
+        self.log("QUICK-TAPS %s, gap %.2f s (%s)" % (" ".join("%.0f,%.0f" % tuple(p) for p in points), gap, why))
         time.sleep(settle)
 
     def type(self, text, settle=0.4, focus_wait=1.2, secret=False):
