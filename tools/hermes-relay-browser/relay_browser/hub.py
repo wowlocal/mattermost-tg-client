@@ -975,6 +975,8 @@ def _shows_now(out: dict, widget: dict, ctx) -> None:
         devices = sorted(((rel or {}).get("devices") or []) if status == 200 and isinstance(rel, dict) else [],
                          key=lambda d: -float(d.get("reported_at") or 0))
         latest = devices[0] if devices else {}
+        if isinstance(latest.get("device"), dict):  # the person's route nests it; the bot's (?user_id=) is flat
+            latest = latest["device"]
         device = {k: latest.get(k) for k in ("form", "platform") if latest.get(k)} or {"form": "phone", "platform": "ios"}
         data = widget.get("data") if isinstance(widget.get("data"), dict) else {}
         at = float(widget.get("updated_at") or 0) or None
