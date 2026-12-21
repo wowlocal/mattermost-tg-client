@@ -100,9 +100,13 @@ def open_sheet(q):
     was_off = not q.find(id="relay-otter")
     if was_off:
         q.setup("otter", do="enable", on="1")
-        time.sleep(1.5)
+        time.sleep(3.0)   # its arrival (fade and bounce) is over before the tap
     q.tap(id="relay-otter")
     time.sleep(1.8)
+    if not q.wait_for(id="relay-agent-sheet", timeout=4):
+        q.step("The sheet did not come up: tap the otter once more")
+        q.tap(id="relay-otter")
+        time.sleep(1.8)
     sheet = q.see(id="relay-agent-sheet", timeout=6)
     if was_off:
         q.setup("otter", do="enable", on="0")
