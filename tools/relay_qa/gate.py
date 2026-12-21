@@ -130,9 +130,25 @@ def report_header(path):
     return fields
 
 
+# Changed files that need no area of their own: they cannot break a scenario that did not change itself. Scenario
+# files are covered by their own sha256 (an edited one is stale in older runs); their shared helpers (`_*.py`) are
+# not, so a changed helper touches every area whose scenarios import it (helper_areas). The runner itself (qa.py,
+# device.py, ...) is not listed: a change there re-runs the whole regression set.
+NO_AREA_OK = ["docs/*", "*.md", "tools/relay_qa/gate.py", "tools/relay_qa/areas.json", "tools/relay_qa/regressions.json",
+              "tools/relay_qa/devices.json", "tools/relay_qa/baselines/*", "tools/relay_qa/perf/*",
+              "tools/relay_qa/scenarios/*", "tools/relay-genui-eval/*", "tools/relay-cloud-handoff/*",
+              "tools/relay-release-gate.sh"]
+# Code every area runs on: a change here re-runs the whole regression set even though a glob in areas.json may also
+# match it (TelegramUI is mapped to chat, but its non-Relay sources are the app itself: AppDelegate, root controller).
+SHARED_FULL = re.compile(r"^(submodules|Telegram)/(?!(.*/)?(Relay|Mattermost))(?!(BrowserUI|ChatListUI|SettingsUI|"
+                         r"TelegramCallsUI)/)")
+# An area's code is imported by others: a change in it re-runs those areas too.
+DEPENDS = {"browser": {"agent-control", "otter", "live-activity", "home-widgets", "hub"}}
+
+
 def changed_areas(base, commit, areas):
     try:
-        files = git("diff", "--name-only", "%s..%s" % (base, commit)).split()
+        files = git("diff", "--no-renames", "--name-only", "%s..%s" % (base, commit)).split()
     except subprocess.CalledProcessError:
         raise SystemExit("gate: cannot diff %s..%s (unknown --base/--carry-from?)" % (base, commit))
     hit = set()
@@ -140,7 +156,29 @@ def changed_areas(base, commit, areas):
         for area, globs in areas.items():
             if any(fnmatch.fnmatch(f, g) for g in globs):
                 hit.add(area)
+    hit |= helper_areas(files, areas)
+    for a in list(hit):
+        hit |= DEPENDS.get(a, set())
     return hit, files
+
+
+def helper_areas(files, areas):
+    """Areas whose scenarios import a changed shared helper (tools/relay_qa/scenarios/<dir>/_name.py)."""
+    names = {os.path.splitext(os.path.basename(f))[0] for f in files
+             if re.match(r"tools/relay_qa/scenarios/[^/]+/_[^/]+\.py$", f)}
+    hit = set()
+    if not names:
+        return hit
+    for path in glob.glob(os.path.join(HERE, "scenarios", "*", "*.py")):
+        d = os.path.basename(os.path.dirname(path))
+        try:
+            text = open(path, encoding="utf-8").read()
+        except OSError:
+            continue
+        if any(re.search(r"\b%s\b" % re.escape(n), text) for n in names):
+            if d in areas:  # scenarios of no area always run anyway
+                hit.add(d)
+    return hit
 
 
 def main():
@@ -257,7 +295,62 @@ def main():
     smoke = {sid for sid, m in scenarios.items() if "smoke" in m["tags"]}
     regression = {sid for sid, m in scenarios.items() if "regression" in m["tags"]}
     require(smoke, "smoke")
-    require(regression, "regression")
+
+    def in_areas(sid, hit):
+        m = scenarios[sid]
+        return any(sid.startswith(a + "/") or a in m["tags"] for a in hit)
+
+    # --carry-from: an ancestor that passed the gate. Its passing regression results count for the areas this
+    # release did not touch, so a release re-runs only what its diff can break (owner, 2026-12-21: «не нужно каждый
+    # раз фул скоуп гонять», «скорость разработки тоже важна»). Fail-safe: a changed file that maps to no area
+    # (and is not docs or QA tooling) means every regression scenario runs again; a regression scenario of no
+    # known area always runs; an edited scenario is stale in the carried runs and runs again; a failure on this
+    # build is never covered by an older pass.
+    carried, carry_hit = None, set()
+    if args.carry_from:
+        c0 = git("rev-parse", args.carry_from)
+        g0 = load_json(os.path.join(EVIDENCE, c0, "gate-%s.json" % args.platform), None) \
+            or load_json(os.path.join(EVIDENCE, c0, "gate.json"), {})
+        if not is_ancestor(c0, commit):
+            reasons.append("carry: %s is not an ancestor of %s" % (c0[:10], commit[:10]))
+        elif g0.get("status") != "pass" or g0.get("commit") != c0 or g0.get("platform") != args.platform \
+                or g0.get("tier", "T0") < args.tier:
+            reasons.append("carry: %s never passed the gate itself at %s for %s" % (c0[:10], args.tier, args.platform))
+        else:
+            carried = c0
+            carry_hit, carry_files = changed_areas(c0, commit, areas)
+    unmapped, carry_ok, carried_rec = [], set(), {}
+    if carried:
+        unmapped = [f for f in carry_files if (SHARED_FULL.match(f) or
+                    not any(fnmatch.fnmatch(f, g) for gs in areas.values() for g in gs))
+                    and not any(fnmatch.fnmatch(f, g) for g in NO_AREA_OK)]
+    if carried and not unmapped:
+        c_latest = latest_by_scenario(fresh(runs_for(carried)))
+        c_by_id = {}
+        for (sid, _), r in c_latest.items():
+            c_by_id.setdefault(sid, []).append(r)
+        c_fresh = fresh(runs_for(carried))
+        c_crashed = {r["id"] for r in c_fresh if r.get("crashes")}
+        c_pass = {sid for sid, rs in c_by_id.items() if all(good(r) for r in rs)} - c_crashed
+        # passes C0 itself carried (a chain C0 <- C1 <- C2): still valid while the scenario is unchanged
+        c_pass |= {sid for sid, c in (g0.get("carried") or {}).items()
+                   if sid in scenarios and c.get("sha256") == scenarios[sid]["sha256"]} - c_crashed
+        known = {sid for sid in regression if in_areas(sid, set(areas))}
+        rerun = {sid for sid in regression if sid not in known or in_areas(sid, carry_hit)}
+        kept = regression - rerun
+        require(rerun, "regression")
+        carry_ok = {sid for sid in scenarios if sid in c_pass and sid not in failing and not in_areas(sid, carry_hit)
+                    and in_areas(sid, set(areas))}
+        # untouched areas: a pass here or at the carried commit; a failure here still blocks
+        require({sid for sid in kept if sid in failing or sid not in c_pass}, "regression (carried)")
+        carried_rec = {sid: {"from": (g0.get("carried") or {}).get(sid, {}).get("from", carried),
+                             "sha256": scenarios[sid]["sha256"]} for sid in carry_ok if sid not in passing}
+        notes.append("регрессия: %d сценариев перепроверено (области %s), %d перенесено с %s без изменений в их областях"
+                     % (len(rerun), ", ".join(sorted(carry_hit)) or "—", len(kept & (c_pass | passing)), carried[:10]))
+    else:
+        if unmapped:
+            notes.append("регрессия целиком: файлы вне областей areas.json: %s" % ", ".join(unmapped[:8]))
+        require(regression, "regression")
     rel_areas = set(args.area)
     if args.base:
         hit, files = changed_areas(args.base, commit, areas)
@@ -267,22 +360,10 @@ def main():
     require(area_scen, "area")
 
     # 3. Spec flows and control coverage (T1/T2).
-    carried = None
-    if args.carry_from:
-        c0 = git("rev-parse", args.carry_from)
-        g0 = load_json(os.path.join(EVIDENCE, c0, "gate.json"), {})
-        if not is_ancestor(c0, commit):
-            reasons.append("carry: %s is not an ancestor of %s" % (c0[:10], commit[:10]))
-        elif g0.get("status") != "pass" or g0.get("commit") != c0 or g0.get("platform") != args.platform \
-                or g0.get("tier", "T0") < args.tier:
-            reasons.append("carry: %s never passed the gate itself at %s for %s" % (c0[:10], args.tier, args.platform))
-        else:
-            carried = c0
-            hit, files = changed_areas(c0, commit, areas)
-            notes.append("перенесено с %s: изменено %d файлов, перепроверены области: %s"
-                         % (c0[:10], len(files), ", ".join(sorted(hit)) or "—"))
-            require({sid for sid, m in scenarios.items() if any(sid.startswith(a + "/") or a in m["tags"] for a in hit)},
-                    "carry-area")
+    if carried:
+        notes.append("перенесено с %s: изменено %d файлов, перепроверены области: %s"
+                     % (carried[:10], len(carry_files), ", ".join(sorted(carry_hit)) or "—"))
+        require({sid for sid in scenarios if in_areas(sid, carry_hit)}, "carry-area")
     if args.tier in ("T1", "T2"):
         if not args.spec:
             reasons.append("spec: %s needs --spec docs/<feature>.md (its acceptance flows are the QA script)" % args.tier)
@@ -349,7 +430,8 @@ def main():
                         if not red:
                             reasons.append("bug %s: its scenario %s was never seen failing on the bad build %s"
                                            % (b["id"], scen, b["found_in"][:10]))
-                        require({scen}, "bug %s" % b["id"])
+                        if not (scen in carry_ok and is_ancestor(b.get("fixed_in"), carried)):
+                            require({scen}, "bug %s" % b["id"])
             continue
         if not args.all_areas and rel_areas and b.get("area") not in rel_areas:
             continue
@@ -429,11 +511,27 @@ def main():
         notes.append("спецификация %s взята из ветки QA (в коммите её ещё нет)" % path)
     status = "refuse" if reasons else "pass"
     gate = {"commit": commit, "ref": args.ref, "platform": args.platform, "tier": args.tier, "status": status,
-            "reasons": reasons, "notes": notes, "at": datetime.datetime.now().isoformat(timespec="seconds")}
+            "reasons": reasons, "notes": notes, "at": datetime.datetime.now().isoformat(timespec="seconds"),
+            "carried": carried_rec}
     os.makedirs(edir, exist_ok=True)
-    with open(os.path.join(edir, "gate.json"), "w") as f:
+    # A pass is the record later releases carry from (--carry-from): a later refused re-run of the same commit
+    # (new runs or scenarios recorded against it since) goes to gate-refused.json and leaves the pass in place.
+    prev = load_json(os.path.join(edir, "gate.json"), {})
+    out = "gate.json"
+    if reasons and prev.get("status") == "pass" and prev.get("platform") == args.platform:
+        out = "gate-refused.json"
+        print("gate: keeping the earlier pass in gate.json; this result is in %s" % out)
+    with open(os.path.join(edir, out), "w") as f:
         json.dump(gate, f, ensure_ascii=False, indent=1)
+    # per platform, so a gate of another platform on the same commit (server and iOS share the repo) or a lower
+    # tier's pass cannot replace the record a later release carries from
+    pp = os.path.join(edir, "gate-%s.json" % args.platform)
+    if not reasons and load_json(pp, {}).get("tier", "T0") <= args.tier:
+        with open(pp, "w") as f:
+            json.dump(gate, f, ensure_ascii=False, indent=1)
     if reasons:
+        for n in notes:
+            print("  · " + n)
         print("REFUSED (%d):" % len(reasons))
         for r in reasons:
             print("  - " + r)
