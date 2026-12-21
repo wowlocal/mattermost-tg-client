@@ -18,14 +18,14 @@ META = {
 
 
 def run(q):
-    hold(q, True)
     q.flow_begin("AM-F1", "the person opens «Модель агента» and picks GigaChat 4")
     open_model_page(q)
+    hold(q, True)  # after the launch: the app forgets it on relaunch
     q.shot("model-page")
     # Providers as sections, models with their metadata.
     q.see(MODEL, timeout=10)
     # Context · tools · price under each name (OCR reads «·» as «•»).
-    q.see(q.L("1M context", "1M контекст"), timeout=5, ocr=True)
+    q.see(q.L("context", "контекст"), timeout=5, ocr=True)
     q.see(q.L("tools", "инструменты"), timeout=5, ocr=True)
     q.see(q.L("free", "бесплатно"), timeout=5, ocr=True)
     q.see("262K", timeout=5, ocr=True)

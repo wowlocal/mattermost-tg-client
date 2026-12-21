@@ -298,8 +298,10 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
         // On the page itself, as Telegram's settings pages show their «Undo» toasts; the shared placement only when the
         // page is gone (the person went back while the agent applied it).
         if let page = pageController, page.isViewLoaded, page.view.window != nil {
+            RelayAgentControl.shared.debugLog.append("agent model toast on the page: \(text)")
             page.present(make(RelayAgentControl.placement(on: page)), in: .current)
         } else {
+            RelayAgentControl.shared.debugLog.append("agent model toast, shared placement (page \(pageController == nil ? "gone" : "not in a window")): \(text)")
             RelayAgentControl.shared.presentToast(context: context, followSheet: false, make)
         }
     }
@@ -333,6 +335,7 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
         }
         Task { @MainActor in
             let result = await RelayAgentSettingsClient.call(context: context, bot: bot, op: "set", args: args)
+            RelayAgentControl.shared.debugLog.append("agent model set \(scope.rawValue) \(value?.model ?? "-"): \(result)")
             switch result {
             case let .success(answer):
                 updateState { state in
