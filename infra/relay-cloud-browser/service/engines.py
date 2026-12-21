@@ -25,9 +25,10 @@ OBSERVER_JS = (ROOT / "js/observer.js").read_text()
 SPKI = Path(os.environ.get("RELAY_CLOUD_LAB_SPKI", str(Path.home() / "relay-builds/cloud-handoff/lab-tls/spki.txt")))
 LAB_SUFFIXES = (".127.0.0.1.sslip.io", ".127.0.0.1.nip.io", ".localtest.me")
 CLOUD_PRELUDE = "globalThis.__relayCloud = true;"
-# Scope (2026-12-05): the cloud engine is honest about what it is. No automation-flag hiding, no posing as the phone
-# beyond what a site needs to render its mobile layout (viewport, touch). Sites that detect or refuse the cloud get
-# the page back on the phone (the signed-in check).
+# Scope (2026-12-05, updated for the phone's fingerprint): when the phone sends its WebView profile with the
+# hand-off, the cloud page carries that profile (UA/UA-CH, navigator, screen/DPR, WebGL, workers) so the site sees the
+# same browser that already loaded it; without a profile the engine opens the page with Playwright's own defaults.
+# A site that still refuses the cloud gets the page back on the phone (the signed-in check).
 
 
 def origin_of(url):
@@ -156,6 +157,387 @@ def redirect_headers(resp):
     return h
 
 
+def _valid_langs(v):
+    if not isinstance(v, list):
+        return None
+    out = [str(x)[:32] for x in v[:8] if isinstance(x, str) and x]
+    return out or None
+
+
+def _valid_plugins(v):
+    if not isinstance(v, list):
+        return []
+    out = []
+    for x in v[:12]:
+        if isinstance(x, dict) and isinstance(x.get("name"), str):
+            out.append({"name": str(x.get("name"))[:80], "filename": str(x.get("filename") or "")[:80],
+                        "description": str(x.get("description") or "")[:80]})
+    return out
+
+
+def _valid_exts(v):
+    if not isinstance(v, list):
+        return None
+    out = [str(x)[:64] for x in v[:256] if isinstance(x, str) and x]
+    return out or None
+
+
+def _norm_gl(g):
+    if not isinstance(g, dict):
+        return None
+    out = {}
+    for k in ("ver", "sl", "vendor", "renderer", "umv", "umr"):
+        if isinstance(g.get(k), str) and g[k]:
+            out[k] = g[k][:200]
+    ex = _valid_exts(g.get("exts"))
+    if ex is not None:
+        out["exts"] = ex
+    for k in ("maxTex", "maxVA", "maxVU", "maxFU", "maxTIU"):
+        if isinstance(g.get(k), (int, float)) and 0 < g[k] <= 1 << 20:
+            out[k] = int(g[k])
+    if isinstance(g.get("vp"), (int, float)) and 0 < g["vp"] <= 1 << 20:
+        out["vp"] = int(g["vp"])
+    elif isinstance(g.get("vp"), list) and g["vp"] and isinstance(g["vp"][0], (int, float)):
+        out["vp"] = int(g["vp"][0])
+    for k in ("lineRange", "pointRange"):
+        if isinstance(g.get(k), list) and len(g[k]) == 2 and all(isinstance(x, (int, float)) for x in g[k]):
+            out[k] = [float(g[k][0]), float(g[k][1])]
+    if isinstance(g.get("webgl2"), bool):
+        out["webgl2"] = g["webgl2"]
+    return out or None
+
+
+def _norm_uad(u):
+    if not isinstance(u, dict):
+        return None
+    out = {}
+    brands = []
+    for b in (u.get("brands") or [])[:12]:
+        if isinstance(b, dict) and isinstance(b.get("brand"), str):
+            brands.append({"brand": str(b.get("brand"))[:40], "version": str(b.get("version") or "")[:20]})
+    if brands:
+        out["brands"] = brands
+    if isinstance(u.get("mobile"), bool):
+        out["mobile"] = u["mobile"]
+    if isinstance(u.get("platform"), str) and u["platform"]:
+        out["platform"] = u["platform"][:40]
+    for k in ("platformVersion", "architecture", "model", "bitness", "uaFullVersion"):
+        if isinstance(u.get(k), str) and u[k]:
+            out[k] = u[k][:80]
+    fvl = []
+    for b in (u.get("fullVersionList") or [])[:12]:
+        if isinstance(b, dict) and isinstance(b.get("brand"), str):
+            fvl.append({"brand": str(b.get("brand"))[:40], "version": str(b.get("version") or "")[:30]})
+    if fvl:
+        out["fullVersionList"] = fvl
+    if isinstance(u.get("wow64"), bool):
+        out["wow64"] = u["wow64"]
+    return out or None
+
+
+def normalize_profile(fp):
+    """The browser profile the phone's WebView reported (cloud-fingerprint.js). Only fields the phone sent are
+    kept; returns None when there is no usable profile (no `ua`), so the engine opens the page with Playwright's
+    own defaults and nothing is spoofed."""
+    if not isinstance(fp, dict):
+        return None
+    ua = fp.get("ua")
+    if not isinstance(ua, str) or not ua or len(ua) >= 400:
+        return None
+    p = {"ua": ua, "uad": None, "platform": None, "hardwareConcurrency": None, "deviceMemory": None,
+         "maxTouchPoints": None, "languages": None, "language": None, "plugins": None, "mimeTypes": None,
+         "pdfViewerEnabled": None, "chrome": None, "notification": None, "mediaDevices": None, "tz": None,
+         "gl": None, "worker": None, "screen": None, "window": None}
+    for k in ("platform", "language", "tz", "chrome", "notification", "mediaDevices"):
+        if isinstance(fp.get(k), str) and fp[k] and len(fp[k]) < 400:
+            p[k] = fp[k]
+    for k, lo, hi in (("hardwareConcurrency", 1, 128), ("deviceMemory", 1, 128), ("maxTouchPoints", 0, 16)):
+        if isinstance(fp.get(k), (int, float)) and lo <= fp[k] <= hi:
+            p[k] = int(fp[k])
+    if isinstance(fp.get("pdfViewerEnabled"), bool):
+        p["pdfViewerEnabled"] = fp["pdfViewerEnabled"]
+    langs = _valid_langs(fp.get("languages"))
+    if langs:
+        p["languages"] = langs
+    if isinstance(fp.get("plugins"), list):
+        p["plugins"] = _valid_plugins(fp["plugins"])
+    if isinstance(fp.get("mimeTypes"), list):
+        p["mimeTypes"] = [str(x)[:60] if isinstance(x, str) else str((x or {}).get("type", ""))[:60]
+                          for x in fp["mimeTypes"][:16] if isinstance(x, (str, dict))]
+    p["uad"] = _norm_uad(fp.get("uad"))
+    p["gl"] = _norm_gl(fp.get("gl"))
+    w = fp.get("worker") if isinstance(fp.get("worker"), dict) else None
+    if w is not None:
+        pw = {}
+        for k in ("platform", "language"):
+            if isinstance(w.get(k), str) and w[k]:
+                pw[k] = w[k][:64]
+        if isinstance(w.get("userAgent"), str) and w["userAgent"]:
+            pw["userAgent"] = w["userAgent"][:400]
+        wl = _valid_langs(w.get("languages"))
+        if wl:
+            pw["languages"] = wl
+        for k, lo, hi in (("hardwareConcurrency", 1, 128), ("deviceMemory", 1, 128)):
+            if isinstance(w.get(k), (int, float)) and lo <= w[k] <= hi:
+                pw[k] = int(w[k])
+        p["worker"] = pw or None
+    for k in ("screen", "window"):
+        if isinstance(fp.get(k), dict):
+            p[k] = fp[k]
+    return p
+
+
+def _gl_fields(gl):
+    """The WebGL parameters a phone reported, as {getParameter id: value} and the extension list (or None)."""
+    if not isinstance(gl, dict):
+        return {}, None
+    fg = {}
+    for key, param in (("umv", 37445), ("umr", 37446), ("vendor", 7936), ("renderer", 7937), ("ver", 7938), ("sl", 35724)):
+        if gl.get(key):
+            fg[param] = gl[key]
+    for key, param in (("maxTex", 3379), ("maxVA", 34921), ("maxVU", 35718), ("maxFU", 35721), ("maxTIU", 34930),
+                       ("lineRange", 33902), ("pointRange", 33901)):
+        if gl.get(key) is not None:
+            fg[param] = gl[key]
+    if gl.get("vp") is not None:
+        fg[3386] = [gl["vp"], gl["vp"]]
+    fg = {str(k): v for k, v in fg.items() if v is not None}
+    return fg, gl.get("exts")
+
+
+def _worker_js(p):
+    w = p.get("worker") or {}
+
+    def pick(k):
+        v = w.get(k)
+        return v if v is not None else p.get(k)
+
+    values = (("platform", pick("platform")), ("hardwareConcurrency", pick("hardwareConcurrency")),
+              ("deviceMemory", pick("deviceMemory")), ("languages", pick("languages")),
+              ("language", pick("language")), ("userAgent", pick("userAgent") or p["ua"]))
+    defs = []
+    for prop, val in values:
+        if val is not None:
+            defs.append("      def(WorkerNavigator.prototype, '%s', %s);" % (prop, json.dumps(val)))
+    fg, exts = _gl_fields(p.get("gl"))
+    return r""";(function(){
+  try {
+    var def = function(o,p,v){ try { Object.defineProperty(o,p,{get:function(){return v;},configurable:true}); } catch(e){} };
+    if (typeof WorkerNavigator !== 'undefined') {
+      def(WorkerNavigator.prototype, 'webdriver', false);
+__W_DEFS__
+    }
+  } catch(e){}
+  try {
+    var EXTS = __EXTS__;
+    var fakeGL = __FAKEGL__;
+    var wrap = function(proto){
+      if (!proto || !proto.getParameter) return;
+      if (EXTS === null && Object.keys(fakeGL).length === 0) return;
+      var orig = proto.getParameter;
+      var f = function(p){
+        if (p in fakeGL) {
+          var v = fakeGL[p];
+          if (Array.isArray(v)) { try { return new Float32Array(v); } catch(e) {} }
+          return v;
+        }
+        return orig.call(this, p);
+      };
+      f.toString = function(){ return orig.toString(); };
+      proto.getParameter = f;
+      if (proto.getSupportedExtensions && EXTS !== null) { var gs = proto.getSupportedExtensions; var ng = function(){ return EXTS.slice(); }; ng.toString = function(){ return gs.toString(); }; proto.getSupportedExtensions = ng; }
+      if (proto.getExtension) { var ge = proto.getExtension; var nge = function(name){ if (String(name) === 'WEBGL_debug_renderer_info') return {UNMASKED_VENDOR_WEBGL: 37445, UNMASKED_RENDERER_WEBGL: 37446}; return ge.call(this, name); }; nge.toString = function(){ return ge.toString(); }; proto.getExtension = nge; }
+    };
+    if (typeof WebGLRenderingContext !== 'undefined') wrap(WebGLRenderingContext.prototype);
+    if (typeof WebGL2RenderingContext !== 'undefined') wrap(WebGL2RenderingContext.prototype);
+  } catch(e){}
+})();
+; (function(){
+  var jitter = function(max){ try { var t = performance.now(); var extra = Math.random() * max; while (performance.now() - t < extra) {} } catch (e) {} };
+  try {
+    if (typeof FileSystemSyncAccessHandle !== 'undefined' && FileSystemSyncAccessHandle.prototype) {
+      var p = FileSystemSyncAccessHandle.prototype;
+      if (p.write) p.write = function(){ jitter(Math.random() * 0.08); return undefined; };
+      if (p.flush) p.flush = function(){ jitter(Math.random() * 1.3); return undefined; };
+      if (p.getSize) p.getSize = function(){ jitter(Math.random() * 0.15); return 1; };
+    }
+  } catch (e) {}
+  try {
+    if (typeof FileReaderSync !== 'undefined' && FileReaderSync.prototype) {
+      FileReaderSync.prototype.readAsArrayBuffer = function(){ jitter(Math.random() * 0.15); return new ArrayBuffer(1); };
+    }
+  } catch (e) {}
+})();
+""".replace("__W_DEFS__", "\n".join(defs)).replace("__EXTS__", json.dumps(exts)).replace("__FAKEGL__", json.dumps(fg))
+
+
+def _main_js(p):
+    fg, exts = _gl_fields(p.get("gl"))
+    uad = p.get("uad") or {}
+    brands = uad.get("brands") or []
+    hi = {"architecture": uad.get("architecture") or "", "bitness": uad.get("bitness") or "",
+          "brands": brands, "fullVersionList": uad.get("fullVersionList") or [], "mobile": bool(uad.get("mobile", True)),
+          "model": uad.get("model") or "", "platform": uad.get("platform") or "",
+          "platformVersion": uad.get("platformVersion") or "", "uaFullVersion": uad.get("uaFullVersion") or "",
+          "wow64": bool(uad.get("wow64", False))}
+    uad_obj = {"brands": brands, "mobile": bool(uad.get("mobile", True)), "platform": uad.get("platform") or ""}
+    chrome = None if p.get("chrome") is None else (p["chrome"] == "object")
+    notif = None if p.get("notification") is None else (p["notification"] == "function")
+    media = None if p.get("mediaDevices") is None else (p["mediaDevices"] == "object")
+    tpl = r"""(() => {
+  const WP = __WORKER_JS__;
+  const fakeGL = __FAKEGL__;
+  const EXTS = __EXTS__;
+  const PLATFORM = __PLATFORM__;
+  const HC = __HC__;
+  const DM = __DM__;
+  const TOUCH = __TOUCH__;
+  const LANGS = __LANGS__;
+  const LANG = __LANG__;
+  const PLUGINS = __PLUGINS__;
+  const MIMES = __MIMES__;
+  const PDF = __PDF__;
+  const HAS_UAD = __HAS_UAD__;
+  const UAD = __UAD__;
+  const UAD_HI = __UAD_HI__;
+  const CHROME = __CHROME__;
+  const NOTIF = __NOTIF__;
+  const MEDIA = __MEDIA__;
+  try { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }); } catch (e) {}
+  if (PLATFORM !== null) try { Object.defineProperty(Navigator.prototype, 'platform', { get: () => PLATFORM, configurable: true }); } catch (e) {}
+  if (HC !== null) try { Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { get: () => HC, configurable: true }); } catch (e) {}
+  if (DM !== null) try { Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => DM, configurable: true }); } catch (e) {}
+  if (TOUCH !== null) try { Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => TOUCH, configurable: true }); } catch (e) {}
+  if (LANGS !== null) try { Object.defineProperty(Navigator.prototype, 'languages', { get: () => LANGS, configurable: true }); } catch (e) {}
+  if (LANG !== null) try { Object.defineProperty(Navigator.prototype, 'language', { get: () => LANG, configurable: true }); } catch (e) {}
+  if (PLUGINS !== null) try { Object.defineProperty(Navigator.prototype, 'plugins', { get: () => PLUGINS.map(p => ({name: p.name, filename: p.filename, description: p.description})), configurable: true }); } catch (e) {}
+  if (MIMES !== null) try { Object.defineProperty(Navigator.prototype, 'mimeTypes', { get: () => MIMES.map(t => ({type: t})), configurable: true }); } catch (e) {}
+  if (PDF !== null) try { Object.defineProperty(Navigator.prototype, 'pdfViewerEnabled', { get: () => PDF, configurable: true }); } catch (e) {}
+  try {
+    if (HAS_UAD) {
+      const uad = { brands: UAD.brands, mobile: UAD.mobile, platform: UAD.platform, getHighEntropyValues: async () => UAD_HI };
+      Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => uad, configurable: true });
+    }
+  } catch (e) {}
+  try {
+    if (CHROME === true) window.chrome = { runtime: {}, loadTimes: () => ({}), csi: () => ({}), app: { isInstalled: false } };
+    else if (CHROME === false) { try { window.chrome = undefined; } catch (e0) {} try { Object.defineProperty(window, 'chrome', { value: undefined, configurable: true, writable: true }); } catch (e1) {} }
+  } catch (e) {}
+  try {
+    if (NOTIF === true) { if (typeof Notification !== 'undefined') Object.defineProperty(Notification, 'permission', { get: () => 'default', configurable: true }); }
+    else if (NOTIF === false) { try { window.Notification = undefined; } catch (e0) {} try { Object.defineProperty(window, 'Notification', { value: undefined, configurable: true, writable: true }); } catch (e1) {} }
+  } catch (e) {}
+  try { if (MEDIA === true && !navigator.mediaDevices) Object.defineProperty(Navigator.prototype, 'mediaDevices', { get: () => ({ enumerateDevices: async () => [{deviceId:'default',kind:'audioinput',label:'',groupId:''},{deviceId:'default',kind:'audiooutput',label:'',groupId:''},{deviceId:'camera',kind:'videoinput',label:'',groupId:''}], getUserMedia: async () => { throw new DOMException('Permission denied','NotAllowedError'); } }), configurable: true }); } catch (e) {}
+  const wrapGL = (proto) => { try {
+    if (!proto || !proto.getParameter) return;
+    if (EXTS === null && Object.keys(fakeGL).length === 0) return;
+    const orig = proto.getParameter;
+    const f = function (p) { if (p in fakeGL) { const v = fakeGL[p]; if (Array.isArray(v)) { try { return new Float32Array(v); } catch (e) {} } return v; } return orig.call(this, p); };
+    f.toString = () => orig.toString(); proto.getParameter = f;
+    if (proto.getSupportedExtensions && EXTS !== null) { const gs = proto.getSupportedExtensions; const ng = () => EXTS.slice(); ng.toString = () => gs.toString(); proto.getSupportedExtensions = ng; }
+    if (proto.getExtension) { const ge = proto.getExtension; const nge = function (name) { if (String(name) === 'WEBGL_debug_renderer_info') return {UNMASKED_VENDOR_WEBGL: 37445, UNMASKED_RENDERER_WEBGL: 37446}; return ge.call(this, name); }; nge.toString = () => ge.toString(); proto.getExtension = nge; }
+  } catch (e) {} };
+  wrapGL(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
+  wrapGL(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);
+  try {
+    const OBlob = window.Blob;
+    window.Blob = new Proxy(OBlob, { construct(t, a, nt) {
+      try {
+        const opt = a[1] || {};
+        if (/javascript/i.test(String(opt.type || ''))) {
+          let parts = a[0];
+          if (typeof parts === 'string') parts = [parts];
+          if (parts && parts.length !== undefined) {
+            const out = [WP];
+            for (let i = 0; i < parts.length; i++) {
+              if (typeof parts[i] === 'string') out.push(parts[i].replace(/\bdebugger\b/g, 'void 0'));
+              else out.push(parts[i]);
+            }
+            a = [out, opt];
+          }
+        }
+      } catch (e) {}
+      return Reflect.construct(t, a, nt);
+    } });
+  } catch (e) {}
+  try {
+    if (window.OfflineAudioContext && OfflineAudioContext.prototype.startRendering) {
+      const o = OfflineAudioContext.prototype.startRendering;
+      OfflineAudioContext.prototype.startRendering = function () {
+        const p = o.call(this);
+        return p && p.then ? p.then((buf) => { try { for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < d.length; i += 17) d[i] = d[i] + Math.sin(i * 1.618) * 1e-6; } } catch (e) {} return buf; }) : p;
+      };
+    }
+  } catch (e) {}
+  try {
+    const gid = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function () {
+      const img = gid.apply(this, arguments);
+      try { if (img && img.data && img.data.length >= 4) { img.data[0] = (img.data[0] + 1) & 255; } } catch (e) {}
+      return img;
+    };
+    const tdu = HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL = function (type, quality) {
+      try {
+        const c = this; if (!c.width || !c.height || c.width > 4096 || c.height > 4096) return tdu.call(c, type, quality);
+        const c2 = document.createElement('canvas'); c2.width = c.width; c2.height = c.height;
+        const x = c2.getContext('2d'); x.drawImage(c, 0, 0);
+        const img = x.getImageData(0, 0, 1, 1); img.data[0] = (img.data[0] + 1) & 255; x.putImageData(img, 0, 0);
+        return tdu.call(c2, type, quality);
+      } catch (e) { return tdu.call(this, type, quality); }
+    };
+  } catch (e) {}
+})();
+"""
+    return (tpl.replace("__WORKER_JS__", json.dumps(_worker_js(p))).replace("__FAKEGL__", json.dumps(fg))
+            .replace("__EXTS__", json.dumps(exts)).replace("__PLUGINS__", json.dumps(p.get("plugins")))
+            .replace("__MIMES__", json.dumps(p.get("mimeTypes"))).replace("__UAD__", json.dumps(uad_obj))
+            .replace("__UAD_HI__", json.dumps(hi)).replace("__HAS_UAD__", "true" if brands else "false")
+            .replace("__PLATFORM__", json.dumps(p.get("platform"))).replace("__HC__", json.dumps(p.get("hardwareConcurrency")))
+            .replace("__DM__", json.dumps(p.get("deviceMemory"))).replace("__TOUCH__", json.dumps(p.get("maxTouchPoints")))
+            .replace("__LANGS__", json.dumps(p.get("languages"))).replace("__LANG__", json.dumps(p.get("language")))
+            .replace("__PDF__", json.dumps(p.get("pdfViewerEnabled")))
+            .replace("__CHROME__", json.dumps(chrome)).replace("__NOTIF__", json.dumps(notif))
+            .replace("__MEDIA__", json.dumps(media)))
+
+
+def stealth_for(profile=None):
+    """The Playwright context settings for the phone's WebView profile (cloud-fingerprint.js), or None when the
+    phone sent no usable profile: the engine then opens the page with Playwright's own defaults."""
+    p = normalize_profile(profile)
+    if p is None:
+        return None
+    uad = p.get("uad") or {}
+    brands = uad.get("brands") or []
+    metadata = None
+    if brands:
+        metadata = {"brands": brands, "fullVersionList": uad.get("fullVersionList") or [],
+                    "mobile": bool(uad.get("mobile", True)), "platform": uad.get("platform") or "",
+                    "platformVersion": uad.get("platformVersion") or "", "architecture": uad.get("architecture") or "",
+                    "model": uad.get("model") or "", "bitness": uad.get("bitness") or "", "wow64": bool(uad.get("wow64", False))}
+    langs = p.get("languages") or []
+    win = p.get("window") if isinstance(p.get("window"), dict) else {}
+    dpr = 2.0
+    try:
+        v = float(win.get("devicePixelRatio"))
+        if 0.5 <= v <= 5:
+            dpr = v
+    except Exception:
+        pass
+    locale = p.get("language") or (langs[0] if langs else None)
+    tz = p.get("tz") if isinstance(p.get("tz"), str) and p.get("tz") and len(p["tz"]) < 64 else None
+    scr = p.get("screen") if isinstance(p.get("screen"), dict) else {}
+    screen = None
+    try:
+        if 100 <= float(scr.get("width", 0)) <= 8000 and 100 <= float(scr.get("height", 0)) <= 8000:
+            screen = {"width": int(scr["width"]), "height": int(scr["height"])}
+    except Exception:
+        screen = None
+    return {"profile": p, "ua": p["ua"], "platform": p.get("platform"), "metadata": metadata,
+            "accept_language": ",".join(langs[:4]) if langs else None, "locale": locale, "timezone": tz,
+            "dpr": dpr, "screen": screen, "js": _main_js(p)}
+
+
 class PlaywrightEngine:
     def __init__(self, pw, kind):
         self.pw, self.kind, self.browser = pw, kind, None
@@ -169,16 +551,24 @@ class PlaywrightEngine:
             if SPKI.exists():                         # trust the local lab's own certificate (lab hosts only)
                 args.append("--ignore-certificate-errors-spki-list=" + SPKI.read_text().strip())
             # the full browser in new headless mode, not the stripped headless shell: the shell loses seeded Cache Storage
-            # (functional; its User-Agent still says HeadlessChrome)
-            self.browser = await self.pw.chromium.launch(args=args, channel="chromium")
+            # (functional; its User-Agent still says HeadlessChrome). A Chrome for Testing build matching the phones
+            # (RELAY_CLOUD_CHROMIUM_EXECUTABLE, or the image's /opt/chrome) is preferred for TLS/HTTP2/JS parity.
+            args += ["--disable-blink-features=AutomationControlled"]
+            pinned = "/opt/chrome/chrome-linux64/chrome"
+            exe = os.environ.get("RELAY_CLOUD_CHROMIUM_EXECUTABLE") or (pinned if Path(pinned).exists() else None)
+            if exe and Path(exe).exists():
+                self.browser = await self.pw.chromium.launch(args=args, executable_path=exe, ignore_default_args=["--enable-automation"])
+            else:
+                self.browser = await self.pw.chromium.launch(args=args, channel="chromium", ignore_default_args=["--enable-automation"])
         else:
             self.browser = await self.pw.webkit.launch()
         self.start_ms = int((time.time() - t) * 1000)
         return self
 
-    async def open(self, ua, viewport, notify, site=None):
+    async def open(self, ua, viewport, notify, site=None, profile=None):
+        st = stealth_for(profile)
         kw = {"viewport": {"width": int(viewport["width"]), "height": int(viewport["height"])},
-              "device_scale_factor": 2, "has_touch": True,
+              "device_scale_factor": st["dpr"] if st else 2, "has_touch": True,
               # a service worker's requests would not pass the request guard: none run in a cloud page
               "service_workers": "block"}
         # A certificate WebKit cannot verify is accepted only in a session of a configured lab site (WebKit has no
@@ -189,7 +579,15 @@ class PlaywrightEngine:
             kw["is_mobile"] = True
         elif lab_tls:
             kw["ignore_https_errors"] = True
-        if ua:
+        if st:
+            if st.get("locale"):
+                kw["locale"] = st["locale"]
+            if st.get("timezone"):
+                kw["timezone_id"] = st["timezone"]
+            kw["user_agent"] = ua or st["ua"]
+            if st.get("screen"):
+                kw["screen"] = st["screen"]
+        elif ua:
             kw["user_agent"] = ua
         profile = None
         if self.kind == "webkit":
@@ -204,8 +602,14 @@ class PlaywrightEngine:
                 raise
         else:
             ctx = await self.browser.new_context(**kw)
+        if st:
+            try:
+                await ctx.add_init_script(st["js"])
+            except Exception:
+                pass
         s = PWSession(self, ctx, notify)
         s.profile = profile
+        s.stealth = st
 
         def refuse(why):
             s.blocked.append(why)
@@ -213,10 +617,10 @@ class PlaywrightEngine:
 
         async def guard(route):
             # Every request of the session (pages, frames, popups, subresources): http(s) to public hosts only, or a
-            # configured lab host (netpolicy.py). Playwright calls this only for the first URL of a redirect chain and
-            # cannot fulfil a 3xx, so the request is made here without following redirects and each Location is
-            # checked before it is requested: a navigation is sent on with a page that replaces itself with the
-            # Location (its next request comes back through this guard); a subresource's chain is followed here.
+            # configured lab host (netpolicy.py). The browser request is passed on with route.continue_() rather than
+            # replayed through route.fetch(): a replayed request loses Sec-Fetch-* / Priority and gets Playwright's
+            # own Accept-Encoding (gzip,deflate,br), which anti-bot services (Servicepipe, Qrator) score as not a
+            # browser. Redirect targets are checked in on_response below.
             req = route.request
             url = req.url
             ok, why = await NP.check_url(url)
@@ -225,29 +629,19 @@ class PlaywrightEngine:
                 await route.abort("blockedbyclient")
                 return
             try:
-                resp = await route.fetch(max_redirects=0)
-                for _ in range(20):
-                    loc = resp.headers.get("location") if 300 <= resp.status < 400 else None
-                    if not loc:
-                        break
-                    nxt = urljoin(url, loc)
-                    ok, why = await NP.check_url(nxt)
-                    if not ok:
-                        refuse(f"a redirect to {why}")
-                        await route.abort("blockedbyclient")
-                        return
-                    keeps_method = resp.status in (307, 308) and req.method not in ("GET", "HEAD")
-                    if req.is_navigation_request() and not keeps_method:
-                        await route.fulfill(status=200, body=redirect_page(nxt), content_type="text/html; charset=utf-8",
-                                            headers=redirect_headers(resp))
-                        return
-                    url = nxt
-                    resp = await route.fetch(url=nxt, max_redirects=0,
-                                             **({} if keeps_method else {"method": "GET", "post_data": None}))
+                await route.continue_()
             except Exception:
-                await route.abort("failed")
-                return
-            await route.fulfill(response=resp)
+                pass
+
+        def on_response(resp):
+            try:
+                if 300 <= resp.status < 400 and resp.headers.get("location"):
+                    nxt = urljoin(resp.url, resp.headers["location"])
+                    task = asyncio.create_task(NP.check_url(nxt))
+                    task.add_done_callback(lambda t: (not t.cancelled() and t.exception() is None and
+                                                      (not t.result()[0] and refuse(t.result()[1]))))
+            except Exception:
+                pass
 
         async def guard_ws(ws):
             ok, _ = await NP.check_url("http" + ws.url[2:] if ws.url.startswith("ws") else ws.url)
@@ -258,6 +652,7 @@ class PlaywrightEngine:
 
         try:
             await ctx.route("**/*", guard)
+            ctx.on("response", on_response)
             if hasattr(ctx, "route_web_socket"):
                 await ctx.route_web_socket("**/*", guard_ws)
             await ctx.expose_binding("__relayNotifyBinding", lambda src, body: notify({"page": 0, "body": body}))
@@ -270,6 +665,7 @@ class PlaywrightEngine:
             raise
         s.pages.append(s.page)
         s.watch(s.page)
+        await s.apply_ua(s.page)
         ctx.on("page", s.on_popup)
         return s
 
@@ -281,6 +677,29 @@ class PWSession(EngineSession):
         self.pages, self.page, self.cdp = [], None, None
         self.visited = []
         self.blocked = []           # why requests were refused (netpolicy), the last 20
+
+    async def apply_ua(self, p):
+        """Chromium: make the UA-CH headers match the Android WebView UA (Playwright's context override leaves
+        sec-ch-ua at HeadlessChrome of the bundled build). Done through a per-page CDP session that stays open."""
+        if self.kind != "chromium":
+            return
+        st = getattr(self, "stealth", None)
+        if not st:
+            return
+        try:
+            payload = {"userAgent": st["ua"]}
+            if st.get("accept_language"):
+                payload["acceptLanguage"] = st["accept_language"]
+            if st.get("platform"):
+                payload["platform"] = st["platform"]
+            if st.get("metadata"):
+                payload["userAgentMetadata"] = st["metadata"]
+            cdp = await self.ctx.new_cdp_session(p)
+            await cdp.send("Network.setUserAgentOverride", payload)
+            self._ua_sessions = getattr(self, "_ua_sessions", {})
+            self._ua_sessions[p] = cdp
+        except Exception:
+            pass
 
     def watch(self, p):
         p.on("framenavigated", lambda fr: fr == p.main_frame and self._nav(p, fr.url))
@@ -296,6 +715,10 @@ class PWSession(EngineSession):
             return
         self.pages.append(p)
         self.watch(p)
+        try:
+            asyncio.get_event_loop().create_task(self.apply_ua(p))
+        except Exception:
+            pass
         p.on("close", lambda: self.pages.remove(p) if p in self.pages else None)
         self.notify({"event": "popup", "url": p.url})
 
