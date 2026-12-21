@@ -17,6 +17,8 @@ final class RelayHomeWidgetLocation: NSObject, CLLocationManagerDelegate {
 
     private let manager = CLLocationManager()
     private var waiters: [CheckedContinuation<CLLocation?, Never>] = []
+    /// The round the waiters belong to: a timer left from an earlier round never ends a later one (review fix).
+    private var round = 0
 
     override init() {
         super.init()
@@ -54,11 +56,15 @@ final class RelayHomeWidgetLocation: NSObject, CLLocationManagerDelegate {
         let location: CLLocation? = await withCheckedContinuation { continuation in
             self.waiters.append(continuation)
             if self.waiters.count == 1 {
+                self.round += 1
+                let round = self.round
                 self.manager.requestLocation()
-            }
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                self?.finish(nil)
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                    if let self, self.round == round {
+                        self.finish(nil)
+                    }
+                }
             }
         }
         guard let location else {
@@ -70,6 +76,7 @@ final class RelayHomeWidgetLocation: NSObject, CLLocationManagerDelegate {
     }
 
     private func finish(_ location: CLLocation?) {
+        self.round += 1
         let waiters = self.waiters
         self.waiters.removeAll()
         for waiter in waiters {

@@ -93,8 +93,10 @@ public final class RelayAppLocation: NSObject, CLLocationManagerDelegate {
     }
 
     private let manager = CLLocationManager()
-    private var authorizationWaiters: [CheckedContinuation<Void, Never>] = []
-    private var fixWaiters: [(id: Int, continuation: CheckedContinuation<Result<CLLocation, Failure>, Never>)] = []
+    private var authorizationWaiters: [(id: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    /// Each waiter takes a fix no older than `oldest` (its start minus its `maxAge`): CoreLocation often hands the
+    /// cached location first after `startUpdatingLocation`.
+    private var fixWaiters: [(id: Int, oldest: Date, continuation: CheckedContinuation<Result<CLLocation, Failure>, Never>)] = []
     private var nextWaiter = 0
     private var updating = false
 
@@ -111,15 +113,24 @@ public final class RelayAppLocation: NSObject, CLLocationManagerDelegate {
         return self.manager.authorizationStatus
     }
 
-    /// Asks the OS once when it never asked (the prompt shows only while Relay is active); answers when decided.
-    public func requestAuthorizationIfNeeded() async {
+    /// Asks the OS when it never asked (the prompt shows only while Relay is active); answers when decided, or after
+    /// `limit` seconds still undecided (a prompt dismissed by leaving the app: never hang, review fix).
+    public func requestAuthorizationIfNeeded(limit: TimeInterval = 90) async {
         guard self.manager.authorizationStatus == .notDetermined else {
             return
         }
+        self.nextWaiter += 1
+        let id = self.nextWaiter
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            self.authorizationWaiters.append(continuation)
-            if self.authorizationWaiters.count == 1 {
-                self.manager.requestWhenInUseAuthorization()
+            self.authorizationWaiters.append((id, continuation))
+            // Asked again for each waiter: a prompt dismissed earlier shows again while Relay is in front.
+            self.manager.requestWhenInUseAuthorization()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(limit * 1_000_000_000))
+                guard let self, let index = self.authorizationWaiters.firstIndex(where: { $0.id == id }) else {
+                    return
+                }
+                self.authorizationWaiters.remove(at: index).continuation.resume()
             }
         }
     }
@@ -142,6 +153,7 @@ public final class RelayAppLocation: NSObject, CLLocationManagerDelegate {
             return .failure(.denied)
         }
         if options.maxAge > 0, let last = self.manager.location, -last.timestamp.timeIntervalSinceNow <= options.maxAge {
+            self.keep(last)
             return .success(Fix(last))
         }
         if options.highAccuracy {
@@ -151,7 +163,7 @@ public final class RelayAppLocation: NSObject, CLLocationManagerDelegate {
         self.nextWaiter += 1
         let id = self.nextWaiter
         let result: Result<CLLocation, Failure> = await withCheckedContinuation { continuation in
-            self.fixWaiters.append((id, continuation))
+            self.fixWaiters.append((id, Date().addingTimeInterval(-max(options.maxAge, 0.0) - 1.0), continuation))
             if !self.updating {
                 self.updating = true
                 self.manager.startUpdatingLocation()
@@ -207,7 +219,7 @@ public final class RelayAppLocation: NSObject, CLLocationManagerDelegate {
             let waiters = self.authorizationWaiters
             self.authorizationWaiters.removeAll()
             for waiter in waiters {
-                waiter.resume()
+                waiter.continuation.resume()
             }
             switch manager.authorizationStatus {
             case .authorizedWhenInUse, .authorizedAlways:
@@ -224,7 +236,13 @@ public final class RelayAppLocation: NSObject, CLLocationManagerDelegate {
                 return
             }
             self.keep(location)
-            self.finishAll(.success(location))
+            // Only the waiters this fix is fresh enough for; the others wait for the next one (or their timeout).
+            let ready = self.fixWaiters.filter { location.timestamp >= $0.oldest }
+            self.fixWaiters.removeAll(where: { location.timestamp >= $0.oldest })
+            for waiter in ready {
+                waiter.continuation.resume(returning: .success(location))
+            }
+            self.stopIfIdle()
         }
     }
 

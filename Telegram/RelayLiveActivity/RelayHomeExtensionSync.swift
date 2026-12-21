@@ -139,7 +139,9 @@ actor RelayHomeExtensionSync {
             let fetched = account.flatMap { store.readFetched(account: $0) }
             if case let .item(item) = RelayHomeResolve.resolve(key: key, catalog: catalog, fetched: fetched, overlay: overlay) {
                 let rows = RelayHomeRows.parse(item.fields)
-                before = rows?.value(row: op.row, key: op.stateKey) ?? (op.add != nil ? .int(0) : .bool(false))
+                let value = rows?.value(row: op.row, key: op.stateKey)
+                // A toggle's undo is always a bool (the server refuses a number for a toggle, review fix).
+                before = op.add != nil ? .int(value?.number ?? 0) : .bool(value?.isOn ?? false)
             }
         }
         let entry = RelayHomeOverlay.Op(opId: UUID().uuidString.lowercased(), key: key, row: op.row, stateKey: op.stateKey, set: op.set, add: op.add, at: now)

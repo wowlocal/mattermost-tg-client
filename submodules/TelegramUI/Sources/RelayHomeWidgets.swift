@@ -9,6 +9,7 @@ import RelayAppsCore
 import RelayApps
 import RelayHomeWidgetKit
 import WidgetKit
+import CoreLocation
 
 // MATTERMOST: Home Screen widgets that bots build (docs/relay-home-widgets.md): the app's side. It tells the catalog
 // writer the signed-in accounts and Relay's language, keeps every account's home cards pulled (launch, foreground,
@@ -114,6 +115,13 @@ enum RelayHomeWidgets {
 
     private static var lastLocationRefresh: Date?
 
+    /// The app may use the location but its widgets may not (Settings › Relay › Location).
+    static func widgetsDenied() -> Bool {
+        let manager = CLLocationManager()
+        let status = manager.authorizationStatus
+        return (status == .authorizedWhenInUse || status == .authorizedAlways) && !manager.isAuthorizedForWidgetUpdates
+    }
+
     /// A fresh fix for the widgets that sort by distance (at foreground, at most every 2 min; `ask`: the person tapped
     /// the widget's location state, so the OS prompt may show), then their timelines reload.
     static func refreshLocation(ask: Bool) {
@@ -128,11 +136,12 @@ enum RelayHomeWidgets {
         if !ask && location.authorization == .notDetermined {
             return
         }
-        // Denied before this tap: only Settings can change it (a «Don't Allow» answered just now is respected).
-        let deniedBefore = location.authorization == .denied || location.authorization == .restricted
+        // Denied before this tap (or allowed for the app but not its widgets): only Settings can change it (a «Don't
+        // Allow» answered just now is respected).
+        let deniedBefore = location.authorization == .denied || location.authorization == .restricted || (ask && RelayHomeWidgets.widgetsDenied())
         Task { @MainActor in
             let result = await location.current(RelayAppLocation.Options(highAccuracy: false, maxAge: 60, timeout: 15, mayAsk: ask))
-            if case .failure(.denied) = result, ask, deniedBefore {
+            if ask, deniedBefore, RelayHomeWidgets.widgetsDenied() || { if case .failure(.denied) = result { return true }; return false }() {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
                     UIApplication.shared.open(url, options: [:], completionHandler: nil)
                 }
