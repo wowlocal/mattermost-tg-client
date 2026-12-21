@@ -153,6 +153,83 @@
    }
   ]
  },
+ "row-action-sheet.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-205143-integ2-home-widgets"
+  },
+  "png": "737d96be16178aea1f433034a6ccfe51f8eb39716325c9b663295490319f62ad",
+  "tree": [
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:Удалить виджет",
+    "label": "Удалить виджет",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   }
+  ]
+ },
  "settings-list.hw.light.ru": {
   "approved": {
    "at": "2026-12-16T18:24:19",
@@ -183,6 +260,28 @@
    "run": "20261216-122914-rerun2-142b"
   },
   "png": "96c32fefda7c6db2ca846ec4c85184ab4429ff546730debd5005bd888430e58a",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     64
+    ],
+    "key": "Button:📦 Посылка DHL",
+    "label": "📦 Посылка DHL",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings-list.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-205143-integ2-home-widgets"
+  },
+  "png": "3bd45246b8bc856c506ccde9442ea399810b523c9d05db882120293f73c28fb6",
   "tree": [
    {
     "frame": [

@@ -306,5 +306,93 @@
     "type": "Button"
    }
   ]
+ },
+ "chat-link-menu.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
+  },
+  "png": "357b990aee454f78b0dbe5079ed5ade1591fc08fed5f75bb8babdde8696629b5",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     119,
+     433,
+     234,
+     42
+    ],
+    "key": "Button:Открыть",
+    "label": "Открыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     119,
+     475,
+     234,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-link-menu.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-181336-integ2-browser"
+  },
+  "png": "ca500f7f83abdded513371109582154cd8d322d5a8ec3f0df10bf7a83089f85b",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     421,
+     234,
+     42
+    ],
+    "key": "Button:Открыть",
+    "label": "Открыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     463,
+     234,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   }
+  ]
  }
 }

@@ -680,5 +680,302 @@
     "type": "Button"
    }
   ]
+ },
+ "band-new-card.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
+  },
+  "png": "eae25b0b6c2c2d87cb5d1914fcd04fe0dff14bc395152de07122272d3f786625",
+  "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     320,
+     134
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     92,
+     144,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-new",
+    "label": "QA New, QA-NEW, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     100,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     164,
+     92,
+     144,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-m3",
+    "label": "QA Wide Three, QA-M3, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     288,
+     100,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     12,
+     156,
+     144,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-m2",
+    "label": "QA Wide Two, QA-M2, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     164,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     164,
+     156,
+     144,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-m1",
+    "label": "QA Wide One, QA-M1, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     288,
+     164,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "band-new-card.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-203417-integ2-hub"
+  },
+  "png": "69a0b787db51a271b1c2b6d7ae149e038d096d238f22571daffd54bd3d2b59b9",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     110,
+     402,
+     164
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     114,
+     185,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-new",
+    "label": "QA New, QA-NEW, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     122,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     205,
+     114,
+     185,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-m3",
+    "label": "QA Wide Three, QA-M3, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     122,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     12,
+     178,
+     378,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-m2",
+    "label": "QA Wide Two, QA-M2, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     186,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     12,
+     238,
+     378,
+     30
+    ],
+    "key": "relay-hub-inline-footer",
+    "label": "ещё 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
  }
 }

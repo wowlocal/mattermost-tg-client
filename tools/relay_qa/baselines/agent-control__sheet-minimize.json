@@ -1420,24 +1420,13 @@
  },
  "chat-under.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
   },
-  "png": "612e72e5627f170fca0aad7ddf6115c2c7489db050b195f024d40c02c24279c7",
+  "png": "d0e7404968a2362c9823b8c2835cccb9e5c3ea67191aa852f15591838cb12220",
   "tree": [
-   {
-    "frame": [
-     142,
-     42,
-     57,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
    {
     "frame": [
      68,
@@ -2091,24 +2080,13 @@
  },
  "closed.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:46",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
   },
-  "png": "48a59ba97655ac4e4ebc70265487966bd527c330e1a8a34b102f2668339eeca1",
+  "png": "78076f842af65a33f6e6b6f0936bdc4501ed8959ae93a04cedfdf2d3f2ed8895",
   "tree": [
-   {
-    "frame": [
-     142,
-     42,
-     57,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
    {
     "frame": [
      68,
@@ -2993,24 +2971,13 @@
  },
  "sheet-minimized.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
   },
-  "png": "d8c6e0c6c05142e59d044180f6b01a070aeb57a931c2011555012dbb0cf6a1b2",
+  "png": "2af9e5caf926fa632d0ddedad23373c6b74e372e7d3dc573ba565966a6f2a0c6",
   "tree": [
-   {
-    "frame": [
-     142,
-     42,
-     57,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
    {
     "frame": [
      68,

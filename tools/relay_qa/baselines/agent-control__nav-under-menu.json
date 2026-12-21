@@ -1,0 +1,486 @@
+{
+ "menu-and-banner.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
+  },
+  "png": "16c6b3eb4ebaa93a81cf1a7fc11db7b6a6d6d466489b16d7a34b5de43197c8b9",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     772,
+     245,
+     42
+    ],
+    "key": "Button:Ответить",
+    "label": "Ответить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     814,
+     245,
+     42
+    ],
+    "key": "Button:Скопировать",
+    "label": "Скопировать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     856,
+     245,
+     42
+    ],
+    "key": "Button:Сохранить",
+    "label": "Сохранить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     898,
+     245,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     940,
+     245,
+     42
+    ],
+    "key": "Button:Поделиться ссылкой",
+    "label": "Поделиться ссылкой",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     982,
+     245,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     1024,
+     245,
+     42
+    ],
+    "key": "Button:Переслать",
+    "label": "Переслать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     1066,
+     245,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     1128,
+     245,
+     42
+    ],
+    "key": "Button:Выбрать",
+    "label": "Выбрать",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu-and-banner.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-194625-integ2-agent-control"
+  },
+  "png": "c193e5a3ba5dc760f3d7bc8f0c5f8f76397b5786010722c1709bcef82f89209f",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     436,
+     245,
+     42
+    ],
+    "key": "Button:Ответить",
+    "label": "Ответить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     478,
+     245,
+     42
+    ],
+    "key": "Button:Скопировать",
+    "label": "Скопировать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     520,
+     245,
+     42
+    ],
+    "key": "Button:Сохранить",
+    "label": "Сохранить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     562,
+     245,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     604,
+     245,
+     42
+    ],
+    "key": "Button:Поделиться ссылкой",
+    "label": "Поделиться ссылкой",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     646,
+     245,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     688,
+     245,
+     42
+    ],
+    "key": "Button:Переслать",
+    "label": "Переслать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     730,
+     245,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     792,
+     245,
+     42
+    ],
+    "key": "Button:Выбрать",
+    "label": "Выбрать",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu-open.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
+  },
+  "png": "16c6b3eb4ebaa93a81cf1a7fc11db7b6a6d6d466489b16d7a34b5de43197c8b9",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     772,
+     245,
+     42
+    ],
+    "key": "Button:Ответить",
+    "label": "Ответить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     814,
+     245,
+     42
+    ],
+    "key": "Button:Скопировать",
+    "label": "Скопировать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     856,
+     245,
+     42
+    ],
+    "key": "Button:Сохранить",
+    "label": "Сохранить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     898,
+     245,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     940,
+     245,
+     42
+    ],
+    "key": "Button:Поделиться ссылкой",
+    "label": "Поделиться ссылкой",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     982,
+     245,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     1024,
+     245,
+     42
+    ],
+    "key": "Button:Переслать",
+    "label": "Переслать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     1066,
+     245,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     1128,
+     245,
+     42
+    ],
+    "key": "Button:Выбрать",
+    "label": "Выбрать",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu-open.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-194625-integ2-agent-control"
+  },
+  "png": "c193e5a3ba5dc760f3d7bc8f0c5f8f76397b5786010722c1709bcef82f89209f",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     436,
+     245,
+     42
+    ],
+    "key": "Button:Ответить",
+    "label": "Ответить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     478,
+     245,
+     42
+    ],
+    "key": "Button:Скопировать",
+    "label": "Скопировать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     520,
+     245,
+     42
+    ],
+    "key": "Button:Сохранить",
+    "label": "Сохранить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     562,
+     245,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     604,
+     245,
+     42
+    ],
+    "key": "Button:Поделиться ссылкой",
+    "label": "Поделиться ссылкой",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     646,
+     245,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     688,
+     245,
+     42
+    ],
+    "key": "Button:Переслать",
+    "label": "Переслать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     730,
+     245,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     792,
+     245,
+     42
+    ],
+    "key": "Button:Выбрать",
+    "label": "Выбрать",
+    "type": "Button"
+   }
+  ]
+ }
+}

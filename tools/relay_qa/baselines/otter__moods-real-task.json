@@ -1,12 +1,12 @@
 {
  "consent-alert.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
   },
-  "png": "11432517dd0b9ec4e4ab6149824b791ffbe79cd1a6cab7174f1d3f77ce6faafd",
+  "png": "c099f01b30b8386fd553218f3eea730a18af1dfed6495e932fcd7ab9d86285e7",
   "tree": [
    {
     "frame": [
@@ -17,17 +17,6 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Нужны вы",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     142,
-     50,
-     57,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
     "type": "Button"
    },
    {
@@ -133,24 +122,13 @@
  },
  "idle-again.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
   },
-  "png": "5c6e25e0b0c404975bae58c829feaa928bc640d7189f74e326d26a837f53f9e4",
+  "png": "2b7ad9c1562e01e6787a742be384ad72fa6ceeaf41bb76e443764e55a226153c",
   "tree": [
-   {
-    "frame": [
-     142,
-     42,
-     57,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
    {
     "frame": [
      68,
@@ -287,12 +265,12 @@
  },
  "thinking.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:42:45",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130942-uxr2-ipad-ru"
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
   },
-  "png": "92610ed80c6e6350f772d83b2d43ddea6e1b366b22efe9d9ec8e98d99fc8f6bd",
+  "png": "d0e6ce23623f5de68e08618477bf37b59dcf94fae1aa1e3253771a34f57841f6",
   "tree": [
    {
     "frame": [
@@ -303,17 +281,6 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Агент работает · otter mood",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     142,
-     50,
-     57,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
     "type": "Button"
    },
    {

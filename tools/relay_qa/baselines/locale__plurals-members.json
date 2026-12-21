@@ -108,5 +108,236 @@
     "type": "Button"
    }
   ]
+ },
+ "channel-profile.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-161005-integ-ipad-rerun2"
+  },
+  "png": "d362effcc5e04628a861f5288aa54cd192678657fdb9fec153834e09b5891407",
+  "tree": [
+   {
+    "frame": [
+     44,
+     40,
+     181,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     36,
+     1134,
+     62,
+     40
+    ],
+    "key": "Button:Чаты",
+    "label": "Чаты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     98,
+     1134,
+     73,
+     40
+    ],
+    "key": "Button:Медиа",
+    "label": "Медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     171,
+     1134,
+     81,
+     40
+    ],
+    "key": "Button:Ссылки",
+    "label": "Ссылки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     252,
+     1134,
+     75,
+     40
+    ],
+    "key": "Button:Файлы",
+    "label": "Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     327,
+     1134,
+     81,
+     40
+    ],
+    "key": "Button:Музыка",
+    "label": "Музыка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     408,
+     1134,
+     104,
+     40
+    ],
+    "key": "Button:Голосовые",
+    "label": "Голосовые",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     734,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     744,
+     1142,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1142,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     335,
+     1149,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     374,
+     1142,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     378,
+     1148,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     774,
+     1162,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     786,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "channel-profile.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-202052-integ2-locale"
+  },
+  "png": "c70c0e1161798807e1555abce3bb1ceaaeec4321bb530983d59096921ee77d7b",
+  "tree": [
+   {
+    "frame": [
+     16,
+     364,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     274,
+     118,
+     58
+    ],
+    "key": "Button:Видеочат",
+    "label": "Видеочат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     142,
+     274,
+     118,
+     58
+    ],
+    "key": "Button:Звук",
+    "label": "Звук",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     268,
+     274,
+     118,
+     58
+    ],
+    "key": "Button:Поиск",
+    "label": "Поиск",
+    "type": "Button"
+   }
+  ]
  }
 }

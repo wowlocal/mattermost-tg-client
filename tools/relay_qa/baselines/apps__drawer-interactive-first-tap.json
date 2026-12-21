@@ -1022,6 +1022,556 @@
    }
   ]
  },
+ "cart-first-tap-answered.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-161005-integ-ipad-rerun2"
+  },
+  "png": "07f6dafd6612fcd44b21f3bf72a64a3e2bec14ece0976600f036cabcd555edba",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "relay-apps-grid",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     21,
+     110,
+     82,
+     97
+    ],
+    "key": "relay-apps-browser",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     110,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-cart-3-9",
+    "label": "Drawer Cart, от Agent Browser, Новое, ● данные сейчас",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     224,
+     110,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-shortcut-free-10-9-today",
+    "label": "Today, виджет Quiet Notes 10",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     427,
+     110,
+     386,
+     196
+    ],
+    "key": "relay-widget-drawer-cart-3-9-dns-cart",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     21,
+     223,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-pulse-9-9-status",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     224,
+     322,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-pulse-9-9-streak",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     427,
+     322,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-reading-list-8-9",
+    "label": "Reading 8, от Agent Browser, Новое, обновлено сейчас",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     528,
+     322,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-mac-status-7-9",
+    "label": "Mac Status 7, от Agent Browser, Новое, обновлено сейчас",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     630,
+     322,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-tap-counter-6-9",
+    "label": "Tap Counter 6, от Agent Browser, Новое, обновлено сейчас",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     732,
+     322,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-reading-list-3-9",
+    "label": "Reading 3, от Agent Browser, Новое, обновлено сейчас",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     436,
+     183,
+     183
+    ],
+    "key": "relay-widget-drawer-tap-counter-6-9-count",
+    "label": "Count, виджет Tap Counter 6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     427,
+     436,
+     386,
+     183
+    ],
+    "key": "relay-widget-drawer-mac-status-7-9-summary",
+    "label": "Summary, виджет Mac Status 7",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     224,
+     535,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-shortcut-free-5-9-today",
+    "label": "Today, виджет Quiet Notes 5",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     634,
+     183,
+     210
+    ],
+    "key": "relay-widget-drawer-pulse-4-9-status",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     427,
+     634,
+     183,
+     210
+    ],
+    "key": "relay-widget-drawer-pulse-4-9-streak",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     630,
+     634,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-mac-status-2-9",
+    "label": "Mac Status 2, от Agent Browser, Новое, обновлено сейчас",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     732,
+     634,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-tap-counter-1-9",
+    "label": "Tap Counter 1, от Agent Browser, Новое, обновлено сейчас",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     224,
+     748,
+     82,
+     97
+    ],
+    "key": "relay-app-qa-composer-app-12",
+    "label": "QA Notes, от Agent Browser, Новое, обновлено 3 ч",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     326,
+     748,
+     82,
+     97
+    ],
+    "key": "relay-app-qa-order-tracker-11",
+    "label": "Order Tracker, от Agent Browser, Новое, обновлено 3 ч",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     630,
+     748,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-tap-counter-1-9-count",
+    "label": "Count, виджет Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     860,
+     386,
+     183
+    ],
+    "key": "relay-widget-drawer-mac-status-2-9-summary",
+    "label": "Summary, виджет Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     427,
+     860,
+     183,
+     183
+    ],
+    "key": "relay-widget-hw-live-5-clock",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     273,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     513,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "cart-first-tap-answered.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-205053-integ2-apps-drawer-interactive-first-tap"
+  },
+  "png": "3ae580eb3f33561bafd67beedf3be7b1fe1dfc3209e929a12345ccadb632e76c",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-apps-drawer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     70,
+     402,
+     55
+    ],
+    "key": "relay-apps-drawer-header",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     20,
+     121,
+     362,
+     38
+    ],
+    "key": "relay-apps-drawer-search",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     0,
+     125,
+     402,
+     34
+    ],
+    "key": "relay-apps-drawer-section-0",
+    "label": "",
+    "type": "Heading"
+   },
+   {
+    "frame": [
+     10,
+     163,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-browser",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     105,
+     163,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:qa-composer-app-14",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     200,
+     163,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:qa-order-tracker-13",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     163,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-cart-3-10",
+    "label": "Drawer Cart",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     255,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-reading-list-8-10",
+    "label": "Reading 8",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     105,
+     255,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-mac-status-7-10",
+    "label": "Mac Status 7",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     200,
+     255,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-tap-counter-6-10",
+    "label": "Tap Counter 6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     255,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-reading-list-3-10",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     359,
+     171,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:hw-live-6/clock",
+    "label": "Clock, виджет HW Live",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     359,
+     171,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:drawer-shortcut-free-10-10/today",
+    "label": "Today, виджет Quiet Notes 10",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     538,
+     402,
+     34
+    ],
+    "key": "relay-apps-drawer-section-2",
+    "label": "",
+    "type": "Heading"
+   },
+   {
+    "frame": [
+     10,
+     576,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-mac-status-2-10",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     105,
+     576,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-tap-counter-1-10",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     672,
+     402,
+     34
+    ],
+    "key": "relay-apps-drawer-section-3",
+    "label": "",
+    "type": "Heading"
+   },
+   {
+    "frame": [
+     20,
+     714,
+     362,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:drawer-cart-3-10/dns-cart",
+    "label": "",
+    "type": "StaticText"
+   }
+  ]
+ },
  "cart-on-screen.qa-consent.light.ru": {
   "approved": {
    "at": "2026-12-15T18:33:14",
@@ -2040,6 +2590,556 @@
      171
     ],
     "key": "relay-apps-drawer-widget:drawer-cart-3-6/dns-cart",
+    "label": "",
+    "type": "StaticText"
+   }
+  ]
+ },
+ "cart-on-screen.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-161005-integ-ipad-rerun2"
+  },
+  "png": "e2aa8477d18d4c3d97f9f9bb6a8a5bdcb06b405ed96113654f8168c0c90f3283",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "relay-apps-grid",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     21,
+     110,
+     82,
+     97
+    ],
+    "key": "relay-apps-browser",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     110,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-cart-3-9",
+    "label": "Drawer Cart, от Agent Browser, Новое, ● данные 2 дн.",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     224,
+     110,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-shortcut-free-10-9-today",
+    "label": "Today, виджет Quiet Notes 10",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     427,
+     110,
+     386,
+     196
+    ],
+    "key": "relay-widget-drawer-cart-3-9-dns-cart",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     21,
+     223,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-pulse-9-9-status",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     224,
+     322,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-pulse-9-9-streak",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     427,
+     322,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-reading-list-8-9",
+    "label": "Reading 8, от Agent Browser, Новое, обновлено сейчас",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     528,
+     322,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-mac-status-7-9",
+    "label": "Mac Status 7, от Agent Browser, Новое, обновлено сейчас",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     630,
+     322,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-tap-counter-6-9",
+    "label": "Tap Counter 6, от Agent Browser, Новое, обновлено сейчас",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     732,
+     322,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-reading-list-3-9",
+    "label": "Reading 3, от Agent Browser, Новое, обновлено сейчас",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     436,
+     183,
+     183
+    ],
+    "key": "relay-widget-drawer-tap-counter-6-9-count",
+    "label": "Count, виджет Tap Counter 6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     427,
+     436,
+     386,
+     183
+    ],
+    "key": "relay-widget-drawer-mac-status-7-9-summary",
+    "label": "Summary, виджет Mac Status 7",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     224,
+     535,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-shortcut-free-5-9-today",
+    "label": "Today, виджет Quiet Notes 5",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     634,
+     183,
+     210
+    ],
+    "key": "relay-widget-drawer-pulse-4-9-status",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     427,
+     634,
+     183,
+     210
+    ],
+    "key": "relay-widget-drawer-pulse-4-9-streak",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     630,
+     634,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-mac-status-2-9",
+    "label": "Mac Status 2, от Agent Browser, Новое, обновлено сейчас",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     732,
+     634,
+     82,
+     97
+    ],
+    "key": "relay-app-drawer-tap-counter-1-9",
+    "label": "Tap Counter 1, от Agent Browser, Новое, обновлено сейчас",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     224,
+     748,
+     82,
+     97
+    ],
+    "key": "relay-app-qa-composer-app-12",
+    "label": "QA Notes, от Agent Browser, Новое, обновлено 3 ч",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     326,
+     748,
+     82,
+     97
+    ],
+    "key": "relay-app-qa-order-tracker-11",
+    "label": "Order Tracker, от Agent Browser, Новое, обновлено 3 ч",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     630,
+     748,
+     183,
+     196
+    ],
+    "key": "relay-widget-drawer-tap-counter-1-9-count",
+    "label": "Count, виджет Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     860,
+     386,
+     183
+    ],
+    "key": "relay-widget-drawer-mac-status-2-9-summary",
+    "label": "Summary, виджет Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     427,
+     860,
+     183,
+     183
+    ],
+    "key": "relay-widget-hw-live-5-clock",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     273,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     513,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "cart-on-screen.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-205053-integ2-apps-drawer-interactive-first-tap"
+  },
+  "png": "85385179295a0477c29a53c6a244771d28b93a998cdb39b6252a411a4ce72d88",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-apps-drawer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     70,
+     402,
+     55
+    ],
+    "key": "relay-apps-drawer-header",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     20,
+     121,
+     362,
+     38
+    ],
+    "key": "relay-apps-drawer-search",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     0,
+     125,
+     402,
+     34
+    ],
+    "key": "relay-apps-drawer-section-0",
+    "label": "",
+    "type": "Heading"
+   },
+   {
+    "frame": [
+     10,
+     163,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-browser",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     105,
+     163,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:qa-composer-app-14",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     200,
+     163,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:qa-order-tracker-13",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     163,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-cart-3-10",
+    "label": "Drawer Cart",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     255,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-reading-list-8-10",
+    "label": "Reading 8",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     105,
+     255,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-mac-status-7-10",
+    "label": "Mac Status 7",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     200,
+     255,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-tap-counter-6-10",
+    "label": "Tap Counter 6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     255,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-reading-list-3-10",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     359,
+     171,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:hw-live-6/clock",
+    "label": "Clock, виджет HW Live",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     359,
+     171,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:drawer-shortcut-free-10-10/today",
+    "label": "Today, виджет Quiet Notes 10",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     538,
+     402,
+     34
+    ],
+    "key": "relay-apps-drawer-section-2",
+    "label": "",
+    "type": "Heading"
+   },
+   {
+    "frame": [
+     10,
+     576,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-mac-status-2-10",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     105,
+     576,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-tap-counter-1-10",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     672,
+     402,
+     34
+    ],
+    "key": "relay-apps-drawer-section-3",
+    "label": "",
+    "type": "Heading"
+   },
+   {
+    "frame": [
+     20,
+     714,
+     362,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:drawer-cart-3-10/dns-cart",
     "label": "",
     "type": "StaticText"
    }

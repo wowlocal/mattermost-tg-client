@@ -177,12 +177,12 @@
  },
  "under-message-menu.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-174828-integ2-otter"
   },
-  "png": "1d2745942f0367b8fde29ce435b629ad2432ad8e3ffbe538fb2f3b9383524f6d",
+  "png": "718164802eb7add3f11350435e796e5a4ef4341badcf11804e8fbfbb4bb643ab",
   "tree": [
    {
     "frame": [
@@ -197,8 +197,8 @@
    },
    {
     "frame": [
-     82,
-     594,
+     99,
+     628,
      220,
      42
     ],
@@ -208,8 +208,8 @@
    },
    {
     "frame": [
-     82,
-     636,
+     99,
+     670,
      220,
      42
     ],

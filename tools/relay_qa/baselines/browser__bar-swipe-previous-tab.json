@@ -353,12 +353,12 @@
  },
  "dhl-before-swipe.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-181336-integ2-browser"
   },
-  "png": "0204c79933ea3e95a0ad8f6c744fa10bbda29d3873b345de0f3095abd02f6d51",
+  "png": "7fbcbeda98ce1f680f4088a3832156e0c30d9bd9cfed247d3a5dce06d0c65beb",
   "tree": [
    {
     "frame": [
@@ -373,9 +373,20 @@
    },
    {
     "frame": [
-     54,
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     106,
      804,
-     242,
+     190,
      44
     ],
     "key": "relay-browser-address",
@@ -385,6 +396,17 @@
    {
     "frame": [
      16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
      804,
      44,
      44
@@ -793,12 +815,12 @@
  },
  "dns-after-swipe.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-19T13:58:20",
-   "by": "ux-reviewer r2 (Opus 5.5)",
-   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
-   "run": "20261219-130943-uxr2-iphone-ru"
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-181336-integ2-browser"
   },
-  "png": "efaae51a007eaab99a12ae58f1312eed0776a88da62fc531464e04806850e881",
+  "png": "1a385e71119d2a8634e53d5d0a3aacd5e49cdbe4cbc27e1be12258c16a137644",
   "tree": [
    {
     "frame": [
@@ -813,9 +835,20 @@
    },
    {
     "frame": [
-     54,
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     106,
      804,
-     242,
+     190,
      44
     ],
     "key": "relay-browser-address",
@@ -825,6 +858,17 @@
    {
     "frame": [
      16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
      804,
      44,
      44

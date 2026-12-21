@@ -86,5 +86,93 @@
     "type": "Button"
    }
   ]
+ },
+ "sheet-removed.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-114801-integ-ipad-matrix"
+  },
+  "png": "aa213f99e8071011038428659bde538a581b0d89b0bc951704e8656f52b27c09",
+  "tree": [
+   {
+    "frame": [
+     114,
+     232,
+     605,
+     746
+    ],
+    "key": "relay-home-sheet",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     233,
+     320,
+     366,
+     179
+    ],
+    "key": "relay-home-sheet-preview-m",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     176,
+     910,
+     480,
+     52
+    ],
+    "key": "relay-home-sheet-done",
+    "label": "Закрыть ",
+    "type": "Button"
+   }
+  ]
+ },
+ "sheet-removed.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-205143-integ2-home-widgets"
+  },
+  "png": "fa2e7c49f6bd6bf22aa85ffeaa79ef8b673ec7f6deb38360087cf3a6687a2f69",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     810
+    ],
+    "key": "relay-home-sheet",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     14,
+     152,
+     374,
+     188
+    ],
+    "key": "relay-home-sheet-preview-m",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     16,
+     802,
+     370,
+     52
+    ],
+    "key": "relay-home-sheet-done",
+    "label": "Закрыть ",
+    "type": "Button"
+   }
+  ]
  }
 }
