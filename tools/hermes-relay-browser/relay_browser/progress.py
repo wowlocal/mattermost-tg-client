@@ -249,6 +249,8 @@ _W: dict[str, tuple[str, str]] = {
     "settings_set": ("Меняю настройку {setting}", "Changing the setting {setting}"),
     "settings_set_": ("Меняю настройку Relay", "Changing a Relay setting"),
     "screen": ("Смотрю, какой экран открыт", "Checking which screen is open"),
+    "agent_model": ("Смотрю свою модель", "Checking my model"),
+    "agent_model_set": ("Переключаю модель", "Switching my model"),
     "navigate": ("Открываю {where} в Relay", "Opening {where} in Relay"),
     "search": ("Ищу в интернете: «{query}»", "Searching the web: “{query}”"),
     "search_": ("Ищу в интернете", "Searching the web"),
@@ -508,6 +510,9 @@ def phrase(tool: str, args: dict | None, lang: str = "en", labels: dict | None =
         return out("settings_set" if setting else "settings_set_", "settings", setting=setting)
     if tool == "relay_screen_current":
         return out("screen", "screen")
+    if tool == "relay_agent_model":
+        # The agent's own model (agent_models.py).
+        return out("agent_model_set" if args.get("action") in ("set", "reset") else "agent_model", "settings")
     if tool == "relay_navigate":
         to = str(args.get("to") or "")
         where = {"ru": {"chat": "чат", "thread": "тред", "message": "сообщение", "profile": "профиль",

@@ -1221,6 +1221,10 @@ def register(ctx) -> None:
     # Agent control (agent_control.py, docs/relay-agent-control.md): the app's settings, its screen, navigation.
     from . import agent_control
     agent_control.register(ctx)
+    # The agent's own model and provider (agent_models.py, docs/relay-agent-models.md): the relay_agent_model tool; the
+    # person's Settings reach it through the app-call worker (kind agent_settings).
+    from . import agent_models
+    agent_models.register(ctx)
     # The Relay platform hint (relay_client.py): no markdown tables in Relay, use the widget templates.
     from . import relay_client
     relay_client.register(ctx)

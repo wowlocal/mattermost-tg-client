@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay playbooks: the person's in-app browser, apps, Hub and Home Screen widgets. Not needed for chat cards (receipts, lists, comparisons…): the Relay turn note covers them."
-version: 0.19.0
+version: 0.20.0
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.36.0) gives you four toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.37.0) gives you four toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect. The fourth toolset, `client_phone_*` (toolset
@@ -346,6 +346,13 @@ wrote from), not on a web page: `relay_settings_list`, `relay_settings_get`, `re
   "прокси")` is empty → «В Relay нет настроек прокси.»; «что это за экран?» → `relay_screen_current`.
 - Errors: `unsupported` = their Relay is older (tell them where the setting is, or to update); `client_unavailable`
   = Relay is closed (say it, offer a `link_only` link); `forbidden` = not in your DM.
+
+- **Your own model** (`relay_agent_model`; Relay › Настройки › Агент › Модель агента is the same setting): «какая у
+  тебя модель?» → `relay_agent_model(action="status")` and answer from it (provider and model), never from memory;
+  «переключись на GigaChat» → `action="list"`, then `action="set", provider=…, model=…` (scope `chat` = this
+  conversation, the default; `default` = all your chats, only when they say so). It applies from your next reply:
+  say which model you switched to and that they can undo it; «верни модель» → `action="reset"` (this chat) or set
+  the `previous` it returned.
 
 ## 6. Common failures
 

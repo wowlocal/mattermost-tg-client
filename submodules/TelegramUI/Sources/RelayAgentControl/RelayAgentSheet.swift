@@ -728,6 +728,7 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
     case botHeader(String)
     case bot(Int, String, String, Bool)
     case botInfo(String)
+    case model(String, String)
     case strip(String, Bool)
     case liveActivity(String, Bool)
     case lockDetails(String, Bool)
@@ -737,7 +738,7 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .botHeader, .bot, .botInfo:
+        case .botHeader, .bot, .botInfo, .model:
             return 0
         case .otter, .otterInfo:
             return 1
@@ -750,6 +751,7 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
         switch self {
         case .botHeader: return 0
         case let .bot(index, _, _, _): return 1 + index
+        case .model: return 800
         case .botInfo: return 900
         case .strip: return 1000
         case .liveActivity: return 1001
@@ -768,6 +770,8 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
         switch (lhs, rhs) {
         case let (.botHeader(a), .botHeader(b)), let (.botInfo(a), .botInfo(b)), let (.otterInfo(a), .otterInfo(b)):
             return a == b
+        case let (.model(a1, a2), .model(b1, b2)):
+            return a1 == b1 && a2 == b2
         case let (.bot(a1, a2, a3, a4), .bot(b1, b2, b3, b4)):
             return a1 == b1 && a2 == b2 && a3 == b3 && a4 == b4
         case let (.strip(a, x), .strip(b, y)), let (.liveActivity(a, x), .liveActivity(b, y)), let (.lockDetails(a, x), .lockDetails(b, y)), let (.hubTop(a, x), .hubTop(b, y)), let (.otter(a, x), .otter(b, y)):
@@ -788,6 +792,11 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
             })
         case let .botInfo(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+        case let .model(title, label):
+            // The agent's own model (docs/relay-agent-models.md): its provider and model, from its Hermes.
+            return ItemListDisclosureItem(presentationData: presentationData, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+                arguments.openModel()
+            })
         case let .strip(title, value):
             return ItemListSwitchItem(presentationData: presentationData, title: title, value: value, sectionId: self.section, style: .blocks, updated: { arguments.toggle("relay.status_strip", $0) })
         case let .liveActivity(title, value):
@@ -807,10 +816,12 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
 private final class RelayAgentSettingsArguments {
     let selectBot: (String) -> Void
     let toggle: (String, Bool) -> Void
+    let openModel: () -> Void
 
-    init(selectBot: @escaping (String) -> Void, toggle: @escaping (String, Bool) -> Void) {
+    init(selectBot: @escaping (String) -> Void, toggle: @escaping (String, Bool) -> Void, openModel: @escaping () -> Void) {
         self.selectBot = selectBot
         self.toggle = toggle
+        self.openModel = openModel
     }
 }
 
@@ -820,6 +831,10 @@ private final class RelayAgentSettingsArguments {
 func relayAgentSettingsController(context: AccountContext) -> ViewController {
     let refresh = ValuePromise<Int>(0, ignoreRepeated: false)
     var generation = 0
+    var pushImpl: ((ViewController) -> Void)?
+    // The chosen agent's model («Модель агента»'s label), read from its Hermes once per bot.
+    var modelLabels: [String: String] = [:]
+    var modelLabelAsked: Set<String> = []
     let arguments = RelayAgentSettingsArguments(selectBot: { userId in
         UserDefaults.standard.set(userId, forKey: RelayAgentSheetHost.botKey(context))
         RelayAgentSheetHost.shared.refreshTabBarButton(context: context)
@@ -833,6 +848,12 @@ func relayAgentSettingsController(context: AccountContext) -> ViewController {
             generation += 1
             refresh.set(generation)
         }
+    }, openModel: {
+        guard let bot = RelayAgentSheetHost.agentBot(context: context) else {
+            return
+        }
+        modelLabelAsked.remove(bot.botUserId)  // read again when the person comes back
+        pushImpl?(relayAgentModelController(context: context, bot: bot, chatRoot: nil))
     })
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, refresh.get())
     |> mapToSignal { presentationData, _ -> Signal<(ItemListControllerState, (ItemListNodeState, Any)), NoError> in
@@ -843,6 +864,19 @@ func relayAgentSettingsController(context: AccountContext) -> ViewController {
                 let current = RelayAgentSheetHost.agentBot(context: context)
                 for (index, bot) in MattermostSync.agentBotChats(accountId: context.account.id).enumerated() {
                     entries.append(.bot(index, bot.botUserId, bot.title, bot.botUserId == current?.botUserId))
+                }
+                if let current {
+                    entries.append(.model(ru ? "Модель агента" : "Agent Model", modelLabels[current.botUserId] ?? ""))
+                    if !modelLabelAsked.contains(current.botUserId) {
+                        modelLabelAsked.insert(current.botUserId)
+                        Task { @MainActor in
+                            if let label = await relayAgentModelLabel(context: context, bot: current) {
+                                modelLabels[current.botUserId] = label
+                                generation += 1
+                                refresh.set(generation)
+                            }
+                        }
+                    }
                 }
                 entries.append(.botInfo(ru ? "С ним вы говорите из шторки на любом экране; он может менять настройки Relay и открывать нужные экраны." : "The agent you talk to from the sheet on any screen; it can change Relay's settings and take you to screens."))
                 func value(_ id: String) async -> Bool {
@@ -866,6 +900,14 @@ func relayAgentSettingsController(context: AccountContext) -> ViewController {
         }
     }
     let controller = ItemListController(context: context, state: signal)
+    pushImpl = { [weak controller] page in
+        controller?.push(page)
+    }
+    controller.didAppear = { _ in
+        // Back from «Модель агента»: its label reads the agent again.
+        generation += 1
+        refresh.set(generation)
+    }
     return controller
 }
 
