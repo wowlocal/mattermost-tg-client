@@ -112,7 +112,7 @@ def nav_not_covered(q, texts=(), ids=(), what=""):
 
 
 def chat_list(q):
-    q.see(("Chats", "Чаты"), exact=True, timeout=15)
+    q.see(("Chats", "Чаты"), ocr="only", timeout=15)   # by its pixels: with Hub cards the hint button (label «Hub») lies over the title in the tree
 
 
 def open_bot_dm(q, name=BOT):

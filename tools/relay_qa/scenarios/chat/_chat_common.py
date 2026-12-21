@@ -13,7 +13,7 @@ def composer_mic(q):
 
 def open_bot_dm(q, name=BOT):
     q.step("Open the DM with %s from the chat list" % name)
-    q.see(("Chats", "Чаты"), exact=True, timeout=15)
+    q.see(("Chats", "Чаты"), ocr="only", timeout=15)   # by its pixels: with Hub cards the hint button (label «Hub») lies over the title in the tree
     q.tap(name)
     # A person who never wrote to the bot sees Telegram's «Старт» instead of the composer (rc-2: the rc2-ipad lane's
     # person); they tap it, as a person does.

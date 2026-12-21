@@ -25,7 +25,7 @@ BOT = "Agent Browser"
 def open_bot_dm(q):
     """The person is in the bot's chat when it asks (a real tap on its row in the chat list)."""
     q.step("Open the DM with %s" % BOT)
-    q.see(("Chats", "Чаты"), exact=True, timeout=20)
+    q.see(("Chats", "Чаты"), ocr="only", timeout=20)   # by its pixels: with Hub cards the hint button (label «Hub») lies over the title in the tree
     q.tap(BOT)
     q.see(("Voice message", "Голосовое сообщение"), timeout=10)
 
