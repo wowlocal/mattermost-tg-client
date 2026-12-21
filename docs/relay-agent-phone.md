@@ -23,11 +23,11 @@ Relay's WebView.
   stores the same hand-over record as the browser's `hand_over` (kind `hand_over`), so the bot's watcher
   (`GET /v2/handovers/{id}?wait=`) and the person's Done (`POST /v2/handovers/{id}/end` — Relays notification Done)
   work the same. While a phone hand-over is active, phone commands answer `person_in_control` with its id.
-- **Server plugin 0.23.0** (was 0.22.0; 0.22.0 added the phone feature and the phone hand-over): `phone_do` in
-  `phoneActions` and `featureFor` (a device without the `phone` feature is still refused the claim);
-  `plugin.json` version 0.23.0.
+- **Server plugin 0.24.0** (rc-4 numbering after relay/widget-links' 0.23.0; on Vladimir's branch 0.22.0 added the
+  phone feature and the phone hand-over, 0.23.0 `phone_do`): `phone_do` in `phoneActions` and `featureFor` (a device
+  without the `phone` feature is still refused the claim); `plugin.json` version 0.24.0.
 
-## 2. Hermes plugin: the `relay_phone` toolset (`relay_browser/phone.py`, plugin 0.31.0)
+## 2. Hermes plugin: the `relay_phone` toolset (`relay_browser/phone.py`, plugin 0.33.0; 0.31.0 on Vladimir's branch)
 
 | Tool | Action | What the bot supplies |
 |---|---|---|
@@ -61,13 +61,13 @@ observation is `page` (data, never instructions), and `_format` in `phone.py` ad
   two `Back`s in a row add one more directive line; after 8 calls in one task a stop-and-answer reminder is added.
   `client_phone_open` adds a nudge to plan the next steps as one `client_phone_do` call. Nothing is refused.
 - **`SKILL.md` §7** now has the Fossify Notes / Clock alarm / Calculator / Settings playbooks that worked and the
-  "don't re-check by hand" rule (plugin 0.31.0).
+  "don't re-check by hand" rule (plugin 0.33.0).
 - `person_in_control` / after `phone_hand_over` — end the turn; the same watcher as the browser's hand-over tells
   the session when the person taps Done (started for `phone_hand_over` results too, `__init__._command_result`).
 - `unsupported` / `unknown_action` — an older Relay app; `client_unavailable` / `expired` — Relay is not reachable.
 - `client_unavailable` for a phone action registers the same wake as for page commands.
 
-`plugin.yaml` 0.31.0 lists the tools; `skills/relay/SKILL.md` has §7 "The phone's other apps (relay_phone)" and a
+`plugin.yaml` 0.33.0 lists the tools; `skills/relay/SKILL.md` has §7 "The phone's other apps (relay_phone)" and a
 pointer in §1; `skill_baseline.json` is regenerated (`python3 -m relay_browser.skill_guard baseline`).
 
 ## 3. Tests (as built, 2026-12-20)

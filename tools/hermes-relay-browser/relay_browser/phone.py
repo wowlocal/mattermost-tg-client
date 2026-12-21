@@ -1,7 +1,7 @@
 """Phone control (docs/relay-agent-phone.md): the OTHER apps on the person's phone, through Relay's accessibility
 service — not Relay's own browser page (that is ``relay_browser``).
 
-Tools (toolset ``relay_phone``, device feature ``phone``, plugin 0.22.0, actions ``phone_*``):
+Tools (toolset ``relay_phone``, device feature ``phone``, server plugin 0.24.0, actions ``phone_*``):
 
 - ``client_phone_apps`` / ``client_phone_open``: which apps the phone can open (Clock, Calendar, Settings, a bank
   app, a shop's app) and opening one by package or by the name the list shows.
