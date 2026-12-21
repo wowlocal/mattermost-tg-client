@@ -381,6 +381,23 @@
       "size": "large",
       "person": "qa-rc3-full-android",
       "note": "rc-3 full-suite QA lane (Android), port 5690, AVD relay-api36; qa-rc3-full-android on mmdev (the UX re-check r2 uses it)"
+    },
+    "links-android": {
+      "udid": "emulator-5710",
+      "platform": "android",
+      "avd": "relay-voice-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "dave",
+      "note": "widget links lane (relay-widget-links, 2026-12-21), port 5710, AVD relay-voice-api36; dave on mmdev (the real dev bot relaybrowser answers carol, bob and dave)"
+    },
+    "links-ios": {
+      "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "dave",
+      "note": "widget links lane (relay/widget-links-app, 2026-12-21): the ac-1 simulator (otter-dave), dave on mmdev 8065"
     }
   },
   "matrix": {

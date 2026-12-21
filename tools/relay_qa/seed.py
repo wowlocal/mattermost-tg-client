@@ -15,6 +15,8 @@ Ops (each returns the plugin's JSON answer):
   hub_mute muted=bool            the person mutes or unmutes the bot (as the person, as Relay's menu does)
   bot_post message [props] / bot_edit id message / bot_typing
                                  the dev bot posts, edits (a streamed answer) or types in its DM with the person
+  widget_template name data caption
+                                 the dev bot posts a template widget (an inline Telegram-format card) in its DM
   app_push slug name files icon color
                                  create the app if needed and publish a version ({path: text})
   ui action args timeout         agent control: the bot's `ui_*` command to the person's device, and its answer
@@ -266,6 +268,19 @@ class Seeder:
         if status // 100 != 2:
             raise SeedError("bot_post: HTTP %s %s" % (status, body))
         return {"ok": True, "id": body.get("id")}
+
+    def op_widget_template(self, name, data, caption, **kw):
+        """The dev bot posts a template widget (Telegram-format inline card; relay_widget_template, as Hermes runs it)
+        in its DM with the person: {"ok", "post_id"} (no snapshot, no phone report)."""
+        self._use_bot()
+        from relay_browser import widget_templates
+        out = widget_templates.relay_widget_template(dict(kw, name=name, data=data, caption=caption, snapshot=False))
+        if isinstance(out, dict):
+            out = out.get("text_summary") or "{}"
+        out = json.loads(out)
+        if not out.get("ok"):
+            raise SeedError("widget_template %s: %s" % (name, json.dumps(out, ensure_ascii=False)[:300]))
+        return {"ok": True, "post_id": out.get("post_id")}
 
     def op_bot_edit(self, id, message):
         """The dev bot edits its post (Hermes streams an answer by editing it)."""
