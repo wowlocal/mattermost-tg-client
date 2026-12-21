@@ -904,7 +904,23 @@ So bots get:
   (`relay.log.debug`, `.info`, `.warn`, `.error`; `POST /__relay/log`, 500 characters, at most 60 a minute per app,
   then one line saying how many were dropped), kept in `<apps dir>/<app>/native/log.json` (a folder of its own: an
   update prunes the app's version files). A `relay.fetch` that got an HTTP error is logged `http_<status>`. Bot
-  command `app_log {app, last?, clear?}` (Hermes `relay_app_log`).
+  command `app_log {app, last?, clear?, live?, picture?}` (Hermes `relay_app_log`). A `relay.browse` a snapshot page
+  does not run is logged as `kind: browse, code: snapshot, message: "skip: snapshot (offscreen render) …"` (rc-4).
+- **The live view** (`app_log … live: true`, rc-4, `RelayWidgetHost.liveState`): `tiles`, one per tile of the app the
+  Apps tab holds, the one on screen first: `widget`, `size`, `on_screen`, `shows` (`live`: its page runs; `picture`:
+  its last picture, with `picture_taken_ago_s` and `picture_version`, `picture_stale`; `nothing`), the live page's
+  `version`, `ready`, `text` (its rendered text, 2,000 characters), `errors` and `console`. `picture: true` adds one
+  JPEG of the first tile (the live page's own view, or the picture the tile shows): only the app's own tile, never
+  the rest of the screen. Nothing runs or reloads to answer. Vitalik review 2026-12-21 («Прогресс»): the bot said
+  «создан» from an offscreen snapshot while the person's tile showed «нет связи».
+- **Snapshot pages never write into the app** (rc-4): a snapshot page (a bot's look, a past-the-cap tile's picture)
+  shares the app's website data store with the live pages, so its `localStorage` / `sessionStorage` writes go to an
+  in-memory overlay (`RelayAppPage.snapshotStorageScript`, a `Proxy` that behaves as a `Storage`: `getItem`,
+  `storage.key`, `storage[k]`, `in`, `Object.keys`, `delete`; reads see the app's real storage; main frame only).
+  A live Hub card's run is the person's own refresh and keeps writing for real (a card keeps its last good values
+  between runs). IndexedDB and cookies are not covered. Before it, a snapshot whose `relay.browse` was refused saved the app's failure state, and the live tile
+  showed it. A past-the-cap tile's picture (`RelayWidgetHost.runOffscreen`) now lets the widget's `relay.browse` run
+  (never shown, as a Hub card's run), so the picture holds its data, not its "no data" state.
 - **`app_browse_debug {app?, url, wait_for?, fn?, session?, interactive? (false), timeout_ms?, screenshot?}`** (Hermes
   `relay_app_browse_debug`): a hidden-tab browse on the phone now, as the app runs it (its pages, its log with
   origin `debug`), answering a report: `outcome` (`ok` or the code), `message`, `url`, `status`, `title`,

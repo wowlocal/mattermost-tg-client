@@ -66,7 +66,7 @@ final class RelayAppPage: NSObject {
 
     let appId: String
     let purpose: Purpose
-    private weak var manager: RelayAppsManager?
+    private(set) weak var manager: RelayAppsManager?
     let webView: WKWebView
     private let schemeHandler = RelayAppSchemeHandler()
     private let messageProxy = RelayAppMessageProxy()
@@ -98,10 +98,24 @@ final class RelayAppPage: NSObject {
     /// A bot's offscreen snapshot of the page (docs/relay-widget-snapshot.md): a load nobody sees, so it must not
     /// act. `relay.agent` (except `status` and `tools`) and `relay.browse` answer `snapshot` instead of waking the bot,
     /// spending model calls or showing the person a sign-in; `relay.fetch` and the app's data work.
+    ///
+    /// A snapshot page shares the app's website data store with the person's live pages, so its storage writes go to a
+    /// throwaway overlay (`snapshotStorageScript`): reads see the app's real `localStorage` / `sessionStorage`, writes
+    /// stay in the snapshot. Before it, a snapshot whose `relay.browse` was refused saved the app's "no connection"
+    /// state over the last good data, and the person's tile showed it (vitalik review 2026-12-21, «Прогресс»).
+    /// A live Hub card's run (`cardRun`) is the person's own refresh, not a look: its writes persist (a card keeps its
+    /// last good values between runs), so it gets no overlay.
     var snapshotMode = false {
         didSet {
             (self.webView as? RelayAppWebView)?.refusesFirstResponder = self.snapshotMode
         }
+    }
+
+    /// The overlay is on this page (`load()` adds it to a snapshot that is not a card run).
+    private(set) var storageSandboxed = false
+
+    var sandboxesStorage: Bool {
+        return self.snapshotMode && self.cardRun == nil
     }
     /// A snapshot the bot asked to exercise `relay.browse` (`browse: true`): the hidden tab runs, with
     /// `interactive: false` forced (never shown to the person).
@@ -225,6 +239,11 @@ final class RelayAppPage: NSObject {
         if self.loadRequestedAt == nil {
             self.loadRequestedAt = Date()
         }
+        if self.sandboxesStorage, !self.storageSandboxed {
+            // Every snapshot page is set up (snapshotMode, cardRun) before its first load: at document start of it.
+            self.webView.configuration.userContentController.addUserScript(RelayAppPage.snapshotStorageUserScript)
+            self.storageSandboxed = true
+        }
         self.webView.load(URLRequest(url: self.rootURL))
     }
 
@@ -240,6 +259,9 @@ final class RelayAppPage: NSObject {
         controller.removeAllUserScripts()
         controller.addUserScript(WKUserScript(source: RelayAppPage.bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         controller.addUserScript(WKUserScript(source: RelayAppPage.widgetScript(spec: spec, size: size, theme: theme), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if self.storageSandboxed {
+            controller.addUserScript(RelayAppPage.snapshotStorageUserScript)
+        }
         self.webView.evaluateJavaScript("window.__relayWidgetTheme && window.__relayWidgetTheme(\(theme.cssJSON), \(theme.isDark)); 0", completionHandler: nil)
     }
 
@@ -639,6 +661,66 @@ final class RelayAppPage: NSObject {
     /// App pages: `color-scheme: light dark` at the lowest specificity, so a page that sets no colours draws its text
     /// for the theme (`prefers-color-scheme` follows the view's style). A page's own `color-scheme` meta or CSS wins.
     /// Its black default text was unreadable on the card's dark glass and the dark screen.
+    /// A snapshot page's storage (`snapshotMode`): `localStorage` and `sessionStorage` read through to the app's real
+    /// ones and write into an in-memory overlay that dies with the page. `__relaySnapshotStorage` says it is on.
+    static let snapshotStorageScript = """
+    (function () {
+      var hasOwn = Object.prototype.hasOwnProperty;
+      function overlay(real) {
+        var set = Object.create(null), gone = Object.create(null), cleared = false;
+        function realGet(k) { try { return real ? real.getItem(k) : null; } catch (e) { return null; } }
+        function get(k) { k = String(k); if (hasOwn.call(set, k)) return set[k]; if (cleared || gone[k]) return null; return realGet(k); }
+        function keys() {
+          var out = [], seen = Object.create(null), i, k;
+          if (!cleared && real) {
+            try { for (i = 0; i < real.length; i++) { k = real.key(i); if (k !== null && !gone[k]) { seen[k] = 1; out.push(k); } } } catch (e) {}
+          }
+          for (k in set) { if (!seen[k]) out.push(k); }
+          return out;
+        }
+        var api = {
+          getItem: get,
+          setItem: function (k, v) { k = String(k); set[k] = String(v); delete gone[k]; },
+          removeItem: function (k) { k = String(k); delete set[k]; gone[k] = 1; },
+          clear: function () { set = Object.create(null); gone = Object.create(null); cleared = true; },
+          key: function (i) { var ks = keys(); return i >= 0 && i < ks.length ? ks[i] : null; }
+        };
+        var proto = Object.create(typeof Storage === "function" ? Storage.prototype : Object.prototype);
+        // As a Storage: methods on the prototype, keys as properties (storage.key, storage[k], k in storage,
+        // Object.keys, for…in, delete, assignment).
+        return new Proxy(Object.create(proto), {
+          get: function (t, p) {
+            if (p === "length") return keys().length;
+            if (typeof p === "symbol") return undefined;
+            if (hasOwn.call(api, p)) return api[p];
+            var v = get(p);
+            return v === null ? undefined : v;
+          },
+          set: function (t, p, v) { if (typeof p !== "symbol") api.setItem(p, v); return true; },
+          has: function (t, p) { return typeof p !== "symbol" && (hasOwn.call(api, p) || p === "length" || get(p) !== null); },
+          deleteProperty: function (t, p) { if (typeof p !== "symbol") api.removeItem(p); return true; },
+          ownKeys: function () { return keys(); },
+          getOwnPropertyDescriptor: function (t, p) {
+            if (typeof p === "symbol") return undefined;
+            var v = get(p);
+            return v === null ? undefined : { value: v, writable: true, enumerable: true, configurable: true };
+          },
+          getPrototypeOf: function () { return proto; }
+        });
+      }
+      var on = true;
+      ["localStorage", "sessionStorage"].forEach(function (name) {
+        var real = null, made = null;
+        try { real = window[name]; } catch (e) {}
+        try { made = overlay(real); Object.defineProperty(window, name, { value: made, configurable: true, enumerable: true }); } catch (e) {}
+        try { if (window[name] !== made) on = false; } catch (e) { on = false; }
+      });
+      window.__relaySnapshotStorage = on;
+    })();
+    """
+
+    static let snapshotStorageUserScript = WKUserScript(source: RelayAppPage.snapshotStorageScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+
     static let colorSchemeScript = """
     (function () {
       var style = document.createElement('style');
@@ -1364,6 +1446,10 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
                 return
             }
             if let page = self.page, page.snapshotMode, url.host?.lowercased() == page.appId, RelayAppSchemeHandler.refusedInSnapshot(path: url.path, body: request.httpBody, allowsBrowse: page.snapshotAllowsBrowse, cardRun: page.cardRun != nil) {
+                if let entry = RelayAppSchemeHandler.snapshotRefusalEntry(path: url.path, body: request.httpBody, origin: page.nativeOrigin) {
+                    // In the app's activity log, as the skip it is (a refusal nobody saw read as a failed fetch).
+                    page.manager?.native.activity.append(entry, app: page.appId)
+                }
                 RelayAppSchemeHandler.send(RelayAppSchemeHandler.snapshotRefusal(url.path), url: url, to: urlSchemeTask)
                 return
             }
@@ -1442,6 +1528,16 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
         let op = (body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any])?["op"] as? String ?? ""
         // App tasks: a snapshot may read them, never start, cancel or open one.
         return !["status", "tools", "task_status", "task_list", "task_policy"].contains(op)
+    }
+
+    /// The activity-log line of a `relay.browse` a snapshot page did not run: kind `browse`, code `snapshot`, the URL
+    /// it asked for. Other refusals (relay.agent, background tabs, closing a tab) are not logged.
+    static func snapshotRefusalEntry(path: String, body: Data?, origin: String) -> RelayAppActivityLog.Entry? {
+        guard path == "/__relay/browse" else {
+            return nil
+        }
+        let descriptor = body.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+        return RelayAppActivityLog.Entry(kind: "browse", origin: origin, url: descriptor["url"] as? String, code: "snapshot", message: "skip: snapshot (offscreen render): relay.browse does not run here, the live tile runs it")
     }
 
     static func snapshotRefusal(_ path: String) -> RelayAppPage.Response {
