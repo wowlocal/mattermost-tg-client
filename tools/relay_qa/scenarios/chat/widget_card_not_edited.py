@@ -49,6 +49,11 @@ def run(q):
         android_open_chat(q)
     else:
         open_bot_dm(q)
+    # The DM opens at its first unread message: scroll down to the newest, as a person does.
+    for _ in range(12):
+        if q.find(card_text + " sent", ocr="only"):
+            break
+        q.swipe("up", at=(0.5, 0.55), distance=0.5, settle=0.8)
     caption = q.see(card_text + " sent", ocr="only", timeout=20)
     plain_line = q.see(plain_text, ocr="only", timeout=10)
     q.shot("card-and-plain")
