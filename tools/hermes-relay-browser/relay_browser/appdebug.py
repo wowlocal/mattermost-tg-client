@@ -206,7 +206,7 @@ def relay_app_log(args: dict, **kw):
         return json.dumps({"ok": False, "error": "bad_args", "detail": "last is a number (1-50)"})
     if args.get("clear"):
         device_args["clear"] = True
-    if args.get("live"):
+    if args.get("live") and not args.get("clear"):
         device_args["live"] = True
         if args.get("picture"):
             device_args["picture"] = True
@@ -219,7 +219,7 @@ def relay_app_log(args: dict, **kw):
         result["detail"] = "the person's Relay app is older and has no app_log; ask them to update Relay"
     image = result.pop("image_base64", None)
     mime = result.pop("image_mime", "image/jpeg")
-    if args.get("live") and result.get("ok"):
+    if args.get("live") and not args.get("clear") and result.get("ok"):
         tiles = result.get("tiles")
         if not isinstance(tiles, list):
             result["live_note"] = ("this Relay app reports no live tile state (it is older than the live view): "
