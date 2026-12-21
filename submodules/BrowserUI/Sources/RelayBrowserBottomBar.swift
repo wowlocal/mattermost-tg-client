@@ -135,6 +135,10 @@ final class RelayBrowserBottomBarComponent: Component {
     static let buttonSize: CGFloat = 44.0
     static let sideInset: CGFloat = 16.0
     static let spacing: CGFloat = 8.0
+    /// rc-4 BROW-075: ⌄ stands apart from the page's navigation (‹ and the address), as Telegram keeps its minimize
+    /// arrow apart (FullscreenControlsComponent: ⌄ alone at the leading end): two glass chevrons 8 pt apart read as one
+    /// back/forward pair.
+    static let minimizeSpacing: CGFloat = 20.0
     /// The host capsule's scale once collapsed (44 pt → `BrowserChromeInsets.relayCapsuleHeight`), as Telegram's header
     /// shrinks its address.
     static let collapsedScale: CGFloat = BrowserChromeInsets.relayCapsuleHeight / 44.0
@@ -594,7 +598,7 @@ final class RelayBrowserBottomBarComponent: Component {
                 let minimizeAlpha: CGFloat = component.isEditing ? 0.0 : 1.0
                 let minimizeScale: CGFloat = component.isEditing ? 0.01 : 1.0 - (1.0 - collapsedScale) * fraction
                 self.place(self.minimize.view, frame: minimizeFrame, alpha: minimizeAlpha, scale: minimizeScale, label: component.relayStrings.minimize, identifier: "relay-browser-minimize", transition: transition)
-                leadingMaxX = bandMinX + sideInset + minimizeSize.width
+                leadingMaxX = bandMinX + sideInset + minimizeSize.width + (RelayBrowserBottomBarComponent.minimizeSpacing - spacing)
             } else if let minimizeView = self.minimize.view {
                 transition.setAlpha(view: minimizeView, alpha: 0.0)
                 minimizeView.isUserInteractionEnabled = false
