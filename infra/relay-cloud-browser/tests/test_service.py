@@ -50,7 +50,9 @@ def ticket(user=USER, device=DEVICE, ttl=600):
 
 SITE_HTML = """<!doctype html><meta name=viewport content="width=device-width"><title>Fixture</title>
 <body><h1>%s</h1>%s<button id=b onclick="localStorage.setItem('note', 'cloud-' + Date.now()); this.textContent='saved'">Save note</button>
-<p id=n></p><script>document.getElementById('n').textContent = localStorage.getItem('note') || 'none';</script></body>"""
+<p id=n></p><p id=d></p><script>document.getElementById('n').textContent = localStorage.getItem('note') || 'none';
+document.getElementById('d').textContent = 'device: ' + navigator.userAgent + ' | ' + navigator.language + ' | dpr ' + devicePixelRatio +
+  ' | webdriver ' + navigator.webdriver;</script></body>"""
 
 
 async def site_app():
@@ -201,7 +203,12 @@ async def main():
                                              "secure": False, "httpOnly": False, "session": True}],
                  "origins": {f"http://127.0.0.1:{sport}": {"localStorage_full": {"note": "phone-1"}},
                              "http://other.example": {"localStorage_full": {"leak": "1"}}},
-                 "phoneSignature": sig, "pageState": {"scrollY": 0}, "viewport": {"width": 402, "height": 874}}
+                 "phoneSignature": sig, "pageState": {"scrollY": 0}, "viewport": {"width": 402, "height": 874},
+                 # the phone page's device profile (Android: cloud-profile.js): ordinary emulation only, plus fields the
+                 # cloud must drop (it never poses as the phone's hardware)
+                 "deviceProfile": {"ua": "Mozilla/5.0 (Linux; Android 16; RelayTest) Mobile", "languages": ["ru-RU", "ru"],
+                                   "tz": "Europe/Moscow", "screen": {"width": 412, "height": 915}, "dpr": 3,
+                                   "hardwareConcurrency": 64, "gl": {"renderer": "Fake GPU"}}}
             await ws.send_str(json.dumps({"t": "sync", "site": site, "page": "bot1/t1", "seq": 1, "full": True, "d": d}))
             m = json.loads((await ws.receive()).data)
             t.check("sync acked", m.get("t") == "synced" and m.get("seq") == 1, m)
@@ -249,6 +256,10 @@ async def main():
                 if action == "snapshot":
                     t.check("the cloud page is signed in (the phone's cookie)", "Welcome back" in (res.get("observation") or ""), (res.get("observation") or "")[:160])
                     t.check("the shadow's storage reached the page", "phone-1" in (res.get("observation") or ""), "")
+                    obs = res.get("observation") or ""
+                    t.check("the cloud page has the phone's UA, language and DPR", "RelayTest" in obs and "| ru" in obs and "dpr 3" in obs,
+                            obs[obs.find("device:"):][:160])
+                    t.check("the cloud page does not hide automation", "webdriver true" in obs, obs[obs.find("device:"):][:160])
             t.check("acks came with the tier's device and the epoch", all(b.get("device", "").startswith("cloud:") and b.get("epoch") == ep for _, b in plugin.acks), plugin.acks[-1:])
             async with http.get(f"{base}/v1/status?user_id={USER}", headers=H) as r:
                 st = await r.json()
