@@ -30,12 +30,16 @@ def run(q):
     q.tap(MENU_SPEAK, ocr="only", timeout=4)
     time.sleep(2.5)
     expect(q, screen(q).get("kind") == "agent_sheet", "the agent's sheet did not open")
-    cancel = q.wait_for(CANCEL, ocr="only", timeout=6, below=q.screen_h * 0.6)
+    # The recorder's «ОТМЕНА» (capitals; Vision reads its «О» as a Latin O now and then) beside the running timer.
+    cancel, deadline = [], time.time() + 6
+    while not cancel and time.time() < deadline:
+        cancel = [t for t in q.d.texts() if t.cy > q.screen_h * 0.6 and ("тмена" in t.label.lower() or "cancel" in t.label.lower())]
     expect(q, bool(cancel), "the sheet opened without the voice recorder running (no «Отмена» in the input panel)")
     q.shot("sheet-recording")
     q.tap_xy(cancel[-1].cx, cancel[-1].cy, "the recorder's «Отмена»")
     time.sleep(1.2)
-    q.not_see(CANCEL, ocr="only", timeout=2, below=q.screen_h * 0.6)
+    time.sleep(0.5)
+    expect(q, not [t for t in q.d.texts() if t.cy > q.screen_h * 0.6 and "тмена" in t.label.lower()], "the recorder is still up after «Отмена»")
     q.key("back")
     time.sleep(1.0)
     chat_list(q)
