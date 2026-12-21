@@ -748,12 +748,21 @@ public extension RelayAgentBrowserCoordinator {
         return out
     }
 
+    private static var personBrowserOpenedAt: Double = 0.0
+
     /// Tap: the browser where the person left off: the one tab, the tab overview when there are several, a new start
     /// page when there are none.
     static func openPersonBrowser(accountId: AccountRecordId) {
         guard let coordinator = self.coordinators[accountId] else {
             return
         }
+        // rc-4 BROW-085: the second tap of a double tap, while what the first one opened comes up (the tab bar still
+        // takes touches): the button found that new page among the tabs and «switched» to it, which minimized it.
+        let now = CACurrentMediaTime()
+        guard now - self.personBrowserOpenedAt > 0.6 else {
+            return
+        }
+        self.personBrowserOpenedAt = now
         let tabs = coordinator.personTabs()
         if tabs.count > 1, coordinator.showOverview(from: nil) {
             return

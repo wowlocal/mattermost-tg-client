@@ -1128,12 +1128,13 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.openCard(appId: key.app, path: path, source: cell, radius: RelayAppsGridMetrics.cornerRadius(cell?.widgetSize ?? key.size))
     }
 
-    /// A tile whose live page shows: its taps are the page's (the cell neither highlights nor opens the card).
+    /// A tile whose live page takes the touches (an interactive widget's): its taps are the page's (the cell neither
+    /// highlights nor opens the card). Any other live tile is the button its picture was: a tap opens its card.
     private func isLiveShown(_ indexPath: IndexPath) -> Bool {
         guard let cell = self.collectionView.cellForItem(at: indexPath) as? RelayAppsDrawerWidgetCell else {
             return false
         }
-        return cell.liveShown
+        return cell.liveTakesTouches
     }
 
     public func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
@@ -1785,6 +1786,11 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
         }
     }
 
+    /// The live page shows and is the tile's content for touch (an interactive widget's).
+    var liveTakesTouches: Bool {
+        return self.liveShown && (self.liveWebView?.isUserInteractionEnabled ?? false)
+    }
+
     /// Live: the page shows and takes the touches; VoiceOver reaches its controls, as on the tab.
     private func applyLive() {
         let live = self.liveShown
@@ -1795,7 +1801,7 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
         // A page that takes touches (an interactive widget's) is the tile's content for touch and VoiceOver; a page
         // that is only looked at (any other web widget's, shown live so time does not stand still in it) leaves both
         // to the tile, which opens the widget as its picture did.
-        let takesTouches = live && (self.liveWebView?.isUserInteractionEnabled ?? false)
+        let takesTouches = self.liveTakesTouches
         self.liveContainer.isUserInteractionEnabled = takesTouches
         self.pictureView.alpha = live ? 0.0 : 1.0
         self.placeholderView.alpha = live ? 0.0 : 1.0
@@ -1821,7 +1827,7 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
     override var isHighlighted: Bool {
         didSet {
             // A live page takes its own touches (no press); a press that began on the picture still ends.
-            guard !self.liveShown || !self.isHighlighted else { return }
+            guard !self.liveTakesTouches || !self.isHighlighted else { return }
             UIView.animate(withDuration: 0.12) {
                 self.contentView.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.96, y: 0.96) : .identity
             }

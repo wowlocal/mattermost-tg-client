@@ -16,7 +16,7 @@ from _otter_common import (BOT, H, OTTER, composer, expect, open_chat, otter, ot
 
 META = {"id": "otter/moods-hermes", "title": "The real agent's turn drives the otter: thinking, speaking, done, idle",
         "spec": "docs/relay-otter.md", "flows": ["OTTER-F10", "OTTER-F11"], "tags": ["otter", "regression"], "bugs": ["OTTE-013"],
-        "surfaces": [OTTER], "run_on": {"device": ["otter-dave"]}}
+        "surfaces": [OTTER], "run_on": {"person": ["carol", "bob", "dave"]}}
 
 ASK = ("Открой http://127.0.0.1:8895/dns.html в браузере и скажи одним предложением, сколько там товаров. "
        "Ничего не нажимай.")

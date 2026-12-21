@@ -290,6 +290,14 @@ class Q:
         self.log("TAP-XY %.0f,%.0f (%s)" % (x, y, why))
         time.sleep(settle)
 
+    def quick_taps(self, points, why, gap=0.15, settle=0.8):
+        """A person's double (or triple) tap: every touch in one HID session, `gap` s apart (`tap_xy` calls are > 1 s
+        apart on Mojo)."""
+        self.d.op("taps", points=[tuple(p) for p in points], gap=gap)
+        self.real_inputs += len(points)
+        self.log("QUICK-TAPS %s, %.2f s apart (%s)" % (" ".join("%.0f,%.0f" % tuple(p) for p in points), gap, why))
+        time.sleep(settle)
+
     def type(self, text, settle=0.4, focus_wait=1.2, secret=False):
         # a just-focused field drops the first characters while the keyboard comes up (REGRESSION.md, driving tips)
         time.sleep(focus_wait)

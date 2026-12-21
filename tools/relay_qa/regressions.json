@@ -848,6 +848,14 @@
    "scenario": "browser/links-stay-in-browser",
    "bad": "1737c7e230",
    "stage_should_have_caught": "3 (no check of universal links in the browser)"
+  },
+  "HUB-028": {
+   "title": "Apps drawer: a tap on a live tile of a widget that is not interactive does nothing (its card never opens)",
+   "found_by": "rc-4 gate regression",
+   "platform": "ios",
+   "scenario": "apps/drawer-card-slow-drag",
+   "bad": "519d625010",
+   "stage_should_have_caught": "2 (HUB-027's fix made every tile live; the drawer still left a live tile's taps to its page)"
   }
  },
  "quarantine": {
