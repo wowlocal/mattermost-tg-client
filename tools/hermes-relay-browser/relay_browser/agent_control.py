@@ -57,6 +57,40 @@ def route_link(route: dict) -> str:
     return "relay://go?" + urllib.parse.urlencode(query, quote_via=urllib.parse.quote)
 
 
+# The settings this conversation changed (session key → [{id, title, previous, value}], newest last, in memory): «верни
+# обратно» reverts all of them, not only the last one (vitalik review 2026-12-21: to set a light theme the agent turned
+# auto-night off; «возвращай обратно на тёмную» restored the theme and left auto-night off for days).
+_CHANGED: dict[str, list[dict]] = {}
+_CHANGED_MAX = 200
+
+
+def _conversation() -> str:
+    try:
+        from . import _session
+        return _session("HERMES_SESSION_KEY") or ""
+    except Exception:
+        return ""
+
+
+def _note_change(result: dict) -> list[dict]:
+    """Record a changed setting; the earlier changes of this conversation still in place (another setting each)."""
+    key = _conversation()
+    if not key or not result.get("id"):
+        return []
+    log = _CHANGED.setdefault(key, [])
+    earlier = [c for c in log if c["id"] != result["id"]]
+    # a setting set back to the value it had before this conversation changed it is no longer a change
+    first = next((c for c in log if c["id"] == result["id"]), None)
+    log[:] = earlier
+    original = first["previous"] if first else result.get("previous")
+    if original != result.get("value"):
+        log.append({"id": result["id"], "title": result.get("title") or result["id"], "previous": original,
+                    "value": result.get("value")})
+    while len(_CHANGED) > _CHANGED_MAX:
+        _CHANGED.pop(next(iter(_CHANGED)))
+    return [dict(c) for c in earlier]
+
+
 def _send(action: str, args: dict, timeout_s: float) -> dict:
     """One ui_* command to the person's device (the one they use), its result object."""
     from . import PLUGIN_ROOT, _credentials, _run_v2, _target
@@ -150,6 +184,13 @@ def relay_settings(args: dict, op: str = "list") -> str:
                     "they were looking at your conversation, so no toast: say it in your reply")
             result["guidance"] = ("Changed on their device, live; " + seen + ". One short sentence in their words for "
                                   "the setting. To revert, set `previous`.")
+            earlier = _note_change(result)
+            if earlier:
+                result["changed_earlier"] = [{k: c[k] for k in ("id", "title", "previous", "value")} for c in earlier]
+                result["guidance"] += (" This conversation also changed " +
+                                       ", ".join(f"{c['title']} ({c['previous']} → {c['value']})" for c in earlier) +
+                                       ": when they ask to put things back («верни», «как было»), set those back to "
+                                       "`previous` too, or ask about them in the same reply.")
         elif result.get("error") == "needs_person":
             if result.get("opened") == "banner":
                 result["guidance"] = ("You may not do this one for them (irreversible, or it needs their passcode). They "

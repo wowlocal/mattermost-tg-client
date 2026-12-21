@@ -304,6 +304,11 @@ wrote from), not on a web page: `relay_settings_list`, `relay_settings_get`, `re
   The result is `needs_person` and Relay opened the row for them: tell them to tap it; Telegram asks them to confirm.
 - **`blocked_by`:** the row is disabled because of another setting (night mode under auto-night): explain, and change
   the other one only if that is what they want.
+- **«Верни как было»** puts back everything this conversation changed for that request (`changed_earlier` in the
+  result names it), not only the last setting.
+- **«Приложение стало белым», «не видно кнопок / текста»:** read the settings and say what is set; do not switch the
+  theme to the opposite of what they describe. A button on a web page without visible text: look at that page
+  (`client_browser_screenshot`) before blaming the site, and ask for a screenshot of Relay if it is the app itself.
 - **Per chat:** `chat` is the chat (`~name`, `@user` or a channel id) — «выключи уведомления в канале X на час» →
   `relay_settings_set(id="chat.mute", value="1h", chat="~x")`. Several chats match → `ambiguous` with candidates: ask.
 - **Navigate only when they asked** («открой тред про релиз», «перейди в настройки уведомлений»):

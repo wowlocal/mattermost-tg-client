@@ -150,6 +150,28 @@ class AgentControlTests(unittest.TestCase):
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlparse(link).query)["query"], ["план & релиз"])
 
 
+    def test_revert_names_the_other_settings_this_conversation_changed(self):
+        # Vitalik review 2026-12-21: auto-night went off to allow a light theme; «возвращай обратно на тёмную» restored
+        # the theme only.
+        agent_control._CHANGED.clear()
+        with mock.patch.object(agent_control, "_conversation", return_value="s-undo"):
+            self.answer = {"state": "done", "result": {"ok": True, "id": "appearance.auto_night", "title": "Auto-Night Mode",
+                                                       "previous": "system", "value": "off"}}
+            first = self.call("relay_settings_set", {"id": "appearance.auto_night", "value": "off"})
+            self.assertNotIn("changed_earlier", first)
+            self.answer = {"state": "done", "result": {"ok": True, "id": "appearance.theme", "title": "Color Theme",
+                                                       "previous": "night", "value": "day"}}
+            self.call("relay_settings_set", {"id": "appearance.theme", "value": "day"})
+            self.answer = {"state": "done", "result": {"ok": True, "id": "appearance.theme", "title": "Color Theme",
+                                                       "previous": "day", "value": "night"}}
+            back = self.call("relay_settings_set", {"id": "appearance.theme", "value": "night"})
+        self.assertEqual(back["changed_earlier"], [{"id": "appearance.auto_night", "title": "Auto-Night Mode",
+                                                    "previous": "system", "value": "off"}])
+        self.assertIn("Auto-Night Mode (system → off)", back["guidance"])
+        # the theme is back where it started: no longer a change of this conversation
+        self.assertEqual([c["id"] for c in agent_control._CHANGED["s-undo"]], ["appearance.auto_night"])
+
+
 class ScreenContextTests(unittest.TestCase):
     def test_sheet_screen_line(self):
         ctx = {"sent_at": 0, "screen": {"kind": "agent_sheet", "under": {"kind": "settings", "title": "Notifications",
