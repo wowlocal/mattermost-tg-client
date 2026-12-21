@@ -750,14 +750,34 @@ public final class RelayAgentPageGlow: UIView {
         self.shape.shadowOpacity = 0.9
         self.layer.addSublayer(self.shape)
         self.apply()
-        let breathe = CABasicAnimation(keyPath: "opacity")
-        breathe.fromValue = 0.45
-        breathe.toValue = 1.0
-        breathe.duration = 1.4
-        breathe.autoreverses = true
-        breathe.repeatCount = .infinity
-        breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        self.shape.add(breathe, forKey: "breathe")
+    }
+
+    /// PERF-004: the glow breathes only where the person can see it. On the offscreen stage (a page the agent drives
+    /// while the person is elsewhere, the usual case for a whole task) its loop made the render server redraw the
+    /// full-screen page 60 times a second for as long as commands came (~15 % of a core on the simulator, plus its log
+    /// stream), for nobody. A page moving between the stage and the screen leaves the window and comes back, which
+    /// brings it here.
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        self.updateBreathing()
+    }
+
+    private func updateBreathing() {
+        let wanted = self.window != nil && !AgentOffscreenStage.isStaged(self)
+        if wanted, self.shape.animation(forKey: "breathe") == nil {
+            let breathe = CABasicAnimation(keyPath: "opacity")
+            breathe.fromValue = 0.45
+            breathe.toValue = 1.0
+            breathe.duration = 1.4
+            breathe.autoreverses = true
+            breathe.repeatCount = .infinity
+            breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            // A slow opacity loop reads the same at 30 frames a second (as the island's and the otter's loops).
+            RelayIslandView.limitFrameRate(breathe)
+            self.shape.add(breathe, forKey: "breathe")
+        } else if !wanted {
+            self.shape.removeAnimation(forKey: "breathe")
+        }
     }
 
     required init?(coder: NSCoder) {
