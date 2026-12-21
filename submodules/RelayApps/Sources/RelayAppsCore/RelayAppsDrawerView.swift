@@ -211,6 +211,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.pictures.onPicture = { [weak self] key, image in
             self?.pictureArrived(key, image)
         }
+        self.pictures.isLive = { [weak self] key in
+            return self?.live.entry(key) != nil
+        }
         self.appStates = RelayAppsDrawerView.appStates(manager)
         self.appsObserver = manager.addObserver { [weak self] in
             self?.appsChanged()
@@ -793,23 +796,24 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     /// and a widget further down showed its picture: the first tap on its button only made its page (QA 2026-12-14:
     /// «Добавить в корзину» did nothing until tapped again).
     public func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        if scrollView === self.collectionView, self.phase == .open, self.card == nil, self.visibleInteractiveLacksPage() {
+        if scrollView === self.collectionView, self.phase == .open, self.card == nil, self.visibleWebTileLacksPage() {
             self.updateLivePages()
         }
     }
 
     public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        if !decelerate, scrollView === self.collectionView, self.phase == .open, self.card == nil, self.visibleInteractiveLacksPage() {
+        if !decelerate, scrollView === self.collectionView, self.phase == .open, self.card == nil, self.visibleWebTileLacksPage() {
             self.updateLivePages()
         }
     }
 
-    /// An interactive web widget on screen still shows its picture (no churn of pages when every one it shows has its
-    /// page already).
-    private func visibleInteractiveLacksPage() -> Bool {
+    /// A web widget on screen still shows its picture (no churn of pages when every one it shows has its page
+    /// already). Any web widget, not only interactive ones: every web tile on screen is live, up to
+    /// `RelayAppsDrawerLiveWidgets.maxOnScreen` (a clock scrolled into view must not stand still either).
+    private func visibleWebTileLacksPage() -> Bool {
         for cell in self.collectionView.visibleCells {
             guard let cell = cell as? RelayAppsDrawerWidgetCell, let key = cell.key, self.live.entry(key) == nil,
-                  let spec = self.manager.layout.widget(key.app, key.widget), spec.interactive, !self.manager.usesNativeWidget(app: key.app, spec: spec) else {
+                  let spec = self.manager.layout.widget(key.app, key.widget), !self.manager.usesNativeWidget(app: key.app, spec: spec) else {
                 continue
             }
             return true
@@ -1078,7 +1082,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
                 onScreen.insert(key)
             }
         }
-        let keys = RelayAppsDrawerLiveWidgets.liveKeys(candidates, promoted: self.livePromoted, onScreen: onScreen)
+        // Every web tile on screen is live (time moves in it), up to `maxOnScreen`; at least `maxLive` overall.
+        let limit = RelayAppsDrawerLiveWidgets.limit(onScreen: onScreen.count)
+        let keys = RelayAppsDrawerLiveWidgets.liveKeys(candidates, promoted: self.livePromoted, onScreen: onScreen, limit: limit)
         self.live.update(keys.compactMap { key in specs[key].map { (key: key, spec: $0, size: self.portraitTileSize(key.size)) } }, holder: self.liveHolder)
         for cell in self.collectionView.visibleCells {
             if let cell = cell as? RelayAppsDrawerWidgetCell {
@@ -1786,12 +1792,16 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
             // The page shows under a finger that pressed the picture: the press's shrink goes.
             self.contentView.transform = .identity
         }
-        self.liveContainer.isUserInteractionEnabled = live
+        // A page that takes touches (an interactive widget's) is the tile's content for touch and VoiceOver; a page
+        // that is only looked at (any other web widget's, shown live so time does not stand still in it) leaves both
+        // to the tile, which opens the widget as its picture did.
+        let takesTouches = live && (self.liveWebView?.isUserInteractionEnabled ?? false)
+        self.liveContainer.isUserInteractionEnabled = takesTouches
         self.pictureView.alpha = live ? 0.0 : 1.0
         self.placeholderView.alpha = live ? 0.0 : 1.0
         self.captionLabel.alpha = live ? 0.0 : 1.0
-        self.isAccessibilityElement = !live
-        self.accessibilityTraits = live ? [] : .button
+        self.isAccessibilityElement = !takesTouches
+        self.accessibilityTraits = takesTouches ? [] : .button
     }
 
     override func layoutSubviews() {

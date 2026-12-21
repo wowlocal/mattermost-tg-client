@@ -16,12 +16,25 @@ public final class RelayAppsDrawerPictures {
         /// The app's head and data when it was read or rendered (a cached picture is judged against them).
         public var version: String?
         public var dataEtag: String?
+        /// When it was rendered: a picture older than `RelayWidgetHost.pictureMaxAge` is stale too (a clock's hands,
+        /// a countdown, «2 мин назад» move with time alone, with no new head or data; the owner's single-hand watch
+        /// showed 19:05 in the drawer at 21:00, 2026-12-21).
+        public var takenAt: Date?
 
-        public init(image: UIImage?, stale: Bool, version: String? = nil, dataEtag: String? = nil) {
+        public init(image: UIImage?, stale: Bool, version: String? = nil, dataEtag: String? = nil, takenAt: Date? = nil) {
             self.image = image
             self.stale = stale
             self.version = version
             self.dataEtag = dataEtag
+            self.takenAt = takenAt
+        }
+
+        /// Older than `RelayWidgetHost.pictureMaxAge` at `now` (a picture of unknown age is judged by head and data only).
+        public func tooOld(now: Date = Date()) -> Bool {
+            guard let takenAt = self.takenAt else {
+                return false
+            }
+            return now.timeIntervalSince(takenAt) > RelayWidgetHost.pictureMaxAge
         }
     }
 
@@ -66,6 +79,9 @@ public final class RelayAppsDrawerPictures {
     public var tileSize: ((RelayWidgetHost.Key) -> CGSize)?
     /// A refreshed picture is ready (the drawer shows it).
     public var onPicture: ((RelayWidgetHost.Key, UIImage) -> Void)?
+    /// The drawer has a live page for the key (`RelayAppsDrawerLiveWidgets`): its picture is only shown until the page
+    /// is ready, and the page runs the widget's `relay.browse` itself.
+    public var isLive: ((RelayWidgetHost.Key) -> Bool)?
     /// DEBUG: refreshes done, and what each render said.
     public private(set) var refreshed: [String] = []
     public private(set) var log: [String] = []
@@ -120,6 +136,9 @@ public final class RelayAppsDrawerPictures {
         if var cached = self.cache[key], cached.image != nil {
             // The app changed since (a new head or new data): shown, and refreshed.
             if let app, cached.version != nil, cached.version != app.headVersion || cached.dataEtag != app.dataEtag {
+                cached.stale = true
+            }
+            if cached.tooOld() {
                 cached.stale = true
             }
             if !cached.stale {
@@ -296,7 +315,11 @@ public final class RelayAppsDrawerPictures {
         let host = manager.widgets
         let themeName = host.theme.name
         let scope = self.cacheScope
-        let shot = await host.offscreenSnapshot(app: key.app, spec: spec, size: key.size, frameSize: frame, theme: host.theme, timeout: 6.0, stable: true)
+        // A tile past the drawer's live cap stays a picture: its render runs the widget's `relay.browse` (never shown,
+        // as the tab's past-the-cap picture, `RelayWidgetHost.runOffscreen`), so the picture holds the widget's data,
+        // not its "no data" state. Its storage writes stay in the snapshot's overlay (`RelayAppPage.sandboxesStorage`).
+        let browse = RelayAppsDrawerPictures.browseWait(live: self.isLive?(key) ?? false)
+        let shot = await host.offscreenSnapshot(app: key.app, spec: spec, size: key.size, frameSize: frame, theme: host.theme, timeout: 6.0, stable: true, browse: browse)
         guard host.theme.name == themeName else {
             // The theme changed while it rendered: the picture is of the other theme (and would land in its files).
             self.log.append("\(key): theme changed, dropped")
@@ -328,12 +351,18 @@ public final class RelayAppsDrawerPictures {
             return nil
         }
         host.storePicture(key, image: image, frame: frame, version: shot.report["version"] as? String ?? "", dataEtag: manager.app(key.app)?.dataEtag ?? "")
-        RelayAppsDrawerPictures.shared[scope, default: [:]][key] = Picture(image: image, stale: false, version: manager.app(key.app)?.headVersion, dataEtag: manager.app(key.app)?.dataEtag)
+        RelayAppsDrawerPictures.shared[scope, default: [:]][key] = Picture(image: image, stale: false, version: manager.app(key.app)?.headVersion, dataEtag: manager.app(key.app)?.dataEtag, takenAt: Date())
         return image
     }
 }
 
 extension RelayAppsDrawerPictures {
+    /// How long a picture's render waits for the widget's `relay.browse` / `relay.fetch`: a tile with a live page
+    /// (which runs them itself) none, a tile past the live cap as long as the tab's past-the-cap pictures.
+    static func browseWait(live: Bool) -> TimeInterval? {
+        return live ? nil : RelayWidgetHost.offscreenBrowseWait
+    }
+
     private func rejectionKey(_ key: RelayWidgetHost.Key) -> String {
         return "\(key.description)|\(self.manager.widgets.theme.name)"
     }
@@ -385,14 +414,31 @@ extension RelayWidgetHost {
             return RelayAppsDrawerPictures.Picture(image: nil, stale: true)
         }
         let image = decoded.preparingForDisplay() ?? decoded
-        let stale = RelayWidgetHost.isStale(version: meta.version, dataEtag: meta.dataEtag, headVersion: headVersion, appDataEtag: dataEtag)
-        return RelayAppsDrawerPictures.Picture(image: image, stale: stale)
+        let stale = RelayWidgetHost.isStale(version: meta.version, dataEtag: meta.dataEtag, headVersion: headVersion, appDataEtag: dataEtag, takenAtMs: meta.takenAt)
+        return RelayAppsDrawerPictures.Picture(image: image, stale: stale, takenAt: RelayWidgetHost.date(ms: meta.takenAt))
     }
 
     /// A picture taken of `version` with `dataEtag` is older than the app's head or data (an unknown head or etag judges
-    /// nothing).
-    nonisolated static func isStale(version: String, dataEtag: String, headVersion: String?, appDataEtag: String?) -> Bool {
-        return version != (headVersion ?? version) || dataEtag != (appDataEtag ?? dataEtag)
+    /// nothing), or, taken at `takenAtMs`, older than `pictureMaxAge`: a widget may change with time alone (a clock).
+    nonisolated static func isStale(version: String, dataEtag: String, headVersion: String?, appDataEtag: String?, takenAtMs: Int64? = nil, now: Date = Date()) -> Bool {
+        if version != (headVersion ?? version) || dataEtag != (appDataEtag ?? dataEtag) {
+            return true
+        }
+        if let taken = RelayWidgetHost.date(ms: takenAtMs), now.timeIntervalSince(taken) > RelayWidgetHost.pictureMaxAge {
+            return true
+        }
+        return false
+    }
+
+    /// How old a widget's picture may be before a surface that shows only pictures (the Apps drawer, the launcher's
+    /// peek) renders it again. Its visible web widgets get live pages anyway; this bounds the ones past the live cap.
+    nonisolated static let pictureMaxAge: TimeInterval = 120.0
+
+    nonisolated static func date(ms: Int64?) -> Date? {
+        guard let ms, ms > 0 else {
+            return nil
+        }
+        return Date(timeIntervalSince1970: Double(ms) / 1000.0)
     }
 
     /// Writes a picture where the tab reads it (the same files, the same meta), off the main thread.

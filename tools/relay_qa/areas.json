@@ -81,5 +81,11 @@
     "tools/hermes-relay-browser/relay_browser/home_lists.py",
     "tools/relay_qa/fixtures/location/*",
     "Telegram/Telegram-iOS/*.lproj/InfoPlist.strings"
+  ],
+  "agent-models": [
+    "submodules/TelegramUI/Sources/RelayAgentControl/RelayAgentModel*",
+    "submodules/RelayBrowserKit/Sources/RelayBrowserKit/RelayAgentModels*",
+    "infra/relay-browser/server/agentsettings*",
+    "tools/hermes-relay-browser/relay_browser/agent_models.py"
   ]
 }

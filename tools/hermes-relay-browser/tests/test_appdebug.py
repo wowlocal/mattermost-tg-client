@@ -164,6 +164,32 @@ class AppLogTests(Base):
         self.assertEqual(summary(appdebug.relay_app_log({"app": "new-year", "last": "x"}))["error"], "bad_args")
 
 
+class AppLogLiveTests(Base):
+    """The live view of an app's tiles (vitalik review 2026-12-21, «Прогресс»: «создан» was said from an offscreen
+    snapshot while the person's tile showed «нет связи»)."""
+
+    def test_live_asks_the_device_and_explains_the_tiles(self):
+        tiles = [{"widget": "progress", "size": "m", "on_screen": True, "shows": "picture", "picture_taken_ago_s": 140,
+                  "page": "none (the tile shows its last picture; its code is not running)"}]
+        self.command.return_value = {"ok": True, "entries": [], "count": 0, "tiles": tiles, "image_base64": PNG,
+                                     "image_mime": "image/png"}
+        out = appdebug.relay_app_log({"app": "new-year", "live": True, "picture": True})
+        self.assertEqual(self.command.call_args[0][1], {"app": "new-year", "last": 20, "live": True, "picture": True})
+        self.assertTrue(out["_multimodal"])
+        s = json.loads(out["text_summary"])
+        self.assertEqual(s["tiles"], tiles)
+        self.assertIn("A tile that shows a picture or an error is not done", s["live_note"])
+        self.assertNotIn("image_base64", s)
+
+    def test_picture_only_with_live_and_an_older_relay_says_so(self):
+        self.command.return_value = {"ok": True, "entries": [], "count": 0}
+        s = summary(appdebug.relay_app_log({"app": "new-year", "picture": True}))
+        self.assertNotIn("picture", self.command.call_args[0][1])
+        self.assertNotIn("live_note", s)
+        s = summary(appdebug.relay_app_log({"app": "new-year", "live": True}))
+        self.assertIn("older than the live view", s["live_note"])
+
+
 class SnapshotBrowseTests(Base):
     def test_app_snapshot_with_browse(self):
         self.command.return_value = {"ok": True, "rendered_on": "phone", "image_base64": PNG, "image_mime": "image/png",
@@ -203,7 +229,7 @@ class RegistrationTests(unittest.TestCase):
         manifest = (Path(relay_browser.__file__).parent / "plugin.yaml").read_text()
         self.assertIn("- relay_app_browse_debug", manifest)
         self.assertIn("- relay_app_log", manifest)
-        self.assertIn("version: 0.36.0", manifest)
+        self.assertIn("version: 0.37.1", manifest)
         self.assertIn("session: 'isolated'", apps.APP_GUIDANCE)
         self.assertIn("relay_app_browse_debug", apps.APP_GUIDANCE)
 
