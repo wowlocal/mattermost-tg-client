@@ -861,6 +861,9 @@ extension RelayAgentBrowserCoordinator {
         state["overview"] = self.overviewController?.debugState ?? ["shown": false]
         state["usesIsland"] = AgentBrowserSession.usesIsland
         state["strip"] = RelayAgentStatusBar.debugState
+        // PERF-004: every layer of the app's windows with an animation running now (a loop keeps the render server
+        // drawing even where nothing changes on screen), with whether it can be seen at all.
+        state["animations"] = RelayDebugAnimations.running()
         if let startPage = self.startPages.compactMap({ $0.view }).first(where: { $0.window != nil && !$0.isHidden }) {
             state["startPage"] = startPage.debugText
             state["startPageSections"] = startPage.debugSections
@@ -951,6 +954,47 @@ extension UIResponder {
     @objc fileprivate func relayDebugReportFirstResponder(_ sender: Any?) {
         MainActor.assumeIsolated {
             RelayDebugFirstResponder.found = self
+        }
+    }
+}
+
+/// DEBUG: the layers with animations in the app's windows (PERF-004): `<views up the tree> <key>: <animation>
+/// <seen|unseen>`, unseen when a layer above it is hidden or (nearly) transparent. At most 40.
+@MainActor
+enum RelayDebugAnimations {
+    static func running() -> [String] {
+        var out: [String] = []
+        for scene in UIApplication.shared.connectedScenes {
+            guard let scene = scene as? UIWindowScene else {
+                continue
+            }
+            for window in scene.windows {
+                self.walk(window.layer, path: ["\(type(of: window))"], opacity: 1.0, out: &out)
+            }
+        }
+        return out
+    }
+
+    private static func walk(_ layer: CALayer, path: [String], opacity: Float, out: inout [String]) {
+        if out.count >= 40 {
+            return
+        }
+        let effective = layer.isHidden ? 0.0 : opacity * layer.opacity
+        var path = path
+        if let view = layer.delegate as? UIView {
+            let name = view.accessibilityIdentifier.map { "\(type(of: view))#\($0)" } ?? "\(type(of: view))"
+            path = Array((path + [name]).suffix(4))
+        }
+        for key in layer.animationKeys() ?? [] {
+            guard let animation = layer.animation(forKey: key) else {
+                continue
+            }
+            let keyPath = (animation as? CAPropertyAnimation)?.keyPath ?? ""
+            let repeats = animation.repeatCount.isInfinite ? "∞" : String(format: "%.0f", animation.repeatCount)
+            out.append("\(path.joined(separator: " > ")) \(type(of: layer)).\(key) [\(keyPath) \(String(format: "%.2f", animation.duration))s ×\(repeats)] \(effective > 0.02 ? "seen" : "unseen")")
+        }
+        for sublayer in layer.sublayers ?? [] {
+            self.walk(sublayer, path: path, opacity: effective, out: &out)
         }
     }
 }
