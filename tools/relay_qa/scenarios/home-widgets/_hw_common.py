@@ -335,10 +335,16 @@ def pick(q, title):
 
     def clear(ts):
         return [t for t in ts if not any(x - 4 <= t.cx <= x + w + 4 and y - 4 <= t.cy <= y + h + 4 for x, y, w, h in frames)]
+    raw = (q.find(title, exact=True, ocr="only")
+           or [t for t in lines if t.label.strip().lower().startswith(title.lower())]
+           or [t for t in lines if title[1:].lower() in t.label.lower()]
+           or [t for t in garbled if title.lower() in t.label.lower()])
     found = (clear(q.find(title, exact=True, ocr="only"))
              or clear([t for t in lines if t.label.strip().lower().startswith(title.lower())])
              or clear([t for t in lines if title[1:].lower() in t.label.lower()])
-             or clear([t for t in garbled if title.lower() in t.label.lower()]))
+             or clear([t for t in garbled if title.lower() in t.label.lower()])
+             # the sheet over a widget's place: its row is inside that (covered) frame; the tree still lists the widget
+             or raw)
     if not found:
         q.fail("the picker has no «%s»" % title)
     q.tap_xy(found[0].cx, found[0].cy, "picker row «%s»" % title)
