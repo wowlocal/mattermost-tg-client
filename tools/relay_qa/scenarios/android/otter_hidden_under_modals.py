@@ -1,10 +1,11 @@
 """Android, OTTER-F12 (not over everything): with the otter up, a chat's ⋯ menu and a message's menu (Telegram-Android
 draws both in the activity's own window) are in front: the otter fades out while each is up and comes back after.
 
-rc-3 UX r3 (OTTE-016): now and then the chat's ⋮ menu opened over the otter, which stayed shown under it. The otter's
-4 Hz re-read stopped when it was turned off and did not start again when it was turned on (only layout changes and input
-updated it, and the ⋮ menu is a window of its own): red whenever an earlier scenario had turned the otter off. The
-scenario now turns it off and on first, as a person does in Settings."""
+rc-3 UX r3 (OTTE-016): the chat's ⋮ menu (a popup window growing from the top right, where the visiting otter sits) grew
+over a still-shown otter: the otter re-read what is in front only on its 4 Hz tick. Its reds behind the report were this
+scenario's own: the tap on «the newest message» landed on a date pill or a service message and opened the Calendar or
+Chat settings (full screens). It now taps a message the person just posted, found by its text. The otter is also turned
+off and on first, as a person does in Settings (its tick did not restart after that)."""
 import os
 import sys
 import time
@@ -31,6 +32,8 @@ def run(q):
     time.sleep(1.5)
     ensure_on(q)
     place_top_right(q)
+    marker = "QA menu %s" % time.strftime("%H%M%S")
+    q.seed("person_post", message=marker)
     open_town_square(q)
     q.flow_begin("OTTER-F12", "a chat's ⋯ menu")
     q.tap(("More options", "Дополнительные параметры"), exact=True)
@@ -41,10 +44,15 @@ def run(q):
     time.sleep(1.0)
     expect(q, otter(q, timeout=4) is not None, "the otter did not come back after the menu")
     q.step("A message's menu (a tap on the newest message, as Telegram-Android opens it)")
+    mine = q.find(marker, ocr="only")
     w = q.find(type="TextField")
-    if w:
-        # Chat rows are drawn, not in the tree: the newest message sits just above the composer.
-        q.tap_xy(q.screen_w / 2, w[-1].y - 60, "the newest message, just above the composer (rows are drawn)")
+    if mine or w:
+        # Chat rows are drawn, not in the tree: the person's own newest message by its text (OCR); else the spot just
+        # above the composer (a date pill or a service message there opens a screen, not a menu).
+        if mine:
+            q.tap_xy(mine[-1].cx, mine[-1].cy, "the person's newest message «%s»" % marker)
+        else:
+            q.tap_xy(q.screen_w / 2, w[-1].y - 60, "the newest message, just above the composer (rows are drawn)")
         time.sleep(1.2)
         q.not_see(id=OTTER, timeout=2)
         q.shot("message-menu")

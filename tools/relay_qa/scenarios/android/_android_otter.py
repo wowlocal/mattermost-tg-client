@@ -202,5 +202,14 @@ def open_agent_settings(q):
 
 
 def open_town_square(q):
-    q.tap_text("Town Square", index=0)
-    q.see(("Message", "Сообщение"), timeout=10)
+    """Town Square from the chat list. The list reorders when a chat gets a message (rc-4: a bot post moved «Agent
+    Browser» under the tap and its DM opened): the chat's header must say Town Square, else back and once more."""
+    for attempt in range(3):
+        time.sleep(1.0)   # let the list settle before reading where the row is
+        q.tap_text("Town Square", index=0)
+        q.see(("Message", "Сообщение"), timeout=10)
+        if q.find("Town Square", ocr="only", above=q.screen_h * 0.12):
+            return
+        q.step("Another chat opened (the list moved under the tap): back, once more")
+        q.key("back")
+    expect(q, False, "could not open Town Square")

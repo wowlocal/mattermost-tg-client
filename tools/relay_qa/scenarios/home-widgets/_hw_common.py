@@ -104,8 +104,21 @@ def to_page(q, n=2, exact=False):
 
 
 def press(q, x, y, why, hold=1.4):
-    """A long press at a point (SpringBoard's empty spots and widgets)."""
-    q.d.op("tap", x=x, y=y, hold=hold)
+    """A long press at a point (SpringBoard's empty spots and widgets).
+
+    On the iPad simulator (rc-4) the runner's long press (AXe `touch --down`, a pause, then `touch --up` in a second
+    call) never reaches SpringBoard as one: the lone `--up` hangs ~44 s there and SpringBoard neither enters edit mode
+    nor opens a widget's menu (measured on rc3-full-ipad: 48 s per press, no «Готово»). One AXe call with down, delay
+    and up (the runner's `taps` op, one point) holds as a finger does there: edit mode in 3 s. The iPhone keeps the
+    split press (there one call acted as a tap)."""
+    width = getattr(q, "screen_w", 0)
+    if not width:
+        q.screen()
+        width = q.screen_w
+    if width >= 700:
+        q.d.op("taps", points=[[x, y]], hold=hold)
+    else:
+        q.d.op("tap", x=x, y=y, hold=hold)
     q.real_inputs += 1
     q.log("LONG-PRESS %.0f,%.0f (%s)" % (x, y, why))
 
@@ -272,7 +285,10 @@ def configure(q, index, title, current=None):
         press(q, w.cx, w.cy, "widget #%d" % index)
         deadline = time.time() + 4
         while time.time() < deadline and not edit:
-            edit = q.find(("Edit Widget", "Изменить виджет"), ocr="only")
+            # The menu's item, not the words in the widget itself (rc-4: an unconfigured Relay widget's hint reads
+            # «…Изменить виджет», and a tap there opened Relay on the iPad, where no context menu had come up).
+            edit = [e for e in q.find(("Edit Widget", "Изменить виджет"), ocr="only")
+                    if not (w.x - 4 <= e.cx <= w.x + w.w + 4 and w.y - 4 <= e.cy <= w.y + w.h + 4)]
         if edit:
             break
         q.home()

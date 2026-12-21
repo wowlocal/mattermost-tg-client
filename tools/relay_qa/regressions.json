@@ -744,6 +744,38 @@
    "scenario": "browser/bar-home-strip-page-colour",
    "bad": "7619020b67",
    "stage_should_have_caught": "4 (BROW-077's report named the strip; only the bar's glass was fixed)"
+  },
+  "GENU-210": {
+   "title": "A bot's widget card (props.relay_widget) that the bot updates shows «изменено» / «edited»",
+   "found_by": "ux-reviewer (genui r3)",
+   "platform": "ios+android",
+   "scenario": "chat/widget-card-not-edited",
+   "bad": "d8f0d3a1f7",
+   "stage_should_have_caught": "4 (the settled card states were reviewed without their status line)"
+  },
+  "BROW-081": {
+   "title": "Bottom bar after it re-expands: a grey patch with a hard edge in the address capsule (the reading-progress fill over the page under the glass)",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "browser/bar-glass-even-after-expand",
+   "bad": "d8f0d3a1f7",
+   "stage_should_have_caught": "4"
+  },
+  "BROW-075": {
+   "title": "Bottom bar: ⌄ and ‹ are two identical glass chevrons 8 pt apart (read as a back/forward pair)",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "browser/bar-minimize-apart",
+   "bad": "d8f0d3a1f7",
+   "stage_should_have_caught": "4"
+  },
+  "OTTE-016": {
+   "title": "Android: the visiting otter stays on screen while the chat's ⋮ menu grows over it (re-read only on the 4 Hz tick)",
+   "found_by": "ux-review",
+   "platform": "android",
+   "scenario": "android/otter-hidden-under-modals",
+   "bad": "bd54eca279",
+   "stage_should_have_caught": "3"
   }
  },
  "quarantine": {
