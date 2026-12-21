@@ -19,6 +19,10 @@ META = {
 
 def run(q):
     # The chat first, by a real tap, then back: the check runs after real input (the gate counts a red run only then).
+    # The Hub hint shows only while the person has a Hub card (no card, no hint: RelayHubPanel.hasCards); one card first.
+    q.seed("hub_post", slug="qa-a", title="QA Alpha", size="s", sizes=["s"], fields={"value": "QA-A"},
+           visual={"icon": "🧪"})
+    q.seed("wait", seconds=1.5)
     chat_list(q)
     seed(q, "working")
     open_bot_dm(q)
