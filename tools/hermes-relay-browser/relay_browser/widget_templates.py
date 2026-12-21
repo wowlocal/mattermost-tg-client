@@ -104,8 +104,9 @@ CARD = OBJ({"title": _req(S(60)), "subtitle": S(80), "detail": S(120, descriptio
             "image": IMAGE, "value": VALUE, "unit": S(8, description="a unit for value, e.g. ₽ or a year"),
             "badge": S(24, description="a short tag, e.g. 'Best value' or '-15%'"), "tone": ENUM(["ok", "warn", "bad", "neutral"]),
             "url": S(256, description="http(s) link opened when the card is tapped")}, ["title"])
-CARD_LAYOUT = ENUM(["list", "grid"], description="list (default): thumbnail left, facts right; grid: two columns of "
-                                                 "cards with the photo on top")
+CARD_LAYOUT = ENUM(["list", "grid", "carousel"], description="list (default): thumbnail left, facts right; grid: two "
+                                                       "columns of cards with the photo on top; carousel: large cards "
+                                                       "swiped sideways with prev/next arrows and dots, for a sequence")
 CALC_INPUT = OBJ({"id": ID, "label": S(40), "value": NUM(), "min": NUM(), "max": NUM(),
                   "step": NUM(description="drag step (default: 1/100 of the range)"), "unit": S(8),
                   "format": ENUM(["number", "int"], description="how the value is shown; default number (2 decimals "
@@ -366,7 +367,20 @@ def estimate_height(name: str, data: dict) -> int:
         h += (22 if data.get("file") else 0) + 10 + sum(18 * _code_lines(x, 32) for x in H.code_lines(data))
     elif name == "cards":
         items = data.get("items") or []
-        if data.get("layout") == "grid":
+        layout = data.get("layout")
+        if layout == "carousel":
+            tallest = 0
+            for item in items:
+                th = 12 + 17 * _lines(item["title"], 18)
+                if item.get("subtitle"):
+                    th += 15 * _lines(item["subtitle"], 22)
+                if item.get("detail"):
+                    th += 15 * _lines(item["detail"], 22)
+                if item.get("value") is not None:
+                    th += 18
+                tallest = max(tallest, th)
+            h += (150 if any(item.get("image") for item in items) else 0) + tallest + 44
+        elif layout == "grid":
             for start in range(0, len(items), 2):
                 row = items[start:start + 2]
                 tallest = 0
@@ -1096,10 +1110,11 @@ TINY_IMAGE = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76
                "n4GBgYGJAQoAABQBAQH0k5mXAAAAAElFTkSuQmCC")
 
 _add(Template(
-    "cards", "a list or grid of items with photos: products, places, matches — a title, facts, a price and a link",
+    "cards", "a list, grid or swipeable carousel of items with photos: products, places, matches — a title, facts, a "
+    "price and a link",
     "showing several items with pictures (products, places, hotels, books, recipes): price, specs, a tag and a "
-    "link per item; pass each image as an https URL (or a workspace path) — the tool fetches and embeds it, never "
-    "write base64 yourself",
+    "link per item; layout carousel for a sequence to swipe through; pass each image as an https URL (or a "
+    "workspace path) — the tool fetches and embeds it, never write base64 yourself",
     "one record with many fields (details); comparing attributes across options without pictures (table)",
     {"subtitle": S(120), "items": REQ(ARR(CARD, 1, 6)), "layout": CARD_LAYOUT},
     {"title": "Thermal cameras for iPhone", "subtitle": "Sensor, focus and price",
@@ -1108,7 +1123,7 @@ _add(Template(
                {"title": "Thermal Master P3", "subtitle": "256×192 · manual focus, macro 8 mm",
                 "value": "35 020 ₽", "image": TINY_IMAGE, "url": "https://example.com/p3"}]},
     H.render_cards, H.text_cards, check=_check_cards,
-    hint="items [{title, subtitle?, detail?, image?, value?, unit?, badge?, tone?, url?}] 1-6, layout list|grid"))
+    hint="items [{title, subtitle?, detail?, image?, value?, unit?, badge?, tone?, url?}] 1-6, layout list|grid|carousel"))
 
 _add(Template(
     "calculator", "interactive sliders and toggles that compute results live (money, rates, sizes), with an optional "

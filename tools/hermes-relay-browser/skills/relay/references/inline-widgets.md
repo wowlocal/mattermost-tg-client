@@ -68,7 +68,7 @@ unless they ask to see it. If they ask for text, give text. One widget per reply
 | A change to code | `diff` | `patch` takes `git diff` output as is (the reliable way); `lines` need a `+`, `-` or space in front of every line. At most ~30 lines: show the hunk that matters. |
 | A change to settings | `diff` with `changes` | `[{key, before, after}]`; `before` absent = added, `after` absent = removed. Values show exactly as given. |
 | Which files a change touched | `diff` with `files` | `[{path, mark: added/modified/deleted/renamed, added, removed}]`. |
-| Products, places or other items with photos | `cards` | `items` 1-6 with `title`, optional `subtitle`, `detail`, `image` (URL or workspace path), `value`, `unit`, `badge`, `tone` (ok/warn/bad) and `url` (opens on tap); `layout: "grid"` for two columns, default is a compact list |
+| Products, places or other items with photos | `cards` | `items` 1-6 with `title`, optional `subtitle`, `detail`, `image` (URL or workspace path), `value`, `unit`, `badge`, `tone` (ok/warn/bad) and `url` (opens on tap); `layout: "grid"` for two columns (default is a compact list) or `layout: "carousel"` for large cards swiped sideways with prev/next arrows and dots (for a sequence; the only horizontal swipe that works — see §6) |
 | A what-if or calculation the person can adjust | `calculator` | `inputs` 1-5 (numeric sliders with `min`, `max`, `step`, `value`, `unit`), optional `toggles` 0-2 (`value` true/false), optional `let` names, `outputs` 1-3 (`expr`, `unit`, `format: number|int`, `tone`, `signed`) and an optional `chart` (`kind: line` with `x` = a numeric input id and `n` over 0..value, or `kind: bar` with `labels` and `i`); expressions use `+ - * / % ^ ( ) ? :`, comparisons and `min max abs round floor ceil pow sqrt log exp`; everything recomputes live in the bubble with no model round trip; call `relay_widget_templates("calculator")` for the exact schema |
 | A change to a layout, a list or a text | `before_after` | Plain string lists are compared for you (only before = removed, only after = added); your own `mark` wins. A screen layout is `rows`: a wireframe, rows of blocks with labels and relative widths `w`. |
 | Where something is on a screen | `annotated` | An `image` with `callouts` (`x`, `y` as fractions 0..1), or a wireframe (`rows`) whose blocks carry a `note`. |
@@ -187,8 +187,11 @@ Examples (each with the caption it needs):
 
 Use `relay_widget_post` (the full widget format) only when no template fits: a game, a custom visual (a gauge, a
 calendar). Start from the template look (`relay_widget_templates(name)` → its example, posted with
-`preview: true`) and keep its rules: theme colours only, phone width, no inner scroll, status never by colour alone,
-the caption as the conclusion. Images in the HTML may be `http(s)` URLs or workspace paths: the tool fetches, shrinks
+`preview: true`) and keep its rules: theme colours only, phone width, no native inner scroll, status never by colour alone,
+the caption as the conclusion. `overflow-x:auto` does not pan in Relay widgets: a horizontal strip with default
+`touch-action` hands the swipe to the chat (swipe-to-reply/back), and with `touch-action: pan-y` alone it still does not
+scroll. For a horizontal carousel set `touch-action: pan-y` on the viewport and move the track from `pointerdown` /
+`pointermove` / `pointerup` with `left` (not `scrollLeft`); or use `cards` with `layout: "carousel"`. Images in the HTML may be `http(s)` URLs or workspace paths: the tool fetches, shrinks
 and embeds them as data URIs (within the 32 KB widget budget), so never write base64 bytes yourself.
 
 ## 7. Clients without widgets
