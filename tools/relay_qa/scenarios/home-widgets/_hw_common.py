@@ -328,10 +328,17 @@ def pick(q, title):
     # The row's emoji is read as junk around the title on the iPad's picker («) Чат с ботомłęŚî», gate-ipad-hw on
     # d8f0d3a1f7): still a short line, unlike the sheet's description, so a slightly longer line may hold the title.
     garbled = [t for t in texts if len(t.label.strip()) <= len(title) + 8]
-    found = (q.find(title, exact=True, ocr="only")
-             or [t for t in lines if t.label.strip().lower().startswith(title.lower())]
-             or [t for t in lines if title[1:].lower() in t.label.lower()]
-             or [t for t in garbled if title.lower() in t.label.lower()])
+    # The iPad's Edit Widget sheet does not cover the Home Screen: a placed widget showing the same card's title stays
+    # readable behind it (rc-4: «Посылка DHL» on widget #0 was tapped instead of the picker's row). Not inside a widget.
+    # (iPad only: the phone's sheet covers the page, while the tree still lists the widgets under it.)
+    frames = [(w.x, w.y, w.w, w.h) for w in widgets(q)] if q.screen_w > 700 else []
+
+    def clear(ts):
+        return [t for t in ts if not any(x - 4 <= t.cx <= x + w + 4 and y - 4 <= t.cy <= y + h + 4 for x, y, w, h in frames)]
+    found = (clear(q.find(title, exact=True, ocr="only"))
+             or clear([t for t in lines if t.label.strip().lower().startswith(title.lower())])
+             or clear([t for t in lines if title[1:].lower() in t.label.lower()])
+             or clear([t for t in garbled if title.lower() in t.label.lower()]))
     if not found:
         q.fail("the picker has no «%s»" % title)
     q.tap_xy(found[0].cx, found[0].cy, "picker row «%s»" % title)
