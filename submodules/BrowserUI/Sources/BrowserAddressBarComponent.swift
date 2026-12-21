@@ -183,6 +183,10 @@ final class AddressBarContentComponent: Component {
         private let clippingView = UIView()
         private var loadingProgress = ComponentView<Empty>()
         private var readingProgressView = UIView()
+        /// Relay (rc-4 BROW-081): the reading progress is drawn over the glass, not in it. In the glass's content view
+        /// its fill turned the glass's blur off under it (iOS 27): over Relay's bottom bar the page text ran sharp
+        /// through the capsule's read part, up to a hard edge where the blur began.
+        private let readingProgressClip = UIView()
         // Relay's bottom bar: the lock before the host, the agent's dot in the collapsed capsule.
         private var relayLockView: UIImageView?
         private var relayDotView: UIView?
@@ -213,7 +217,10 @@ final class AddressBarContentComponent: Component {
             
             self.addSubview(self.backgroundView)
             self.backgroundView.contentView.addSubview(self.clippingView)
-            self.clippingView.addSubview(self.readingProgressView)
+            self.readingProgressClip.clipsToBounds = true
+            self.readingProgressClip.isUserInteractionEnabled = false
+            self.addSubview(self.readingProgressClip)
+            self.readingProgressClip.addSubview(self.readingProgressView)
             
             self.backgroundView.contentView.addSubview(self.clearIconView)
             self.backgroundView.contentView.addSubview(self.clearIconButton)
@@ -476,6 +483,8 @@ final class AddressBarContentComponent: Component {
             
             transition.setFrame(view: self.clippingView, frame: CGRect(origin: .zero, size: backgroundFrame.size))
             transition.setCornerRadius(layer: self.clippingView.layer, cornerRadius: backgroundFrame.size.height * 0.5)
+            transition.setFrame(view: self.readingProgressClip, frame: backgroundFrame)
+            transition.setCornerRadius(layer: self.readingProgressClip.layer, cornerRadius: backgroundFrame.size.height * 0.5)
             
             let textX: CGFloat = sideInset
             let textFrame = CGRect(origin: CGPoint(x: textX, y: 0.0), size: CGSize(width: backgroundFrame.maxX - textX, height: backgroundFrame.height))
