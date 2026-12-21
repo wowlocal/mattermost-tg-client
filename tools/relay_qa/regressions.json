@@ -792,6 +792,14 @@
    "scenario": "apps/drawer-card-slow-drag",
    "bad": "46b08064d3",
    "stage_should_have_caught": "3 (the card's swipe was only checked as a full swipe; no short or returning drag)"
+  },
+  "HUB-027": {
+   "title": "Apps drawer: a widget's tile shows an old moment (the owner's watch read 19:05 in the drawer at 21:00)",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "apps/drawer-tiles-live",
+   "bad": "c1e562b684",
+   "stage_should_have_caught": "3 (no exploratory check of a time-driven widget in the drawer)"
   }
  },
  "quarantine": {

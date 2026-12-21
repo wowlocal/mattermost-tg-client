@@ -1078,7 +1078,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
                 onScreen.insert(key)
             }
         }
-        let keys = RelayAppsDrawerLiveWidgets.liveKeys(candidates, promoted: self.livePromoted, onScreen: onScreen)
+        // Every web tile on screen is live (time moves in it), up to `maxOnScreen`; at least `maxLive` overall.
+        let limit = RelayAppsDrawerLiveWidgets.limit(onScreen: onScreen.count)
+        let keys = RelayAppsDrawerLiveWidgets.liveKeys(candidates, promoted: self.livePromoted, onScreen: onScreen, limit: limit)
         self.live.update(keys.compactMap { key in specs[key].map { (key: key, spec: $0, size: self.portraitTileSize(key.size)) } }, holder: self.liveHolder)
         for cell in self.collectionView.visibleCells {
             if let cell = cell as? RelayAppsDrawerWidgetCell {
@@ -1786,12 +1788,16 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
             // The page shows under a finger that pressed the picture: the press's shrink goes.
             self.contentView.transform = .identity
         }
-        self.liveContainer.isUserInteractionEnabled = live
+        // A page that takes touches (an interactive widget's) is the tile's content for touch and VoiceOver; a page
+        // that is only looked at (any other web widget's, shown live so time does not stand still in it) leaves both
+        // to the tile, which opens the widget as its picture did.
+        let takesTouches = live && (self.liveWebView?.isUserInteractionEnabled ?? false)
+        self.liveContainer.isUserInteractionEnabled = takesTouches
         self.pictureView.alpha = live ? 0.0 : 1.0
         self.placeholderView.alpha = live ? 0.0 : 1.0
         self.captionLabel.alpha = live ? 0.0 : 1.0
-        self.isAccessibilityElement = !live
-        self.accessibilityTraits = live ? [] : .button
+        self.isAccessibilityElement = !takesTouches
+        self.accessibilityTraits = takesTouches ? [] : .button
     }
 
     override func layoutSubviews() {
