@@ -488,7 +488,8 @@ the agent chip covers the chat list.
 ## Phase 2: implementation notes (before building it)
 
 - **Bottom bar** (`relayBottomChrome`, web pages only): `BrowserScreenComponent` puts `AddressBarContentComponent` (the
-  same component, so editing, `relayBrowserAddress` and the reading progress stay) in the toolbar instead of the
+  same component, so editing and `relayBrowserAddress` stay; rc-4 BROW-081: not the reading progress' fill, which over
+  the page read as a grey patch with a hard edge in the glass capsule) in the toolbar instead of the
   navigation bar, beside ‹, ⧉ and ⋯ (`RelayBottomToolbarContentComponent`, a sibling of
   `NavigationToolbarContentComponent`); the navigation bar keeps only its backdrop and the swipe-to-minimize handle. While
   the field is focused the toolbar rides on `environment.inputHeight` (the find-in-page bar already does,

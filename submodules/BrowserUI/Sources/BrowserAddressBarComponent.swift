@@ -183,10 +183,6 @@ final class AddressBarContentComponent: Component {
         private let clippingView = UIView()
         private var loadingProgress = ComponentView<Empty>()
         private var readingProgressView = UIView()
-        /// Relay (rc-4 BROW-081): the reading progress is drawn over the glass, not in it. In the glass's content view
-        /// its fill turned the glass's blur off under it (iOS 27): over Relay's bottom bar the page text ran sharp
-        /// through the capsule's read part, up to a hard edge where the blur began.
-        private let readingProgressClip = UIView()
         // Relay's bottom bar: the lock before the host, the agent's dot in the collapsed capsule.
         private var relayLockView: UIImageView?
         private var relayDotView: UIView?
@@ -217,10 +213,7 @@ final class AddressBarContentComponent: Component {
             
             self.addSubview(self.backgroundView)
             self.backgroundView.contentView.addSubview(self.clippingView)
-            self.readingProgressClip.clipsToBounds = true
-            self.readingProgressClip.isUserInteractionEnabled = false
-            self.addSubview(self.readingProgressClip)
-            self.readingProgressClip.addSubview(self.readingProgressView)
+            self.clippingView.addSubview(self.readingProgressView)
             
             self.backgroundView.contentView.addSubview(self.clearIconView)
             self.backgroundView.contentView.addSubview(self.clearIconButton)
@@ -483,8 +476,6 @@ final class AddressBarContentComponent: Component {
             
             transition.setFrame(view: self.clippingView, frame: CGRect(origin: .zero, size: backgroundFrame.size))
             transition.setCornerRadius(layer: self.clippingView.layer, cornerRadius: backgroundFrame.size.height * 0.5)
-            transition.setFrame(view: self.readingProgressClip, frame: backgroundFrame)
-            transition.setCornerRadius(layer: self.readingProgressClip.layer, cornerRadius: backgroundFrame.size.height * 0.5)
             
             let textX: CGFloat = sideInset
             let textFrame = CGRect(origin: CGPoint(x: textX, y: 0.0), size: CGSize(width: backgroundFrame.maxX - textX, height: backgroundFrame.height))
@@ -625,7 +616,11 @@ final class AddressBarContentComponent: Component {
             
             self.readingProgressView.backgroundColor =  theme.rootController.navigationBar.primaryTextColor.withMultipliedAlpha(0.07)
             self.readingProgressView.frame = CGRect(origin: .zero, size: CGSize(width: backgroundSize.width * params.readingProgress, height: backgroundSize.height))
-            transition.setAlpha(view: self.readingProgressView, alpha: isActiveWithText ? 0.0 : 1.0)
+            // Relay (rc-4 BROW-081): not in Relay's glass bottom bar. There the page shows through the capsule, and the
+            // fill (7 % of the text colour from the capsule's start) masked it up to a hard edge: after a scroll the
+            // capsule read as half glass, half grey patch. Telegram's top bar (the iPad's) keeps it.
+            let relayBottomBar = self.component?.showsLock == true
+            transition.setAlpha(view: self.readingProgressView, alpha: isActiveWithText || relayBottomBar ? 0.0 : 1.0)
         }
 
         /// Relay's bottom bar: the lock before a secure host (fades as the bar collapses) and the agent's purple dot in
