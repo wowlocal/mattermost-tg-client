@@ -1004,7 +1004,8 @@ def offer_actions(data, words):
 
 
 LIVE_SOURCE_RE = re.compile(r"([a-z0-9-]+\.[a-z]{2,}\b|\bapi\b|https?://|relay_|трек|tracking|отслежив|приложени|"
-                            r"\bapp\b|виджет|widget|биржа|exchange|цб|cbr|kraken|binance|github)", re.I)
+                            r"\bapp\b|виджет|widget|биржа|exchange|цб|cbr|kraken|binance|github|"
+                            r"геопозиц|местоположен|\blocation\b|\bgps\b)", re.I)
 DEAD_SOURCE_RE = re.compile(r"(по тво|с тво|твои[мх]? (слов|данн)|ты (сказал|написал|сообщил)|со слов|вручную|"
                             r"не подключ|не обновля|без (авто)?обновлен|нет (авто)?обновлен|manual|you (said|told)|"
                             r"from you|not (auto)?updat|no (auto)?update)", re.I)
@@ -1056,7 +1057,9 @@ _add(Template(
     "screen_offer", "a one-tap offer to put something the person keeps checking on their screen (a Hub tile or a Home "
                     "Screen widget): a preview of the tile, «Добавить на экран», «Не надо»",
     "after you answered about something they will keep checking and that can stay current on the screen (a rate or "
-    "price you can re-read, a countdown, a job you poll, a delivery with a tracking source): at most once per topic. "
+    "price you can re-read, a countdown, a job you poll, a delivery with a tracking source, the nearest of a set of "
+    "places they will keep visiting: source 'геопозиция телефона', where: home, then a list with bind): at most once "
+    "per topic. "
     "Write your answer as your reply: the card follows it. On act:add (or a yes in words: data {answer: 'add'}) post "
     "it with relay_hub_post (or relay_home_widget_post) and confirm with a receipt; on act:no (or a no in words: data "
     "{answer: 'no'}) nothing more about it",
@@ -1212,6 +1215,11 @@ def normalize(name: str, data: dict) -> tuple[dict, list[str]]:
         data["items"] = [({"title": str(x)} if isinstance(x, (str, int, float)) else
                           (dict(x, title=x.pop("name")) if isinstance(x, dict) and "title" not in x and "name" in x
                            else x)) for x in data["items"]]
+        # A Home Screen list's row ({label, …}, home_lists.py) written as a chat list's row: the same record.
+        for x in data["items"]:
+            if isinstance(x, dict) and "title" not in x and isinstance(x.get("label"), (str, int, float)):
+                x["title"] = str(x.pop("label"))
+                accepted.append("label → title")
     if name in ("list", "compare"):
         rows = data.get("items" if name == "list" else "options")
         for x in rows if isinstance(rows, list) else []:
@@ -1225,6 +1233,16 @@ def normalize(name: str, data: dict) -> tuple[dict, list[str]]:
             elif isinstance(x.get("link"), str):
                 x["link"] = {"url": x["link"]}
                 accepted.append("link '…' → link {url}")
+            link = x.get("link")
+            if isinstance(link, dict) and "fallback" in link:
+                # The row link of a Home Screen list ({url, open?, fallback?}, home_lists.py) is the same link: a
+                # chat card opens https only, so an app's own scheme gives way to its https fallback.
+                fallback = str(link.pop("fallback") or "").strip()
+                if fallback.lower().startswith("https://") and not str(link.get("url") or "").lower().startswith("https://"):
+                    link["url"] = fallback
+                    accepted.append("link.url (an app scheme) → link.fallback (a chat card opens https only)")
+                else:
+                    accepted.append("link.fallback dropped (a chat card's link is https already)")
     if name == "compare" and isinstance(data.get("options"), list):
         taken = set()
         for i, o in enumerate(data["options"]):

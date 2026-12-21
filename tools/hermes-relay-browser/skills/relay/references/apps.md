@@ -177,6 +177,24 @@ as its `live` source (it calls `relay.widget.card(...)` with the card's fields).
   first («Открыть ссылку?»). A Telegram-renderer widget (`tg_entry`) has no `relay`: `TW.openLink(url)` opens in
   Relay's browser there.
 
+## Location in apps (`relay.location`)
+
+An app or a widget that needs where the person is (the nearest place, a distance) asks the phone itself; the
+location stays on the phone unless your code sends it somewhere.
+
+- `relay.location({accuracy: "best" | "approximate", maxAge, timeout})` → a Promise of `{lat, lon, accuracy, at}`
+  (`maxAge` and `timeout` in ms); it rejects with an error whose `code` is `denied`, `unavailable` or `timeout`.
+  `relay.location.watch(fn, opts)` → an id (fn gets each fix, or `{error}`), `relay.location.clear(id)`.
+  `navigator.geolocation` works too (Relay fills it in), so ordinary map code runs unchanged.
+- The system asks the person the first time (the only prompt). **Always draw a state when it fails**: «Нет доступа к
+  геопозиции» with what to do (Settings → Relay → Location) for `denied`, «Не удалось определить место» with a retry
+  for `unavailable` / `timeout`. Never wait forever and never leave a spinner: give `timeout` (8–15 s) and show the
+  last good result with its time meanwhile.
+- Feature-detect (`relay.location && …`): an older Relay build lacks it; fall back to `navigator.geolocation` and
+  then to «Укажите район» (ask in the app).
+- For a Home Screen widget, prefer a `list` card with `bind` (home-widgets.md, "Home Screen list"): the widget works
+  without the app open. In chat, `client_location` asks the phone once for a question that needs it.
+
 ## Task buttons (a widget that sends you on a job)
 
 A purchase or any multi-step job on a website ("buy my usual coffee beans") is an **app task**: the widget's button

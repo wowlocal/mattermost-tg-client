@@ -979,7 +979,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(ctx.tools["relay_widget_template"].schema["parameters"]["properties"]["name"]["enum"],
                          list(T.TEMPLATES))
         manifest = (PLUGIN_DIR / "plugin.yaml").read_text()
-        self.assertIn("version: 0.35.0", manifest)
+        self.assertIn("version: 0.36.0", manifest)
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())
@@ -1077,6 +1077,20 @@ class ToolTests(unittest.TestCase):
             back = json.loads(T.relay_widget_template({"name": "list", "data": data, "caption": cap}))
         self.assertNotIn("already_posted", back)
         T._RECENT_POSTS.clear()
+
+    def test_a_home_list_row_works_as_a_chat_list_row(self):
+        # rc-4: relay/location's Home Screen rows ({label, link {url, open, fallback}}) and rc-4-vlad's chat list rows
+        row = {"label": "Ратуша", "detail": "пр. Дзержинского, 34",
+               "link": {"url": "dgis://2gis.ru/routeSearch", "open": "app", "fallback": "https://2gis.ru/directions/x"}}
+        built = T.build("list", {"title": "Печати", "items": [row]}, "Ратуша рядом с центром.")
+        self.assertTrue(built["ok"], built.get("errors"))
+        self.assertIn("https://2gis.ru/directions/x", built["html"])
+        self.assertNotIn("dgis://", built["html"])
+        https = {"title": "Печати", "items": [{"title": "Ратуша", "link": {"url": "https://2gis.ru/a",
+                                                                        "fallback": "https://2gis.ru/b"}}]}
+        built = T.build("list", https, "Ратуша рядом с центром.")
+        self.assertTrue(built["ok"], built.get("errors"))
+        self.assertIn("https://2gis.ru/a", built["html"])
 
     def test_choice_post_carries_its_handler(self):
         seen = {}

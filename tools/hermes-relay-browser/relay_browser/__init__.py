@@ -437,8 +437,9 @@ def _note_task_support(user: str, task: str, result: dict, scope: str = "") -> N
 
 # Offscreen snapshots (snapshots.py): no task page, no wake (the Mac renders instead when the phone is away).
 # app_browse_debug / app_log (appdebug.py): a bot debugging its app's refresh on the phone; offscreen likewise.
+# location (location.py): the phone's fix, no page either.
 SNAPSHOT_ACTIONS = ("widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub_snapshot", "relevance_explain", "relevance_snapshot",
-                    "app_browse_debug", "app_log")
+                    "app_browse_debug", "app_log", "location")
 
 
 # busy (the phone runs as many pages as it allows): the tool waits inside the call and tries again, since the model
@@ -1173,6 +1174,12 @@ def register(ctx) -> None:
     # Widgets for the person's phone Home Screen (toolset relay_apps): docs/relay-home-widgets.md.
     from . import home_widgets
     home_widgets.register(ctx)
+    # Location-aware widgets (docs/relay-location-widgets.md): addresses to coordinates (relay_apps) and the phone's
+    # location once, for a question that needs it (relay_browser).
+    from . import geocode
+    geocode.register(ctx)
+    from . import location
+    location.register(ctx)
     # The relevance engine (toolset relay_apps): when each widget shows (infra/relay-browser/relevance/SPEC.md).
     from . import relevance
     relevance.register(ctx)

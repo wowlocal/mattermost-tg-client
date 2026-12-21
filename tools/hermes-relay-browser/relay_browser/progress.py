@@ -231,6 +231,8 @@ _W: dict[str, tuple[str, str]] = {
     "home_update": ("Обновляю виджет на экране «Домой»", "Updating a Home Screen widget"),
     "home_remove": ("Убираю виджет с экрана «Домой»", "Removing a Home Screen widget"),
     "home_list": ("Смотрю виджеты для экрана «Домой»", "Looking at your Home Screen widgets"),
+    "geocode": ("Ищу адреса на карте", "Looking up the addresses on the map"),
+    "location": ("Узнаю, где ты сейчас", "Checking where you are"),
     "relevance": ("Настраиваю, когда показывать виджет", "Setting when a widget shows"),
     "widget": ("Готовлю виджет", "Making a widget"),
     "widget_state": ("Смотрю состояние виджета", "Reading a widget's state"),
@@ -474,6 +476,10 @@ def phrase(tool: str, args: dict | None, lang: str = "en", labels: dict | None =
         return out("home_remove", "home")
     if tool == "relay_home_widget_list":
         return out("home_list", "home")
+    if tool == "relay_geocode":
+        return out("geocode", "home")
+    if tool == "client_location":
+        return out("location", "home")
     if tool == "relay_relevance":
         return out("relevance", "relevance")
     if tool in ("relay_widget_post", "relay_widget_update"):

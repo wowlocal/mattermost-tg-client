@@ -257,7 +257,11 @@ var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widg
 	"cloud_first", "handover_done_url",
 	// link open modes (plugin 0.23.0, docs/relay-inline-widgets.md "Links"): a Hub / Home card link keeps open and takes
 	// an app's scheme
-	"link_open"}
+	"link_open",
+	// Home Screen lists the phone binds (plugin 0.26.0, docs/relay-location-widgets.md): rows with ids, details,
+	// coordinates and links; bind (sort by distance, filter by row state, show distance/walk); a row action (toggle,
+	// counter) whose ops write fields.row_state
+	"home_list_rows"}
 
 // featureFor names the device feature an action needs (docs/relay-widget-snapshot.md): a device whose ack does not
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's
@@ -290,6 +294,8 @@ var featureFor = map[string]string{
 	"app_log":              "app_log",
 	// the device returns the page the person has to the cloud (docs/relay-cloud-first.md)
 	"take_back": "cloud_take_back",
+	// the phone's location, once, after the system permission (docs/relay-location-widgets.md)
+	"location": "location",
 }
 
 // lacksFeature: the action needs a feature the device's ack did not list (a v1 client lists none).

@@ -25,7 +25,8 @@ will keep checking it. Explanations: `steps`, `before_after`, `diff`, `flow`, `s
 - **Places, addresses, routes or other links to open**: `list` with a `link {url, open}` on each row (a 2GIS or Maps
   route, the place's page), `subtitle` for the address, `detail` for the hours, `group` for a city or a day. Give all
   the rows (up to 60): the card shows a page and «Ещё N» shows the next one, so the person never has to ask for more.
-  A row may also carry `action {id, label}` (e.g. «Отметить»): the tap comes back as `row:<id>`. Markdown link lists
+  A row may also carry `action {id, label}` (e.g. «Отметить»): the tap comes back as `row:<id>`. (A Home Screen list
+  has the same rows and links but marks them on the phone itself: home-widgets.md, "Home Screen list".) Markdown link lists
   are for 1-3 links or when the person asks for text.
 - **A calculation the person can adjust**: deposits, loans, savings, budgets, unit conversions, calorie or cost
   estimates (`calculator`; live sliders/toggles, computed outputs, optional chart; the formulas are expressions in
@@ -213,7 +214,9 @@ price you can re-read, a countdown, a job you poll, a delivery with a tracking s
 `screen_offer {preview: {title, value, sub?}, where?, why?, source?}`. Your reply is the answer itself (the value,
 the fact); the card goes out right after it, with the question «Показывать «…» на экране?» made from the preview.
 Not for one-off answers, not for a value that would never change on the tile (a delivery you know only from their
-words: offer a reminder on the day instead), not twice in a topic.
+words: offer a reminder on the day instead), not twice in a topic. A set of places they will keep coming back to
+(«где ближайшая точка», stamps, shops, stops) stays current from the phone itself: offer a Home Screen list with
+`bind` (`where: "home"`, `source: "геопозиция телефона"`; home-widgets.md, "Home Screen list").
 
 The plugin keys the offer itself (a currency pair, a tracking number, a date; never your name for it) and refuses it
 when that thing is already on their Hub or Home Screen, was added, or was declined in the last 30 days. A Home Screen
