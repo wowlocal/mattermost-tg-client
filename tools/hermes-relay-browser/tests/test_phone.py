@@ -74,7 +74,7 @@ class PhoneTests(unittest.TestCase):
         manifest = (Path(phone.__file__).parent / "plugin.yaml").read_text()
         for name in ctx.tools:
             self.assertIn("  - " + name + "\n", manifest)
-        self.assertIn("version: 0.33.0", manifest)
+        self.assertIn("version: 0.34.0", manifest)
 
     def test_actions_are_the_phone_commands(self):
         ctx = _Ctx()

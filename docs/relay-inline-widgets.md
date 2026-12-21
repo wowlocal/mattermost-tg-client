@@ -704,6 +704,14 @@ What changed:
   drag. `TG_WIDGET_GUIDANCE`, `SKILL.md` and `references/inline-widgets.md` now state the rule (no `overflow-x:auto`;
   use `cards` carousel or a `pan-y` track moved with `left`); verified on the emulator (swipe and arrow taps) and
   the iPhone timeline widget was rebuilt with it. Plugin 0.33.0 / skill 0.14.0.
+- **Why the next prompt (Samsung) broke again, and the hint fix:** the widget tools are deferred, so the model only
+  sees the short turn hints, not `relay_widget_post`'s full description or the template schema until it asks for
+  one; the lab profile also does not load the skill. The first fix added the carousel and the `overflow-x:auto` rule
+  only to the tool descriptions/skill, so the model copied its earlier hand-written HTML carousel. Added the rule to
+  the always-in-context `SHOW_HINT` and `widget_call_line()` (`cards` carousel for photo sequences/timelines, never
+  `overflow-x:auto`; custom horizontal track needs `touch-action: pan-y` + JS `left`). Re-ran the same Samsung prompt:
+  the agent called `relay_widget_templates` then `relay_widget_template`, posting a working 6-card carousel in 30.9 s
+  (previously 61.3 s, custom HTML with `overflow-x:auto`); swiped it on the emulator. Plugin 0.34.0.
 - **Client security unchanged:** templates still produce profile-1 HTML (no form controls, no network, theme
   variables only, 32 KB max, 1024-byte state); `calculator` uses the `Function` constructor the widget-sandbox
   profile already allows (conformance `js.eval`).
@@ -720,7 +728,7 @@ Measured on the same lab bot (deepseek-v4.1-flash-1214-abliterated, emulator `re
 | hotel question (no "show" word, another domain) | — | `cards` widget (4 items, budget filter), 36.8 s |
 | loan question ("Рассчитай ежемесячный платёж…") | — | `calculator` with rate/term sliders, 55 s after two caption/schema retries |
 
-Tests (Hermes plugin, `python3 -m unittest discover -s tests`): 645 tests, 15 skipped; new
+Tests (Hermes plugin, `python3 -m unittest discover -s tests`): 646 tests, 15 skipped; new
 `CardsAndCalculatorTests`, `HtmlImageTests`, `CalculatorRuntimeTests` (runs the generated calculator script in
 Node: outputs 10 511,62 / +511,62 and a chart), `CarouselRuntimeTests` (swipe moves the track to -242 px, dots
 follow, a click right after a drag opens no link, a tap opens it, prev returns to 0) and hint tests. The calculator template's script is larger than real

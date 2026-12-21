@@ -1147,7 +1147,7 @@ CARDS_CSS = (
     ".cdc .cdgi img{object-fit:contain}"
     ".cdnv{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:4px}"
     ".cdnb{min-height:30px;min-width:36px;padding:0 10px;border-radius:8px;background:var(--fill);color:var(--fg);"
-    "font-size:17px;line-height:1}.cdnb.off{color:var(--hint)}"
+    "font-size:17px;line-height:1}.cdnb.off{color:var(--sep)}"
     ".cddot{display:flex;align-items:center;gap:5px}"
     ".cddot i{width:6px;height:6px;border-radius:3px;background:var(--sep)}"
     ".cddot i.on{background:var(--btn)}"
