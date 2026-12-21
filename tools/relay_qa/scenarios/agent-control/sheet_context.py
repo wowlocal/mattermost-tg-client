@@ -8,7 +8,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _qa_common import (close_bar_if_any, close_sheet, expect, minimize_sheet, mine_since, now_ms, open_sheet,  # noqa: E402
+from _qa_common import (BOT, H, is_ipad, close_bar_if_any, close_sheet, expect, minimize_sheet, mine_since, now_ms, open_sheet,  # noqa: E402
                         restore_minimized, screen, send_text, settings_page, to_root)
 
 META = {
@@ -33,8 +33,18 @@ def run(q):
     q.see(q.L("Notifications", "Уведомления"), timeout=4)
     q.shot("notifications-page")
     q.flow_begin("AC-ANY-F2", "the sheet over Settings ▸ Уведомления, a question with its context")
-    restore_minimized(q)
-    q.see(q.L("Context", "Контекст"), ocr="only", timeout=5)
+    # The sheet back, and its context toast read at once: it shows ~3 s after the tap and is gone by ~9 s (QA probe
+    # 20261221-202740 on rc2), so the helpers' settle sleeps and tree reads before the first look could miss it.
+    if is_ipad(q):
+        if not q.find(id="relay-otter"):
+            q.setup("otter", do="enable", on="1")
+            time.sleep(3.0)
+        q.tap(id="relay-otter")
+    else:
+        H(q)
+        q.tap_text(BOT, below=q.screen_h - 75)
+    q.see(q.L("Context", "Контекст"), ocr="only", timeout=10)
+    q.see(id="relay-agent-sheet", timeout=6)
     ctx = [t.label for t in q.d.texts() if "онтекст" in t.label or "ontext" in t.label]
     q.log("context toast: %s" % ctx)
     q.shot("sheet-context")
