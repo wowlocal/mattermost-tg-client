@@ -10,7 +10,8 @@
   "share_ports": [
     8065,
     8895,
-    8893
+    8893,
+    8903
   ],
   "default_device": "qa-1",
   "devices": {
