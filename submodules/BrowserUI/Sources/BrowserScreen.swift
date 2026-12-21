@@ -928,6 +928,9 @@ public class BrowserScreen: ViewController, MinimizableController {
                     }))
                     self.controller?.present(shareController, in: .window(.root))
                 case .minimize:
+                    if self.controller?.relayIsComingUp == true {
+                        break
+                    }
                     if let controller = self.controller, BrowserScreen.relayMinimizeOverride?(controller) == true {
                         break
                     }
@@ -2905,8 +2908,17 @@ public class BrowserScreen: ViewController, MinimizableController {
     }
     
     private var didPlayAppearanceAnimation = false
+    /// rc-4 BROW-085: when the screen last started to come up (shown, or maximized from Telegram's strip).
+    private var relayCameUpAt: Double = 0.0
+    /// The bar's ⌄ comes up exactly where the tab bar's browser button was: the second tap of a double tap on that
+    /// button must not minimize what the first one opened, so ⌄ waits out the transition, as Telegram's buttons do.
+    var relayIsComingUp: Bool {
+        return CACurrentMediaTime() - self.relayCameUpAt < 0.6
+    }
+
     public override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        self.relayCameUpAt = CACurrentMediaTime()
         
         if !self.didPlayAppearanceAnimation, let layout = self.validLayout, layout.metrics.isTablet {
             self.node.layer.animatePosition(from: CGPoint(x: 0.0, y: layout.size.height), to: .zero, duration: 0.4, timingFunction: kCAMediaTimingFunctionSpring, additive: true)
@@ -2937,6 +2949,9 @@ public class BrowserScreen: ViewController, MinimizableController {
         didSet {
             if oldValue != self.isMinimized {
                 BrowserScreen.relayEventHandler?(self, self.isMinimized ? .minimized : .maximized)
+            }
+            if oldValue, !self.isMinimized {
+                self.relayCameUpAt = CACurrentMediaTime()
             }
             if let webContent = self.node.content.last as? BrowserWebContent {
                 if !self.isMinimized {

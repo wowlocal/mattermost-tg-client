@@ -863,8 +863,12 @@
    "reason": "needs the network conditioner, which only the hw lane has, and the hw simulator stalls on it (axe button home TimeoutExpired; 20261216-194755-hw4-142b: timed out). HOME-008's fix is proven by the offline repro (~/relay-builds/rc2/hw008: a queued tap survives an offline relaunch, the server reads it once) and is in the coordinator's device smoke before the wide release",
    "until": "2026-12-28"
   },
-  "browser/tabbar-button-double-tap": {
-   "reason": "BROW-085 (open minor, found by QA on f545982894): a double tap on the tab bar's browser button opens a start page and minimizes it (the bar's ⌄ slides in under the finger); one tap more brings it back, nothing is lost. Red on f545982894 (20261221-203649-qa-ios-double-tap); fix planned after rc-4.",
+  "cloud-first/start-in-cloud": {
+   "reason": "cloud-first ships switched off in rc-4 (server setting CloudPhoneFirst=true); mmdev has no cloud browser tier for the QA lanes, so the task runs on the phone (runs_on None; 20261221-173235-ip1-smoke). To be run on the cloud-first lane before the flip.",
+   "until": "2026-12-28"
+  },
+  "cloud-first/handover-done-returns": {
+   "reason": "cloud-first ships switched off in rc-4 (server setting CloudPhoneFirst=true); mmdev has no cloud browser tier for the QA lanes, so the task runs on the phone (runs_on None; 20261221-173235-ip1-smoke). To be run on the cloud-first lane before the flip.",
    "until": "2026-12-28"
   }
  }
