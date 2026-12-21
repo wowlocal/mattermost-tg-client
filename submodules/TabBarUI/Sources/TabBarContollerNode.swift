@@ -377,6 +377,11 @@ final class TabBarControllerNode: ASDisplayNode {
             tabBarFrame.origin.x = groupX + leadingExtra
             let diameter = tabBarSize.height
             let buttonFrame = CGRect(x: groupX, y: tabBarFrame.minY, width: diameter, height: diameter)
+            // BROW-082: the button view itself is never faded or scaled. Its native glass (UIGlassEffect) set up under
+            // an ancestor whose alpha was 0 never appeared (the bare glyph of every cold launch); it came only when the
+            // view left the window and came back. The glass comes and goes as Telegram's own glass buttons do
+            // (ChatListHeaderComponent's right buttons): created invisible, then materialized by UIKit's effect animation
+            // on the same spring as the bar; the glyph scales and fades with it.
             let button: RelayTabBarLeadingButtonView
             if let current = self.relayLeadingView {
                 button = current
@@ -386,19 +391,17 @@ final class TabBarControllerNode: ASDisplayNode {
                 self.view.addSubview(button)
                 button.frame = buttonFrame
                 if transition.isAnimated {
-                    button.alpha = 0.0
-                    button.layer.transform = CATransform3DMakeScale(0.4, 0.4, 1.0)
-                    transition.updateTransformScale(layer: button.layer, scale: 1.0)
+                    button.update(accessory: leading, theme: self.theme, size: buttonFrame.size, isVisible: false, transition: .immediate)
                 }
             }
-            button.update(accessory: leading, theme: self.theme, size: buttonFrame.size)
             tabBarFrameTransition.updateFrame(view: button, frame: buttonFrame)
-            transition.updateAlpha(layer: button.layer, alpha: params.toolbar == nil ? 1.0 : 0.0)
+            button.update(accessory: leading, theme: self.theme, size: buttonFrame.size, isVisible: params.toolbar == nil, transition: ComponentTransition(transition))
         } else if let button = self.relayLeadingView {
             self.relayLeadingView = nil
-            if transition.isAnimated {
-                transition.updateTransformScale(layer: button.layer, scale: 0.4)
-                transition.updateAlpha(layer: button.layer, alpha: 0.0, completion: { [weak button] _ in
+            if transition.isAnimated, let accessory = button.currentAccessory {
+                let componentTransition = ComponentTransition(transition)
+                button.update(accessory: accessory, theme: self.theme, size: button.bounds.size, isVisible: false, transition: componentTransition)
+                componentTransition.attachAnimation(view: button, id: "remove", completion: { [weak button] _ in
                     button?.removeFromSuperview()
                 })
             } else {
@@ -629,26 +632,40 @@ final class RelayTabBarLeadingButtonView: UIView {
         return true
     }
 
-    func update(accessory: RelayTabBarLeadingAccessory, theme: PresentationTheme, size: CGSize) {
+    var currentAccessory: RelayTabBarLeadingAccessory? {
+        return self.accessory
+    }
+
+    /// `isVisible: false` dematerializes the glass and hides the glyph (the button on its way in or out, or under a
+    /// toolbar); the view's own alpha and transform stay 1 and identity, which the native glass needs.
+    func update(accessory: RelayTabBarLeadingAccessory, theme: PresentationTheme, size: CGSize, isVisible: Bool, transition: ComponentTransition) {
         self.accessory = accessory
         self.accessibilityLabel = accessory.label
         self.accessibilityIdentifier = accessory.identifier
+        self.isUserInteractionEnabled = isVisible
+        self.accessibilityElementsHidden = !isVisible
         self.backgroundView.frame = CGRect(origin: CGPoint(), size: size)
-        self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: .immediate)
+        self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, isVisible: isVisible, transition: transition)
+        let imageFrame: CGRect
         if accessory.isGlyph {
-            // As the Apps circle's icon on the other side: the glyph at its own size, in the bar's icon colour.
+            // As the Apps circle's icon on the other side: the glyph at its own size, in the colour of the bar's
+            // unselected icons (TabBarComponent's ItemComponent: tabBar.textColor; iconColor is the legacy grey).
             let side: CGFloat = 30.0
-            self.imageView.frame = CGRect(x: floor((size.width - side) * 0.5), y: floor((size.height - side) * 0.5), width: side, height: side)
+            imageFrame = CGRect(x: floor((size.width - side) * 0.5), y: floor((size.height - side) * 0.5), width: side, height: side)
             self.imageView.layer.cornerRadius = 0.0
             self.imageView.contentMode = .scaleAspectFit
-            self.imageView.tintColor = theme.rootController.tabBar.iconColor
+            self.imageView.tintColor = theme.rootController.tabBar.textColor
             self.imageView.image = accessory.image?.withRenderingMode(.alwaysTemplate)
         } else {
             let side = floor(size.height * 0.62)
-            self.imageView.frame = CGRect(x: floor((size.width - side) * 0.5), y: floor((size.height - side) * 0.5), width: side, height: side)
+            imageFrame = CGRect(x: floor((size.width - side) * 0.5), y: floor((size.height - side) * 0.5), width: side, height: side)
             self.imageView.layer.cornerRadius = side * 0.5
             self.imageView.contentMode = .scaleAspectFill
             self.imageView.image = accessory.image
         }
+        self.imageView.bounds = CGRect(origin: CGPoint(), size: imageFrame.size)
+        self.imageView.center = CGPoint(x: imageFrame.midX, y: imageFrame.midY)
+        transition.setAlpha(view: self.imageView, alpha: isVisible ? 1.0 : 0.0)
+        transition.setScale(view: self.imageView, scale: isVisible ? 1.0 : 0.4)
     }
 }
