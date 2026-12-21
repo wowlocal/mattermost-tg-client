@@ -31,7 +31,7 @@ def run(q):
     q.step("The person opens the channel: its menu offers Unmute")
     q.tap_text("Town Square", index=0)   # the channel the post just went to is the first row
     time.sleep(1.5)
-    q.tap(("More options", "Ещё"), exact=True)
+    q.tap(("More options", "Дополнительные параметры", "Ещё"), exact=True)   # RU: Telegram's own label for the ⋮
     q.see(("Unmute", "Включить уведомления", "Вкл. уведомления"), timeout=4, ocr="only")
     q.shot("chat-menu-unmute")
     q.key("back")

@@ -792,6 +792,46 @@
    "scenario": "apps/drawer-card-slow-drag",
    "bad": "46b08064d3",
    "stage_should_have_caught": "3 (the card's swipe was only checked as a full swipe; no short or returning drag)"
+  },
+  "HUB-026": {
+   "title": "Android: a Relay App opened from the Apps drawer usually draws at ~4× its size (page cut, the rest off screen)",
+   "found_by": "qa (black box, rc-4)",
+   "platform": "android",
+   "scenario": "android/apps-card-scale",
+   "bad": "a41336750",
+   "stage_should_have_caught": "3 (the Android apps scenario stopped at the first missing text; nobody looked at the card)"
+  },
+  "OTTE-019": {
+   "title": "Android: the otter at its default top-right place lies on the search field and the «Engineering» folder tab",
+   "found_by": "qa (black box, rc-4)",
+   "platform": "android",
+   "scenario": "android/otter-clear-of-folder-tabs",
+   "bad": "a41336750",
+   "stage_should_have_caught": "4 (otter-always-there asserts the corner, not what it covers)"
+  },
+  "BROW-083": {
+   "title": "Android: a minimized start page reads «Веб-страница», not «Новая вкладка»",
+   "found_by": "qa (black box, rc-4)",
+   "platform": "android",
+   "scenario": "android/browser-start-page-title",
+   "bad": "a41336750",
+   "stage_should_have_caught": "3 (T10 checked on iOS only)"
+  },
+  "BROW-082": {
+   "title": "Tab bar: the browser button (TABS-F9) has no glass circle — a bare grey compass glyph",
+   "found_by": "ux-reviewer + qa",
+   "platform": "ios",
+   "scenario": "browser/tabbar-button-glass",
+   "bad": "f545982894",
+   "stage_should_have_caught": "4 (tabbar-button-opens checks behaviour, not the look)"
+  },
+  "BROW-085": {
+   "title": "Double tap on the tab bar's browser button opens a start page and minimizes it (the bar's ⌄ is under the finger)",
+   "found_by": "qa (black box, rc-4)",
+   "platform": "ios",
+   "scenario": "browser/tabbar-button-double-tap",
+   "bad": "f545982894",
+   "stage_should_have_caught": "3 (no double tap on the new button)"
   }
  },
  "quarantine": {
