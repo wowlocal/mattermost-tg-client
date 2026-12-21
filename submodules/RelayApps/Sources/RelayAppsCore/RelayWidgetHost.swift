@@ -1188,7 +1188,8 @@ public final class RelayWidgetHost {
             return nil
         }
         let app = self.manager?.app(key.app)
-        if RelayWidgetHost.isStale(version: meta.version, dataEtag: meta.dataEtag, headVersion: app?.headVersion, appDataEtag: app?.dataEtag) {
+        // Also too old a picture (a widget may change with time alone: the owner's watch, 19:05 at 21:00).
+        if RelayWidgetHost.isStale(version: meta.version, dataEtag: meta.dataEtag, headVersion: app?.headVersion, appDataEtag: app?.dataEtag, takenAtMs: meta.takenAt) {
             return nil
         }
         return image

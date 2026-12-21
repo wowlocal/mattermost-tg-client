@@ -2,13 +2,18 @@ import Foundation
 import UIKit
 import WebKit
 
-/// The Apps drawer's live interactive widgets (docs/relay-apps-drawer.md, "Interactive widgets"). The drawer shows
+/// The Apps drawer's live widgets (docs/relay-apps-drawer.md, "Interactive widgets"). The drawer shows
 /// pictures, but a picture has no controls: an interactive widget's button did nothing there while it worked on the
 /// Apps tab (the owner's phone-price `dns-cart`, `"opens": false`, 2026-12-07: the tap reached only the tile, which
 /// opens nothing). So each interactive web widget the drawer shows gets a page of the drawer's own once the sheet
 /// settles (never during its opening move): the tab's `RelayWidgetHost` pages stay where they are. The tile shows its
 /// picture until the page is ready and settled, then the page, which takes the taps (`relay.agent.task`, its
 /// confirmation, `relay.widget.*` all as on the tab). At most `maxLive`; all go when the drawer closes.
+///
+/// Since 2026-12-21 every web widget the drawer shows may get a page, not only the interactive ones: a picture is a
+/// moment, and a widget that changes with time alone (the owner's single-hand watch: 19:05 in the drawer at 21:00,
+/// while the same widget opened read 21:00) needs no new head or data to be wrong. Interactive ones come first; a
+/// page of a widget that is not interactive takes no touches (a tap on its tile opens it, as on its picture).
 @MainActor
 final class RelayAppsDrawerLiveWidgets {
     nonisolated static let maxLive = 4
@@ -21,14 +26,19 @@ final class RelayAppsDrawerLiveWidgets {
         var web: Bool
     }
 
-    /// The keys that get a live page: the interactive web widgets in the drawer's order, the first `limit`; a
-    /// `promoted` one (touched while it showed its picture, as the tab's `promote`) first.
-    /// `onScreen` (the tiles the list shows now) come next, before the rest in the drawer's order.
+    /// The keys that get a live page: the web widgets, the first `limit`; a `promoted` one (touched while it showed
+    /// its picture, as the tab's `promote`) first, then `onScreen` (the tiles the list shows now), then the rest in the
+    /// drawer's order; within each, interactive ones before the others (a picture of them does nothing at a tap).
     nonisolated static func liveKeys(_ shown: [Candidate], promoted: RelayWidgetHost.Key? = nil, onScreen: Set<RelayWidgetHost.Key> = [], limit: Int = RelayAppsDrawerLiveWidgets.maxLive) -> [RelayWidgetHost.Key] {
         var keys: [RelayWidgetHost.Key] = []
         let rest = shown.filter { $0.key != promoted }
-        let ordered = shown.filter { $0.key == promoted } + rest.filter { onScreen.contains($0.key) } + rest.filter { !onScreen.contains($0.key) }
-        for candidate in ordered where candidate.interactive && candidate.web && !keys.contains(candidate.key) {
+        let visible = rest.filter { onScreen.contains($0.key) }
+        let hidden = rest.filter { !onScreen.contains($0.key) }
+        let interactiveFirst: ([Candidate]) -> [Candidate] = { list in
+            return list.filter { $0.interactive } + list.filter { !$0.interactive }
+        }
+        let ordered = shown.filter { $0.key == promoted } + interactiveFirst(visible) + interactiveFirst(hidden)
+        for candidate in ordered where candidate.web && !keys.contains(candidate.key) {
             guard keys.count < limit else { break }
             keys.append(candidate.key)
         }
@@ -117,6 +127,8 @@ final class RelayAppsDrawerLiveWidgets {
                 self.onShown?(key)
             }
             self.entries[key] = entry
+            // A widget that is not interactive is looked at: its tile takes the taps (it opens, as on its picture).
+            page.webView.isUserInteractionEnabled = item.spec.interactive
             holder.addSubview(page.webView)
             page.load()
             self.note("\(key): page made (\(self.entries.count) live)")

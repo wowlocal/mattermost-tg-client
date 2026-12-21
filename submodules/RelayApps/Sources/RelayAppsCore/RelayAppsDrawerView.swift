@@ -1780,12 +1780,16 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
             // The page shows under a finger that pressed the picture: the press's shrink goes.
             self.contentView.transform = .identity
         }
-        self.liveContainer.isUserInteractionEnabled = live
+        // A page that takes touches (an interactive widget's) is the tile's content for touch and VoiceOver; a page
+        // that is only looked at (any other web widget's, shown live so time does not stand still in it) leaves both
+        // to the tile, which opens the widget as its picture did.
+        let takesTouches = live && (self.liveWebView?.isUserInteractionEnabled ?? false)
+        self.liveContainer.isUserInteractionEnabled = takesTouches
         self.pictureView.alpha = live ? 0.0 : 1.0
         self.placeholderView.alpha = live ? 0.0 : 1.0
         self.captionLabel.alpha = live ? 0.0 : 1.0
-        self.isAccessibilityElement = !live
-        self.accessibilityTraits = live ? [] : .button
+        self.isAccessibilityElement = !takesTouches
+        self.accessibilityTraits = takesTouches ? [] : .button
     }
 
     override func layoutSubviews() {
