@@ -56,6 +56,24 @@ final class SnapshotStorageTests: XCTestCase {
         XCTAssertTrue(context.evaluateScript("realSession.getItem('s')")?.isNull ?? false)
     }
 
+    func testTheOverlayIsAStorageForPropertyAccessToo() {
+        // Review: apps read storage as an object (JSON.parse(localStorage.state), k in localStorage, Object.keys).
+        let (context, real) = self.context(real: ["state": "{\"n\":1}", "theme": "dark"])
+        XCTAssertEqual(context.evaluateScript("JSON.parse(localStorage.state).n")?.toInt32(), 1)
+        XCTAssertEqual(context.evaluateScript("localStorage['theme']")?.toString(), "dark")
+        XCTAssertEqual(context.evaluateScript("'state' in localStorage")?.toBool(), true)
+        XCTAssertEqual(context.evaluateScript("'nope' in localStorage")?.toBool(), false)
+        XCTAssertTrue(context.evaluateScript("localStorage.nope")?.isUndefined ?? false)
+        XCTAssertEqual(context.evaluateScript("Object.keys(localStorage).sort().join(',')")?.toString(), "state,theme")
+        context.evaluateScript("localStorage.state = '{\"n\":2}'; delete localStorage.theme")
+        XCTAssertEqual(context.evaluateScript("localStorage.getItem('state')")?.toString(), "{\"n\":2}")
+        XCTAssertTrue(context.evaluateScript("localStorage.getItem('theme')")?.isNull ?? false)
+        XCTAssertEqual(context.evaluateScript("var ks = []; for (var k in localStorage) ks.push(k); ks.join(',')")?.toString(), "state")
+        XCTAssertEqual(real.forProperty("data")?.forProperty("state")?.toString(), "{\"n\":1}", "the app's storage is untouched")
+        XCTAssertEqual(real.forProperty("data")?.forProperty("theme")?.toString(), "dark")
+        XCTAssertEqual(context.evaluateScript("typeof localStorage.setItem")?.toString(), "function")
+    }
+
     func testABrowseASnapshotDoesNotRunIsLoggedAsASkip() throws {
         let body = try JSONSerialization.data(withJSONObject: ["url": "http://host.tail.ts.net:8922/", "fn": "() => 1"])
         let entry = try XCTUnwrap(RelayAppSchemeHandler.snapshotRefusalEntry(path: "/__relay/browse", body: body, origin: "snapshot"))

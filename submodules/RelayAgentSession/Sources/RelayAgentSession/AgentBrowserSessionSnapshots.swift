@@ -301,7 +301,8 @@ extension AgentBrowserSession {
             }
             let last = min(max(command.int("last") ?? 20, 1), RelayAppActivityLog.limit)
             let entries = manager.native.activity.entries(app: appId, last: last)
-            let failures = entries.filter { $0.kind != "log" && $0.code != "ok" }.count
+            // A snapshot's skipped relay.browse (code snapshot) is not a failed refresh.
+            let failures = entries.filter { $0.kind != "log" && $0.code != "ok" && $0.code != "snapshot" }.count
             var result = AgentBrowserResult(ok: true, outcome: entries.isEmpty ? "\(appId) has no relay.fetch / relay.browse / relay.log activity on this phone yet" : "\(entries.count) entr\(entries.count == 1 ? "y" : "ies") of \(appId)'s native helper activity on the person's phone (oldest first), \(failures) not ok")
             result.extra = ["app": appId, "entries": entries.map { $0.json }, "count": entries.count]
             if command.bool("live") == true {

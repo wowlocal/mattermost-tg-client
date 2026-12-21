@@ -1272,10 +1272,13 @@ public final class RelayWidgetHost {
             if picture, jpeg == nil {
                 var image: UIImage?
                 if live, let webView = entry.page?.webView {
-                    image = await RelaySnapshotSheet.captureDetached(webView)
+                    // Where it sits, without moving it: the person's tile keeps showing it.
+                    let configuration = WKSnapshotConfiguration()
+                    configuration.afterScreenUpdates = false
+                    image = try? await webView.takeSnapshot(configuration: configuration)
                 }
                 image = image ?? entry.snapshot
-                if let data = image?.jpegData(compressionQuality: 0.8) {
+                if let image, let data = RelayWidgetHost.opaque(image, dark: self.theme.isDark).jpegData(compressionQuality: 0.8) {
                     jpeg = data
                     item["picture"] = live ? "the live page" : "the picture the tile shows"
                 }
@@ -1283,6 +1286,18 @@ public final class RelayWidgetHost {
             tiles.append(item)
         }
         return (tiles, jpeg)
+    }
+
+    /// A transparent tile picture over the tab's glass tone, so a JPEG does not turn its background black.
+    static func opaque(_ image: UIImage, dark: Bool) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { context in
+            (dark ? UIColor(white: 0.12, alpha: 1.0) : UIColor(white: 0.94, alpha: 1.0)).setFill()
+            context.fill(CGRect(origin: .zero, size: image.size))
+            image.draw(at: .zero)
+        }
     }
 
     /// DEBUG: ends the widget's web content process (WebKit's own test hook), to check the snapshot stays.

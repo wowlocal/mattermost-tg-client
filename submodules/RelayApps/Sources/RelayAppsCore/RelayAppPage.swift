@@ -103,15 +103,19 @@ final class RelayAppPage: NSObject {
     /// throwaway overlay (`snapshotStorageScript`): reads see the app's real `localStorage` / `sessionStorage`, writes
     /// stay in the snapshot. Before it, a snapshot whose `relay.browse` was refused saved the app's "no connection"
     /// state over the last good data, and the person's tile showed it (vitalik review 2026-12-21, «Прогресс»).
+    /// A live Hub card's run (`cardRun`) is the person's own refresh, not a look: its writes persist (a card keeps its
+    /// last good values between runs), so it gets no overlay.
     var snapshotMode = false {
         didSet {
             (self.webView as? RelayAppWebView)?.refusesFirstResponder = self.snapshotMode
-            if self.snapshotMode, !oldValue {
-                // Set before `load()` everywhere (RelayOffscreenSnapshot, RelayHubLiveRunner): at document start of
-                // the first navigation.
-                self.webView.configuration.userContentController.addUserScript(RelayAppPage.snapshotStorageUserScript)
-            }
         }
+    }
+
+    /// The overlay is on this page (`load()` adds it to a snapshot that is not a card run).
+    private(set) var storageSandboxed = false
+
+    var sandboxesStorage: Bool {
+        return self.snapshotMode && self.cardRun == nil
     }
     /// A snapshot the bot asked to exercise `relay.browse` (`browse: true`): the hidden tab runs, with
     /// `interactive: false` forced (never shown to the person).
@@ -235,6 +239,11 @@ final class RelayAppPage: NSObject {
         if self.loadRequestedAt == nil {
             self.loadRequestedAt = Date()
         }
+        if self.sandboxesStorage, !self.storageSandboxed {
+            // Every snapshot page is set up (snapshotMode, cardRun) before its first load: at document start of it.
+            self.webView.configuration.userContentController.addUserScript(RelayAppPage.snapshotStorageUserScript)
+            self.storageSandboxed = true
+        }
         self.webView.load(URLRequest(url: self.rootURL))
     }
 
@@ -250,7 +259,7 @@ final class RelayAppPage: NSObject {
         controller.removeAllUserScripts()
         controller.addUserScript(WKUserScript(source: RelayAppPage.bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         controller.addUserScript(WKUserScript(source: RelayAppPage.widgetScript(spec: spec, size: size, theme: theme), injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        if self.snapshotMode {
+        if self.storageSandboxed {
             controller.addUserScript(RelayAppPage.snapshotStorageUserScript)
         }
         self.webView.evaluateJavaScript("window.__relayWidgetTheme && window.__relayWidgetTheme(\(theme.cssJSON), \(theme.isDark)); 0", completionHandler: nil)
@@ -656,10 +665,11 @@ final class RelayAppPage: NSObject {
     /// ones and write into an in-memory overlay that dies with the page. `__relaySnapshotStorage` says it is on.
     static let snapshotStorageScript = """
     (function () {
+      var hasOwn = Object.prototype.hasOwnProperty;
       function overlay(real) {
         var set = Object.create(null), gone = Object.create(null), cleared = false;
-        function has(k) { return Object.prototype.hasOwnProperty.call(set, k); }
         function realGet(k) { try { return real ? real.getItem(k) : null; } catch (e) { return null; } }
+        function get(k) { k = String(k); if (hasOwn.call(set, k)) return set[k]; if (cleared || gone[k]) return null; return realGet(k); }
         function keys() {
           var out = [], seen = Object.create(null), i, k;
           if (!cleared && real) {
@@ -669,21 +679,43 @@ final class RelayAppPage: NSObject {
           return out;
         }
         var api = {
-          getItem: function (k) { k = String(k); if (has(k)) return set[k]; if (cleared || gone[k]) return null; return realGet(k); },
+          getItem: get,
           setItem: function (k, v) { k = String(k); set[k] = String(v); delete gone[k]; },
           removeItem: function (k) { k = String(k); delete set[k]; gone[k] = 1; },
           clear: function () { set = Object.create(null); gone = Object.create(null); cleared = true; },
           key: function (i) { var ks = keys(); return i >= 0 && i < ks.length ? ks[i] : null; }
         };
-        Object.defineProperty(api, "length", { get: function () { return keys().length; } });
-        return api;
+        var proto = Object.create(typeof Storage === "function" ? Storage.prototype : Object.prototype);
+        // As a Storage: methods on the prototype, keys as properties (storage.key, storage[k], k in storage,
+        // Object.keys, for…in, delete, assignment).
+        return new Proxy(Object.create(proto), {
+          get: function (t, p) {
+            if (p === "length") return keys().length;
+            if (typeof p === "symbol") return undefined;
+            if (hasOwn.call(api, p)) return api[p];
+            var v = get(p);
+            return v === null ? undefined : v;
+          },
+          set: function (t, p, v) { if (typeof p !== "symbol") api.setItem(p, v); return true; },
+          has: function (t, p) { return typeof p !== "symbol" && (hasOwn.call(api, p) || p === "length" || get(p) !== null); },
+          deleteProperty: function (t, p) { if (typeof p !== "symbol") api.removeItem(p); return true; },
+          ownKeys: function () { return keys(); },
+          getOwnPropertyDescriptor: function (t, p) {
+            if (typeof p === "symbol") return undefined;
+            var v = get(p);
+            return v === null ? undefined : { value: v, writable: true, enumerable: true, configurable: true };
+          },
+          getPrototypeOf: function () { return proto; }
+        });
       }
+      var on = true;
       ["localStorage", "sessionStorage"].forEach(function (name) {
-        var real = null;
+        var real = null, made = null;
         try { real = window[name]; } catch (e) {}
-        try { Object.defineProperty(window, name, { value: overlay(real), configurable: true, enumerable: true }); } catch (e) {}
+        try { made = overlay(real); Object.defineProperty(window, name, { value: made, configurable: true, enumerable: true }); } catch (e) {}
+        try { if (window[name] !== made) on = false; } catch (e) { on = false; }
       });
-      window.__relaySnapshotStorage = true;
+      window.__relaySnapshotStorage = on;
     })();
     """
 

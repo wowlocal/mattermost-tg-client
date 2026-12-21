@@ -913,10 +913,12 @@ So bots get:
   JPEG of the first tile (the live page's own view, or the picture the tile shows): only the app's own tile, never
   the rest of the screen. Nothing runs or reloads to answer. Vitalik review 2026-12-21 («Прогресс»): the bot said
   «создан» from an offscreen snapshot while the person's tile showed «нет связи».
-- **Snapshot pages never write into the app** (rc-4): a snapshot page (a bot's look, a past-the-cap tile's picture, a
-  Hub card's run) shares the app's website data store with the live pages, so its `localStorage` /
-  `sessionStorage` writes go to an in-memory overlay (`RelayAppPage.snapshotStorageScript`; reads see the app's real
-  storage). Before it, a snapshot whose `relay.browse` was refused saved the app's failure state, and the live tile
+- **Snapshot pages never write into the app** (rc-4): a snapshot page (a bot's look, a past-the-cap tile's picture)
+  shares the app's website data store with the live pages, so its `localStorage` / `sessionStorage` writes go to an
+  in-memory overlay (`RelayAppPage.snapshotStorageScript`, a `Proxy` that behaves as a `Storage`: `getItem`,
+  `storage.key`, `storage[k]`, `in`, `Object.keys`, `delete`; reads see the app's real storage; main frame only).
+  A live Hub card's run is the person's own refresh and keeps writing for real (a card keeps its last good values
+  between runs). IndexedDB and cookies are not covered. Before it, a snapshot whose `relay.browse` was refused saved the app's failure state, and the live tile
   showed it. A past-the-cap tile's picture (`RelayWidgetHost.runOffscreen`) now lets the widget's `relay.browse` run
   (never shown, as a Hub card's run), so the picture holds its data, not its "no data" state.
 - **`app_browse_debug {app?, url, wait_for?, fn?, session?, interactive? (false), timeout_ms?, screenshot?}`** (Hermes
