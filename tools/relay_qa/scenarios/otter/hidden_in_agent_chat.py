@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _otter_common import BOT, H, OTTER, expect, open_chat, otter, otter_state, reset, to_root  # noqa: E402
 
 META = {"id": "otter/hidden-in-agent-chat", "title": "No otter inside an agent's chat; back on leaving; ordinary chats keep the top-corner visit",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F1"], "tags": ["otter", "chat", "regression"],
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F1", "OTTER-F15"], "tags": ["otter", "chat", "regression"],
         "bugs": [], "surfaces": [OTTER]}
 
 
