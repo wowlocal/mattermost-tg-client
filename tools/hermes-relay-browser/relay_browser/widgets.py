@@ -56,9 +56,15 @@ TG_WIDGET_GUIDANCE = (
     "the same message (read it first with relay_widget_state and pass its update_at as if_update_at), and a new post is only for new code. The caption stays as posted, so it must not list what the state may change. Make accept a pattern that also covers options added later (e.g. \"^vote:[a-z0-9]{1,12}$\"), or give relay_widget_update new queries with the change. Profile 1, strictly (anything outside is silently "
     "removed): no network of any kind (no fetch/XHR/WebSocket, no http(s) images; CSS url() only with data:) and no "
     "navigation; no inputs, forms or keyboard (no input/select/textarea/form/label/contenteditable, no focus): taps, "
-    "buttons and pointer events only; nothing scrolls inside (overflow auto/scroll becomes hidden: fit long content "
-    "with pages, tabs or 'more' buttons); vertical drags always scroll the chat (horizontal controls only, claimed "
-    "with touch-action: pan-y); images only data: PNG/JPEG/GIF/WebP (inline <svg> elements are fine); fonts only "
+    "buttons and pointer events only; nothing scrolls natively inside: overflow:auto/scroll is clipped and "
+    "overflow-x:auto does not pan — a horizontal strip needs touch-action: pan-y plus a pointer drag moving the "
+    "track with left (not scrollLeft), or use relay_widget_template cards with layout: 'carousel' (it does both); "
+    "fit other long content with pages, tabs or 'more' buttons; vertical drags always scroll the chat, and a "
+    "horizontal drag without touch-action: pan-y is the chat's swipe (back/reply), so horizontal controls claim "
+    "it with touch-action: pan-y; in the posted widget images are inline data: PNG/JPEG/GIF/WebP (inline <svg> elements "
+    "are fine): write <img src=\"https://...\"> (or a file in $HERMES_HOME/relay_widgets/) in html and this tool "
+    "fetches, shrinks and embeds them — never write base64 bytes yourself; for several items with photos use "
+    "relay_widget_template cards instead; fonts only "
     "system-ui, sans-serif, serif, monospace, ui-rounded (no @font-face, no named fonts); no vh units, position: "
     "sticky, :has(), CSS nesting, text-shadow, 3D transforms, alert/confirm/prompt, Worker; at most 16 elements with "
     "a blurred box-shadow, filter or opacity < 1 (mute with colours instead). Size: at most 32 KB of HTML and 4096 "
@@ -407,6 +413,53 @@ def _thread_root(base: str, token: str, args: dict) -> tuple[str | None, str | N
     return str(post.get("root_id") or candidate), None
 
 
+# MARK: images in custom HTML (docs/relay-inline-widgets.md): <img src="https://..."> or a workspace path is fetched,
+# shrunk and embedded as a data: URI here, so the model writes URLs, never base64 bytes.
+
+_HTML_IMG = re.compile(r"(<img\b[^>]*?\bsrc\s*=\s*)([\"'])(.*?)\2", re.I | re.S)
+
+
+def resolve_html_images(html: str) -> tuple[str, list[str]]:
+    """Replaces remote/workspace image src values with data: URIs within the 32 KB widget budget.
+    Returns (html, errors); on an error the html may be partially resolved (it is not posted)."""
+    if not isinstance(html, str) or "<img" not in html.lower():
+        return html, []
+    found = [(m, m.group(3).strip()) for m in _HTML_IMG.finditer(html)]
+    pending = [(m, src) for m, src in found
+               if src and not src.lower().startswith("data:") and not src.startswith("#")]
+    if not pending:
+        return html, []
+    from . import widget_templates as wt
+    rest = len(html.encode("utf-8", "surrogatepass")) - sum(len(src.encode("utf-8")) for m, src in pending)
+    available = wt.MAX_HTML_BYTES - rest - 512
+    budget = int(available * 3 / 4 / len(pending)) - 32
+    if budget < wt.MIN_IMAGE_BYTES:
+        return html, [f"html: {len(pending)} image(s) leave {max(available, 0)} bytes in the 32 KB widget: fewer "
+                      f"images, smaller markup, or use relay_widget_template cards"]
+
+    def one(pair):
+        m, src = pair
+        uri, _size, problem = wt.resolve_image(src, budget, wt.IMAGE_MAX_WIDTH)
+        return m, src, uri, problem
+    if len(pending) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=min(len(pending), 6)) as pool:
+            results = list(pool.map(one, pending))
+    else:
+        results = [one(pending[0])]
+    errors = []
+    for n, (m, src, uri, problem) in enumerate(results, 1):
+        if problem:
+            errors.append(f"html image {n} ({src[:80]}): {problem}")
+    if errors:
+        return html, errors
+    out = html
+    # Replace by offsets from the end so earlier matches stay valid.
+    for m, src, uri, _problem in sorted(results, key=lambda x: x[0].start(), reverse=True):
+        out = out[:m.start(3)] + uri + out[m.end(3):]
+    return out, []
+
+
 def relay_widget_post(args: dict, **_kw):
     ctx, error = _context()
     if error:
@@ -421,6 +474,10 @@ def relay_widget_post(args: dict, **_kw):
         html, problem, source = _read_html(str(args["path"]))
         if problem:
             return json.dumps({"ok": False, "error": "bad_path", "detail": problem})
+    html, image_errors = resolve_html_images(html or "")
+    if image_errors:
+        return json.dumps({"ok": False, "error": "bad_widget", "detail": "; ".join(image_errors),
+                           "warnings": []}, ensure_ascii=False)
     checked = precheck(html or "", args.get("caption") or "", width=args.get("width"), height=args.get("height"),
                        public_data=args.get("public_data"), chat_data=args.get("chat_data"),
                        allow_queries=args.get("allow_queries"), queries=args.get("queries"))
@@ -575,8 +632,9 @@ _STATE = {"type": "string", "description": "At most 1024 bytes of UTF-8, JSON by
 SCHEMAS = {
     "relay_widget_post": _schema(
         "relay_widget_post",
-        "Post a Telegram-format widget (interactive HTML drawn natively in the message bubble) into this chat, and "
-        "get the phone's report back. " + TG_WIDGET_GUIDANCE,
+        "Post a custom interactive HTML widget into the chat when no template fits (relay_widget_post): a "
+        "Telegram-format widget drawn natively in the message bubble; returns the phone's report and a picture. "
+        + TG_WIDGET_GUIDANCE,
         {"html": {"type": "string", "description": "The widget's whole HTML, inline (the normal way: write it here "
                                                    "directly; no terminal or file needed)"},
          "path": {"type": "string", "description": "Rarely needed: an existing widget file to post instead of html "

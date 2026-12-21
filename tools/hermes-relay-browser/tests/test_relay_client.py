@@ -184,6 +184,10 @@ class TemplateDescriptionTests(unittest.TestCase):
     def test_the_description_opens_with_the_trigger(self):
         description = widget_templates.SCHEMAS["relay_widget_template"]["description"]
         self.assertTrue(description.startswith("Relay does not render markdown tables:"))
+        first = description.split(".", 1)[0]
+        self.assertLessEqual(len(first), 80, "the deferred catalog clips the first sentence at 80 characters")
+        self.assertIn("cards", first)
+        self.assertIn("calculator", first)
 
 
 class HubFullTests(unittest.TestCase):
@@ -303,6 +307,19 @@ class BrowserCallLineTests(unittest.TestCase):
             self.assertIn(call, line)
         self.assertNotIn("client_browser_eval", line)
         self.assertIn("read client_browser_open's rules once", line)
+
+    def test_the_hint_names_the_widget_tools_and_templates(self):
+        line = R.hint()
+        self.assertIn(widget_templates.widget_call_line(), line)
+        self.assertIn("relay_widget_template {name, data, caption, post_id?}", line)
+        for name in ("cards", "calculator", "table", "chart", "steps", "choice"):
+            self.assertIn(name, line)
+        self.assertIn("never base64", line)
+        self.assertIn("cards, table, chart, calculator", R.RELAY_HINT)
+        self.assertIn("answer with a widget by default", R.RELAY_HINT)
+        self.assertIn("layout list|grid|carousel", line)
+        self.assertIn("never hand-write a horizontal strip", line)
+        self.assertIn("overflow-x:auto", line)
 
     def test_every_listed_tool_is_registered_with_those_arguments(self):
         import relay_browser
