@@ -66,7 +66,7 @@ final class RelayAppPage: NSObject {
 
     let appId: String
     let purpose: Purpose
-    private weak var manager: RelayAppsManager?
+    private(set) weak var manager: RelayAppsManager?
     let webView: WKWebView
     private let schemeHandler = RelayAppSchemeHandler()
     private let messageProxy = RelayAppMessageProxy()
@@ -98,9 +98,19 @@ final class RelayAppPage: NSObject {
     /// A bot's offscreen snapshot of the page (docs/relay-widget-snapshot.md): a load nobody sees, so it must not
     /// act. `relay.agent` (except `status` and `tools`) and `relay.browse` answer `snapshot` instead of waking the bot,
     /// spending model calls or showing the person a sign-in; `relay.fetch` and the app's data work.
+    ///
+    /// A snapshot page shares the app's website data store with the person's live pages, so its storage writes go to a
+    /// throwaway overlay (`snapshotStorageScript`): reads see the app's real `localStorage` / `sessionStorage`, writes
+    /// stay in the snapshot. Before it, a snapshot whose `relay.browse` was refused saved the app's "no connection"
+    /// state over the last good data, and the person's tile showed it (vitalik review 2026-12-21, «Прогресс»).
     var snapshotMode = false {
         didSet {
             (self.webView as? RelayAppWebView)?.refusesFirstResponder = self.snapshotMode
+            if self.snapshotMode, !oldValue {
+                // Set before `load()` everywhere (RelayOffscreenSnapshot, RelayHubLiveRunner): at document start of
+                // the first navigation.
+                self.webView.configuration.userContentController.addUserScript(RelayAppPage.snapshotStorageUserScript)
+            }
         }
     }
     /// A snapshot the bot asked to exercise `relay.browse` (`browse: true`): the hidden tab runs, with
@@ -240,6 +250,9 @@ final class RelayAppPage: NSObject {
         controller.removeAllUserScripts()
         controller.addUserScript(WKUserScript(source: RelayAppPage.bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         controller.addUserScript(WKUserScript(source: RelayAppPage.widgetScript(spec: spec, size: size, theme: theme), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if self.snapshotMode {
+            controller.addUserScript(RelayAppPage.snapshotStorageUserScript)
+        }
         self.webView.evaluateJavaScript("window.__relayWidgetTheme && window.__relayWidgetTheme(\(theme.cssJSON), \(theme.isDark)); 0", completionHandler: nil)
     }
 
@@ -639,6 +652,43 @@ final class RelayAppPage: NSObject {
     /// App pages: `color-scheme: light dark` at the lowest specificity, so a page that sets no colours draws its text
     /// for the theme (`prefers-color-scheme` follows the view's style). A page's own `color-scheme` meta or CSS wins.
     /// Its black default text was unreadable on the card's dark glass and the dark screen.
+    /// A snapshot page's storage (`snapshotMode`): `localStorage` and `sessionStorage` read through to the app's real
+    /// ones and write into an in-memory overlay that dies with the page. `__relaySnapshotStorage` says it is on.
+    static let snapshotStorageScript = """
+    (function () {
+      function overlay(real) {
+        var set = Object.create(null), gone = Object.create(null), cleared = false;
+        function has(k) { return Object.prototype.hasOwnProperty.call(set, k); }
+        function realGet(k) { try { return real ? real.getItem(k) : null; } catch (e) { return null; } }
+        function keys() {
+          var out = [], seen = Object.create(null), i, k;
+          if (!cleared && real) {
+            try { for (i = 0; i < real.length; i++) { k = real.key(i); if (k !== null && !gone[k]) { seen[k] = 1; out.push(k); } } } catch (e) {}
+          }
+          for (k in set) { if (!seen[k]) out.push(k); }
+          return out;
+        }
+        var api = {
+          getItem: function (k) { k = String(k); if (has(k)) return set[k]; if (cleared || gone[k]) return null; return realGet(k); },
+          setItem: function (k, v) { k = String(k); set[k] = String(v); delete gone[k]; },
+          removeItem: function (k) { k = String(k); delete set[k]; gone[k] = 1; },
+          clear: function () { set = Object.create(null); gone = Object.create(null); cleared = true; },
+          key: function (i) { var ks = keys(); return i >= 0 && i < ks.length ? ks[i] : null; }
+        };
+        Object.defineProperty(api, "length", { get: function () { return keys().length; } });
+        return api;
+      }
+      ["localStorage", "sessionStorage"].forEach(function (name) {
+        var real = null;
+        try { real = window[name]; } catch (e) {}
+        try { Object.defineProperty(window, name, { value: overlay(real), configurable: true, enumerable: true }); } catch (e) {}
+      });
+      window.__relaySnapshotStorage = true;
+    })();
+    """
+
+    static let snapshotStorageUserScript = WKUserScript(source: RelayAppPage.snapshotStorageScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+
     static let colorSchemeScript = """
     (function () {
       var style = document.createElement('style');
@@ -1364,6 +1414,10 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
                 return
             }
             if let page = self.page, page.snapshotMode, url.host?.lowercased() == page.appId, RelayAppSchemeHandler.refusedInSnapshot(path: url.path, body: request.httpBody, allowsBrowse: page.snapshotAllowsBrowse, cardRun: page.cardRun != nil) {
+                if let entry = RelayAppSchemeHandler.snapshotRefusalEntry(path: url.path, body: request.httpBody, origin: page.nativeOrigin) {
+                    // In the app's activity log, as the skip it is (a refusal nobody saw read as a failed fetch).
+                    page.manager?.native.activity.append(entry, app: page.appId)
+                }
                 RelayAppSchemeHandler.send(RelayAppSchemeHandler.snapshotRefusal(url.path), url: url, to: urlSchemeTask)
                 return
             }
@@ -1442,6 +1496,16 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
         let op = (body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any])?["op"] as? String ?? ""
         // App tasks: a snapshot may read them, never start, cancel or open one.
         return !["status", "tools", "task_status", "task_list", "task_policy"].contains(op)
+    }
+
+    /// The activity-log line of a `relay.browse` a snapshot page did not run: kind `browse`, code `snapshot`, the URL
+    /// it asked for. Other refusals (relay.agent, background tabs, closing a tab) are not logged.
+    static func snapshotRefusalEntry(path: String, body: Data?, origin: String) -> RelayAppActivityLog.Entry? {
+        guard path == "/__relay/browse" else {
+            return nil
+        }
+        let descriptor = body.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+        return RelayAppActivityLog.Entry(kind: "browse", origin: origin, url: descriptor["url"] as? String, code: "snapshot", message: "skip: snapshot (offscreen render): relay.browse does not run here, the live tile runs it")
     }
 
     static func snapshotRefusal(_ path: String) -> RelayAppPage.Response {

@@ -162,6 +162,8 @@ public final class RelayWidgetHost {
 
     nonisolated public static let maxLive = 8
     public static let lruSize = 4
+    /// How long a past-the-cap tile's offscreen picture waits for its `relay.browse` / `relay.fetch` calls.
+    static let offscreenBrowseWait: TimeInterval = 8.0
     /// The most live pages a regular-width screen (the iPad dashboard) keeps: it shows a dozen widgets at once.
     nonisolated public static let maxLiveRegular = 12
 
@@ -634,7 +636,10 @@ public final class RelayWidgetHost {
         let size = entry.size
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let shot = await self.offscreenSnapshot(app: key.app, spec: spec, size: key.size, frameSize: size, theme: theme, timeout: 6.0, stable: true)
+            // The person's own tile, drawn where they will see it: its `relay.browse` runs (never shown, as a Hub card's
+            // run), or a widget that reads a page draws its "no data" state into the picture (vitalik review
+            // 2026-12-21: «Прогресс» past the live cap showed «нет связи» for two pages the phone reached fine).
+            let shot = await self.offscreenSnapshot(app: key.app, spec: spec, size: key.size, frameSize: size, theme: theme, timeout: 6.0, stable: true, browse: RelayWidgetHost.offscreenBrowseWait)
             self.offscreenRunning = false
             self.count("offscreenRenders")
             if let image = shot.image, (shot.report["rendered"] as? Bool) == true, !RelaySnapshotSheet.looksNearlyBlank(image), theme == self.theme, let entry = self.entries[key], entry.size == size, entry.ready == nil, self.needsPicture(entry) == 2 {
@@ -1221,6 +1226,63 @@ public final class RelayWidgetHost {
             throw NSError(domain: "RelayWidgetHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "no live page for \(key)"])
         }
         return try await page.webView.callAsyncJavaScript(code, arguments: [:], in: nil, contentWorld: .page)
+    }
+
+    // MARK: The live state (the agent's `app_log … live: true`)
+
+    /// What the person sees of each of `app`'s tiles right now, for its bot (docs/relay-agent-browser.md, "Debugging
+    /// an app's data refresh"): whether the tile is on screen, live or a picture (and how old the picture is), the live
+    /// page's rendered text, its last errors and console lines. Only the app's own tiles, never the rest of the screen.
+    /// A picture of one tile (the first on screen, else the first) when `picture` is set: the live page's own view, or
+    /// the picture the tile shows. Nothing runs or reloads to answer.
+    public func liveState(app: String, picture: Bool) async -> (tiles: [[String: Any]], jpeg: Data?) {
+        let app = app.lowercased()
+        let entries = self.entries.values.filter { $0.key.app == app }.sorted { a, b in
+            let aOn = a.tile?.window != nil, bOn = b.tile?.window != nil
+            return aOn != bOn ? aOn : a.key.description < b.key.description
+        }
+        var tiles: [[String: Any]] = []
+        var jpeg: Data?
+        let now = Int64(Date().timeIntervalSince1970 * 1000.0)
+        for entry in entries {
+            let onScreen = entry.tile?.window != nil
+            let live = entry.page != nil && entry.ready != nil && onScreen && (entry.tile?.liveShown ?? false)
+            var item: [String: Any] = ["widget": entry.key.widget, "size": entry.key.size.rawValue, "on_screen": onScreen,
+                                       "shows": live ? "live" : (entry.snapshot != nil ? "picture" : "nothing")]
+            if let meta = entry.snapshotMeta {
+                item["picture_taken_ago_s"] = max(0, Int((now - meta.takenAt) / 1000))
+                item["picture_version"] = meta.version
+            }
+            if entry.stale {
+                item["picture_stale"] = true
+            }
+            if let page = entry.page {
+                item["version"] = page.pinned?.version ?? ""
+                item["ready"] = entry.ready?.how ?? "not ready"
+                let lines = page.console
+                item["errors"] = Array(lines.filter { RelayAppPage.isErrorLine($0) }.suffix(10))
+                item["console"] = Array(lines.suffix(12))
+                if entry.ready != nil {
+                    let text = try? await page.webView.callAsyncJavaScript("return (document.body && document.body.innerText) || ''", arguments: [:], in: nil, contentWorld: .page)
+                    item["text"] = String(((text as? String) ?? "").prefix(2000))
+                }
+            } else {
+                item["page"] = "none (the tile shows its last picture; its code is not running)"
+            }
+            if picture, jpeg == nil {
+                var image: UIImage?
+                if live, let webView = entry.page?.webView {
+                    image = await RelaySnapshotSheet.captureDetached(webView)
+                }
+                image = image ?? entry.snapshot
+                if let data = image?.jpegData(compressionQuality: 0.8) {
+                    jpeg = data
+                    item["picture"] = live ? "the live page" : "the picture the tile shows"
+                }
+            }
+            tiles.append(item)
+        }
+        return (tiles, jpeg)
     }
 
     /// DEBUG: ends the widget's web content process (WebKit's own test hook), to check the snapshot stays.

@@ -268,7 +268,7 @@ extension AgentBrowserSession {
         return max(1.0, min(asked, share))
     }
 
-    /// `app_log {app, last?, clear?}` and `app_browse_debug {app?, url, wait_for?, fn?, session?, interactive?,
+    /// `app_log {app, last?, clear?, live?, picture?}` and `app_browse_debug {app?, url, wait_for?, fn?, session?, interactive?,
     /// timeout_ms?, screenshot?}` (docs/relay-agent-browser.md, "Debugging an app's data refresh"): only the app's own
     /// bot; without an app, a bot with at least one app on this device.
     func appDebugCommand(_ command: AgentBrowserCommand) async -> AgentBrowserResult {
@@ -304,6 +304,15 @@ extension AgentBrowserSession {
             let failures = entries.filter { $0.kind != "log" && $0.code != "ok" }.count
             var result = AgentBrowserResult(ok: true, outcome: entries.isEmpty ? "\(appId) has no relay.fetch / relay.browse / relay.log activity on this phone yet" : "\(entries.count) entr\(entries.count == 1 ? "y" : "ies") of \(appId)'s native helper activity on the person's phone (oldest first), \(failures) not ok")
             result.extra = ["app": appId, "entries": entries.map { $0.json }, "count": entries.count]
+            if command.bool("live") == true {
+                // What the person sees of the app's tiles now (RelayWidgetHost.liveState): only this app's own tiles.
+                let live = await manager.widgets.liveState(app: appId, picture: command.bool("picture") == true)
+                result.extra["tiles"] = live.tiles
+                result.outcome += live.tiles.isEmpty ? "; none of its tiles is in the Apps tab on this phone" : "; \(live.tiles.count) tile\(live.tiles.count == 1 ? "" : "s") as the person sees them"
+                if let jpeg = live.jpeg {
+                    result.imageJPEG = jpeg
+                }
+            }
             return result
         }
         guard let url = command.string("url"), !url.isEmpty else {
