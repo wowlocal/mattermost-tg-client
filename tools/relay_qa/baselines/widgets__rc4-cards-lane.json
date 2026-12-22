@@ -100,57 +100,13 @@
  },
  "calculator-tapped.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-22T07:22:41",
+   "at": "2026-12-22T08:36:33",
    "by": "ux-reviewer rc-4 final (Opus)",
    "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261222-065759-ip2x-home-widgets-first-widget-widgets-rc"
+   "run": "20261222-083135-ip2k-widgets-rc4-cards-lane"
   },
-  "png": "894464544815845e1ce84c0d821b02942509072006468e4ce159b6e22edd8a4b",
+  "png": "ae0b28cff40fb31414d4283043ff3cf21330cff38ef128963852172c8b3d2dac",
   "tree": [
-   {
-    "frame": [
-     9,
-     -9,
-     338,
-     42
-    ],
-    "key": "Button:2  ответа",
-    "label": "2  ответа",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     220,
-     338,
-     42
-    ],
-    "key": "Button:4  ответа",
-    "label": "4  ответа",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     326,
-     336,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     326,
-     336,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
    {
     "frame": [
      284,
@@ -243,57 +199,13 @@
  },
  "calculator.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-22T07:22:41",
+   "at": "2026-12-22T08:36:33",
    "by": "ux-reviewer rc-4 final (Opus)",
    "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261222-065759-ip2x-home-widgets-first-widget-widgets-rc"
+   "run": "20261222-083135-ip2k-widgets-rc4-cards-lane"
   },
-  "png": "7ccc71f8919bcc7ffd16a094d06ca8fc38152d6ea18a3ddd74ff345b05cec321",
+  "png": "3c90eee47496fd7ab19b7d6c0a22ccd30ff9bee85414d0ac5ffe7cda632642af",
   "tree": [
-   {
-    "frame": [
-     9,
-     -9,
-     338,
-     42
-    ],
-    "key": "Button:2  ответа",
-    "label": "2  ответа",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     220,
-     338,
-     42
-    ],
-    "key": "Button:4  ответа",
-    "label": "4  ответа",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     326,
-     336,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     326,
-     336,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
    {
     "frame": [
      284,
@@ -392,6 +304,105 @@
    "run": "20261222-052948-ip1r-widgets-link-opens-in-app-widgets-rc"
   },
   "png": "4d4620895b0d8ba08927735e882652b6e3cae91a44ef2f9e70b95dcae94cb214",
+  "tree": [
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "carousel-next.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T08:36:33",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-083135-ip2k-widgets-rc4-cards-lane"
+  },
+  "png": "d1bf60cdf696b6b876ff51962eeeb01d34215aa9c801f1da92cfb4b6f085f27d",
   "tree": [
    {
     "frame": [

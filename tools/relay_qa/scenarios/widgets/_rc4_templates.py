@@ -72,10 +72,11 @@ def empty_replies_thread(q):
 
 def lost_drag(q, what, state):
     """iOS: the drag did not move `what`. WIDG-001's exact screen is evidence of the known defect, not a state to approve
-    (while accepted; a failure afterwards). Any other screen is the state `state`, for the UX review."""
+    (while accepted; a failure afterwards). Anything else fails: with the chat still open the tree looks the same whether
+    the value moved or not (UX review, 2026-12-22), so nobody would see it."""
     if not empty_replies_thread(q):
         q.shot(state)
-        return
+        q.fail("the %s did nothing, and the screen is not WIDG-001's empty «Ответы» thread" % what)
     if not widg001_accepted():
         q.shot(state)
         q.fail("WIDG-001: the chat took the %s and opened an empty «Ответы» thread (accepted until %s, while the bug is "

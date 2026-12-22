@@ -56,13 +56,24 @@
  },
  "back-on-chats.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:25:58",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194559-ip2-agent-control"
+   "at": "2026-12-22T08:36:33",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-082852-ip2o-agent-control-sheet-vs-dm"
   },
-  "png": "1125e7209a7524491d21d75dd963f0b1657574fd46282d915ddc352235ada979",
+  "png": "f363f82e32dcb1b6ed84ef1f1192015832c7f06aa52c52e2d18e7f359f78c391",
   "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -232,57 +243,13 @@
  },
  "dm-open.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:25:58",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194559-ip2-agent-control"
+   "at": "2026-12-22T08:36:33",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-082852-ip2o-agent-control-sheet-vs-dm"
   },
-  "png": "f412738fdc08456e15d73e1e45805b1f1bc10aefe5688885085cc11cea13394c",
+  "png": "c6992c2605a305815bfa7cdcaa4c4d15adc528c19a32e4b4543cf26a6f1c0105",
   "tree": [
-   {
-    "frame": [
-     9,
-     4,
-     286,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     4,
-     286,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     111,
-     286,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     111,
-     286,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
    {
     "frame": [
      284,
@@ -540,13 +507,24 @@
  },
  "minimized.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:25:58",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194559-ip2-agent-control"
+   "at": "2026-12-22T08:36:33",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-082852-ip2o-agent-control-sheet-vs-dm"
   },
-  "png": "b53cdf9ddc6c383314f702c56b94d239daf85735ef9a558c8e5d6bd359bd898a",
+  "png": "1d56f0e0eeca380d676828fdf79a29e06174a2a5fee48247dda77ad1c1ef012b",
   "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,

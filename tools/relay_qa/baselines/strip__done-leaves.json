@@ -1321,39 +1321,28 @@
  },
  "strip-done-chat.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T19:13:13",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-185339-ip2-strip"
+   "at": "2026-12-22T08:28:02",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-073902-ip2w-agent-control-sheet-vs-dm-strip-done"
   },
-  "png": "798e52defd509556a890c0f0de5378d73c020df59286a92bf3f889d57eeadef1",
+  "png": "3cdd75f44fd6950ee669d91e558481261c1aa25c7e90d63e725932e2f9500496",
   "tree": [
    {
     "frame": [
-     9,
-     311,
-     297,
-     42
+     0,
+     0,
+     402,
+     74
     ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
+    "key": "relay-agent-status-bar",
+    "label": "✓ Готово · DNS · корзина",
     "type": "Button"
    },
    {
     "frame": [
      9,
-     311,
-     297,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     418,
+     483,
      336,
      42
     ],
@@ -1364,7 +1353,7 @@
    {
     "frame": [
      9,
-     418,
+     483,
      336,
      42
     ],
@@ -1375,8 +1364,8 @@
    {
     "frame": [
      9,
-     524,
-     286,
+     589,
+     336,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -1386,8 +1375,8 @@
    {
     "frame": [
      9,
-     524,
-     286,
+     589,
+     336,
      42
     ],
     "key": "Button:",
@@ -1397,8 +1386,8 @@
    {
     "frame": [
      9,
-     631,
-     286,
+     696,
+     336,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -1408,8 +1397,8 @@
    {
     "frame": [
      9,
-     631,
-     286,
+     696,
+     336,
      42
     ],
     "key": "Button:",
@@ -1508,17 +1497,39 @@
  },
  "strip-done-chat.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T08:28:02",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-073902-ipadw-strip-done-leaves"
   },
-  "png": "74ccfc0c07e6887bb51bbc041909404dba9ab42527cd98932a93fa21ba9d3196",
+  "png": "a01301604fc5ee8a8c457fae1c9f86913bed16f2fbd71bcb6ccbd126a9f30315",
   "tree": [
    {
     "frame": [
+     0,
+     0,
+     834,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "✓ Готово · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     142,
+     50,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
      68,
-     35,
+     43,
      188,
      44
     ],
@@ -1533,8 +1544,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -1546,6 +1557,149 @@
     ],
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     278,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     278,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     386,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     386,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     492,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     492,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     600,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     600,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     830,
+     395,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     972,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     972,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    },
    {
@@ -1635,28 +1789,6 @@
     "key": "Button:Голосовое сообщение",
     "label": "Голосовое сообщение",
     "type": "Button"
-   },
-   {
-    "frame": [
-     718,
-     104,
-     112,
-     122
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     802,
-     110,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
@@ -3257,39 +3389,17 @@
  },
  "strip-gone-chat.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T19:13:13",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-185339-ip2-strip"
+   "at": "2026-12-22T08:28:02",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-073902-ip2w-agent-control-sheet-vs-dm-strip-done"
   },
-  "png": "798e52defd509556a890c0f0de5378d73c020df59286a92bf3f889d57eeadef1",
+  "png": "01873f49f7c8796b015f673dfd60ecc90abdea5f973b1910ef58096419acb788",
   "tree": [
    {
     "frame": [
      9,
-     311,
-     297,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     311,
-     297,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     418,
+     483,
      336,
      42
     ],
@@ -3300,7 +3410,7 @@
    {
     "frame": [
      9,
-     418,
+     483,
      336,
      42
     ],
@@ -3311,8 +3421,8 @@
    {
     "frame": [
      9,
-     524,
-     286,
+     589,
+     336,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -3322,8 +3432,8 @@
    {
     "frame": [
      9,
-     524,
-     286,
+     589,
+     336,
      42
     ],
     "key": "Button:",
@@ -3333,8 +3443,8 @@
    {
     "frame": [
      9,
-     631,
-     286,
+     696,
+     336,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -3344,8 +3454,8 @@
    {
     "frame": [
      9,
-     631,
-     286,
+     696,
+     336,
      42
     ],
     "key": "Button:",
