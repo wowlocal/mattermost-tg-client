@@ -6,6 +6,20 @@ import Foundation
 // version 4 so an older copy in a page is replaced); the sync hooks are observer.js with the message handler named
 // `relayCloudSync`. Neither ever logs or sends a value: the app reads them through `callAsyncJavaScript`.
 public enum CloudScripts {
+    /// Read these settings in the existing dump call. An unavailable property cannot fail the dump.
+    static let deviceProfileExpression = #"""
+    (() => {
+      const read = f => { try { return f(); } catch (_) { return null; } };
+      return {
+        ua: read(() => navigator.userAgent),
+        languages: read(() => Array.from(navigator.languages || []).slice(0, 4)),
+        tz: read(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
+        screen: read(() => ({width: screen.width, height: screen.height})),
+        dpr: read(() => window.devicePixelRatio)
+      };
+    })()
+    """#
+
     /// The message handler the sync hooks post to: "storage" (localStorage/sessionStorage changed), "big" (IndexedDB or
     /// Cache Storage changed), "state" (scroll, input).
     public static let syncHandlerName = "relayCloudSync"

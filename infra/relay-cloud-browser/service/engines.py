@@ -175,9 +175,17 @@ def device_context(profile):
         if all(isinstance(v, (int, float)) and 100 <= v <= 8000 for v in (w, h)):
             kw["screen"] = {"width": int(w), "height": int(h)}
     dpr = profile.get("dpr")
-    if isinstance(dpr, (int, float)) and 0.5 <= dpr <= 5:
+    if type(dpr) in (int, float) and 0.5 <= dpr <= 5:
         kw["device_scale_factor"] = float(dpr)
     return kw
+
+
+def device_viewport(viewport):
+    """A hidden or detaching view may momentarily report zero size. Its page is still usable."""
+    if isinstance(viewport, dict) and all(type(viewport.get(k)) in (int, float) and 1 <= viewport[k] <= 8000
+                                          for k in ("width", "height")):
+        return {k: int(viewport[k]) for k in ("width", "height")}
+    return {"width": 402, "height": 874}
 
 
 class PlaywrightEngine:
@@ -220,7 +228,7 @@ class PlaywrightEngine:
 
     async def open(self, ua, viewport, notify, site=None, profile=None):
         dev = device_context(profile)
-        kw = {"viewport": {"width": int(viewport["width"]), "height": int(viewport["height"])},
+        kw = {"viewport": device_viewport(viewport),
               "device_scale_factor": dev.get("device_scale_factor", 2), "has_touch": True,
               # a service worker's requests would not pass the request guard: none run in a cloud page
               "service_workers": "block"}
@@ -552,8 +560,11 @@ class MacWKEngine:
                 m = json.loads(line)
             except Exception:
                 continue
-            if "id" in m and m["id"] in self.waiting:
-                self.waiting.pop(m["id"]).set_result(m)
+            if "id" in m:
+                # A timed-out call may answer late. Never terminate the shared reader over one session.
+                waiter = self.waiting.pop(m["id"], None)
+                if waiter is not None and not waiter.done():
+                    waiter.set_result(m)
             elif "event" in m:
                 cb = self.listeners.get(m.get("session"))
                 if cb:
@@ -581,16 +592,20 @@ class MacWKEngine:
         if not self.alive:
             raise RuntimeError("macwk helper is not running")
         self.seq += 1
+        request_id = self.seq
         f = asyncio.get_running_loop().create_future()
-        self.waiting[self.seq] = f
-        self.proc.stdin.write((json.dumps({"id": self.seq, "cmd": cmd, **kw}) + "\n").encode())
-        await self.proc.stdin.drain()
-        m = await asyncio.wait_for(f, kw.get("timeout", 30) + 15)
+        self.waiting[request_id] = f
+        try:
+            self.proc.stdin.write((json.dumps({"id": request_id, "cmd": cmd, **kw}) + "\n").encode())
+            await self.proc.stdin.drain()
+            m = await asyncio.wait_for(f, kw.get("timeout", 30) + 15)
+        finally:
+            self.waiting.pop(request_id, None)
         if not m.get("ok"):
             raise RuntimeError(f"macwk {cmd}: {m.get('error')}")
         return m
 
-    async def open(self, ua, viewport, notify, site=None):
+    async def open(self, ua, viewport, notify, site=None, profile=None):
         # the helper applies the address rule itself (a navigation policy and a content rule list) and accepts an
         # unverifiable certificate only for the configured lab hosts (RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS, inherited)
         self.seq += 1
@@ -599,7 +614,14 @@ class MacWKEngine:
         self.listeners[sid] = s.on_event
         prelude = CLOUD_PRELUDE + "globalThis.__relayNotify = (x) => window.webkit.messageHandlers.relay.postMessage(x);"
         scripts = [prelude, OBSERVER_JS]
-        await self.call("open", session=sid, ua=ua, viewport=viewport, initScripts=scripts)
+        # WKWebView supports a custom User-Agent and the viewport. Locale, time zone and
+        # backing scale are native to this host, not per-session settings.
+        try:
+            await self.call("open", session=sid, ua=ua or device_context(profile).get("user_agent"),
+                            viewport=device_viewport(viewport), initScripts=scripts)
+        except (Exception, asyncio.CancelledError):
+            self.listeners.pop(sid, None)
+            raise
         return s
 
 

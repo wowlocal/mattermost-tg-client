@@ -104,7 +104,7 @@ public struct CloudShadowMirror: Equatable, Codable {
 public struct CloudDeltaResult: Equatable {
     /// The wire's `d`: `cookies_up` (each with `key`), `cookies_del`, `origins: {origin: {ls_set, ls_del, ss_set,
     /// ss_del, localStorage_full, sessionStorage_full, indexedDB, cacheStorage, nonExtractableKeys}}`, `url`,
-    /// `pageState`, `hosts`, `history`, `observed`, `viewport`, `phoneSignature`, `phoneProbe`.
+    /// `pageState`, `hosts`, `history`, `observed`, `viewport`, `deviceProfile`, `phoneSignature`, `phoneProbe`.
     public var delta: [String: CloudJSON]
     public var mirror: CloudShadowMirror
     /// The JSON size of the whole delta.

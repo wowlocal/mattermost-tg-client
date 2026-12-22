@@ -13,7 +13,7 @@ public enum CloudTransfer {
     }
 
     /// transfer.js `dump(opts)` in the page's main world; empty when the page refused it.
-    public static func dump(_ webView: WKWebView, storage: Bool = true, big: Bool, pageState: Bool = true) async -> [String: Any] {
+    public static func dump(_ webView: WKWebView, storage: Bool = true, big: Bool, pageState: Bool = true, deviceProfile: Bool = false) async -> [String: Any] {
         var options: [String: Any] = [:]
         if !big {
             options["idb"] = false
@@ -24,7 +24,8 @@ public enum CloudTransfer {
         }
         // The signature is the signed-in check's: pageSignature() plus the generic signals the cloud computes the same
         // way (CloudScripts.genericSignalsBody, handoff.py's GENERIC_SIGNALS), so the takeover compares like with like.
-        let body = CloudScripts.transfer + "\nconst d = await __relayT.dump(opts); d.signature = " + CloudScripts.phoneSignatureExpression + "; return d;"
+        let profile = deviceProfile ? "d.deviceProfile = " + CloudScripts.deviceProfileExpression + "; " : ""
+        let body = CloudScripts.transfer + "\nconst d = await __relayT.dump(opts); d.signature = " + CloudScripts.phoneSignatureExpression + "; " + profile + "return d;"
         let value = (try? await CloudTransfer.js(webView, body, ["opts": options])) as? [String: Any]
         return value ?? [:]
     }
@@ -376,6 +377,7 @@ public enum CloudNavigationWaiter {
 @MainActor
 public final class CloudWebPage: CloudPageSource {
     public weak var webView: WKWebView?
+    private var profile: (origin: String, readAt: TimeInterval, value: CloudJSON?)?
     /// Main-frame hosts the page went through, redirects included (an identity provider that signs in with a 302 never
     /// appears in the back list, but its cookie is what a silent re-auth in the cloud needs). Only the main frame's
     /// address feeds it (the session's KVO on `url`): never an iframe's.
@@ -406,9 +408,17 @@ public final class CloudWebPage: CloudPageSource {
         var snapshot = CloudPageSnapshot(url: url.absoluteString, origin: CloudSite.origin(of: url))
         snapshot.misc["hosts"] = .array(hosts.sorted().map { .string($0) })
         if storage {
-            let dump = await CloudTransfer.dump(webView, big: big)
-            if dump.isEmpty {
+            let now = ProcessInfo.processInfo.systemUptime
+            let refresh = big || self.profile?.origin != snapshot.origin || now - (self.profile?.readAt ?? 0) >= 60
+            let dump = await CloudTransfer.dump(webView, big: big, deviceProfile: refresh)
+            guard !dump.isEmpty, let currentURL = webView.url, CloudSite.origin(of: currentURL) == snapshot.origin else {
                 return nil
+            }
+            if refresh {
+                self.profile = (snapshot.origin, now, CloudDeviceProfile.collect(dump["deviceProfile"]))
+            }
+            if let profile = self.profile, profile.origin == snapshot.origin {
+                snapshot.misc["deviceProfile"] = profile.value ?? .null
             }
             let observed = dump["observed"] as? [String: Any] ?? [:]
             snapshot.localStorage = CloudTransfer.strings(dump["localStorage"])
