@@ -47,6 +47,8 @@ final class StructuredObservationTests: XCTestCase {
         let loaded: XCTestExpectation
         var stopOnStep = false
         var stopped = false
+        var navigationStarted = false
+        var duplicateLoads = 0
 
         init(loaded: XCTestExpectation) {
             self.loaded = loaded
@@ -61,6 +63,17 @@ final class StructuredObservationTests: XCTestCase {
             self.loaded.fulfill()
         }
         func agentWebView(open: Bool, url: URL?) async -> WKWebView? { self.web }
+        func agentPageTarget(open: Bool, url: URL?) async -> AgentBrowserTarget? {
+            return (self.web, self.navigationStarted)
+        }
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if navigationAction.request.url?.path == "/once" {
+                self.duplicateLoads += 1
+                decisionHandler(.cancel)
+            } else {
+                decisionHandler(.allow)
+            }
+        }
         func agentHandOver(command: AgentBrowserCommand, reason: String) -> Bool { false }
         func agentCloseBrowser() {}
         func agentInterruption() -> String? { self.stopped ? "the person stopped you" : nil }
@@ -68,6 +81,25 @@ final class StructuredObservationTests: XCTestCase {
             if self.stopOnStep && !text.isEmpty { self.stopped = true }
         }
         func agentApproveEval(_ request: AgentEvalRequest) async -> AgentEvalApproval { .denied }
+    }
+
+    @MainActor
+    func testFastRedirectDoesNotRepeatTheOriginalNavigation() async {
+        let host = Host(loaded: self.expectation(description: "redirect already finished"))
+        let executor = AgentBrowserExecutor(host: host)
+        host.web.loadHTMLString("<title>Accepted</title>", baseURL: URL(string: "https://shop.example/accepted"))
+        await self.fulfillment(of: [host.loaded], timeout: 10)
+        host.navigationStarted = true
+        for action in ["open", "navigate"] {
+            let command = AgentBrowserCommand(id: UUID().uuidString, action: action,
+                args: ["url": .string("https://shop.example/once")], botUserId: "test", botUsername: "test",
+                botDisplayName: "Test", channelId: "demo", deadline: Date().addingTimeInterval(30),
+                contractVersion: 2, evalAllowedSites: [])
+            let result = await executor.execute(command)
+            XCTAssertTrue(result.ok)
+            XCTAssertEqual(host.web.url?.path, "/accepted")
+            XCTAssertEqual(host.duplicateLoads, 0)
+        }
     }
 
     @MainActor

@@ -1527,7 +1527,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         while task.browser == nil, session.canMakeRoom(for: task) != nil, Date() < end {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
         }
-        guard let webView = await session.offscreenWebView(task, open: true, url: URL(string: "about:blank")) else {
+        guard let (webView, _) = await session.offscreenWebView(task, open: true, url: URL(string: "about:blank")) else {
             self.note("bring back \(task.key.id): no room on the phone (\(task.capRefused?.rawValue ?? "no page"))")
             task.capRefused = nil
             session.dropTaskIfDone(task)

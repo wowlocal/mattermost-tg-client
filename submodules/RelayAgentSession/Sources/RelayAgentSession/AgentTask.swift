@@ -240,7 +240,11 @@ final class AgentTaskHost: AgentBrowserHost {
     }
 
     func agentWebView(open: Bool, url: URL?) async -> WKWebView? {
-        return await self.session?.agentWebView(task: self.task, open: open, url: url)
+        return await self.agentPageTarget(open: open, url: url)?.webView
+    }
+
+    func agentPageTarget(open: Bool, url: URL?) async -> AgentBrowserTarget? {
+        return await self.session?.agentPageTarget(task: self.task, open: open, url: url)
     }
 
     func agentHandOver(command: AgentBrowserCommand, reason: String) -> Bool {

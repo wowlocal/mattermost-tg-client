@@ -1584,7 +1584,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     // MARK: AgentBrowserHost, per task
 
-    func agentWebView(task: AgentTask, open: Bool, url: URL?) async -> WKWebView? {
+    func agentPageTarget(task: AgentTask, open: Bool, url: URL?) async -> AgentBrowserTarget? {
         if self.offscreenActive {
             return await self.offscreenWebView(task, open: open, url: url)
         }
@@ -1611,7 +1611,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
             // An instant page or a document on top has no web view: a new browser opens the address instead.
             if let webView = page.agentPageWebView {
                 self.updateCover(task)
-                return webView
+                return (webView, false)
             }
         }
         guard open, let controller = screens?.openBrowser(url: url ?? URL(string: "https://duckduckgo.com/")!) else {
@@ -1622,11 +1622,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
             if let webView = controller.agentPageWebView {
                 self.showBar(task, on: controller)
                 self.updateCover(task)
-                return webView
+                return (webView, url != nil)
             }
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
-        return controller.agentPageWebView
+        return controller.agentPageWebView.map { ($0, url != nil) }
     }
 
     /// Commands that only read the page: a minimized browser stays minimized for them; the others bring it back
@@ -1875,7 +1875,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
     }
 
     public func agentWebView(open: Bool, url: URL?) async -> WKWebView? {
-        return await self.agentWebView(task: self.hostTask(), open: open, url: url)
+        return await self.agentPageTarget(open: open, url: url)?.webView
+    }
+
+    public func agentPageTarget(open: Bool, url: URL?) async -> AgentBrowserTarget? {
+        return await self.agentPageTarget(task: self.hostTask(), open: open, url: url)
     }
 
     public func agentHandOver(command: AgentBrowserCommand, reason: String) -> Bool {

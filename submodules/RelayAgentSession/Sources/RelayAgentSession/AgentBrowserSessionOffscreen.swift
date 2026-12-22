@@ -396,7 +396,7 @@ extension AgentBrowserSession {
 
     /// `agentWebView` offscreen: the task's page (made on the stage when a command opens one, through the cap), or
     /// the bot's app.
-    func offscreenWebView(_ task: AgentTask, open: Bool, url: URL?) async -> WKWebView? {
+    func offscreenWebView(_ task: AgentTask, open: Bool, url: URL?) async -> AgentBrowserTarget? {
         if !self.stage.pages.isEmpty, let container = self.screens?.windowContainerView {
             // Still at the back (a new root goes in at index 0).
             self.stage.install(in: container)
@@ -414,7 +414,7 @@ extension AgentBrowserSession {
             if let webView = page.agentPageWebView {
                 self.updateCover(task)
                 self.updatePresence()
-                return webView
+                return (webView, false)
             }
         }
         guard open, let offscreen = self.offscreenScreens, let container = self.screens?.windowContainerView else {
@@ -439,11 +439,11 @@ extension AgentBrowserSession {
                 self.showBar(task, on: page)
                 self.updateCover(task)
                 self.updatePresence()
-                return webView
+                return (webView, url != nil)
             }
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
-        return page.agentPageWebView
+        return page.agentPageWebView.map { ($0, url != nil) }
     }
 
     /// Closes the task's pages: the one commands act on and the openers under it (an app the bot drives is the

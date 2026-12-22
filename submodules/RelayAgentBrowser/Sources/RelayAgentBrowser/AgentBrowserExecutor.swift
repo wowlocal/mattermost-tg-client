@@ -9,12 +9,17 @@ public typealias UIView = NSView
 #endif
 import WebKit
 
+/// A new browser may already have followed a redirect before the executor
+/// looks at the URL. Keep that fact local to this one command.
+public typealias AgentBrowserTarget = (webView: WKWebView, navigationStarted: Bool)
+
 /// The app side the executor needs: the browser screen, the person.
 @MainActor
 public protocol AgentBrowserHost: AnyObject {
     /// The web view of the in-app browser, opening the browser at `url` (or a blank page) when `open` and none is
     /// shown. Nil when no browser is shown and `open` is false, or it could not be opened.
     func agentWebView(open: Bool, url: URL?) async -> WKWebView?
+    func agentPageTarget(open: Bool, url: URL?) async -> AgentBrowserTarget?
     /// Gives the page to the person (the bar shows `reason` and Done) and returns at once: the bot learns that they
     /// are done from a message in the chat, not from this command (contract v2's non-blocking hand-over). False
     /// when no browser is shown.
@@ -53,6 +58,11 @@ public protocol AgentBrowserHost: AnyObject {
 }
 
 public extension AgentBrowserHost {
+    func agentPageTarget(open: Bool, url: URL?) async -> AgentBrowserTarget? {
+        guard let webView = await self.agentWebView(open: open, url: url) else { return nil }
+        return (webView, false)
+    }
+
     func agentPendingHTTPAuth() -> String? {
         return nil
     }
@@ -227,7 +237,7 @@ public final class AgentBrowserExecutor {
             }
             openURL = url
         }
-        guard let webView = await host.agentWebView(open: opens, url: openURL) else {
+        guard let (webView, navigationStarted) = await host.agentPageTarget(open: opens, url: openURL) else {
             if command.action == "status" {
                 return AgentBrowserResult(ok: true, outcome: "no browser is open")
             }
@@ -300,10 +310,8 @@ public final class AgentBrowserExecutor {
         case "open", "navigate":
             if let url = openURL {
                 _ = step(command.action, value: url.absoluteString, english: "Opening \(url.host ?? url.absoluteString)")
-                if let current = webView.url, current == url || (webView.isLoading && command.action == "open") {
-                    // The browser was just opened at this address.
-                    await page.waitForLoad(timeout: 25.0)
-                } else if webView.url == nil, webView.isLoading {
+                if navigationStarted || webView.url == url || (webView.isLoading && (webView.url == nil || command.action == "open")) {
+                    // A first navigation already consumed the original URL, even after a redirect.
                     await page.waitForLoad(timeout: 25.0)
                 } else {
                     await page.load(url)
