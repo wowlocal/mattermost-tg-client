@@ -1,9 +1,48 @@
 import Foundation
 import JavaScriptCore
+import WebKit
 import XCTest
 @testable import RelayCloudHandoff
 
 final class CloudDeviceProfileTests: XCTestCase {
+    @MainActor
+    private final class Navigation: NSObject, WKNavigationDelegate {
+        let loaded: XCTestExpectation
+
+        init(_ loaded: XCTestExpectation) {
+            self.loaded = loaded
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            self.loaded.fulfill()
+        }
+    }
+
+    @MainActor
+    func testRealWebViewTransfersProfileWithPageState() async throws {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)
+        let navigation = Navigation(self.expectation(description: "fixture loaded"))
+        web.navigationDelegate = navigation
+        web.customUserAgent = "Relay WebView fixture"
+        web.loadHTMLString("""
+            <!doctype html><meta name="viewport" content="width=device-width">
+            <p>Example</p><script>localStorage.setItem('test', 'synthetic')</script>
+            """, baseURL: URL(string: "https://shop.example/"))
+        await self.fulfillment(of: [navigation.loaded], timeout: 10)
+        let page = CloudWebPage(webView: web)
+        let read = await page.snapshot(storage: true, big: true)
+        let snapshot = try XCTUnwrap(read)
+        XCTAssertEqual(snapshot.localStorage?["test"], "synthetic")
+        XCTAssertEqual(snapshot.misc["deviceProfile"]?["ua"], .string("Relay WebView fixture"))
+        XCTAssertEqual(snapshot.misc["viewport"]?["width"], .number(390))
+        let cheap = await page.snapshot(storage: false, big: false)
+        XCTAssertNil(cheap?.misc["deviceProfile"])
+        let repeated = await page.snapshot(storage: true, big: false)
+        XCTAssertEqual(repeated?.misc["deviceProfile"], snapshot.misc["deviceProfile"])
+    }
+
     func testReadsOnlyEmulationSettingsAndBoundsLanguages() throws {
         let context = try XCTUnwrap(JSContext())
         context.evaluateScript("""

@@ -11,6 +11,7 @@ PASS when the median snapshot agreement is at least 0.85 and the action outcomes
 
     gate.py                      # macOS: Mac tier vs Playwright WebKit on this Mac; writes RESULTS.md
     gate.py --linux              # the Python side in the relay-cloud-browser container (Linux WPE WebKit)
+    gate.py --structured --public 0  # also require structured indexes to match the text observations on local pages
     gate.py --only shop,fixtures # plans by id or group; --public N limits the public pages
     gate.py --serve-side         # (internal) the Python side over JSON lines, for --linux
 
@@ -20,6 +21,8 @@ Uses PLAYWRIGHT_BROWSERS_PATH (default ~/relay-builds/cloud-handoff/ms-playwrigh
 """
 import argparse
 import asyncio
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import re
@@ -27,10 +30,12 @@ import shutil
 import statistics
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from collections import Counter
 from pathlib import Path
+from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
 INFRA = HERE.parent
@@ -125,7 +130,8 @@ class RemoteSide:
             browsers = older
         browsers.mkdir(parents=True, exist_ok=True)
         cmd = ["docker", "run", "-i", "--rm", "--network", "host", "-v", f"{INFRA}:/w/infra/relay-cloud-browser:ro", "-v", f"{browsers}:/ms-playwright",
-               "-e", "PLAYWRIGHT_BROWSERS_PATH=/ms-playwright", "--entrypoint", "/bin/bash", "relay-cloud-browser:0.1", "-c",
+               "-e", "PLAYWRIGHT_BROWSERS_PATH=/ms-playwright", "-e", "RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS",
+               "--entrypoint", "/bin/bash", "relay-cloud-browser:0.1", "-c",
                "playwright install webkit >/dev/null 2>&1; exec python -u /w/infra/relay-cloud-browser/parity/gate.py --serve-side"]
         self.proc = await asyncio.create_subprocess_exec(*cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                                                          stderr=asyncio.subprocess.DEVNULL, limit=64 << 20)
@@ -360,8 +366,11 @@ def local_plans(fx, shop, pages):
              "state": "return document.querySelector('input[value=exp]').checked;"},
             {"do": "type", "target": {"placeholder": "Delivery notes"}, "args": {"text": "ring twice\nthen wait"}},
             {"do": "click", "target": {"kind": "button", "text": "Apply coupon"}},
-            {"do": "scroll", "target": {"kind": "button", "text": "Address 1"}, "args": {"direction": "down"}},
-            {"do": "click", "target": {"kind": "button", "text": "Address 1"}, "state": probe("#picked")},
+            {"do": "scroll", "target": {"kind": "button", "exact": "Address 1"}, "args": {"direction": "down"}},
+            # The first address has scrolled away. A substring search for it used to hit Address 10
+            # on macOS, where more rows fit than in WPE. Pick a newly visible row on both tiers.
+            {"do": "click", "target": {"kind": "button", "exact": "Address 7"}, "state": probe("#picked"),
+             "expected_state": "Picked: Address 7"},
             {"do": "click", "target": {"kind": "button", "text": "Pay now"}, "state": probe("#summary")},
             {"do": "back"},
             {"do": "snapshot"},
@@ -406,19 +415,19 @@ def public_plans(limit):
 
 # ------------------------------------------------------------------------------------------------ running
 
-LINE = re.compile(r"^\*?\[(\d+)\]<(\S+?)((?: [^>]*)?)>(.*)</\2>$")
+# A textarea's value can contain line breaks. Parse whole numbered elements so that the
+# text observation and the structured response refer to the same set of controls.
+ELEMENT = re.compile(r"^\*?\[(\d+)\]<([^\s>]+)((?: [^>]*)?)>(.*?)</\2>$", re.MULTILINE | re.DOTALL)
 
 
 def elements_of(observation):
     out = []
-    for ln in (observation or "").split("\n"):
-        m = LINE.match(ln)
-        if m:
-            attrs = m.group(3)
-            hint = re.search(r'hint="([^"]*)"', attrs)
-            ph = re.search(r'placeholder="([^"]*)"', attrs)
-            out.append({"index": int(m.group(1)), "kind": m.group(2), "label": m.group(4), "attrs": attrs,
-                        "hint": hint.group(1) if hint else "", "placeholder": ph.group(1) if ph else ""})
+    for m in ELEMENT.finditer(observation or ""):
+        attrs = m.group(3)
+        hint = re.search(r'hint="([^"]*)"', attrs)
+        ph = re.search(r'placeholder="([^"]*)"', attrs)
+        out.append({"index": int(m.group(1)), "kind": m.group(2), "label": m.group(4), "attrs": attrs,
+                    "hint": hint.group(1) if hint else "", "placeholder": ph.group(1) if ph else ""})
     return out
 
 
@@ -433,6 +442,8 @@ def agreement(a, b):
 def resolve(target, els):
     for e in els:
         if target.get("kind") and e["kind"] != target["kind"]:
+            continue
+        if target.get("exact") and e["label"] != target["exact"]:
             continue
         if target.get("placeholder") and target["placeholder"].lower() not in e["placeholder"].lower():
             continue
@@ -493,6 +504,11 @@ async def run_step(side, sid, step, ctx):
         rec["observation"] = r["observation"]
         ctx["els"] = elements_of(r["observation"])
         rec["elements"] = ctx["els"]
+        if args.get("structured"):
+            data = r.get("observation_data") or {}
+            rows = data.get("elements")
+            rec["structured_ok"] = (data.get("version") == 1 and isinstance(rows, list) and
+                                    [el.get("index") for el in rows] == [el["index"] for el in ctx["els"]])
         m = re.match(r"URL: (\S+)", r["observation"])
         if m:
             u = m.group(1).split("://", 1)
@@ -526,10 +542,14 @@ async def run_plan(sides, plan):
 def compare_step(st):
     a, b = st["sides"]
     why = []
+    if "expected_state" in st["step"] and any(side.get("state") != st["step"]["expected_state"] for side in (a, b)):
+        why.append(f"expected {st['step']['expected_state']}")
     if a.get("ok") != b.get("ok"):
         why.append(f"ok {a.get('ok')} vs {b.get('ok')}")
     if a.get("error") != b.get("error"):
         why.append(f"error {a.get('error')} vs {b.get('error')}")
+    if not a.get("structured_ok", True) or not b.get("structured_ok", True):
+        why.append("missing structured observation or inconsistent indexes")
     if norm_url(a.get("url")) != norm_url(b.get("url")):
         why.append(f"url {a.get('url')} vs {b.get('url')}")
     if "state" in a or "state" in b:
@@ -624,25 +644,36 @@ def report(results, names, infos, started, args, duration=None):
 
 # ------------------------------------------------------------------------------------------------ main
 
-def serve_dir(path, port):
-    import urllib.request
-    try:
-        urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=1)
-        if path == FIXTURES:
-            return None              # the driving eval's own server is up
-    except Exception:
+class FixtureHandler(SimpleHTTPRequestHandler):
+    def handle(self):
+        try:
+            super().handle()
+        except (ConnectionResetError, BrokenPipeError):
+            # Closing the browser context also closes speculative and unfinished requests.
+            pass
+
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        # With an HTTP proxy configured, macOS WebKit can send an absolute-form request
+        # directly to the loopback origin. http.server treats the scheme as a directory.
+        if self.path.startswith("http://"):
+            url = urlsplit(self.path)
+            if url.netloc != f"127.0.0.1:{self.server.server_port}":
+                self.send_error(400, "unexpected fixture origin")
+                return False
+            self.path = (url.path or "/") + ("?" + url.query if url.query else "")
+        return True
+
+    def log_message(self, fmt, *args):
         pass
-    return subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"], cwd=str(path),
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def free_port():
-    import socket
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    p = s.getsockname()[1]
-    s.close()
-    return p
+def serve_dir(path):
+    # Bind before returning so concurrent runs cannot share a port or another checkout's pages.
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(FixtureHandler, directory=str(path)))
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True).start()
+    return server
 
 
 async def main_async(a):
@@ -652,12 +683,15 @@ async def main_async(a):
     import engines as E
     if not E.MacWKEngine.BIN.exists():
         subprocess.run([str(INFRA / "macwk/build.sh")], check=True)
-    servers = [serve_dir(FIXTURES, 8917)]
-    shop_port, pages_port = free_port(), free_port()
-    servers += [serve_dir(TESTPAGE, shop_port), serve_dir(HERE / "pages", pages_port)]
-    await asyncio.sleep(0.8)
-    plans = local_plans("http://127.0.0.1:8917", f"http://127.0.0.1:{shop_port}", f"http://127.0.0.1:{pages_port}")
+    servers = [serve_dir(folder) for folder in (FIXTURES, TESTPAGE, HERE / "pages")]
+    plans = local_plans(*(f"http://127.0.0.1:{server.server_port}" for server in servers))
     plans += public_plans(a.public)
+    if a.structured:
+        from executor_py import STRUCTURED_ACTIONS
+        for plan in plans:
+            for step in plan["steps"]:
+                if step["do"] in STRUCTURED_ACTIONS:
+                    step.setdefault("args", {})["structured"] = True
     if a.only:
         want = set(a.only.split(","))
         plans = [p for p in plans if p["id"] in want or p["group"] in want]
@@ -699,9 +733,9 @@ async def main_async(a):
                 await s.stop()
             except Exception:
                 pass
-        for p in servers:
-            if p:
-                p.terminate()
+        for server in servers:
+            server.shutdown()
+            server.server_close()
     order = {p["id"]: n for n, p in enumerate(plans)}
     results.sort(key=lambda r: order[r["id"]])
     raw = Path(a.raw or (Path.home() / "relay-builds/cloudhandoff-cloud/parity"))
@@ -721,6 +755,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--serve-side", action="store_true")
     ap.add_argument("--linux", action="store_true")
+    ap.add_argument("--structured", action="store_true")
     ap.add_argument("--only")
     ap.add_argument("--public", type=int, default=len(PUBLIC))
     ap.add_argument("--concurrency", type=int, default=3)
