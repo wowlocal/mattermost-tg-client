@@ -1,6 +1,6 @@
 """HOME-F3 — every template × size (v1: stat, progress, list (8 rows), note (`when` 25 min ahead), scoreboard; small,
 medium, large; review: no chart, extra large or snapshot in v1) → nothing clipped mid-glyph, no «…» on a title under
-18 characters, the values readable, «через 25 мин» counts down → light and dark each screenshotted (tinted and clear
+18 characters, the values readable, «через N мин» counts down → light and dark each screenshotted (tinted and clear
 are SpringBoard's Customize sheet: hand-checked, see the QA report). The lock screen's accessory families are
 `home-widgets/lock-screen`."""
 import datetime
@@ -51,7 +51,7 @@ EXPECT = {
 
 def run(q):
     cards = [tuple(c) for c in CARDS]
-    meeting = dict(CARDS[3][3], when=when_in(25))
+    meeting = dict(CARDS[3][3], when=when_in(55))   # far enough for a slow lane: the step comes ~24 min in
     cards[3] = (CARDS[3][0], CARDS[3][1], CARDS[3][2], meeting, CARDS[3][4])
     start(q, cards)
     whens = []

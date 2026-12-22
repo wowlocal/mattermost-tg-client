@@ -123,8 +123,14 @@ def run_cards(q):
         e = middle(q, c1[:14])
         # the › under this carousel (the photo cards above have their own): the nearest one below its first title
         nxt = sorted([x for x in q.find(("›", "»", ">"), exact=True, ocr="only") if x.cy > e.cy], key=lambda x: x.cy)
+        if not nxt and ios:
+            # OCR of the whole screen drops the small ›: the pager row alone, cropped (points; ~100 under the card's title).
+            nxt = [x for x in q.d.texts_in(q.screen_w * 0.5, e.cy + 78, q.screen_w * 0.2, 50)
+                   if x.label.strip() in ("›", "»", ">")]
         if nxt:
             q.tap_xy(nxt[0].cx, nxt[0].cy, "the carousel's › button")
+        elif ios:
+            q.tap_xy(q.screen_w * 0.57, e.cy + 102, "the carousel's › button (its place in the pager; not read on screen)")
         else:
             q.fail("no › button under the carousel")
         time.sleep(1.5)

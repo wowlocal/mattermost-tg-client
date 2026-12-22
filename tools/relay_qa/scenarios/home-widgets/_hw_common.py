@@ -486,6 +486,9 @@ def start(q, cards=(), clear_widgets=True):
     if clear_widgets:
         remove_all(q)
     q.launch()
+    # A scenario that failed while offline leaves the DEBUG switch on (`home op=offline`), and no widget tap is sent
+    # after it (rc-4: location/home-list-nearest, then home-list-repost-keeps-marks with nothing on the server).
+    q.setup("nav", do="home", op="offline", on="0")
     for c in cards:
         if not wait_catalog(q, c[0]):
             q.fail("Relay never wrote card %s into the widgets' catalog" % c[0])
