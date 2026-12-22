@@ -127,8 +127,6 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
 
     public func relayAppsDrawerOpenLink(_ url: String) {
         guard let context = self.context, let root = self.rootController else { return }
-        // Like the Browser tile: the drawer's own push, it goes when the browser covers it.
-        self.ownPush = true
         RelayLinkOpener.open(context: context, url: url, navigationController: root)
     }
 
