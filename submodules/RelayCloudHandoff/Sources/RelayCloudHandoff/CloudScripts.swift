@@ -427,13 +427,25 @@ public enum CloudScripts {
     // its new token in storage before the final delta, and the cloud never replays the old one)
     let inflight = 0;
     globalThis.__relayInflight = () => inflight;
-    const track = (p) => { inflight++; let done = false; const end = () => { if (!done) { done = true; inflight--; } }; Promise.resolve(p).then(end, end); return p; };
+    // Count quiet time that already elapsed in the foreground. A page that was idle at the
+    // hide must be able to finish its last dump without waiting for a background WebKit timer.
+    globalThis.__relayInflight.idleSince = Date.now();
+    const begin = () => {
+      inflight++;
+      let done = false;
+      return () => {
+        if (done) return;
+        done = true;
+        if (--inflight === 0) globalThis.__relayInflight.idleSince = Date.now();
+      };
+    };
+    const track = (p) => { const end = begin(); Promise.resolve(p).then(end, end); return p; };
     const pf = globalThis.fetch;
     globalThis.fetch = function () { const a = arguments, t = this; return paused ? gate.then(() => track(pf.apply(t, a))) : track(pf.apply(t, a)); };
     const xsend = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.send = function () {
       const a = arguments, x = this;
-      const go = () => { inflight++; let done = false; const end = () => { if (!done) { done = true; inflight--; } }; x.addEventListener('loadend', end); try { return xsend.apply(x, a); } catch (e) { end(); throw e; } };
+      const go = () => { const end = begin(); x.addEventListener('loadend', end, {once:true}); try { return xsend.apply(x, a); } catch (e) { end(); throw e; } };
       if (paused) { gate.then(go); return; } return go();
     };
   }
@@ -458,6 +470,10 @@ public enum CloudScripts {
     public static let settle = #"""
 const t0 = Date.now(); let quietSince = null;
 const count = () => { try { return globalThis.__relayInflight ? globalThis.__relayInflight() : 0; } catch (e) { return 0; } };
+try {
+  const idle = globalThis.__relayInflight && globalThis.__relayInflight.idleSince;
+  if (Number.isFinite(idle) && idle > 0 && idle <= t0) quietSince = idle;
+} catch (e) {}
 while (Date.now() - t0 < limit) {
   const n = count();
   if (n === 0) {
