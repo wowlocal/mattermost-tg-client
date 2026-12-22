@@ -200,6 +200,7 @@ final class RelayAgentStatusBarNode: CallStatusBarNode {
     }
 }
 
+#if DEBUG
 /// DEBUG remote only (`agent-browser do=fake-call on=1`): a bar drawn as Telegram's call bar while a call is active
 /// (blue, the peer's name and the timer), put on the bar the way `SharedAccountContext` puts a call's, so the strip's
 /// behaviour during a call can be seen without placing one.
@@ -236,6 +237,8 @@ final class RelayDebugFakeCallStatusBarNode: CallStatusBarNode {
     }
 }
 
+#endif
+
 @MainActor
 public enum RelayAgentStatusBar {
     /// The text of the strip (the debug remote's state reports it too).
@@ -269,8 +272,10 @@ public enum RelayAgentStatusBar {
     /// The floating otter (TelegramUI, docs/relay-otter.md): told the strip's kind on every change of the agent's
     /// state (nil: no strip), the same model the strip draws.
     public static var otterObserver: ((NavigationController, RelayAgentStrip.Kind?) -> Void)?
+    #if DEBUG
     /// DEBUG remote: the fake call's bar while it is up.
     private static var fakeCallNode: RelayDebugFakeCallStatusBarNode?
+    #endif
 
     /// Agent control (docs/relay-agent-control.md): a call's bar (a real call's, or the debug fake call's) holds the
     /// status bar now, so the agent's navigation shows a banner instead of jumping.
@@ -389,6 +394,7 @@ public enum RelayAgentStatusBar {
         }
     }
 
+    #if DEBUG
     /// DEBUG remote (`agent-browser do=fake-call on=1|0`): a call's bar without a call, put on the bar as
     /// `SharedAccountContext` does; the strip treats it as a call.
     static func debugFakeCall(_ on: Bool, rootController: NavigationController?) -> Bool {
@@ -418,6 +424,7 @@ public enum RelayAgentStatusBar {
         let node = self.rowNode ?? (self.barIsOurs ? self.barNode : nil)
         return ["enabled": self.enabled, "placement": placement, "text": self.wanted?.strip.text ?? "", "kind": self.wanted?.strip.kind.rawValue ?? "", "callOngoing": self.callOngoing, "fakeCall": self.fakeCallNode != nil, "wavesMoving": node?.wavesAreMoving ?? false]
     }
+    #endif
 
     /// Installs the hook (once per process; the main navigation controller comes from the session's coordinator).
     /// A tap on the bar reaches the window's `inCallNavigate` (StatusBar → NavigationController → Window1), which opens
@@ -450,7 +457,11 @@ public enum RelayAgentStatusBar {
             |> distinctUntilChanged
             |> deliverOnMainQueue).start(next: { ongoing in
                 MainActor.assumeIsolated {
+                    #if DEBUG
                     RelayAgentStatusBar.callOngoing = ongoing || RelayAgentStatusBar.fakeCallNode != nil
+                    #else
+                    RelayAgentStatusBar.callOngoing = ongoing
+                    #endif
                     RelayAgentStatusBar.sync()
                 }
             })
