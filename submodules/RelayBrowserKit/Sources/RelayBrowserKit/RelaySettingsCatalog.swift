@@ -356,6 +356,9 @@ public enum RelaySettingsCatalog {
               page: "agent", row: "relay/agent/hub", synonyms: ["хаб", "hub"]),
         .init("relay.agent.bot", section: "relay", ru: "Агент", en: "Agent", kind: .enumeration,
               page: "agent", row: "relay/agent/bot", synonyms: ["виталик", "бот", "bot", "агент"]),
+        // The agent's own model and provider (docs/relay-agent-models.md): picked on its page.
+        .init("relay.agent.model", section: "relay", ru: "Модель агента", en: "Agent Model", kind: .page, scope: .server, settable: false,
+              page: "agent_model", row: "relay/agent-model", synonyms: ["модель", "model", "провайдер", "provider", "gigachat", "cloud.ru", "llm"]),
         .init("account.server", section: "account", ru: "Сервер", en: "Server", kind: .string, scope: .server, settable: false,
               page: "settings", row: "mattermost-server"),
     ]
@@ -372,7 +375,8 @@ public enum RelaySettingsCatalog {
         // Relay's own pages (opened by the app directly; no Settings search item).
         ("devices", "Устройства", "Devices", "relay:devices"), ("cloud_browser", "Облачный браузер", "Cloud Browser", "relay:cloud-browser"),
         ("agent_progress", "Ход работы агентов", "Agent Progress", "relay:agent-progress"),
-        ("agent", "Агент", "Agent", "relay:agent"), ("status", "Статус", "Status", "relay:status"),
+        ("agent", "Агент", "Agent", "relay:agent"), ("agent_model", "Модель агента", "Agent Model", "relay:agent-model"),
+        ("status", "Статус", "Status", "relay:status"),
         ("custom_status", "Свой статус", "Custom Status", "relay:custom-status"),
         ("push", "Push-уведомления и упоминания", "Push and Mentions", "relay:push"),
         ("saved_posts", "Сохранённые", "Saved Posts", "relay:saved-posts"), ("about", "О Relay", "About Relay", "relay:about"),
@@ -383,7 +387,7 @@ public enum RelaySettingsCatalog {
     }
 
     /// Pages reached through another Relay page (not from Settings' own list).
-    static let parentPage: [String: String] = ["agent": "agent_progress"]
+    static let parentPage: [String: String] = ["agent": "agent_progress", "agent_model": "agent"]
 
     public static func page(_ id: String) -> (id: String, ru: String, en: String, path: String)? {
         return pages.first(where: { $0.id == id })
@@ -396,10 +400,17 @@ public enum RelaySettingsCatalog {
         let page = self.page(d.page).map { lang == "ru" ? $0.ru : $0.en } ?? sectionTitle(d.section, lang)
         // Relay's Agent page lives under «Ход работы агентов» (rc-3: the toasts named «Настройки › Агент», a path that
         // does not exist; OTTE-009's agent-toast twin).
-        if let parent = self.parentPage[d.page], let p = self.page(parent) {
-            return [root, lang == "ru" ? p.ru : p.en, page, d.title(lang)].joined(separator: " › ")
+        var names = [page]
+        var id = d.page
+        while let parent = self.parentPage[id], let p = self.page(parent) {
+            names.insert(lang == "ru" ? p.ru : p.en, at: 0)
+            id = parent
         }
-        return [root, page, d.title(lang)].joined(separator: " › ")
+        // A setting that is a page of its own is named once.
+        if d.title(lang) != page {
+            names.append(d.title(lang))
+        }
+        return ([root] + names).joined(separator: " › ")
     }
 
     /// The catalog as the shared JSON (the vectors file Android tests against).

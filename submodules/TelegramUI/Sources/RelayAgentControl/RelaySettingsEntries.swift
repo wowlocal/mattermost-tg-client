@@ -109,6 +109,8 @@ enum RelaySettingsEntries {
             self.liveActivity(),
             self.liveActivityLockDetails(),
             self.hubSuggestionsOnTop(),
+            // The model is picked on its page (the agent's Hermes answers it, docs/relay-agent-models.md).
+            self.needsPerson("relay.agent.model"),
         ]
         return entries.compactMap { $0 }
     }

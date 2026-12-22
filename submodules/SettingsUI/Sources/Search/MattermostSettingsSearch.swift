@@ -1,5 +1,7 @@
 import Foundation
 import TelegramCore
+import TelegramPresentationData
+import AccountContext
 
 // MATTERMOST: which settings-search results stay reachable (docs/research/ui-inventory.md §1.18, §2.5).
 // Applied once to the assembled list in `settingsSearchableItems`.
@@ -92,4 +94,23 @@ extension MattermostFeatures {
         }
         return true
     }
+}
+
+/// Relay's own pages in Settings search (added to Telegram's list in `settingsSearchableItems`).
+func relaySettingsSearchableItems(context: AccountContext, strings: PresentationStrings) -> [SettingsSearchableItem] {
+    var items: [SettingsSearchableItem] = []
+    let russian = strings.baseLanguageCode.lowercased().hasPrefix("ru")
+    if let page = relayAgentModelPage, page.isAvailable(context) {
+        items.append(SettingsSearchableItem(
+            id: "relay/agent-model",
+            title: russian ? "Модель агента" : "Agent Model",
+            alternate: ["модель", "model", "провайдер", "provider", "GigaChat", "Cloud.ru", "агент", "agent"],
+            icon: .myProfile,
+            breadcrumbs: russian ? ["Ход работы агентов", "Агент"] : ["Agent Progress", "Agent"],
+            present: { context, _, present in
+                present(.push, page.make(context))
+            }
+        ))
+    }
+    return items
 }

@@ -128,8 +128,13 @@ final class RelayAppsDrawerLiveWidgets {
                 self.onOpen?(key, path)
             }
             page.openLink = { [weak self] url in
-                // Only a page its tile shows (never one still loading or parked).
-                guard let self, self.entries[key]?.shown == true else { return }
+                // The page saw the person's tap (`RelayAppPage.leaveApp`); one still loading or parked opens nothing.
+                guard let self, let entry = self.entries[key] else { return }
+                guard entry.shown else {
+                    entry.page.noteLinkNotOpened(url, .offScreen)
+                    return
+                }
+                self.noteUsed(key, .tap)
                 self.onLink?(url)
             }
             page.onWidgetUsed = { [weak self] in

@@ -246,3 +246,7 @@ How: `details` → `link: {label, url, open}`; a card → `link: {url, open}`; y
 `relay.openLink(url, {open: 'external'})` in a tap handler (the tool adds the helper; plain `TW.openLink(url)` is
 in-app); an app → `relay.openLink(url, {open})`. Do not tell the person where it will open: it simply opens.
 
+A tapped link opens at once, with no «Open link?» question (Relay before rc-4.1 asked; if the person sees the question,
+an update removes it). A link opens only from a tap on that widget, one per tap, within 2 s: code that opens one on
+load or on a timer does nothing.
+

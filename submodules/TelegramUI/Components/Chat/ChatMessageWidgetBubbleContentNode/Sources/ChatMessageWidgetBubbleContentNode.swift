@@ -17,16 +17,16 @@ import MessageWidget
 import WidgetCoreValues
 import RelayTGWidgetKit
 import RelayAppsCore
-import PresentationDataUtils
+import ChatSwipeToReplyRecognizer
 
 /// A Telegram-format widget in a bot's Mattermost post (docs/relay-telegram-widgets.md, §3.3), run by Telegram's
 /// native widget runtime (`MessageWidgetRegistry`, one per node) and drawn inside the bubble above its caption (the
 /// message's text node). Upstream's `ChatMessageWidgetBubbleContentNode` is the reference for the call sequence; this
-/// one has none of upstream's newer chat hooks (resize anchors, horizontal drag claims, previews, wallet, the date over
+/// one has none of upstream's newer chat hooks (resize anchors, previews, wallet, the date over
 /// the widget). Main-thread passes make widgets (CoreList lays out on main); an off-main pass takes the placeholder or
 /// the cached height and the widget comes with the next main-thread pass.
 public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentNode, RelayTGWidgetHosting {
-    /// Opens a widget's link after the person confirmed it (docs/relay-inline-widgets.md, "Links"): Relay's in-app
+    /// Opens a link the person tapped in a widget (docs/relay-inline-widgets.md, "Links"): Relay's in-app
     /// browser unless the link's open marker says the system browser or an app. Installed by Relay's adapter
     /// (`RelayLinkOpener`, which this module cannot depend on); without it, the chat's own link handling.
     public static var relayOpenLink: ((_ context: AccountContext, _ url: String, _ navigationController: NavigationController?) -> Void)?
@@ -35,6 +35,10 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
 
     private let registry: MessageWidgetRegistry
     private let clipView: UIView
+    /// The person's taps on the widget: only they open its links.
+    private let linkTaps = RelayLinkTapWitness()
+    /// The bubble's swipe to reply, once it asks the widget first (`yieldSwipeToReply`).
+    private weak var yieldingSwipe: ChatSwipeToReplyRecognizer?
     private var bridge: RelayTGWidgetBridge?
     private var bridgePostId: String?
     private var storageKey: RelayTGWidgetStorage.Key?
@@ -128,6 +132,62 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
         super.didLoad()
         self.view.insertSubview(self.clipView, at: 0)
         self.view.addSubview(self.crashLabel)
+        self.clipView.addGestureRecognizer(self.linkTaps)
+        // The back swipe begins after 2 pt, before the widget takes its drag at 4: it asks at the touch's down.
+        self.clipView.interactiveTransitionGestureRecognizerTest = { [weak self] point in
+            guard let self else {
+                return false
+            }
+            return self.claimsHorizontalDrag(at: self.clipView.convert(point, to: self.view))
+        }
+    }
+
+    // MARK: - Horizontal drags
+
+    /// Whether the press at `point` (this view's) is on something in the widget that takes horizontal drags: a slider, a
+    /// carousel, anything whose touch-action or scrolling claims them (SDK v1 §5.5).
+    private func claimsHorizontalDrag(at point: CGPoint) -> Bool {
+        guard !self.clipView.isHidden, self.clipView.frame.contains(point), self.registry.isLive(path: ChatMessageWidgetBubbleContentNode.path), let widgetView = self.clipView.subviews.first as? MessageWidgetView else {
+            return false
+        }
+        return widgetView.claimsHorizontalDrag(at: self.view.convert(point, to: widgetView))
+    }
+
+    /// The bubble's swipe to reply asks the widget at the touch's down whether the drag is the widget's, as upstream's
+    /// bubble does; without it the two race, and a fast first move gives the drag to the reply (WIDG-001). Elsewhere on
+    /// the bubble, and on a part of the widget that claims nothing, it swipes as before. Set from here, so Telegram's
+    /// bubble stays as it is.
+    private func yieldSwipeToReply() {
+        if let swipe = self.yieldingSwipe, let view = swipe.view, self.view.isDescendant(of: view) {
+            return
+        }
+        var view = self.view.superview
+        while let current = view {
+            for recognizer in current.gestureRecognizers ?? [] {
+                guard let swipe = recognizer as? ChatSwipeToReplyRecognizer else {
+                    continue
+                }
+                let shouldBegin = swipe.shouldBegin
+                swipe.shouldBegin = { [weak self, weak swipe] in
+                    if let shouldBegin, !shouldBegin() {
+                        return false
+                    }
+                    guard let self, let swipe else {
+                        return true
+                    }
+                    return !self.claimsHorizontalDrag(at: swipe.location(in: self.view))
+                }
+                self.yieldingSwipe = swipe
+                return
+            }
+            view = current.superview
+        }
+    }
+
+    override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // Before any recognizer hears of the touch; the bubble makes its recognizers after its content.
+        self.yieldSwipeToReply()
+        return super.hitTest(point, with: event)
     }
 
     /// The widget's flags as Telegram's server would compute them (§3.2): only a bot's own post asks, never in the
@@ -379,35 +439,17 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
         })
     }
 
-    public func relayTGWidgetConfirmOpen(url: String, displayUpdated: @escaping (AnyObject?) -> Void) {
-        guard let item = self.item else {
-            displayUpdated(nil)
+    public func relayTGWidgetOpenLink(url: String) {
+        let verdict = self.linkTaps.take()
+        guard verdict == .open, let item = self.item else {
+            Logger.shared.log("RelayWidget", "link not opened (\(verdict.rawValue)): \(RelayAppActivityLog.redact(url))")
             return
         }
-        // A widget's URL is never shown before, and opening it reveals the person's address to that host: always a
-        // confirmation with the whole address (sdk-v1 §5.2), never the message's trusted-author shortcut. The dialog is
-        // reported while it is up (MessageWidgetLinkDialog: one at a time, held weakly, so a dismissed one stops
-        // blocking), and nil when either button closes it.
-        let presentationData = item.context.sharedContext.currentPresentationData.with { $0 }
-        // The address is shown without the open marker (`RelayLinkOpen`): the site never sees it either.
-        let controller = textAlertController(context: item.context, title: presentationData.strings.Relay_Widget_OpenLinkTitle, text: RelayLinkOpen.displayed(url), actions: [
-            TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {
-                displayUpdated(nil)
-            }),
-            TextAlertAction(type: .defaultAction, title: presentationData.strings.Conversation_LinkDialogOpen, action: { [weak self] in
-                displayUpdated(nil)
-                guard let item = self?.item else {
-                    return
-                }
-                if let open = ChatMessageWidgetBubbleContentNode.relayOpenLink {
-                    open(item.context, url, item.controllerInteraction.navigationController())
-                } else {
-                    item.controllerInteraction.openUrl(ChatControllerInteraction.OpenUrl(url: RelayLinkOpen.displayed(url), concealed: false))
-                }
-            }),
-        ])
-        displayUpdated(controller)
-        item.controllerInteraction.presentController(controller, nil)
+        if let open = ChatMessageWidgetBubbleContentNode.relayOpenLink {
+            open(item.context, url, item.controllerInteraction.navigationController())
+        } else {
+            item.controllerInteraction.openUrl(ChatControllerInteraction.OpenUrl(url: RelayLinkOpen.displayed(url), concealed: false))
+        }
     }
 
     public func relayTGWidgetDidCopy(text: String) {

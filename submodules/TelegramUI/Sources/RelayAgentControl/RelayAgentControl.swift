@@ -51,6 +51,7 @@ final class RelayAgentControl {
                 return relayAgentSettingsController(context: context)
             }
         }
+        relayInstallAgentModelShortcuts()
         MattermostUIHooks.agentControl = { context, request in
             return await RelayAgentControl.shared.run(context: context, request: request)
         }

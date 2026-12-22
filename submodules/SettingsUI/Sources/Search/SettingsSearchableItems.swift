@@ -4468,7 +4468,7 @@ func settingsSearchableItems(
         allItems.append(deleteAccount)
 
         // MATTERMOST: drop search results that lead to hidden Telegram-only settings.
-        return allItems.filter { MattermostFeatures.settingsSearchAllows($0) }
+        return allItems.filter { MattermostFeatures.settingsSearchAllows($0) } + relaySettingsSearchableItems(context: context, strings: strings)
     }
 }
 

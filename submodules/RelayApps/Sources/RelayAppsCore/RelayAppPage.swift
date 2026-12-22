@@ -70,18 +70,22 @@ final class RelayAppPage: NSObject {
     let webView: WKWebView
     private let schemeHandler = RelayAppSchemeHandler()
     private let messageProxy = RelayAppMessageProxy()
+    /// The person's taps on a widget page: only they open its links (`leaveApp`).
+    private let linkTaps = RelayLinkTapWitness()
 
     /// The snapshot the current page load shows.
     private(set) var pinned: RelayAppSnapshot?
     /// Console lines since the page loaded, oldest first: `log: …`, `warn: …`, `error: …`, `uncaught: …`.
     private(set) var console: [String] = []
     private(set) var loads = 0
+    private var linksNotOpened = Set<String>()
     private(set) var current: LoadReport?
     private(set) var lastLoad: LoadReport?
     private var loadWaiters: [(id: UUID, version: String?, continuation: CheckedContinuation<LoadReport?, Never>)] = []
     private var resetContinuation: CheckedContinuation<[String: Any]?, Never>?
     /// Links out of the app the page opens (a link, `location`, `window.open`, `relay.openLink`), as written, with
-    /// the open marker `relay.openLink` adds (`RelayLinkOpen`); the host opens them in Relay's browser by default.
+    /// the open marker `relay.openLink` adds (`RelayLinkOpen`); the host opens them in Relay's browser by default. A
+    /// widget's come here only with the person's tap behind them (`leaveApp`).
     var openLink: ((String) -> Void)?
     var onLoad: ((LoadReport) -> Void)?
     /// Widgets: the page became ready (again after a reload; a `signal` after an `auto` one too).
@@ -199,6 +203,7 @@ final class RelayAppPage: NSObject {
             self.webView.allowsLinkPreview = false
             self.webView.isUserInteractionEnabled = spec.interactive
             self.webView.accessibilityIdentifier = "relay-widget-webview-\(appId.lowercased())-\(spec.id)"
+            self.webView.addGestureRecognizer(self.linkTaps)
             if let widgetTheme {
                 self.webView.overrideUserInterfaceStyle = widgetTheme.isDark ? .dark : .light
             }
@@ -617,6 +622,29 @@ final class RelayAppPage: NSObject {
             current.errors.append(line)
             self.current = current
         }
+    }
+
+    /// A link out of the app: a widget's only from the person's tap (docs/relay-inline-widgets.md §9), an app's own page
+    /// as it asks.
+    private func leaveApp(_ url: String) {
+        if case .widget = self.purpose {
+            let verdict = self.linkTaps.take()
+            guard verdict == .open else {
+                self.noteLinkNotOpened(url, verdict)
+                return
+            }
+        }
+        self.openLink?(url)
+    }
+
+    /// A widget's link that did not open, for its bot: the page's console and, once per load and reason (a timer may try
+    /// for ever), the app's log.
+    func noteLinkNotOpened(_ url: String, _ verdict: RelayLinkTapRule.Verdict) {
+        self.appendConsole("warn: link not opened, \(verdict.reason): \(RelayAppActivityLog.redact(url))")
+        guard self.linksNotOpened.insert("\(self.loads) \(verdict.rawValue)").inserted else {
+            return
+        }
+        self.manager?.native.activity.append(RelayAppActivityLog.Entry(kind: "link", origin: self.nativeOrigin, url: url, code: verdict.rawValue, message: verdict.reason), app: self.appId)
     }
 
     static func isErrorLine(_ line: String) -> Bool {
@@ -1408,7 +1436,7 @@ extension RelayAppPage: WKNavigationDelegate {
             // Links out of the app open in Relay's browser, or as `relay.openLink`'s marker says
             // (docs/relay-inline-widgets.md, "Links"); before, they left Relay for the system browser.
             decisionHandler(.cancel)
-            self.openLink?(url.absoluteString)
+            self.leaveApp(url.absoluteString)
             return
         }
         decisionHandler(.allow)

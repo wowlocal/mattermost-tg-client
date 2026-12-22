@@ -189,11 +189,12 @@ live unless marked. Full file:line evidence: the research notes under «Review a
 | `relay.live_activity` / `.lock_details` | Live Activity / Live Activity на экране блокировки | bool | **new rows** (same page) | UserDefaults `relay.liveActivity.*` | `RelayLiveActivityController` setters | device |
 | `relay.hub.suggestions_on_top` | Hub suggestions on top | bool | **new row** | UserDefaults `relayRelevance.suggestionsOnTop.<acc>` | `RelayAppsRelevance` setter | device |
 | `relay.agent.bot` | Agent / Агент | enum: the person's bot DMs (default: Виталик — the bot of the latest agent work, else the latest bot DM) | **new page** «Агент» (Ход работы агентов section) | UserDefaults `relay.agent.anywhere.bot.<acc>` | new | device |
+| `relay.agent.model` | Agent Model / Модель агента | page (picked by the person there) | Ход работы агентов ▸ Агент ▸ Модель агента | the agent's Hermes | `relayAgentModelController` | server |
 | `account.server` | Server | string, read-only | Настройки ▸ Сервер | session | — | — |
 
 Pages (type `page`, navigation only): `settings` (root), `notifications`, `appearance`, `text_size`, `auto_night`,
 `data`, `storage`, `power`, `language`, `privacy`, `passcode`, `devices`, `folders`, `cloud_browser`,
-`agent_progress`, `agent`, `status`, `custom_status`, `edit_profile`, `saved_posts`, `about`.
+`agent_progress`, `agent`, `agent_model`, `status`, `custom_status`, `edit_profile`, `saved_posts`, `about`.
 
 **Not in the registry, and why** (the person cannot change them in the UI either, or the change does nothing):
 Stickers & Emoji, Chat Themes, Name Colour, app icons, Proxy, Calls data, Premium/Stars/Business/Wallet, Telegram's

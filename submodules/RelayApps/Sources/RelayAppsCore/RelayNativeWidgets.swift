@@ -45,10 +45,9 @@ public struct RelayNativeWidgetRequest {
     /// `TelegramWidget.request(data)`: a `widget_query` app call to the app's bot, answered with its `result` or an
     /// error, exactly once, on the main actor, unless the returned closure cancelled it first (the widget went).
     public var send: (_ data: String, _ completion: @escaping @MainActor (_ result: Result<String?, RelayNativeWidgetError>) -> Void) -> () -> Void
-    /// A link the runtime checked after a tap: the host's confirmation with the whole URL, then the system opens it.
-    /// `keepAlive` is held while the confirmation is up and released with it (the runtime's one-dialog-at-a-time
-    /// rule holds the dialog weakly).
-    public var openLink: (_ url: String, _ keepAlive: AnyObject) -> Void
+    /// A link the runtime checked, and whether the person's tap on the tile is behind it: the host opens it at once, or
+    /// logs why it did not.
+    public var openLink: (_ url: String, _ verdict: RelayLinkTapRule.Verdict) -> Void
 }
 
 public enum RelayNativeWidgets {
@@ -251,11 +250,17 @@ public final class RelayNativeWidgetHost {
                     task.cancel()
                 }
             },
-            openLink: { [weak self] url, keepAlive in
+            openLink: { [weak self, weak manager] url, verdict in
                 guard !snapshotMode else {
                     return
                 }
-                self?.confirmOpen(url, keepAlive: keepAlive)
+                guard verdict == .open else {
+                    manager?.native.activity.append(RelayAppActivityLog.Entry(kind: "link", origin: "widget", url: url, code: verdict.rawValue, message: verdict.reason), app: app)
+                    self?.note("\(app)/\(widget): a link not opened (\(verdict.rawValue))")
+                    return
+                }
+                // Relay's browser, unless the marker says the system browser or an app (docs/relay-inline-widgets.md §9).
+                self?.uiHost?.relayAppsOpenLink(url, open: nil)
             }
         )
         guard let view = make(request) else {
@@ -265,20 +270,6 @@ public final class RelayNativeWidgetHost {
         }
         self.made += 1
         return (view, snapshot.version, tgEntry)
-    }
-
-    private func confirmOpen(_ url: String, keepAlive: AnyObject) {
-        guard URL(string: url) != nil, let host = self.uiHost else {
-            return
-        }
-        // The whole address, always (sdk-v1 §5.2): opening it tells that host the person's address (shown without the
-        // open marker). The alert keeps this closure, and with it `keepAlive`, until it goes (either button). Then
-        // Relay's browser, unless the marker says the system browser or an app (docs/relay-inline-widgets.md, "Links");
-        // before, it always left Relay.
-        host.relayAppsConfirm(title: RelayAppsStrings.current.openLinkTitle, message: RelayLinkOpen.displayed(url), action: RelayAppsStrings.current.open) { [weak host] in
-            withExtendedLifetime(keepAlive) {}
-            host?.relayAppsOpenLink(url, open: nil)
-        }
     }
 
     /// Shows the widget in `tile`'s native container, making it when needed. False when it cannot run natively (the

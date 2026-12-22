@@ -845,6 +845,8 @@ final class RelayRouteExecutor {
             controller = relayAgentProgressController(context: context)
         case "relay:agent":
             controller = relayAgentSettingsController(context: context)
+        case "relay:agent-model":
+            controller = relayAgentModelSettingsPage(context: context)
         case "relay:status":
             controller = mattermostStatusController(context: context, openCustomStatus: { [weak self] in
                 self?.openPage(context: context, app: app, page: "custom_status", path: "relay:custom-status")

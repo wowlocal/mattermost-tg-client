@@ -13,7 +13,7 @@ import RelayAppsCore
 /// Opens a link a bot put in a widget, a Hub or Home Screen card or an app (docs/relay-inline-widgets.md, "Links"):
 /// Relay's in-app browser by default (the person's own `BrowserScreen`, never handed to an app that claims the site
 /// and never the agent's hidden page), the system browser or another app only when the link opts in
-/// (`RelayLinkOpen`). Telegram's own message links keep Telegram's opener (`OpenUrl.swift`).
+/// (`RelayLinkOpen`). It opens at once: whether the person tapped is the widget's side (`RelayLinkTapWitness`). Telegram's own message links keep Telegram's opener (`OpenUrl.swift`).
 public enum RelayLinkOpener {
     /// The last link opened and how, for the debug remote and the QA scenarios.
     @MainActor public private(set) static var last: [String: Any] = [:]
@@ -69,22 +69,6 @@ public enum RelayLinkOpener {
                 }
             })
         }
-    }
-
-    /// Asks first with the whole address (sdk-v1 §5.2; a widget's link), then opens it. `before` runs on Open.
-    @MainActor
-    public static func confirmAndOpen(context: AccountContext, url: String, navigationController: NavigationController?, before: (() -> Void)? = nil) {
-        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        let alert = textAlertController(context: context, title: RelayAppsStrings.current.openLinkTitle, text: RelayLinkOpen.displayed(url), actions: [
-            TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}),
-            TextAlertAction(type: .defaultAction, title: RelayAppsStrings.current.open, action: {
-                MainActor.assumeIsolated {
-                    before?()
-                    self.open(context: context, url: url, navigationController: navigationController)
-                }
-            })
-        ])
-        context.sharedContext.presentGlobalController(alert, nil)
     }
 
     /// The person's own Settings ▸ Privacy ▸ Open Links In wins over the bot's default: Relay's browser unless they chose

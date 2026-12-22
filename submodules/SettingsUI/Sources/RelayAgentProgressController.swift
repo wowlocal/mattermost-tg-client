@@ -29,6 +29,18 @@ private final class RelayAgentProgressArguments {
 /// `relayAgentSettingsController`), set by TelegramUI: SettingsUI cannot reach it directly (docs/relay-otter.md).
 public var relayAgentSettingsPageFactory: ((AccountContext) -> ViewController?)?
 
+/// «Модель агента» (TelegramUI's `relayAgentModelController`), for Settings search; set by TelegramUI as above.
+public struct RelayAgentModelPage {
+    let isAvailable: (AccountContext) -> Bool
+    let make: (AccountContext) -> ViewController?
+
+    public init(isAvailable: @escaping (AccountContext) -> Bool, make: @escaping (AccountContext) -> ViewController?) {
+        self.isAvailable = isAvailable
+        self.make = make
+    }
+}
+public var relayAgentModelPage: RelayAgentModelPage?
+
 private struct RelayAgentProgressTexts {
     let title: String
     let summaryHeader: String

@@ -297,7 +297,6 @@ public struct RelayAppsStrings: Hashable, Sendable {
           "No apps yet\n\nAsk a bot in a chat to build you one: a tracker, a dashboard, a small tool. It appears here, with its widgets, and updates as the bot works on it.")
     }
     public var offlineStatus: String { t("Нет связи · приложения открываются с этого устройства", "Offline · apps open from this device") }
-    public var openLinkTitle: String { t("Открыть ссылку?", "Open link?") }
     /// A deep link no installed app opens (docs/relay-inline-widgets.md, "Links").
     public var cantOpenLinkTitle: String { t("Не удаётся открыть ссылку", "Can't Open Link") }
     public var cantOpenLinkText: String { t("На этом устройстве нет приложения, которое открывает эту ссылку.", "No app on this device can open this link.") }

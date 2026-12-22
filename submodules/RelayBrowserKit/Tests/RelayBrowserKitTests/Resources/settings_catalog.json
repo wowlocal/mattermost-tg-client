@@ -1079,6 +1079,18 @@
   },
   {
     "destructive" : false,
+    "en" : "Agent Model",
+    "id" : "relay.agent.model",
+    "page" : "agent_model",
+    "per_chat" : false,
+    "ru" : "Модель агента",
+    "scope" : "server",
+    "section" : "relay",
+    "settable" : false,
+    "type" : "page"
+  },
+  {
+    "destructive" : false,
     "en" : "Server",
     "id" : "account.server",
     "page" : "settings",

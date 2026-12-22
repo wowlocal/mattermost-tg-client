@@ -64,6 +64,7 @@ final class RelayTGAppWidgetView: UIView, RelayNativeWidgetView, RelayTGWidgetHo
     private let tile: RelayTGWidgetTile
     private let request: RelayNativeWidgetRequest
     private var toast: UILabel?
+    private let linkTaps = RelayLinkTapWitness()
     private let created: CFTimeInterval
     /// When the runtime first answered a size. `RelayTGWidgetTile.firstReportMs` misses a boot that finishes within
     /// `layout(width:)`'s wait (the runtime answers it there and calls `onLayoutChange` only for later changes), which
@@ -87,6 +88,7 @@ final class RelayTGAppWidgetView: UIView, RelayNativeWidgetView, RelayTGWidgetHo
         tile.bridge.host = self
         tile.frame = self.bounds
         self.addSubview(tile)
+        self.addGestureRecognizer(self.linkTaps)
         self.accessibilityIdentifier = "relay-tgwidget-\(request.app)-\(request.widget)"
     }
 
@@ -163,12 +165,8 @@ final class RelayTGAppWidgetView: UIView, RelayNativeWidgetView, RelayTGWidgetHo
         }
     }
 
-    func relayTGWidgetConfirmOpen(url: String, displayUpdated: @escaping (AnyObject?) -> Void) {
-        // The tab's own alert with the whole address (sdk-v1 §5.2). One widget dialog at a time: the runtime holds
-        // this token weakly while the alert keeps it, so it blocks other links exactly while the alert is up.
-        let token = NSObject()
-        displayUpdated(token)
-        self.request.openLink(url, token)
+    func relayTGWidgetOpenLink(url: String) {
+        self.request.openLink(url, self.linkTaps.take())
     }
 
     func relayTGWidgetDidCopy(text: String) {

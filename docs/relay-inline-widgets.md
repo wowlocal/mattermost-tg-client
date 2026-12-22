@@ -587,7 +587,7 @@ Telegram's widget runtime passes only a URL to the client (`TelegramWidget.openL
 both runtimes are Telegram's (the iOS C++ runtime and Android's prebuilt QuickJS bundle), so the mode rides in the
 URL's **fragment**: `#relay-open=<mode>`, or `&relay-open=<mode>` at the end of a fragment the URL already has. The
 client strips the last fragment component when it starts with `relay-open=` (an unknown value is in-app, stripped
-too), shows the URL without it in the confirmation, and opens the plain URL: the site never sees it. A fragment is
+too) and opens the plain URL: the site never sees it. A fragment is
 never sent to a server, so a client from before this, or Telegram itself, opens the page unchanged. In-app adds no
 marker, so every old widget (no marker) opens in Relay's browser.
 
@@ -596,16 +596,47 @@ a server plugin before 0.23 (which keeps only `url`) still delivers the mode. Th
 URL's marker when it reads the record (`RelayHubLink(json:)`), so the cached link keeps its shape; `open` wins over a
 marker. The tools report links back without the marker (`links.strip_for_report`).
 
+### Only from a tap, and then at once (rc-4.1, 2026-12-22)
+
+rc-4 asked «Open link?» before every widget link, since a tile could open one with no tap. The owner wants no such
+question, so the tap itself is now the condition, on every surface a bot makes (Apps-tab and drawer tiles, Hub cards,
+chat cards), on both platforms:
+
+- **The person tapped the widget:** the link opens at once by its `open` mode. No dialog.
+- **No tap behind it** (on load, on a timer, after a fetch nobody asked for): nothing opens and nothing shows. The
+  reason goes to the page's console and, once per load and reason, to the app's log (`app_log`: `kind: link`, code
+  `no_tap`, `late_tap` or `off_screen`). A chat card has no app log; Relay's own log has the line.
+- **Decided natively** from the touches the system delivered to that widget's view, never from what the page says: iOS
+  `RelayLinkTapWitness` / `RelayLinkTapRule`, Android `LinkTapRule`. A finger that moved over 10 pt (dp), a second
+  finger and a touch the scroll took are not taps.
+- **2 seconds** (`RelayLinkTapRule.window`, `LinkTapRule.WINDOW_MS`) from the finger's lift to the call: room for a
+  short fetch before `relay.openLink`, short enough that the page cannot save a tap for later. **One tap opens one
+  link**: asking uses the tap up, whatever the answer.
+- **Off screen, nothing opens**, tap or not. A Hub card is a native tile: its tap is the open.
+- A chat card or a Telegram-renderer tile also has Telegram's own rule before this one: the runtime lets `openLink` out
+  only while it handles a press.
+
+An app's own full page is not a widget: its links open as before. Telegram's dialogs outside bot widgets (a message
+link whose label hides the address) stay.
+
+### Sideways drags on a chat card (WIDG-001, rc-4.1)
+
+A slider, a carousel or anything else in a card that takes horizontal drags keeps them: the bubble's swipe to reply and
+the back swipe ask the widget at the touch's down (`MessageWidgetView.claimsHorizontalDrag(at:)`, from
+`ChatMessageWidgetBubbleContentNode`) and stand back when the part under the finger claims the drag. Before, they raced,
+and a fast first move gave the drag to the reply. A part that claims nothing, and the rest of the bubble, swipe to reply
+as always; a vertical drag is always the chat's scroll.
+
 ### Where each surface opened links (before → now)
 
 iOS (`relay/widget-links-app`):
 
 | Surface | Before | Now |
 | --- | --- | --- |
-| Chat widget (template or custom), after "Open this link?" | `controllerInteraction.openUrl` → Telegram's message-link opener (`OpenUrl.swift` `handleInternetUrl`: twitter/instagram/App Store hosts go to their apps; else the account's browser setting) | `ChatMessageWidgetBubbleContentNode.relayOpenLink` → `RelayLinkOpener.open` (installed in `RelayAgentHub.installHub`) |
-| Apps-tab widget, Telegram renderer (`RelayNativeWidgets.confirmOpen`) | `UIApplication.shared.open` (left Relay) | `RelayAppsUIHost.relayAppsOpenLink` → `RelayLinkOpener` |
-| Apps-tab widget, web renderer (`RelayWidgetHost`) | nothing (`openExternal` unset) | only from a tile on screen, after «Open link?» with the whole address (as the Telegram renderer asks), then `RelayLinkOpener` |
-| Apps drawer's live widgets (`RelayAppsDrawerLive`) | nothing | only from a shown page, after «Open link?», then `RelayLinkOpener` (`RelayAppsDrawerRelayHost.relayAppsDrawerOpenLink`) |
+| Chat widget (template or custom) | `controllerInteraction.openUrl` → Telegram's message-link opener (`OpenUrl.swift` `handleInternetUrl`: twitter/instagram/App Store hosts go to their apps; else the account's browser setting) | `ChatMessageWidgetBubbleContentNode.relayOpenLink` → `RelayLinkOpener.open` (installed in `RelayAgentHub.installHub`) |
+| Apps-tab widget, Telegram renderer (`RelayNativeWidgets`) | `UIApplication.shared.open` (left Relay) | `RelayAppsUIHost.relayAppsOpenLink` → `RelayLinkOpener` |
+| Apps-tab widget, web renderer (`RelayWidgetHost`) | nothing (`openExternal` unset) | only from a tap on a tile on screen, then `RelayLinkOpener` |
+| Apps drawer's live widgets (`RelayAppsDrawerLive`) | nothing | only from a tap on a shown page, then `RelayLinkOpener` (`RelayAppsDrawerRelayHost.relayAppsDrawerOpenLink`) |
 | App screen / card (`RelayAppPage` main-frame navigation out of the app) | `UIApplication.shared.open` (left Relay) | `openLink` → the host → `RelayLinkOpener`; `relay.openLink` added |
 | Hub tile `{url}` (`RelayHubRelayHost.relayHubOpen`) | `BrowserScreen` always | `RelayLinkOpener` (in-app by default, `open` honoured) |
 | Home Screen widget (`relay://home?key=` → `RelayHomeWidgets.openCard` → `relayHubOpen`) | as the Hub tile | as the Hub tile |
@@ -613,8 +644,8 @@ iOS (`relay/widget-links-app`):
 Android (`relay-widget-links`): see the Android branch's commit for its table (chat widgets `WidgetMedia.openLink`,
 Hub/Home `RelayHubPanel.openLink`, apps `RelayAppScreen`/`RelayAppCard`); same API and marker.
 
-Review fixes (the independent review, 2026-12-21): a web widget's link needs its tile on screen and the person's Open
-(a page parked off screen, or code on load, can no longer open anything); both JS helpers drop an earlier marker
+Review fixes (the independent review, 2026-12-21): a web widget's link needs its tile on screen and the person
+(their Open in rc-4, their tap since rc-4.1: a page parked off screen, or code on load, cannot open anything); both JS helpers drop an earlier marker
 before adding theirs; the `details` check counts the URL as the runtime does (non-ASCII as percent-encoded bytes) and
 refuses t.me hosts, which `openLink` refuses; the server drops a marker when `open` is given (`open` wins); iOS
 encodes a non-ASCII URL instead of refusing it on iOS 15–16. Known break: a Relay build from before this, given a Hub
@@ -637,9 +668,12 @@ tool descriptions say the same (the `details` link schema, `relay_widget_post`'s
 - Plugin: `tests/test_links.py` (modes, the marker, the `details` link, the helper, card links) and the suites it
   touches (`python3 -m unittest discover -s tests`).
 - Server: `TestHubLinkOpen` and the new `TestHubValidation` cases (`mbp-test go`).
-- iOS: `LinkOpenTests` in RelayAppsCoreTests (`mbp-test relayappscore`).
+- iOS: `LinkOpenTests` and `LinkTapTests` in RelayAppsCoreTests (`mbp-test relayappscore`); Android: `LinkOpenTest`
+  and `LinkTapRuleTest` in relay-agent.
 - QA: `tools/relay_qa/scenarios/widgets/` (`link_opens_in_app`, `link_open_external`, `hub_tile_link_in_app`) on the
-  `links-ios` lane, `scenarios/android/widget_links.py` on `links-android`.
+  `links-ios` lane, `scenarios/android/widget_links.py` on `links-android`; `widgets/tile-link-tap` (one tap, no dialog;
+  a tile that opens a link on load opens nothing) and `widgets/card-drags` (ten drags each of the slider and the
+  carousel, swipe to reply beside them).
 
 ## 10. Photo cards, calculator, fast images (Vladimir Anisimov, 2026-12-21; rc-4: plugin 0.34.0)
 

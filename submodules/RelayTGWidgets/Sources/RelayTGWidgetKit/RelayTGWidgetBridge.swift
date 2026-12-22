@@ -15,10 +15,10 @@ public protocol RelayTGWidgetHosting: AnyObject {
     /// One request to the widget's bot; `completion` exactly once, on any thread. The returned closure cancels it
     /// (the widget went away): it is then never completed.
     func relayTGWidgetRequest(target: RelayTGWidgetTarget, data: Data, completion: @escaping (MessageWidgetRequestOutcome) -> Void) -> () -> Void
-    /// A link the runtime checked after a tap. `openTelegramLink` comes here too (Relay has no `t.me` handling of its
-    /// own): the host shows the whole URL and Open / Cancel, and opens on Open. `displayUpdated(dialog)` when it is
-    /// shown, `displayUpdated(nil)` when it goes (`MessageWidgetLinkDialog`: one at a time).
-    func relayTGWidgetConfirmOpen(url: String, displayUpdated: @escaping (AnyObject?) -> Void)
+    /// A link the runtime checked after a press. `openTelegramLink` comes here too (Relay has no `t.me` handling of its
+    /// own). The host opens it at once when it saw the person's tap itself, else nothing: no dialog (Telegram's asks
+    /// first, sdk-v1 §5.2; docs/relay-inline-widgets.md §9).
+    func relayTGWidgetOpenLink(url: String)
     /// A text the widget copied after a tap: the host shows it in a toast (sdk-v1 §2.15).
     func relayTGWidgetDidCopy(text: String)
 }
@@ -98,12 +98,7 @@ public final class RelayTGWidgetBridge {
             self.host?.relayTGWidgetDidCopy(text: text)
         case let .openLink(url), let .openTelegramLink(url):
             self.note("open:" + url)
-            guard let host = self.host else {
-                return
-            }
-            MessageWidgetLinkDialog.shared.request { displayUpdated in
-                host.relayTGWidgetConfirmOpen(url: url, displayUpdated: displayUpdated)
-            }
+            self.host?.relayTGWidgetOpenLink(url: url)
         case let .haptic(kind, value):
             switch (kind, value) {
             case ("impact", "light"):

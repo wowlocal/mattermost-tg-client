@@ -228,9 +228,9 @@ public final class RelayWidgetHost {
     public var onOpen: ((Key, String) -> Void)?
     /// The person used an interactive widget's control.
     public var onUsed: ((String) -> Void)?
-    /// A link out of the app a widget on screen opens (a link, `relay.openLink`): the host asks the person first, as
-    /// for a Telegram-renderer widget's link, then opens it (Relay's browser by default) and calls `opened`.
-    public var onLink: ((_ url: String, _ opened: @escaping () -> Void) -> Void)?
+    /// A link out of the app the person tapped in a widget on screen (a link, `relay.openLink`): the host opens it at
+    /// once (Relay's browser by default).
+    public var onLink: ((_ url: String) -> Void)?
     public private(set) var stats: [String: Int] = [:]
     public private(set) var log: [String] = []
 
@@ -341,15 +341,15 @@ public final class RelayWidgetHost {
             self?.onUsed?(key.app)
         }
         page.openLink = { [weak self] url in
-            // Only a widget the person sees may ask: a page parked off screen (no tile, or a tile out of the window)
-            // never puts a link in front of them (docs/relay-inline-widgets.md, "Links").
+            // The page saw the person's tap (`RelayAppPage.leaveApp`); a page parked off screen (no tile, or a tile out
+            // of the window) still opens nothing (docs/relay-inline-widgets.md, "Links").
             guard let self, let tile = self.entries[key]?.tile, tile.window != nil else {
+                self?.entries[key]?.page?.noteLinkNotOpened(url, .offScreen)
                 self?.note("\(key): a link from a widget not on screen, dropped")
                 return
             }
-            self.onLink?(url, { [weak self] in
-                self?.noteUsed(key, .tap)
-            })
+            self.noteUsed(key, .tap)
+            self.onLink?(url)
         }
         page.onProcessTerminated = { [weak self] in
             guard let self, let entry = self.entries[key] else { return }

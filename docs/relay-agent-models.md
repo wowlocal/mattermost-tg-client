@@ -64,6 +64,9 @@ tool changes the model only in the bot's DM. Keys and secrets are never read or 
 | Scope «По умолчанию» / «Для этого чата» | the same list's first section | checkmark rows; shown only when opened from a chat |
 | Change toast «Модель агента: GigaChat-4-708B-A41 · Cloud.ru · Отменить» | «Chat muted · Undo» | `UndoOverlayController` (iOS), `BulletinFactory.createUndoBulletin` (Android) |
 | The agent sheet's ⋯ «Модель агента» | the chat header menu | context menu item |
+| The bot's profile, «Модель агента» row with the model (rc-4.1, iOS) | a bot profile's rows | `PeerInfoScreenDisclosureItem`; only for a bot whose Hermes answers `get` |
+| Settings search: модель, model, провайдер, GigaChat, Cloud.ru (rc-4.1) | Settings search | a search item to the same page |
+| `relay_navigate` to the settings page `agent_model` (setting `relay.agent.model`, rc-4.1) | — | the settings catalog |
 
 Rows: the model's name, a subtitle «1M контекст · инструменты · бесплатно» (context, tools yes/no, reasoning,
 vision, price tier when known), a checkmark on the current one; providers as sections in the agent's order (the
