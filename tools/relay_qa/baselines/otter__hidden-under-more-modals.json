@@ -353,12 +353,12 @@
  },
  "under-message-menu.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:10:55",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-191233-ip2-otter"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-232048-ip2-otter"
   },
-  "png": "6ba54026d2c798dcddb00ae9a0796cea187362288f3a86ed52e6b0875e5fb16e",
+  "png": "5bbd98106ed8b9ac8feb265c70382172658d68e6a54c33eb042c5c13895abe2c",
   "tree": [
    {
     "frame": [
@@ -373,9 +373,9 @@
    },
    {
     "frame": [
-     113,
-     416,
-     245,
+     99,
+     628,
+     220,
      42
     ],
     "key": "Button:Ответить",
@@ -384,90 +384,13 @@
    },
    {
     "frame": [
-     113,
-     458,
-     245,
-     42
-    ],
-    "key": "Button:Скопировать",
-    "label": "Скопировать",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     113,
-     500,
-     245,
+     99,
+     670,
+     220,
      42
     ],
     "key": "Button:Сохранить",
     "label": "Сохранить",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     113,
-     542,
-     245,
-     62
-    ],
-    "key": "Button:Спросить Agent Browser",
-    "label": "Спросить Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     113,
-     604,
-     245,
-     42
-    ],
-    "key": "Button:Копировать ссылку",
-    "label": "Копировать ссылку",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     113,
-     646,
-     245,
-     42
-    ],
-    "key": "Button:Поделиться ссылкой",
-    "label": "Поделиться ссылкой",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     113,
-     688,
-     245,
-     42
-    ],
-    "key": "Button:Закрепить",
-    "label": "Закрепить",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     113,
-     730,
-     245,
-     42
-    ],
-    "key": "Button:Переслать",
-    "label": "Переслать",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     113,
-     792,
-     245,
-     42
-    ],
-    "key": "Button:Выбрать",
-    "label": "Выбрать",
     "type": "Button"
    }
   ]

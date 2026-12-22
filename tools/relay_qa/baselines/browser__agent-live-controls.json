@@ -375,12 +375,12 @@
  },
  "two-tasks.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:40",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215757-ip2-browser"
   },
-  "png": "14c5b5d186bfc32b4fb7ccb00c891c48990ada3a8854c76cd90c5d5ed555ca39",
+  "png": "ef26b92b38bcbdf8c7049aa607b1d18c82ba34ca995cac0c62757a8ee26031a0",
   "tree": [
    {
     "frame": [
@@ -538,8 +538,30 @@
    },
    {
     "frame": [
+     350,
+     460,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
      16,
      496,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA qa-rc3 Start: Payment: I stop befo, example.com · Agent Browser · 28 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     602,
      162,
      36
     ],
@@ -550,7 +572,7 @@
    {
     "frame": [
      16,
-     582,
+     688,
      66,
      74
     ],
@@ -561,12 +583,45 @@
    {
     "frame": [
      90,
-     582,
+     688,
      66,
      74
     ],
     "key": "relay-start-app-qa-order-tracker-9",
     "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     688,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-12",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     688,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-12",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     688,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-12",
+    "label": "Reading 3",
     "type": "Button"
    },
    {

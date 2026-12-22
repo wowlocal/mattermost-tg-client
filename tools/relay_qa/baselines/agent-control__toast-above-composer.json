@@ -518,12 +518,12 @@
  },
  "toast-in-chat.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:13:48",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-235714-ipad-agent-control-bar-close-relaunch-age"
   },
-  "png": "5a9685f99bdd33a3e85dcb106bd4040b2a55f21f9e4cf234128f424032a9a3e5",
+  "png": "97821de5d5f78ce7ce61b431248eac65f6edf5b8f0064ec2c63cb2f995e214bc",
   "tree": [
    {
     "frame": [
@@ -623,6 +623,28 @@
     "key": "Button:Отправить",
     "label": "Отправить",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     104,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     110,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },

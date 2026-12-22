@@ -1398,12 +1398,12 @@
  },
  "under-menu.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:51:31",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-230030-ipad-otter-agent-setting-otter-always-the"
   },
-  "png": "9235d5dd1cc73efa27efaa7a85e68b591bcba0eca8513ded17705bae71b079e4",
+  "png": "6fa7f086393094d6d1bcd74d051d251185a3f4f658b08c0d271b582977888156",
   "tree": [
    {
     "frame": [
@@ -1419,8 +1419,8 @@
    {
     "frame": [
      12,
-     520,
-     220,
+     579,
+     239,
      42
     ],
     "key": "Button:Добавить в папку",
@@ -1430,19 +1430,19 @@
    {
     "frame": [
      12,
-     582,
-     220,
-     62
+     641,
+     239,
+     42
     ],
-    "key": "Button:Пометить как прочитанное",
-    "label": "Пометить как прочитанное",
+    "key": "Button:Пометить как новое",
+    "label": "Пометить как новое",
     "type": "Button"
    },
    {
     "frame": [
      12,
-     644,
-     220,
+     683,
+     239,
      42
     ],
     "key": "Button:Закрепить",
@@ -1452,8 +1452,8 @@
    {
     "frame": [
      12,
-     686,
-     220,
+     725,
+     239,
      62
     ],
     "key": "Button:Выключить уведомления",
@@ -1463,8 +1463,8 @@
    {
     "frame": [
      12,
-     748,
-     220,
+     787,
+     239,
      42
     ],
     "key": "Button:Удалить",

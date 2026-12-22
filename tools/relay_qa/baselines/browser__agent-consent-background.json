@@ -221,12 +221,12 @@
  },
  "alert-after-return.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:40",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215757-ip2-browser"
   },
-  "png": "7b32d86ee50a26fa1eebef506e05cdcd8ea16cacac68f17153f1a61bc5ea843a",
+  "png": "612f751b1ff5bb1b1defda5e37159b7241f878171a8872e539b21f47263880e2",
   "tree": [
    {
     "frame": [
@@ -242,89 +242,23 @@
    {
     "frame": [
      9,
-     430,
-     297,
+     521,
+     338,
      42
     ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
     "frame": [
      9,
-     430,
-     297,
+     751,
+     338,
      42
     ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     536,
-     336,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     536,
-     336,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     643,
-     286,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     643,
-     286,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     750,
-     286,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     750,
-     286,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
@@ -419,12 +353,12 @@
  },
  "alert-after-return.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:12",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-004708-ipad-browser-agent-consent-background-bro"
   },
-  "png": "dcc7299f1598d751bf803f963d458f93260237b5eac7330de2e03abd1d4ff649",
+  "png": "9fb6b3715e88dece2499b0ea876e2578c1fbe49d643b9e641dc33ef1632609c9",
   "tree": [
    {
     "frame": [
@@ -435,6 +369,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Нужны вы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     142,
+     50,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
     "type": "Button"
    },
    {
@@ -455,8 +400,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {

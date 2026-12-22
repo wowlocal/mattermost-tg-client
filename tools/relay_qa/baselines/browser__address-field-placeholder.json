@@ -639,12 +639,12 @@
  },
  "cleared-field.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:39",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215757-ip2-browser"
   },
-  "png": "f34563417c171f095d110412250e54985c07f79411774fd3841c8c019a0e0904",
+  "png": "4153f2ced3bfbebec8a9dbe065c2b46df866e7894e71b9a9e7fb06707aa0f809",
   "tree": [
    {
     "frame": [
@@ -714,14 +714,69 @@
    },
    {
     "frame": [
-     16,
+     12,
      133,
-     370,
-     16
+     378,
+     56
     ],
-    "key": "relay-typing-hint-text",
-    "label": "",
-    "type": "StaticText"
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/redirect.html, Redirect test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     189,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/stay.html, Stay test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     245,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-2",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     301,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-3",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     357,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-4",
+    "label": "127.0.0.1/roveband.html, Roveband · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     413,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-5",
+    "label": "maps.apple.com/place, Минск, Минск, Беларусь - Карта и маршруты - Карты Apple · сегодня",
+    "type": "Link"
    },
    {
     "frame": [
@@ -749,12 +804,12 @@
  },
  "cleared-field.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T19:32:23",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-185030-ipad-browser"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-221002-ipad-browser"
   },
-  "png": "6281e670eaf54c355dd9afc257423f96026cca294be28578b915d005b3612f73",
+  "png": "9967ba4ea6a3412079ef1c183cd38aa2ac56cc72112bb204f291f80fb04199a0",
   "tree": [
    {
     "frame": [
@@ -857,17 +912,6 @@
    },
    {
     "frame": [
-     552,
-     106,
-     60,
-     15
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
      206,
      128,
      422,
@@ -876,39 +920,6 @@
     "key": "Button:",
     "label": "",
     "type": "Button"
-   },
-   {
-    "frame": [
-     206,
-     188,
-     422,
-     60
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     718,
-     1008,
-     112,
-     122
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     802,
-     1014,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
@@ -1673,12 +1684,12 @@
  },
  "empty-field.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:39",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215757-ip2-browser"
   },
-  "png": "c57967c85f78c2ec69c404c2eaed6edb01946d8e9db21b90948c5d84aeccaee6",
+  "png": "acdcd32dd449647ae33bc4157858ca768ddc8343a6ebd42415af860faea2f09a",
   "tree": [
    {
     "frame": [
@@ -1748,14 +1759,69 @@
    },
    {
     "frame": [
-     16,
+     12,
      133,
-     370,
-     16
+     378,
+     56
     ],
-    "key": "relay-typing-hint-text",
-    "label": "",
-    "type": "StaticText"
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/redirect.html, Redirect test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     189,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/stay.html, Stay test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     245,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-2",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     301,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-3",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     357,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-4",
+    "label": "127.0.0.1/roveband.html, Roveband · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     413,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-5",
+    "label": "maps.apple.com/place, Минск, Минск, Беларусь - Карта и маршруты - Карты Apple · сегодня",
+    "type": "Link"
    },
    {
     "frame": [
@@ -1783,12 +1849,12 @@
  },
  "empty-field.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T19:32:23",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-185030-ipad-browser"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-221002-ipad-browser"
   },
-  "png": "7da55ca3d37f193dda321adc407ad80a9da30dd5be85b2b0698a20e5d815749b",
+  "png": "9967ba4ea6a3412079ef1c183cd38aa2ac56cc72112bb204f291f80fb04199a0",
   "tree": [
    {
     "frame": [
@@ -1891,17 +1957,6 @@
    },
    {
     "frame": [
-     552,
-     106,
-     60,
-     15
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
      206,
      128,
      422,
@@ -1910,39 +1965,6 @@
     "key": "Button:",
     "label": "",
     "type": "Button"
-   },
-   {
-    "frame": [
-     206,
-     188,
-     422,
-     60
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     718,
-     1008,
-     112,
-     122
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     802,
-     1014,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },

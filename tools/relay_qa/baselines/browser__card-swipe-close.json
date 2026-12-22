@@ -177,12 +177,12 @@
  },
  "overview-after-card-swipe.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T19:32:23",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-185030-ipad-browser"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-221002-ipad-browser"
   },
-  "png": "cb7a39379a76b223cca19c267629b097d7f59ebc7f9a2aeb06f8c2e5855eb35b",
+  "png": "cc10e7b489ace5d85b74286fdb3fe84da0bf102d73413a49a8dfff5fa5c6f93c",
   "tree": [
    {
     "frame": [
@@ -249,28 +249,6 @@
     "key": "relay-tab-overview-done",
     "label": "Готово",
     "type": "Button"
-   },
-   {
-    "frame": [
-     718,
-     988,
-     112,
-     122
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     802,
-     994,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
@@ -1035,12 +1013,12 @@
  },
  "overview-before-card-swipe.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T19:32:23",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-185030-ipad-browser"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-221002-ipad-browser"
   },
-  "png": "97267da552e725997f63ae1336eb73d2b671bc6a56362dd97f32c0188d6b367d",
+  "png": "53b8d0cfa10e66297a48b141370d01ba4d0d5a655541f6c1f1c606bd1afe70cc",
   "tree": [
    {
     "frame": [
@@ -1140,28 +1118,6 @@
     "key": "relay-tab-overview-done",
     "label": "Готово",
     "type": "Button"
-   },
-   {
-    "frame": [
-     718,
-     988,
-     112,
-     122
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     802,
-     994,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },

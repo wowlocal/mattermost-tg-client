@@ -694,12 +694,12 @@
  },
  "saved-empty-title-tapped.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:37:38",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-201319-ipad-chat"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-002208-ipad-chat"
   },
-  "png": "de0f88b3dff1c7197c29923d6601506787cae10af2b1bc508e7e39d11beeab16",
+  "png": "e68f37ea8f671cafbe2c6f59627c078d1a21ee389ea24d25d8f280417d442cea",
   "tree": [
    {
     "frame": [
@@ -865,6 +865,28 @@
     "key": "Button:Голосовое сообщение",
     "label": "Голосовое сообщение",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     104,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     110,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -1051,13 +1073,36 @@
  },
  "saved-messages-info.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:37:38",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-201319-ipad-chat"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-002208-ipad-chat"
   },
-  "png": "cdc75de7b7a3778e0e5df895d67911206e8cf0076ea0518c8edea752736116c2",
-  "tree": []
+  "png": "439b40a7e929dc6dc937871983285fd325a23e249f9da8da6c5e4a5c6cfdd6a4",
+  "tree": [
+   {
+    "frame": [
+     718,
+     916,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     922,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
  },
  "saved-messages-info.rc3-full.light.ru": {
   "approved": {

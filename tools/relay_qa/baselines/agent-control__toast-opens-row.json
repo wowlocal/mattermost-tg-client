@@ -100,12 +100,12 @@
  },
  "back-to-chats.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:13:48",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-235714-ipad-agent-control-bar-close-relaunch-age"
   },
-  "png": "8ce777d690042d5dd61f6fde26e8f51eace1fa7501549717f08b8d2d67466037",
+  "png": "e3ddeb63034e2b115681d6a582cbbd404145fc6008234b338b7b825fb121ef56",
   "tree": [
    {
     "frame": [
@@ -150,6 +150,28 @@
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -408,12 +430,12 @@
  },
  "row-opened.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:13:48",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-235714-ipad-agent-control-bar-close-relaunch-age"
   },
-  "png": "dce38be8957bf635f5f87f8fd93d7b397f49f628e045cea25b92000d2ad593f2",
+  "png": "58a631782636c18e334210b879a8bae705188b7409225d17c79fe12da9a081c6",
   "tree": [
    {
     "frame": [
@@ -546,6 +568,28 @@
     "key": "Button:Анимации",
     "label": "Анимации",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -749,12 +793,12 @@
  },
  "toast.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:13:48",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-235714-ipad-agent-control-bar-close-relaunch-age"
   },
-  "png": "a1581fdebb1ed444264e8048cef3aed483d6360aab88b0efe6640bf5e4f77400",
+  "png": "aad0672c14e48a0146738956ec708e00fba3e983e3331d19e2fdae6d5efa9353",
   "tree": [
    {
     "frame": [
@@ -799,6 +843,28 @@
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },

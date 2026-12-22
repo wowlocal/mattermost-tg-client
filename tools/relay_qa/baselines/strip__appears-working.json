@@ -1475,12 +1475,12 @@
  },
  "strip-working-chat.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233104-ipad-strip-appears-working-strip-done-lea"
   },
-  "png": "09718b987e9418e75760347fd8be63a973c0d0c5bfa8e3bed0193ea212870272",
+  "png": "778e810d136063af53be1f041e254fa5777d08061a70ef1f28c79602fd36b04b",
   "tree": [
    {
     "frame": [
@@ -1491,6 +1491,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     142,
+     50,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
     "type": "Button"
    },
    {
@@ -1511,8 +1522,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -1524,6 +1535,17 @@
     ],
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     824,
+     395,
+     42
+    ],
+    "key": "Button:3  ответа",
+    "label": "3  ответа",
     "type": "Button"
    },
    {
@@ -1613,39 +1635,17 @@
     "key": "Button:Голосовое сообщение",
     "label": "Голосовое сообщение",
     "type": "Button"
-   },
-   {
-    "frame": [
-     718,
-     112,
-     112,
-     122
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     802,
-     118,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
  "strip-working-chat.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:47:28",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173235-ip1-smoke"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-230535-ip1-strip"
   },
-  "png": "c0d3957e6e8f8647a19cca5007e9e26fa4f77ac3546ba504c8a5f8bec87b87bf",
+  "png": "078a730e09c98fbfc490ba78fd2b4ddd27e5236df78e06bc39161a4e5a87ad79",
   "tree": [
    {
     "frame": [
@@ -1661,8 +1661,8 @@
    {
     "frame": [
      9,
-     11,
-     297,
+     3,
+     294,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -1672,8 +1672,8 @@
    {
     "frame": [
      9,
-     11,
-     297,
+     3,
+     294,
      42
     ],
     "key": "Button:",
@@ -1683,8 +1683,8 @@
    {
     "frame": [
      9,
-     500,
-     341,
+     110,
+     286,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -1694,8 +1694,8 @@
    {
     "frame": [
      9,
-     500,
-     341,
+     110,
+     286,
      42
     ],
     "key": "Button:",
@@ -1705,7 +1705,51 @@
    {
     "frame": [
      9,
-     607,
+     216,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     216,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     323,
+     286,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     323,
+     286,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     430,
      336,
      42
     ],
@@ -1716,8 +1760,52 @@
    {
     "frame": [
      9,
-     607,
+     430,
      336,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     536,
+     336,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     536,
+     336,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     643,
+     297,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     643,
+     297,
      42
     ],
     "key": "Button:",
@@ -2256,12 +2344,12 @@
  },
  "strip-working-chatlist.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233104-ipad-strip-appears-working-strip-done-lea"
   },
-  "png": "007f75d99e1d4012008dba898ba5dd672f4b70643b3f79818abba644a28822f8",
+  "png": "5670e3de1e7ccbefd9203032e872ee6d993a1f4d724197747d0865a4db2cd12b",
   "tree": [
    {
     "frame": [
@@ -2272,6 +2360,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     142,
+     50,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
     "type": "Button"
    },
    {
@@ -2292,8 +2391,8 @@
      48,
      48
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {

@@ -1,0 +1,134 @@
+{
+ "person-first.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-023637-qa-snapshot-keeps-storage"
+  },
+  "png": "f987733350484054d7a9908a1f37b4acfb74e3a194d6915a20939cecb1d0473c",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-app-webview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     302,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-more",
+    "label": "Ещё",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "person-second.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-023637-qa-snapshot-keeps-storage"
+  },
+  "png": "0fa97fd27d4373f6a7fa4f04cb681ae55e351df6669d4c37c384759b8c94b1aa",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-app-webview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     302,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-more",
+    "label": "Ещё",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

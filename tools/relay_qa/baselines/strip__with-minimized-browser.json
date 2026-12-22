@@ -430,12 +430,12 @@
  },
  "strip-with-minimized-browser.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-191653-integ2-strip"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-230535-ip1-strip"
   },
-  "png": "2c7300d6e9c93900799cd63cf435d8730bc411de78b4f6fe2404dfe918c4f422",
+  "png": "98918b4c77ea484aac93a2bffaed7fe462da3794d8b78c8308a1524a7fb9468b",
   "tree": [
    {
     "frame": [
@@ -477,8 +477,8 @@
      64,
      64
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {

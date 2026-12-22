@@ -2113,12 +2113,12 @@
  },
  "start-page.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:40",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215757-ip2-browser"
   },
-  "png": "28f200f7715ea8ea14e645e52ad9a016d1359134bc5ab93692cf7bb0bd01a0ad",
+  "png": "7b987ef6427c7c5d76b68278edb644bfeb734b9565e218779ea745ceee82a3f1",
   "tree": [
    {
     "frame": [
@@ -2215,14 +2215,47 @@
      370,
      56
     ],
+    "key": "relay-start-recent-maps.apple.com",
+    "label": "Минск, Минск, Беларусь - Карта и маршруты - Карты Apple, maps.apple.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     298,
+     370,
+     56
+    ],
     "key": "relay-start-recent-localhost",
     "label": "DHL Tracking, localhost",
     "type": "Link"
    },
    {
     "frame": [
+     350,
+     368,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
      16,
-     348,
+     404,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA qa-rc3 Start: Payment: I stop befo, example.com · Agent Browser · 1 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     510,
      162,
      36
     ],
@@ -2232,8 +2265,19 @@
    },
    {
     "frame": [
+     186,
+     510,
+     174,
+     36
+    ],
+    "key": "relay-start-ask-maps.apple.com-whatsNew",
+    "label": "Что нового · maps",
+    "type": "Button"
+   },
+   {
+    "frame": [
      16,
-     392,
+     554,
      226,
      36
     ],
@@ -2244,7 +2288,7 @@
    {
     "frame": [
      16,
-     478,
+     640,
      66,
      74
     ],
@@ -2255,12 +2299,45 @@
    {
     "frame": [
      90,
-     478,
+     640,
      66,
      74
     ],
     "key": "relay-start-app-qa-order-tracker-9",
     "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     640,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-12",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     640,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-12",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     640,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-12",
+    "label": "Reading 3",
     "type": "Button"
    },
    {
@@ -2289,12 +2366,12 @@
  },
  "start-page.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T19:32:24",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-185030-ipad-browser"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-221002-ipad-browser"
   },
-  "png": "02f01898fd26f9fe3c102fc855744219fe5570f6d9dd38e40ff1f55bc9e281e9",
+  "png": "d948ce6bfa8d4275fe3812bb7a5efcf71b415e58da472a05052566be649d35ee",
   "tree": [
    {
     "frame": [
@@ -2391,6 +2468,17 @@
      600,
      56
     ],
+    "key": "relay-start-recent-maps.apple.com",
+    "label": "Поиск — Apple Maps, maps.apple.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     310,
+     600,
+     56
+    ],
     "key": "relay-start-recent-localhost",
     "label": "DHL Tracking, localhost",
     "type": "Link"
@@ -2398,7 +2486,7 @@
    {
     "frame": [
      681,
-     324,
+     380,
      34,
      37
     ],
@@ -2409,18 +2497,29 @@
    {
     "frame": [
      117,
-     360,
+     416,
      600,
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · вчера",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · 41 мин",
     "type": "Link"
    },
    {
     "frame": [
      117,
-     466,
+     472,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved81256, example.com · QA · 2 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     578,
      162,
      36
     ],
@@ -2431,7 +2530,18 @@
    {
     "frame": [
      287,
-     466,
+     578,
+     174,
+     36
+    ],
+    "key": "relay-start-ask-maps.apple.com-whatsNew",
+    "label": "Что нового · maps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     469,
+     578,
      226,
      36
     ],
@@ -2442,7 +2552,7 @@
    {
     "frame": [
      117,
-     552,
+     664,
      66,
      74
     ],
@@ -2453,7 +2563,7 @@
    {
     "frame": [
      191,
-     552,
+     664,
      66,
      74
     ],
@@ -2464,7 +2574,7 @@
    {
     "frame": [
      265,
-     552,
+     664,
      66,
      74
     ],
@@ -2475,7 +2585,7 @@
    {
     "frame": [
      339,
-     552,
+     664,
      66,
      74
     ],
@@ -2486,7 +2596,7 @@
    {
     "frame": [
      413,
-     552,
+     664,
      66,
      74
     ],
@@ -2520,12 +2630,12 @@
  },
  "start-page.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:47:28",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173235-ip1-smoke"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215148-ip1-smoke"
   },
-  "png": "0cb68b3c0b68ac9f7d1e8d5f16bb74ac81276b11118b481c95fa2b2d5a55c72a",
+  "png": "f7b4eaa451627bed760e8e0d8d5eb1366b9f8b11600674b5cdd2a35cdeebd3b0",
   "tree": [
    {
     "frame": [
@@ -2667,35 +2777,13 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "QA empty-history https://empty-history-1.example.org/ https://empty-history-2.example.org/, empty-history-0.example.org · qa-rc3 · «Town Square» · сейчас",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full Start: Payment: I stop be, example.com · Agent Browser · вчера",
     "type": "Link"
    },
    {
     "frame": [
      16,
-     516,
-     370,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "empty-history-1.example.org, empty-history-1.example.org · qa-rc3 · «Town Square» · сейчас",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     572,
-     370,
-     56
-    ],
-    "key": "relay-start-chat-2",
-    "label": "empty-history-2.example.org, empty-history-2.example.org · qa-rc3 · «Town Square» · сейчас",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     678,
+     566,
      66,
      74
     ],
@@ -2706,7 +2794,7 @@
    {
     "frame": [
      90,
-     678,
+     566,
      66,
      74
     ],
@@ -2717,7 +2805,7 @@
    {
     "frame": [
      164,
-     678,
+     566,
      66,
      74
     ],
@@ -2728,7 +2816,7 @@
    {
     "frame": [
      238,
-     678,
+     566,
      66,
      74
     ],
@@ -2739,7 +2827,7 @@
    {
     "frame": [
      312,
-     678,
+     566,
      66,
      74
     ],

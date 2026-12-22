@@ -386,12 +386,12 @@
  },
  "after-undo.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:47:28",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173235-ip1-smoke"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215148-ip1-smoke"
   },
-  "png": "2b36bcdf68423e4c184b4973b061fdcebf908f4b2fefac5571aabe11eec67911",
+  "png": "db1407fbd58bc24aaf7c331b2650ec1be07ec4f014cf4ce098d8f240659c457f",
   "tree": [
    {
     "frame": [
@@ -436,28 +436,6 @@
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     682,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     688,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
@@ -848,12 +826,12 @@
  },
  "one-toast.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:47:28",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173235-ip1-smoke"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215148-ip1-smoke"
   },
-  "png": "67281493eb1d844cd40b2ed1b3646eda340805b4d9ac31b24da2742b9f61271f",
+  "png": "cc1822d573bf12c4e7bd2e5bc035b5c557a96d25d984bca36023b25e06812693",
   "tree": [
    {
     "frame": [
@@ -898,28 +876,6 @@
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     606,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     612,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  }

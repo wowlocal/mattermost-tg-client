@@ -331,12 +331,12 @@
  },
  "toast-over-address-field.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:25:58",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194559-ip2-agent-control"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-235108-ip2-agent-control"
   },
-  "png": "159e692d58a078c8601392922c25de48c0148c04d3784ddbef37bed821654577",
+  "png": "2da5a768eef67e60fe87994ecb9b8741c2667c30f2ba77bd4646b409e2547e06",
   "tree": [
    {
     "frame": [
@@ -445,6 +445,28 @@
      56
     ],
     "key": "relay-typing-site-3",
+    "label": "127.0.0.1/redirect.html, Redirect test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     357,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-4",
+    "label": "127.0.0.1/stay.html, Stay test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     413,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-5",
     "label": "localhost/dhl.html, DHL Tracking · сегодня",
     "type": "Link"
    }
@@ -1068,12 +1090,12 @@
  },
  "toast-over-browser.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:25:58",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194559-ip2-agent-control"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-235108-ip2-agent-control"
   },
-  "png": "4465b2f3622b0d1064b0399e1963c77746903689bb04105e98118df68fa41829",
+  "png": "d82728831ffd437f8599a962216cb120cb7463ff4a6c06b67c6d96b8e02c7a3d",
   "tree": [
    {
     "frame": [
@@ -1177,7 +1199,40 @@
    {
     "frame": [
      16,
-     348,
+     298,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-maps.apple.com",
+    "label": "Минск, Минск, Беларусь - Карта и маршруты - Карты Apple, maps.apple.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     368,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     404,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA qa-rc3 Start: Payment: I stop befo, example.com · Agent Browser · 2 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     510,
      226,
      36
     ],
@@ -1188,7 +1243,7 @@
    {
     "frame": [
      16,
-     392,
+     554,
      162,
      36
     ],
@@ -1198,8 +1253,19 @@
    },
    {
     "frame": [
+     186,
+     554,
+     174,
+     36
+    ],
+    "key": "relay-start-ask-maps.apple.com-whatsNew",
+    "label": "Что нового · maps",
+    "type": "Button"
+   },
+   {
+    "frame": [
      16,
-     478,
+     640,
      66,
      74
     ],
@@ -1210,12 +1276,45 @@
    {
     "frame": [
      90,
-     478,
+     640,
      66,
      74
     ],
     "key": "relay-start-app-qa-order-tracker-9",
     "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     640,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-12",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     640,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-12",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     640,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-12",
+    "label": "Reading 3",
     "type": "Button"
    }
   ]

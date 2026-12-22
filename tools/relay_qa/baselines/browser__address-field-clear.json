@@ -276,12 +276,12 @@
  },
  "address-cleared.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:39",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-005359-ip2r-browser-address-field-clear-browser-"
   },
-  "png": "eb196e2edffac0ac9846a753964d75a681d1906555b72745493d64207dfd1d1e",
+  "png": "43d8977cba4be9e1d386ff656d391d55c67e4be8c33bba55c3ef1478814ed1c3",
   "tree": [
    {
     "frame": [
@@ -351,36 +351,69 @@
    },
    {
     "frame": [
-     16,
+     12,
      133,
-     370,
-     16
+     378,
+     56
     ],
-    "key": "relay-typing-hint-text",
-    "label": "",
-    "type": "StaticText"
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
    },
    {
     "frame": [
-     302,
-     690,
-     96,
-     104
+     12,
+     189,
+     378,
+     56
     ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
+    "type": "Link"
    },
    {
     "frame": [
-     370,
-     696,
-     22,
-     22
+     12,
+     245,
+     378,
+     56
     ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
+    "key": "relay-typing-site-2",
+    "label": "127.0.0.1/roveband.html, Roveband · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     301,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-3",
+    "label": "127.0.0.1/redirect.html, Redirect test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     357,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-4",
+    "label": "127.0.0.1/stay.html, Stay test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     413,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-5",
+    "label": "localhost/dhl.html, DHL Tracking · сегодня",
+    "type": "Link"
    }
   ]
  },

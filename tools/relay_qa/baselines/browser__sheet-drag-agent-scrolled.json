@@ -1,12 +1,12 @@
 {
  "after-drag.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:40",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215757-ip2-browser"
   },
-  "png": "cea7cb86ecbd3b74784a751f306c2d9e5e1bb69a47cc89c7288614e275bb2e9f",
+  "png": "803e1ad93e479a7bc1700aa2d45f7c086762dc1bcaa6b4fe942c9c15f31fb924",
   "tree": [
    {
     "frame": [
@@ -147,14 +147,47 @@
      370,
      56
     ],
+    "key": "relay-start-recent-maps.apple.com",
+    "label": "Минск, Минск, Беларусь - Карта и маршруты - Карты Apple, maps.apple.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     502,
+     370,
+     56
+    ],
     "key": "relay-start-recent-localhost",
     "label": "DHL Tracking, localhost",
     "type": "Link"
    },
    {
     "frame": [
+     350,
+     572,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
      16,
-     552,
+     608,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA qa-rc3 Start: Payment: I stop befo, example.com · Agent Browser · 1 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     714,
      162,
      36
     ],
@@ -164,35 +197,24 @@
    },
    {
     "frame": [
+     186,
+     714,
+     174,
+     36
+    ],
+    "key": "relay-start-ask-maps.apple.com-whatsNew",
+    "label": "Что нового · maps",
+    "type": "Button"
+   },
+   {
+    "frame": [
      16,
-     596,
+     758,
      226,
      36
     ],
     "key": "relay-start-ask-localhost-whatsNew",
     "label": "Что нового · DHL Tracking",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     682,
-     66,
-     74
-    ],
-    "key": "relay-start-app-qa-composer-app-10",
-    "label": "QA Notes",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     90,
-     682,
-     66,
-     74
-    ],
-    "key": "relay-start-app-qa-order-tracker-9",
-    "label": "Order Tracker",
     "type": "Button"
    },
    {

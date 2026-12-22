@@ -122,99 +122,33 @@
  },
  "dm-before.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:25:58",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194559-ip2-agent-control"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-235108-ip2-agent-control"
   },
-  "png": "1d8589cdfa99200851392b6c214045e0330d7bad2c27a82dae077606bac20ef8",
+  "png": "bdc7a39890da4471fa6035aa10f8ae0fbc86b5afd76c2a8783cbbca21f982c19",
   "tree": [
    {
     "frame": [
      9,
-     52,
-     297,
+     183,
+     338,
      42
     ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
     "frame": [
      9,
-     52,
-     297,
+     412,
+     338,
      42
     ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     158,
-     336,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     158,
-     336,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     265,
-     286,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     265,
-     286,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     372,
-     286,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     372,
-     286,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
+    "key": "Button:3  ответа",
+    "label": "3  ответа",
     "type": "Button"
    },
    {
@@ -309,12 +243,12 @@
  },
  "dm-before.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:13:48",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-235714-ipad-agent-control-bar-close-relaunch-age"
   },
-  "png": "c71cb2ecad61a183e9f85c68b8071530e573282899972cee4ee19edf18b88dab",
+  "png": "aecded83bd630807d0c73cafce5e1ed48416461b0513092e51d4dbf0dacdd10e",
   "tree": [
    {
     "frame": [
@@ -363,199 +297,12 @@
    {
     "frame": [
      335,
-     50,
-     407,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     50,
-     407,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     156,
-     341,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     156,
-     341,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     264,
-     341,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     264,
-     341,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     370,
-     350,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     370,
-     350,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     478,
-     350,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     478,
-     350,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     584,
-     350,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     584,
-     350,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     692,
-     350,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     692,
-     350,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     776,
-     399,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     776,
-     399,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
      860,
-     401,
+     395,
      42
     ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     860,
-     401,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
+    "key": "Button:3  ответа",
+    "label": "3  ответа",
     "type": "Button"
    },
    {
@@ -870,99 +617,33 @@
  },
  "nothing-moved.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:25:58",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194559-ip2-agent-control"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-235108-ip2-agent-control"
   },
-  "png": "1d8589cdfa99200851392b6c214045e0330d7bad2c27a82dae077606bac20ef8",
+  "png": "bdc7a39890da4471fa6035aa10f8ae0fbc86b5afd76c2a8783cbbca21f982c19",
   "tree": [
    {
     "frame": [
      9,
-     52,
-     297,
+     183,
+     338,
      42
     ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
     "frame": [
      9,
-     52,
-     297,
+     412,
+     338,
      42
     ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     158,
-     336,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     158,
-     336,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     265,
-     286,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     265,
-     286,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     372,
-     286,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     372,
-     286,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
+    "key": "Button:3  ответа",
+    "label": "3  ответа",
     "type": "Button"
    },
    {
@@ -1057,12 +738,12 @@
  },
  "nothing-moved.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:13:48",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-235714-ipad-agent-control-bar-close-relaunch-age"
   },
-  "png": "91a466d2c7b3fa6aa6ef0a9651c812b2d376f4cd5c43e1b99ba810a17b5abc32",
+  "png": "aecded83bd630807d0c73cafce5e1ed48416461b0513092e51d4dbf0dacdd10e",
   "tree": [
    {
     "frame": [
@@ -1111,199 +792,12 @@
    {
     "frame": [
      335,
-     50,
-     407,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     50,
-     407,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     156,
-     341,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     156,
-     341,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     264,
-     341,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     264,
-     341,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     370,
-     350,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     370,
-     350,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     478,
-     350,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     478,
-     350,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     584,
-     350,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     584,
-     350,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     692,
-     350,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     692,
-     350,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     776,
-     399,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     776,
-     399,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
      860,
-     401,
+     395,
      42
     ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     335,
-     860,
-     401,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
+    "key": "Button:3  ответа",
+    "label": "3  ответа",
     "type": "Button"
    },
    {

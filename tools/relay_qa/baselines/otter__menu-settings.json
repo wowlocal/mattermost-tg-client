@@ -166,12 +166,12 @@
  },
  "agent-settings.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:10:55",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-191233-ip2-otter"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-232048-ip2-otter"
   },
-  "png": "e6543ceae2676bbe0f3bc0c90bdec40b108f5e7505fe576f9a27ae2a86d711ce",
+  "png": "737f63b19214f85d98ced3fb69ff572200d24039389af7a6e1c9409f2288d866",
   "tree": [
    {
     "frame": [
@@ -182,6 +182,17 @@
     ],
     "key": "Button:Agent Browser",
     "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     370,
+     44
+    ],
+    "key": "Button:Модель агента",
+    "label": "Модель агента",
     "type": "Button"
    },
    {
@@ -298,12 +309,12 @@
  },
  "agent-settings.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:51:31",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-230030-ipad-otter-agent-setting-otter-always-the"
   },
-  "png": "955d3b673fc0f6e8b0361ff554d465448b43eeb06700d7f8e591c7a69ff4f289",
+  "png": "9470693fd1f0fce24fbadd43f7435bed8220421dcab9c22a92e2471d40ceb234",
   "tree": [
    {
     "frame": [
@@ -358,6 +369,17 @@
     ],
     "key": "Button:Agent Browser",
     "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     189,
+     482,
+     44
+    ],
+    "key": "Button:Модель агента",
+    "label": "Модель агента",
     "type": "Button"
    },
    {

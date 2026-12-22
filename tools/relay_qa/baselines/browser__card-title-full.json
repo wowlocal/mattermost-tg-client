@@ -562,12 +562,12 @@
  },
  "overview-start-page-card.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T19:32:23",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-185030-ipad-browser"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-221002-ipad-browser"
   },
-  "png": "3967b49b4ee40be99ac6279b8da3f1248fffffa0f10ccf145adcd00f09c66522",
+  "png": "78428a707e94bed2e46ce8d6b11a72a678274f8b0f16c3d63b80aed43962b457",
   "tree": [
    {
     "frame": [
@@ -634,28 +634,6 @@
     "key": "relay-tab-overview-done",
     "label": "Готово",
     "type": "Button"
-   },
-   {
-    "frame": [
-     718,
-     988,
-     112,
-     122
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     802,
-     994,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },

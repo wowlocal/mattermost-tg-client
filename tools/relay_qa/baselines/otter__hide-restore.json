@@ -628,12 +628,12 @@
  },
  "back-from-browser-button.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:51:31",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-230030-ipad-otter-agent-setting-otter-always-the"
   },
-  "png": "51f2f90bd8217e8ad043494cc59fe0f41dd557ca4c68d94dadc5baaa3da1631c",
+  "png": "747656d8aa85f136ad6c9992667e82a437678076538c0654eaa2b6af045d0a81",
   "tree": [
    {
     "frame": [
@@ -688,6 +688,17 @@
     ],
     "key": "Button:Agent Browser",
     "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     189,
+     482,
+     44
+    ],
+    "key": "Button:Модель агента",
+    "label": "Модель агента",
     "type": "Button"
    },
    {
@@ -848,12 +859,12 @@
  },
  "back-from-settings.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:10:55",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-191233-ip2-otter"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-232048-ip2-otter"
   },
-  "png": "6941415c70bfe57d106000ac2da8715d3e95600c1bb05fe260e300a5fe3023a2",
+  "png": "112e04063e8721a723f3351ad60e3362eea03cbd3e7c017f5c11a913464d486f",
   "tree": [
    {
     "frame": [
@@ -864,6 +875,17 @@
     ],
     "key": "Button:Agent Browser",
     "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     370,
+     44
+    ],
+    "key": "Button:Модель агента",
+    "label": "Модель агента",
     "type": "Button"
    },
    {
@@ -1145,12 +1167,12 @@
  },
  "back-from-settings.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:51:31",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-182625-ipad-otter-agent-setting-otter-always-there-o"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-230030-ipad-otter-agent-setting-otter-always-the"
   },
-  "png": "7669184b9cfffc334e537a52463c92bde92cac2bb1d9847ab94eb94f06e1da02",
+  "png": "a41324747837b54dc8f09d61a7c12dbd5b58248950a3e0e9ba7a5615309323f5",
   "tree": [
    {
     "frame": [
@@ -1370,6 +1392,17 @@
     ],
     "key": "Button:Agent Browser",
     "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     189,
+     482,
+     44
+    ],
+    "key": "Button:Модель агента",
+    "label": "Модель агента",
     "type": "Button"
    },
    {

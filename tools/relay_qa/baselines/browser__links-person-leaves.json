@@ -1,0 +1,849 @@
+{
+ "blank-window.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-025112-qa-links-leave"
+  },
+  "png": "59558399bae6bae65cafb6f908a6ea1052a67729a237f36f99ffa6076bbc8529",
+  "tree": [
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     684,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     690,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "call-a-phone.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-025112-qa-links-leave"
+  },
+  "png": "729b0abe54b2101f6df411a2eb158c0110d7b31f118cc30c31e6ea519e09b4ff",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "mail-somebody.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-025112-qa-links-leave"
+  },
+  "png": "729b0abe54b2101f6df411a2eb158c0110d7b31f118cc30c31e6ea519e09b4ff",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "scheme-maps.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-025112-qa-links-leave"
+  },
+  "png": "503e88fdd57474785751fb4a504c040ba9af1d55523968951a88f1fa47df9df1",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Maps.Application.Standard",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "AnnotationContainer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     46,
+     62,
+     310,
+     48
+    ],
+    "key": "StatusIndicatorView",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     46,
+     62,
+     310,
+     48
+    ],
+    "key": "StatusIndicatorContent",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     62,
+     76,
+     266,
+     20
+    ],
+    "key": "StatusIndicatorLabel",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     332,
+     79,
+     10,
+     14
+    ],
+    "key": "StatusIndicatorDisclosure",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "ChromeOverlayController",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     332,
+     369,
+     48,
+     48
+    ],
+    "key": "SettingsButton.Explore",
+    "label": "Режимы карт",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     332,
+     425,
+     48,
+     48
+    ],
+    "key": "UserLocationButton",
+    "label": "Отслеживание",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "IOSChromeViewController<0x10b418000>.IOSCardsOverlay<0x108b25c00>",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     110,
+     402,
+     379
+    ],
+    "key": "IOSCardsOverlay.OverlayVC.OverlayView",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     48,
+     110,
+     306,
+     379
+    ],
+    "key": "ChromeViewController.Viewport",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     38,
+     722,
+     326,
+     52
+    ],
+    "key": "Button:Включить уведомления",
+    "label": "Включить уведомления",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     38,
+     784,
+     326,
+     52
+    ],
+    "key": "Button:Не сейчас",
+    "label": "Не сейчас",
+    "type": "Button"
+   }
+  ]
+ },
+ "script-window.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-025112-qa-links-leave"
+  },
+  "png": "438a14c4d59fc7f3c110c136aad4faeec2539daf82d23ebb48e9e599d128624d",
+  "tree": [
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     684,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     690,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "write-an-sms.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-025112-qa-links-leave"
+  },
+  "png": "b61a2ee64b3b67cd1be0c97b5a8af39f12984236f22d6b6c93be6efe0362bf9c",
+  "tree": [
+   {
+    "frame": [
+     0,
+     62,
+     402,
+     106
+    ],
+    "key": "Сообщения",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "ConversationList",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     26,
+     188,
+     45,
+     45
+    ],
+    "key": "Button:Фото контакта",
+    "label": "Фото контакта",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     376,
+     184,
+     10,
+     14
+    ],
+    "key": "chevron.forward",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     26,
+     275,
+     45,
+     45
+    ],
+    "key": "Button:Фото контакта",
+    "label": "Фото контакта",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     376,
+     271,
+     10,
+     14
+    ],
+    "key": "chevron.forward",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Toolbar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
+     808,
+     346,
+     28
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     342,
+     811,
+     17,
+     22
+    ],
+    "key": "Dictate",
+    "label": "Диктовать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     40,
+     812,
+     21,
+     19
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     342,
+     811,
+     17,
+     22
+    ],
+    "key": "Dictate",
+    "label": "Диктовать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Toolbar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     78,
+     402,
+     54
+    ],
+    "key": "CKComposeChat",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     112,
+     90,
+     178,
+     20
+    ],
+    "key": "ConversationTitle",
+    "label": "Новое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     82,
+     36,
+     36
+    ],
+    "key": "Button:Отменить",
+    "label": "Отменить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     30,
+     142,
+     347,
+     48
+    ],
+    "key": "To:",
+    "label": "Кому:",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     71,
+     173,
+     35,
+     6
+    ],
+    "key": "Button:Без имени, Поиск",
+    "label": "Без имени, Поиск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     811,
+     402,
+     63
+    ],
+    "key": "MessageEntryView",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     22,
+     812,
+     40,
+     40
+    ],
+    "key": "Button:добавить",
+    "label": "добавить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     85,
+     812,
+     251,
+     40
+    ],
+    "key": "messageBodyField",
+    "label": "Сообщение",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     348,
+     821,
+     22,
+     22
+    ],
+    "key": "axAudioButton",
+    "label": "Записать аудио",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     348,
+     821,
+     22,
+     22
+    ],
+    "key": "Button:Записать аудио",
+    "label": "Записать аудио",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     62,
+     402,
+     812
+    ],
+    "key": "Toolbar",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

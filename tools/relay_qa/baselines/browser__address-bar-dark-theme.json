@@ -1,12 +1,12 @@
 {
  "bar-dark-switched.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:39",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215757-ip2-browser"
   },
-  "png": "304dd183a5e300f2ac091abafc2bba6c227472a387a7bf61181259093aabef86",
+  "png": "252fd5bf8fe698fc377e78b03d40de33e597de100e80e9011537c6cf83d25712",
   "tree": [
    {
     "frame": [
@@ -76,14 +76,69 @@
    },
    {
     "frame": [
-     16,
+     12,
      133,
-     370,
-     16
+     378,
+     56
     ],
-    "key": "relay-typing-hint-text",
-    "label": "",
-    "type": "StaticText"
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/redirect.html, Redirect test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     189,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/stay.html, Stay test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     245,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-2",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     301,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-3",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     357,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-4",
+    "label": "127.0.0.1/roveband.html, Roveband · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     413,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-5",
+    "label": "maps.apple.com/place, Минск, Минск, Беларусь - Карта и маршруты - Карты Apple · сегодня",
+    "type": "Link"
    },
    {
     "frame": [
@@ -232,12 +287,12 @@
  },
  "bar-dark.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:39",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215757-ip2-browser"
   },
-  "png": "304dd183a5e300f2ac091abafc2bba6c227472a387a7bf61181259093aabef86",
+  "png": "252fd5bf8fe698fc377e78b03d40de33e597de100e80e9011537c6cf83d25712",
   "tree": [
    {
     "frame": [
@@ -307,14 +362,69 @@
    },
    {
     "frame": [
-     16,
+     12,
      133,
-     370,
-     16
+     378,
+     56
     ],
-    "key": "relay-typing-hint-text",
-    "label": "",
-    "type": "StaticText"
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/redirect.html, Redirect test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     189,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/stay.html, Stay test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     245,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-2",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     301,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-3",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     357,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-4",
+    "label": "127.0.0.1/roveband.html, Roveband · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     413,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-5",
+    "label": "maps.apple.com/place, Минск, Минск, Беларусь - Карта и маршруты - Карты Apple · сегодня",
+    "type": "Link"
    },
    {
     "frame": [
@@ -463,12 +573,12 @@
  },
  "bar-light.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:39",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215757-ip2-browser"
   },
-  "png": "a505dc5a4473377eb863fcf3f315f5b5fece27b0f9accb0b78e15c19ea4ba286",
+  "png": "7d9960e647d3b17b8adb1b70984bf760f0e993c87e59f03a081d8af2097fb080",
   "tree": [
    {
     "frame": [
@@ -538,14 +648,69 @@
    },
    {
     "frame": [
-     16,
+     12,
      133,
-     370,
-     16
+     378,
+     56
     ],
-    "key": "relay-typing-hint-text",
-    "label": "",
-    "type": "StaticText"
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/redirect.html, Redirect test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     189,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/stay.html, Stay test · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     245,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-2",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     301,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-3",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     357,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-4",
+    "label": "127.0.0.1/roveband.html, Roveband · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     413,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-5",
+    "label": "maps.apple.com/place, Минск, Минск, Беларусь - Карта и маршруты - Карты Apple · сегодня",
+    "type": "Link"
    },
    {
     "frame": [

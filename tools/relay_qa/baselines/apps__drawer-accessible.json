@@ -925,24 +925,13 @@
  },
  "drawer-accessible.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215003-ip2-browser-tabbar-button-glass-browser-"
   },
-  "png": "eb5c41fde46a462442c494331a27ae6c2b88538289c11756f03bf85b0b04dc70",
+  "png": "d0b299c4af270fb200d8fd85f21215a3b002afb9500cec5a09a6009e56db2fa8",
   "tree": [
-   {
-    "frame": [
-     179,
-     63,
-     57,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
    {
     "frame": [
      68,
@@ -961,8 +950,8 @@
      64,
      64
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -1038,7 +1027,7 @@
      95,
      92
     ],
-    "key": "relay-apps-drawer-app:drawer-cart-3-6",
+    "key": "relay-apps-drawer-app:drawer-cart-3-12",
     "label": "Drawer Cart",
     "type": "Button"
    },
@@ -1049,7 +1038,7 @@
      95,
      92
     ],
-    "key": "relay-apps-drawer-app:drawer-reading-list-8-6",
+    "key": "relay-apps-drawer-app:drawer-reading-list-8-12",
     "label": "Reading 8",
     "type": "Button"
    },
@@ -1060,7 +1049,7 @@
      95,
      92
     ],
-    "key": "relay-apps-drawer-app:drawer-mac-status-7-6",
+    "key": "relay-apps-drawer-app:drawer-mac-status-7-12",
     "label": "Mac Status 7",
     "type": "Button"
    },
@@ -1071,7 +1060,7 @@
      95,
      92
     ],
-    "key": "relay-apps-drawer-app:drawer-tap-counter-6-6",
+    "key": "relay-apps-drawer-app:drawer-tap-counter-6-12",
     "label": "Tap Counter 6",
     "type": "Button"
    },
@@ -1082,7 +1071,7 @@
      95,
      92
     ],
-    "key": "relay-apps-drawer-app:drawer-reading-list-3-6",
+    "key": "relay-apps-drawer-app:drawer-reading-list-3-12",
     "label": "Reading 3",
     "type": "Button"
    },
@@ -1093,7 +1082,7 @@
      95,
      92
     ],
-    "key": "relay-apps-drawer-app:drawer-mac-status-2-6",
+    "key": "relay-apps-drawer-app:drawer-mac-status-2-12",
     "label": "Mac Status 2",
     "type": "Button"
    },
@@ -1104,7 +1093,7 @@
      95,
      92
     ],
-    "key": "relay-apps-drawer-app:drawer-tap-counter-1-6",
+    "key": "relay-apps-drawer-app:drawer-tap-counter-1-12",
     "label": "Tap Counter 1",
     "type": "Button"
    },
@@ -1112,45 +1101,45 @@
     "frame": [
      20,
      653,
-     171,
+     362,
      171
     ],
-    "key": "relay-apps-drawer-widget:hw-live-3/clock",
-    "label": "Clock, виджет HW Live",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     211,
-     653,
-     171,
-     171
-    ],
-    "key": "relay-apps-drawer-widget:drawer-shortcut-free-10-6/today",
-    "label": "Today, виджет Quiet Notes 10",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     0,
-     832,
-     402,
-     34
-    ],
-    "key": "relay-apps-drawer-section-2",
+    "key": "relay-apps-drawer-widget:drawer-cart-3-12/dns-cart",
     "label": "",
-    "type": "Heading"
+    "type": "Group"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
  "drawer-accessible.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-205005-integ2-apps-drawer-accessible"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-225812-ip1-apps"
   },
-  "png": "e2130e64895df71cde630d026d8cf52e24127287b675140d3bcfb5869180c740",
+  "png": "b713be2bdf7797bc779b56b4b7cc69054ae45751d56ad9ae5b18957c8154576e",
   "tree": [
    {
     "frame": [
@@ -1181,8 +1170,8 @@
      64,
      64
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -1258,36 +1247,14 @@
      95,
      92
     ],
-    "key": "relay-apps-drawer-app:qa-composer-app-14",
-    "label": "QA Notes",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     200,
-     457,
-     95,
-     92
-    ],
-    "key": "relay-apps-drawer-app:qa-order-tracker-13",
-    "label": "Order Tracker",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     295,
-     457,
-     95,
-     92
-    ],
     "key": "relay-apps-drawer-app:drawer-cart-3-10",
     "label": "Drawer Cart",
     "type": "Button"
    },
    {
     "frame": [
-     10,
-     549,
+     200,
+     457,
      95,
      92
     ],
@@ -1297,8 +1264,8 @@
    },
    {
     "frame": [
-     105,
-     549,
+     295,
+     457,
      95,
      92
     ],
@@ -1308,7 +1275,7 @@
    },
    {
     "frame": [
-     200,
+     10,
      549,
      95,
      92
@@ -1319,13 +1286,35 @@
    },
    {
     "frame": [
-     295,
+     105,
      549,
      95,
      92
     ],
     "key": "relay-apps-drawer-app:drawer-reading-list-3-10",
     "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     200,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-mac-status-2-10",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-tap-counter-1-10",
+    "label": "Tap Counter 1",
     "type": "Button"
    },
    {
@@ -1346,9 +1335,9 @@
      171,
      171
     ],
-    "key": "relay-apps-drawer-widget:drawer-shortcut-free-10-10/today",
-    "label": "Today, виджет Quiet Notes 10",
-    "type": "Button"
+    "key": "relay-apps-drawer-widget:qa-stamps-3/near",
+    "label": "",
+    "type": "Group"
    },
    {
     "frame": [
@@ -1360,6 +1349,28 @@
     "key": "relay-apps-drawer-section-2",
     "label": "",
     "type": "Heading"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  }

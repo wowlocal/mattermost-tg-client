@@ -1,0 +1,629 @@
+{
+ "hub-external.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-005109-ipad-widgets-home-widget-link-widgets-hub"
+  },
+  "png": "d1d93bd045c6d67ad9e43ce13dc5cbdde089ec7248d2748add06fe0cfc0f0507",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "SafariWindow?View=Regular&BarsKeptMinimized=false&UUID=BAB742CC-A4A1-4366-A590-E1803E805593&UsingLoweredBar=false&IsSecure=true&IsTabBarAvailable=true",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     32,
+     834,
+     100
+    ],
+    "key": "Toolbar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     10,
+     32,
+     44,
+     44
+    ],
+    "key": "SidebarButton",
+    "label": "Показать боковое меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     30,
+     44,
+     48
+    ],
+    "key": "sidebar.leading",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     66,
+     32,
+     44,
+     44
+    ],
+    "key": "BackButton",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     66,
+     30,
+     44,
+     47
+    ],
+    "key": "chevron.backward",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     237,
+     32,
+     360,
+     44
+    ],
+    "key": "SearchFieldItemView?isActive=true&UUID=6021522E-56E3-46CB-8627-1A94A4C77264&isPinned=false&isDistractionControlOverlayUp=false",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     237,
+     32,
+     360,
+     44
+    ],
+    "key": "TabBarItemTitleContainer",
+    "label": "Адрес",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     237,
+     32,
+     44,
+     44
+    ],
+    "key": "MoreMenuButton",
+    "label": "Меню страницы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     558,
+     32,
+     30,
+     44
+    ],
+    "key": "ReloadButton",
+    "label": "Перезагрузить страницу",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     692,
+     32,
+     44,
+     44
+    ],
+    "key": "ShareButton",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     692,
+     25,
+     44,
+     54
+    ],
+    "key": "square.and.arrow.up",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     736,
+     32,
+     44,
+     44
+    ],
+    "key": "NewTabButton",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     736,
+     31,
+     44,
+     46
+    ],
+    "key": "plus",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     780,
+     32,
+     44,
+     44
+    ],
+    "key": "TabOverviewButton",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     780,
+     28,
+     44,
+     51
+    ],
+    "key": "square.on.square",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     0,
+     86,
+     834,
+     36
+    ],
+    "key": "TabBar?isSeparate=true",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     88,
+     404,
+     32
+    ],
+    "key": "TabBarTab?isActive=false&UUID=DD29FECA-E912-477C-860E-3319982D251A&isPinned=false&isDistractionControlOverlayUp=false",
+    "label": "",
+    "type": "RadioButton"
+   },
+   {
+    "frame": [
+     12,
+     88,
+     404,
+     32
+    ],
+    "key": "TabBarItemTitleContainer",
+    "label": "Адрес",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     450,
+     88,
+     372,
+     32
+    ],
+    "key": "TabBarTab?isActive=true&UUID=6021522E-56E3-46CB-8627-1A94A4C77264&isPinned=false&isDistractionControlOverlayUp=false",
+    "label": "",
+    "type": "RadioButton"
+   },
+   {
+    "frame": [
+     418,
+     88,
+     404,
+     32
+    ],
+    "key": "TabBarItemTitleContainer",
+    "label": "Адрес",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     418,
+     88,
+     32,
+     32
+    ],
+    "key": "CloseTabBarItemButton",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "TabDocument?IsLoadedUsingDesktopUserAgent=true&InReaderMode=false&UUID=6021522E-56E3-46CB-8627-1A94A4C77264&IsPrivate=false&IsPageLoaded=true&WebViewProcessID=43743",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "WebView",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Toolbar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Toolbar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Toolbar",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "hub-external.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-232058-ip1-widgets-home-widget-link-widgets-hub"
+  },
+  "png": "925d9f086c182f8d91b24b161017118d398208d5615425cf3ace5f7d4cdc59db",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "SBSwitcherWindow:Main",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "AppSwitcherContentView",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "card:com.apple.mobilesafari:sceneID:com.apple.mobilesafari-3AD60D2A-810C-4535-8540-5D684BFCDFEF",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     33,
+     41,
+     13
+    ],
+    "key": "breadcrumb",
+    "label": "Назад к приложению «Relay»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     314,
+     26,
+     18,
+     13
+    ],
+    "key": "3 из 3 полосы Wi-Fi",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     311,
+     24,
+     23,
+     18
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     57,
+     543,
+     140,
+     48
+    ],
+    "key": "Button:Настройки",
+    "label": "Настройки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     205,
+     543,
+     140,
+     48
+    ],
+    "key": "Button:Продолжить",
+    "label": "Продолжить",
+    "type": "Button"
+   }
+  ]
+ },
+ "hub-in-app.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-005109-ipad-widgets-home-widget-link-widgets-hub"
+  },
+  "png": "33aacd7355582598040a9e0cefcec2a4ebb02f566235b7ab582aecb337bd93a8",
+  "tree": [
+   {
+    "frame": [
+     20,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     64,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     108,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-forward",
+    "label": "Вперёд",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     770,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-open-in",
+    "label": "Открыть в браузере",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     726,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     682,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     638,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-share",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     222,
+     30,
+     390,
+     76
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1008,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1014,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "hub-in-app.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-232058-ip1-widgets-home-widget-link-widgets-hub"
+  },
+  "png": "c715713b35f3cc4e44f705d883fb6951dc0f6883fb56c3d1d2ea338bfa2965f8",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

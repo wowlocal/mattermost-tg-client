@@ -496,12 +496,12 @@
  },
  "apps-pill-menu.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-002641-ip2-chat"
   },
-  "png": "64baa5329381c583567436409fcfb5761a5c887e2d1153e882f7d9f20c2cb241",
+  "png": "4f4c2259a277565c1e5e1113081e92ab7960a42740d6145b8bc4e7b1b4657590",
   "tree": [
    {
     "frame": [
@@ -518,18 +518,7 @@
     "frame": [
      26,
      138,
-     250,
-     137
-    ],
-    "key": "Button:Clock · HW Live",
-    "label": "Clock · HW Live",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     26,
-     275,
-     250,
+     253,
      137
     ],
     "key": "Button:Drawer Cart · Drawer Cart",
@@ -539,30 +528,19 @@
    {
     "frame": [
      26,
+     275,
+     253,
+     137
+    ],
+    "key": "Button:Карточка QA · Карточка QA",
+    "label": "Карточка QA · Карточка QA",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
      432,
-     250,
-     59
-    ],
-    "key": "Button:Order Tracker",
-    "label": "Order Tracker",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     26,
-     491,
-     250,
-     59
-    ],
-    "key": "Button:QA Notes",
-    "label": "QA Notes",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     26,
-     550,
-     250,
+     253,
      59
     ],
     "key": "Button:Drawer Cart",
@@ -572,8 +550,41 @@
    {
     "frame": [
      26,
+     491,
+     253,
+     59
+    ],
+    "key": "Button:Карточка QA",
+    "label": "Карточка QA",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     550,
+     253,
+     59
+    ],
+    "key": "Button:Order Tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
      609,
-     250,
+     253,
+     59
+    ],
+    "key": "Button:QA Notes",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     668,
+     253,
      59
     ],
     "key": "Button:Quiet Notes 10",
@@ -583,19 +594,8 @@
    {
     "frame": [
      26,
-     668,
-     250,
-     59
-    ],
-    "key": "Button:Reading 8",
-    "label": "Reading 8",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     26,
      747,
-     250,
+     253,
      42
     ],
     "key": "Button:Все приложения",
@@ -606,12 +606,12 @@
  },
  "apps-pill-menu.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:37:38",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-201319-ipad-chat"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-002208-ipad-chat"
   },
-  "png": "1afa16a05a63443109434b3e6eebd2842728232612cbc3810801c229d5ffff0a",
+  "png": "dbce24a6c047e73cf5e3e3f925bd1e35070205fac271e6a114be13a0a68eac64",
   "tree": [
    {
     "frame": [
@@ -642,25 +642,14 @@
      250,
      137
     ],
-    "key": "Button:Карточка QA · Карточка QA",
-    "label": "Карточка QA · Карточка QA",
+    "key": "Button:Drawer Cart · Drawer Cart",
+    "label": "Drawer Cart · Drawer Cart",
     "type": "Button"
    },
    {
     "frame": [
      328,
      768,
-     250,
-     59
-    ],
-    "key": "Button:Печати",
-    "label": "Печати",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     328,
-     827,
      250,
      59
     ],
@@ -671,7 +660,7 @@
    {
     "frame": [
      328,
-     886,
+     827,
      250,
      59
     ],
@@ -682,7 +671,7 @@
    {
     "frame": [
      328,
-     945,
+     886,
      250,
      59
     ],
@@ -693,12 +682,23 @@
    {
     "frame": [
      328,
-     1004,
+     945,
      250,
      59
     ],
     "key": "Button:Quiet Notes 10",
     "label": "Quiet Notes 10",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1004,
+     250,
+     59
+    ],
+    "key": "Button:Reading 8",
+    "label": "Reading 8",
     "type": "Button"
    },
    {

@@ -485,12 +485,12 @@
  },
  "bar-buttons.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T19:32:23",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-185030-ipad-browser"
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-221002-ipad-browser"
   },
-  "png": "7875a0b430553da475561fd803b8d15c4588b336a2f6c16e3026663746cb7d6b",
+  "png": "c1dee2b6d2a0fa70c0dab938588e6b1c5c65800cf808892ca679ab6aa671eea1",
   "tree": [
    {
     "frame": [
@@ -579,28 +579,6 @@
     "key": "relay-browser-address",
     "label": "Адрес",
     "type": "Button"
-   },
-   {
-    "frame": [
-     718,
-     1008,
-     112,
-     122
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     802,
-     1014,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },

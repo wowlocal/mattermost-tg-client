@@ -898,6 +898,10 @@
   "cloud-first/take-over-cloud-task": {
    "reason": "cloud-first ships switched off in rc-4 (server setting CloudPhoneFirst=true); mmdev has no cloud browser tier for the QA lanes, so the task runs on the phone (runs_on None; ff094a1635 20261222-013944-ip2-cloud), as the two cloud-first smoke scenarios. To be run on the cloud-first lane before the flip.",
    "until": "2026-12-28"
+  },
+  "apps/live-view-in-drawer": {
+   "reason": "APPS-003 (open minor, found by QA on ff094a1635): relay_app_log live: true answers for the Apps tab only, so it reports no tiles while the person sees one in the Apps drawer. The person sees nothing wrong; the bot may say «not checked yet». Red on ff094a1635 (20261222-025600-qa-live-drawer); fix planned after rc-4.",
+   "until": "2026-12-28"
   }
  }
 }

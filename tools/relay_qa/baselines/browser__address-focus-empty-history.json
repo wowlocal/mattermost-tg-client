@@ -1398,12 +1398,12 @@
  },
  "start-page-no-history.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:39",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215757-ip2-browser"
   },
-  "png": "09d95c4e89ac49a7d4e660c191aaef3eb269dcadb9699aaf696b85b084b4fe3a",
+  "png": "5c763dba6df2342a0d12f15aa1dabda75a0545286e76d0365d781247c6fbfa39",
   "tree": [
    {
     "frame": [
@@ -1546,6 +1546,39 @@
     ],
     "key": "relay-start-app-qa-order-tracker-9",
     "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     404,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-12",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     404,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-12",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     404,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-12",
+    "label": "Reading 3",
     "type": "Button"
    },
    {

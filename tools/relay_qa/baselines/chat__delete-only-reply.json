@@ -595,18 +595,18 @@
  },
  "one-reply.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T21:32:59",
-   "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-201357-rc2fix-142b"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-002641-ip2-chat"
   },
-  "png": "82916c532caec2829df187acb1e5454bcf63880627c1adaa1adea3318de0c994",
+  "png": "99338d06ed86bfb67d933c7e535319ef381d8315ddc840ac37ac31cc85825078",
   "tree": [
    {
     "frame": [
-     226,
+     221,
      665,
-     167,
+     172,
      42
     ],
     "key": "Button:1  ответ",
@@ -694,12 +694,12 @@
  },
  "one-reply.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:37:38",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-201319-ipad-chat"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-002208-ipad-chat"
   },
-  "png": "da97f64fa1399e487749d5dafd28e6c2c158f164bfa5199f9a51baec1b5624d5",
+  "png": "5dbabf96b845ae67424caf4c5b231ff98a07f3aadc209504f1d0247820c409dc",
   "tree": [
    {
     "frame": [
@@ -747,9 +747,9 @@
    },
    {
     "frame": [
-     649,
+     648,
      994,
-     170,
+     171,
      42
     ],
     "key": "Button:1  ответ",
@@ -832,6 +832,28 @@
     "key": "Button:Голосовое сообщение",
     "label": "Голосовое сообщение",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     104,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     110,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -1651,12 +1673,12 @@
  },
  "reply-deleted-reopened.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:37:38",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-201319-ipad-chat"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-002208-ipad-chat"
   },
-  "png": "8258191238ca94f3eaa0baffb7bb941ea7c3221b2250fbf99fc92a40d8d3fbdf",
+  "png": "0a214d91141457d3e3729dcc0b8c1c991814b785947a4a36261f27fa2dc7df13",
   "tree": [
    {
     "frame": [
@@ -1822,6 +1844,28 @@
     "key": "Button:Голосовое сообщение",
     "label": "Голосовое сообщение",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     104,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     110,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -2564,12 +2608,12 @@
  },
  "reply-deleted.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:37:38",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-201319-ipad-chat"
+   "at": "2026-12-22T03:30:17",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-002208-ipad-chat"
   },
-  "png": "5413848e333c91870e7364fee88abd8a7fbd2f65b14f3149a92bcbb8e8f0ad62",
+  "png": "b2c4657dc3b1a705a8f7b4ef51d915890d54858274cc398ce5ec215293c836ca",
   "tree": [
    {
     "frame": [
@@ -2691,6 +2735,28 @@
     "key": "Button:Голосовое сообщение",
     "label": "Голосовое сообщение",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     104,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     110,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
