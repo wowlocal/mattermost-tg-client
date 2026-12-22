@@ -47,6 +47,9 @@ type cloudCommand struct {
 	// Fallback: published to the phone because a cloud-first move failed (docs/relay-cloud-first.md, review #1): a
 	// missed ack never commits it away again, and a later reconcile publishes it as it is.
 	Fallback bool `json:"fallback,omitempty"`
+	// Only the first open of a new task can yield an unexecuted claim after the permission prompt.
+	ConsentStart  bool   `json:"consent_start,omitempty"`
+	ConsentDevice string `json:"consent_device,omitempty"`
 
 	// Not stored: what createCommand's cloud hooks pass between them.
 	awayCommit bool
@@ -406,8 +409,12 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 				rec.cloudRefuse = "needs_person"
 				return
 			}
-			// The phone asks the person first (the consent alert); after that command it returns the page to the cloud.
+			// Older devices open locally then move. New ones can yield an unopened URL after consent.
 			event["cloud_first"] = true
+			if opens && rec.Action == "open" && taskSite == "" {
+				rec.ConsentStart = true
+				event["features"] = append(append([]string(nil), pluginFeatures...), featureConsentStart)
+			}
 		} else {
 			event["cloud_fallback"] = why
 		}
@@ -653,6 +660,9 @@ func (p *Plugin) startCommit(rec *commandRecord) bool {
 	old, cur, changed, err := p.updateRoute(rec.User, rec.Site, func(rt *cloudRoute) bool {
 		if rt.State != routePhone || rt.handOverPending() {
 			return false // held, or about to be a phone's for a hand-over
+		}
+		if rec.ConsentDevice != "" && !p.consentStartStillHeld(rec, rt) {
+			return false
 		}
 		prev := rt.Device
 		rt.setState(routeCommitted, "", now)
@@ -907,6 +917,9 @@ func (p *Plugin) reconcileStep(rec *commandRecord, rt *cloudRoute, f failedAt) (
 	case routePhone:
 		failed := f.code != "" && f.epoch == rt.Epoch
 		switch {
+		case rec.ConsentDevice != "" && (rec.State == stateHeld || (rec.State == stateSent && rec.Target != "")):
+			// The phone has already handled this id. Never republish it or navigate a one-time URL twice.
+			return nil, p.failConsentStart(rec)
 		case (rec.State == stateHeld || (rec.State == stateSent && rec.Target != "")) && (!failed || f.code == "cloud_restarted") && p.restartsInCloud(rec, rt, f):
 			// A cloud-first route came back to the phone without the task's page (idle_end, a restart, a give-back
 			// of the state only): the task starts in the cloud again instead of reaching a phone with no page.

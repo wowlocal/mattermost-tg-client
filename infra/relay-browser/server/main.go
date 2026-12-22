@@ -311,6 +311,8 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 			p.handleGetV2(w, r, actor, id)
 		case verb == "ack" && r.Method == http.MethodPost:
 			p.handleAckV2(w, r, actor, id)
+		case verb == "cloud-start" && r.Method == http.MethodPost:
+			p.handleConsentStart(w, actor, id, r.URL.Query().Get("device_id"))
 		case verb == "result" && r.Method == http.MethodPost:
 			p.handleResult(w, r, actor, id, r.URL.Query().Get("device_id"), false)
 		case verb == "cancel" && r.Method == http.MethodPost:
