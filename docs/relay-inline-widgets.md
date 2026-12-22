@@ -645,7 +645,9 @@ race the widget for the touch and won when the first move was longer than their 
 bubble's swipe to reply (an empty «Ответы» thread), the back swipe (out of the chat) and the list's scroll (nothing moved).
 Now every pan above the card waits for `RelayCardDragRecognizer`, which asks the widget at the touch's down
 (`MessageWidgetView.claimsHorizontalDrag(at:)`) and fails at once where the part under the finger claims nothing, and as
-soon as the finger goes up or down. So swipe to reply works from the rest of the card and bubble as always, and a vertical
+soon as the finger goes up or down. While they wait, those pans
+already read as begun, so the widget is told that they only wait (`MessageWidgetView.holdsChatPans`): else it gives its touch
+up, as it does when the chat really scrolls. So swipe to reply works from the rest of the card and bubble as always, and a vertical
 drag is always the chat's scroll.
 
 ### On top, and back again (rc-4.1; HUB-029, HUB-030)

@@ -61,6 +61,9 @@ SURFACES = [
     ("compact tile", None, "Ways chip", ["Chip link"]),
 ]
 OWNER = [("DHH card", "expand"), ("DHH full screen", "fullscreen")]
+OWNER_NAMES = {"expand": "DHH card", "fullscreen": "DHH full"}   # short: the Apps tab cuts an icon's name
+
+MISREAD = {"Профиль в": ("Профиль в", "Проиль в")}   # the text recognizer drops the «ф» now and then
 
 
 class Lost(Exception):
@@ -77,21 +80,27 @@ def android(q):
 
 
 def open_apps(q, place):
+    """The drawer, or the full tab (phones: the round button held › All Apps). A busy simulator may not be ready for the
+    first tap after a launch: the button is pressed again when nothing came."""
     q.launch(settle=5.0)
-    if place == "tab" and not ipad(q):
-        q.step("Hold the round Apps button: its menu")
-        if android(q):
-            q.long_press(("Приложения", "Apps"), type="Button")
+    menu = place == "tab" and not ipad(q)
+    button = {"label": ("Приложения", "Apps"), "type": "Button"} if android(q) else {"id": "relay-tabbar-accessory"}
+    for _ in range(3):
+        if menu:
+            q.step("Hold the round Apps button: its menu")
+            q.long_press(**button)
+            if q.wait_for(("Все приложения", "All Apps"), timeout=5, ocr="only"):
+                q.tap_text(("Все приложения", "All Apps"))
+                time.sleep(2.5)
+                return
         else:
-            q.long_press(id="relay-tabbar-accessory")
-        q.tap_text(("Все приложения", "All Apps"), timeout=6)
-        time.sleep(2.5)
-        return
-    if android(q):
-        q.tap(("Приложения", "Apps"), type="Button", below=q.screen()[0].h * 0.8, timeout=10)
-    else:
-        q.tap(id="relay-tabbar-accessory")
-    time.sleep(2.5)
+            if android(q):
+                button["below"] = q.screen()[0].h * 0.8
+            q.tap(timeout=10, **button)
+            time.sleep(2.5)
+            if [e for e in q.find(("Приложения", "Apps"), exact=True, ocr="only")]:
+                return
+    raise Lost("Apps did not open")
 
 
 def clear(q, text, exact=False):
@@ -104,7 +113,7 @@ def clear(q, text, exact=False):
 def link_of(q, marker, label):
     """The surface's own link: the nearest one under its marker (the same links are on the tile behind a card)."""
     m = clear(q, marker)
-    links = [e for e in q.find(label, ocr="only") if 90 < e.cy < q.screen_h - 60 and (not m or e.cy > m.cy)]
+    links = [e for e in q.find(MISREAD.get(label, label), ocr="only") if 90 < e.cy < q.screen_h - 60 and (not m or e.cy > m.cy)]
     return min(links, key=lambda e: (e.cy - m.cy) + abs(e.cx - m.cx) if m else e.cy) if links else None
 
 
@@ -172,7 +181,7 @@ def owner_files(mode):
     manifest = json.loads(files["relay.json"])
     manifest["open_mode"] = mode
     for w in manifest["widgets"]:
-        w["name"] = "DHH " + mode
+        w["name"] = OWNER_NAMES[mode]
     files["relay.json"] = json.dumps(manifest, ensure_ascii=False)
     return files
 
@@ -193,8 +202,8 @@ def run_matrix(q, owner):
             q.fail("the owner's app is not on this machine: %s" % OWNER_APP)
         surfaces = []
         for surface, mode in OWNER:
-            q.seed("app_push", slug="qa-dhh-" + mode, name="DHH " + mode, files=owner_files(mode))
-            surfaces.append((surface, "icon:DHH " + mode, "До 5 постов", ["Профиль в"]))
+            q.seed("app_push", slug="qa-owner-" + mode, name=OWNER_NAMES[mode], files=owner_files(mode))
+            surfaces.append((surface, "icon:" + OWNER_NAMES[mode], "До 5 постов", ["Профиль в"]))
     else:
         # widgets/tile-link-tap's app asks for links by itself: before rc-4.1 its questions covered this scenario.
         q.seed("app_push", slug="qa-tile-links", name="Tile Links", files={"index.html": "<!doctype html>", "relay.json": "{}"})
