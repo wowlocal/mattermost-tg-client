@@ -10,7 +10,13 @@ MESON_OPTIONS="--buildtype=release --default-library=static -Denable_tools=false
 CROSSFILE=""
 
 if [ "$ARCH" = "arm64" ]; then
-    CROSSFILE="../package/crossfiles/arm64-iPhoneOS.meson"
+    # Use the selected Xcode for device builds as well as simulator builds.
+    # Keep the vendored cross file intact and rewrite only the generated copy.
+    CROSS_DIR="$BUILD_DIR/dav1d/package/crossfiles"
+    custom_xcode_path="$(xcode-select -p | sed 's/[\&|]/\\&/g')"
+    sed "s|/Applications/Xcode.app/Contents/Developer/|$custom_xcode_path/|g" \
+        "$CROSS_DIR/arm64-iPhoneOS.meson" > "$CROSS_DIR/arm64-iPhoneOS-custom.meson"
+    CROSSFILE="../package/crossfiles/arm64-iPhoneOS-custom.meson"
 elif [ "$ARCH" = "sim_arm64" ]; then
     rm -f "arm64-iPhoneSimulator-custom.meson"
     TARGET_CROSSFILE="$BUILD_DIR/dav1d/package/crossfiles/arm64-iPhoneSimulator-custom.meson"
