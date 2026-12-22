@@ -11,6 +11,17 @@ def hold(q, on=True):
     q.setup("agent-control", do="hold", on="1" if on else "0")
 
 
+def scroll_clear_of_tab_bar(q, label, **kw):
+    """Scrolls the settings list until the row stands above the floating tab bar (a row under it is in the tree, and a
+    tap there lands on the bar)."""
+    q.screen()
+    for _ in range(8):
+        rows = q.find(label, **kw)
+        if rows and rows[0].cy < q.screen_h - 160:
+            return
+        q.swipe("up", distance=0.25)
+
+
 def open_model_page(q):
     """Settings › Ход работы агентов › Агент: the dev bot is the agent, then «Модель агента»."""
     q.launch(settle=5.0)
@@ -20,26 +31,22 @@ def open_model_page(q):
         q.back()
     q.tap_text(q.L("Settings", "Настройки"), below=700)
     time.sleep(1.2)
-    for _ in range(6):
-        if q.find(q.L("Agent Progress", "Ход работы агентов")):
-            break
-        q.swipe("up", distance=0.35)
+    scroll_clear_of_tab_bar(q, q.L("Agent Progress", "Ход работы агентов"))
     q.tap(q.L("Agent Progress", "Ход работы агентов"))
     time.sleep(1.0)
-    for _ in range(6):
-        if q.find(q.L("Agent", "Агент"), exact=True):
-            break
-        q.swipe("up", distance=0.35)
+    scroll_clear_of_tab_bar(q, q.L("Agent", "Агент"), exact=True)
     q.tap(q.L("Agent", "Агент"), exact=True)
     time.sleep(1.2)
     q.tap(BOT)                       # this bot is the agent («Агент» page's checkmark row)
     time.sleep(1.0)
     q.tap(q.L("Agent Model", "Модель агента"))
     q.see(q.L("CHATGPT OR CODEX SUBSCRIPTION", "CHATGPT OR CODEX SUBSCRIPTION"), timeout=30)
-    # The agent's own providers come right after the current one.
-    for _ in range(8):
-        if q.find(MODEL) and q.find(MODEL)[0].cy < (q.screen_h if hasattr(q, "screen_h") else 800) - 120:
+    # The agent's own providers come right after the current one: bring the first model and the heading over it on screen
+    # (short swipes: the list flies past them on a longer one).
+    for _ in range(14):
+        rows = q.find(MODEL)
+        if rows and 240 < rows[0].cy < q.screen_h - 160:
             break
-        q.swipe("up", distance=0.4)
+        q.swipe("down" if rows and rows[0].cy <= 240 else "up", distance=0.18)
     q.see(PROVIDER.upper(), timeout=5)
     time.sleep(0.8)

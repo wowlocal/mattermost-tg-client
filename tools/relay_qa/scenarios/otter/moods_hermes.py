@@ -18,8 +18,10 @@ META = {"id": "otter/moods-hermes", "title": "The real agent's turn drives the o
         "spec": "docs/relay-otter.md", "flows": ["OTTER-F10", "OTTER-F11"], "tags": ["otter", "regression"], "bugs": ["OTTE-013"],
         "surfaces": [OTTER], "run_on": {"person": ["carol", "bob", "dave"]}}
 
-ASK = ("Открой http://127.0.0.1:8895/dns.html в браузере и скажи одним предложением, сколько там товаров. "
-       "Ничего не нажимай.")
+# Several pages: the way back to the chat list takes ~11 s after the consent, and the answer (one post, «speaking» for
+# 2.5 s) must come after it (measured on rc-4: with one page the otter spoke while the person was still going back).
+ASK = ("Открой в браузере по очереди http://127.0.0.1:8895/dns.html, затем http://127.0.0.1:8895/long.html, затем снова "
+       "http://127.0.0.1:8895/dns.html, и в двух предложениях опиши обе страницы. Ничего не нажимай.")
 CONSENT = ("Allow Browser", "Разрешить доступ")
 
 
@@ -41,12 +43,20 @@ def run(q):
     q.tap_xy(c.cx, c.cy, "the DM's composer")
     q.paste(ASK)
     q.key("return")
+    # The agent asks for the browser within seconds: answered here, in its chat, if the question is up already (it covers
+    # the way back); else on the chat list below.
+    allowed = False
+    ask_by = time.time() + 20
+    while time.time() < ask_by and not allowed:
+        if q.find(CONSENT, ocr="only"):
+            q.tap_text(q.L("Allow", "Разрешить"), exact=True)
+            allowed = True
     # rc-4: no otter inside the agent's chat; back to the chat list, where it shows the turn.
     to_root(q, "chats")
     seq = []
-    allowed = False
     deadline = time.time() + 240
     idle_since = None
+    looked = time.time()
     while time.time() < deadline:
         m = mood(q)
         if not seq or seq[-1] != m:
@@ -54,7 +64,8 @@ def run(q):
             q.log("MOOD %s (+%.0f s)" % (m, 240 - (deadline - time.time())))
             if m in ("thinking", "speaking", "done", "needsYou"):
                 q.shot("mood-%s" % m)
-        if not allowed and q.find(CONSENT, ocr="only"):
+        # The question is looked for now and then only: reading the screen takes seconds, and «speaking» lasts 2.5 s.
+        if not allowed and time.time() - looked > 8 and q.find(CONSENT, ocr="only"):
             q.shot("consent")
             q.tap_text(q.L("Allow", "Разрешить"), exact=True)
             allowed = True
@@ -64,7 +75,9 @@ def run(q):
                 break
         else:
             idle_since = None
-        time.sleep(0.5)
+        if time.time() - looked > 8:
+            looked = time.time()
+        time.sleep(0.2)
     q.log("mood sequence: %s" % " → ".join(seq))
     q.shot("end")
     expect(q, "thinking" in seq, "the otter never thought during the agent's turn (%s)" % seq)

@@ -18,6 +18,7 @@ META = {
     "tags": ["hub", "apps", "drawer", "regression"],
     "bugs": ["HUB-027"],
     "surfaces": ["relay-tabbar-accessory"],
+    "run_on": {"size": ["default", "small", "large"]},   # phones: the iPad's Apps button opens the full Apps tab, not the drawer (docs/relay-apps-drawer.md)
 }
 
 

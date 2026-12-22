@@ -20,7 +20,7 @@ META = {
     "spec": "docs/relay-location-widgets.md",
     "flows": ["LOC-F7", "LOC-F9"],
     "tags": ["location", "real-model"],
-    "run_on": {"device": ["rc3-full-carol"]},
+    "run_on": {"device": ["rc3-full-carol", "rc2-carol"]},
 }
 
 POINTS = [

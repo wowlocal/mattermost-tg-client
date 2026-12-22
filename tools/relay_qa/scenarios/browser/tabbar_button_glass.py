@@ -52,11 +52,10 @@ def run(q):
     time.sleep(1.0)
     p = pixels(q)
     a, b = rim_angles(p, apps), rim_angles(p, button)
+    # Measured before any touch: a switch to another tab and back redraws the button with its glass (BROW-082's build
+    # passed after one). Judged at the end, after the person's tap.
     q.log("rim directions: Apps %d/24, browser %d/24" % (a, b))
     q.shot("tab-bar-two-circles")
-    q.check(a >= 6, "the Apps circle's rim is seen (%d/24): the measurement works on this screen" % a)
-    q.check(b >= 6, "the browser button has a glass circle with a rim like the Apps circle (rim in %d/24 directions, "
-                    "Apps %d/24)" % (b, a))
     q.step("Tap the button: the person's browser comes up (start page, their tab, or the overview)")
     q.tap(id=BUTTON)
     deadline = time.time() + 8
@@ -72,3 +71,6 @@ def run(q):
     if q.find(id="relay-browser-minimize"):
         q.tap(id="relay-browser-minimize")
         time.sleep(1.5)
+    q.check(a >= 6, "the Apps circle's rim is seen (%d/24): the measurement works on this screen" % a)
+    q.check(b >= 6, "the browser button has a glass circle with a rim like the Apps circle (rim in %d/24 directions, "
+                    "Apps %d/24)" % (b, a))

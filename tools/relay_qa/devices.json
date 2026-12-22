@@ -341,6 +341,14 @@
       "net_port": 18082,
       "note": "rc-3 full-suite QA lane (iPad), the bui-ipad simulator; its own person qa-rc3-full-ipad (the bot's commands for the iPhone lane never reach it), through the conditioner 127.0.0.1:18082"
     },
+    "rc2-carol": {
+      "udid": "7CCCB3F6-7939-40CE-B22F-734B75ED48F2",
+      "platform": "ios",
+      "model": "iPhone (Relay Speed iPhone)",
+      "size": "large",
+      "person": "carol",
+      "note": "real-bot flows only (rc-4): the rc2 iPhone with carol signed in as a second, active account (the dev bot answers only carol, bob and dave); logged out again after the run (tmp/lane-sign-out-active)"
+    },
     "rc3-full-carol": {
       "udid": "50C89706-9F27-4A37-9142-71231DAF2529",
       "platform": "ios",

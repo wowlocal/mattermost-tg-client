@@ -22,8 +22,10 @@ META = {
 
 
 def menu_items(q):
-    """Telegram's message menu: its Reply row (read on screen: the menu is drawn over the chat)."""
-    return q.find(q.L("Reply", "Ответить"), exact=True, ocr="only")
+    """Telegram's message menu: its Reply row (read on screen: the menu is drawn over the chat). OCR may read the row's
+    icon as a character or two before the word («С Ответить»)."""
+    word = q.L("Reply", "Ответить")
+    return [e for e in q.find(word, ocr="only") if e.label.endswith(word) and len(e.label) <= len(word) + 3]
 
 
 def run(q):

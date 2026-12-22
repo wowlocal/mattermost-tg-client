@@ -54,8 +54,12 @@ def run(q):
         if q.find(card_text + " sent", ocr="only"):
             break
         q.swipe("up", at=(0.5, 0.55), distance=0.5, settle=0.8)
-    caption = q.see(card_text + " sent", ocr="only", timeout=20)
+    q.see(card_text + " sent", ocr="only", timeout=20)
     plain_line = q.see(plain_text, ocr="only", timeout=10)
+    # The caption in the chat, under the plain message: on the iPad the chat list beside it previews the same words.
+    captions = [e for e in q.find(card_text + " sent", ocr="only") if e.cy > plain_line.cy]
+    q.check(bool(captions), "the card's caption is under the plain message")
+    caption = captions[-1]
     q.shot("card-and-plain")
     q.log("plain at y %.0f, card caption at y %.0f" % (plain_line.cy, caption.cy))
     # The control: the plain message above the card carries the mark (between its text and the card).

@@ -26,7 +26,10 @@ def run(q):
     time.sleep(5.0)
     q.check(outcome(q, cid, wait=0) == "pending", "nothing was answered while Relay was away")
     # Back to Relay as the person does, by its icon on the home screen (`launch` would terminate it first).
-    q.tap(id="Relay", settle=3.0)  # the springboard's icon button (identifier "Relay")
+    # The springboard's icon button (identifier "Relay"); a Relay widget on the page has the same identifier.
+    icons = [e for e in q.find(id="Relay") if (e.value or "") not in ("Виджет", "Widget")]
+    q.check(bool(icons), "Relay's icon is on the Home Screen page")
+    q.tap_xy(icons[0].cx, icons[0].cy, "Relay's icon", settle=3.0)
     see_alert(q, timeout=10)
     q.shot("alert-after-return")
     tap_button(q, ALLOW)

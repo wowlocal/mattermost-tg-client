@@ -30,7 +30,11 @@ def run(q):
     q.tap(id="relay-browser-address-clear")
     q.not_see("qa-clear-test", ocr="only", timeout=3)
     q.shot("address-cleared")
-    q.tap(id="relay-browser-start-typing")
+    # An empty place of the list, under its last suggestion: the list's middle is a site once the history has six.
+    area = q.find(id="relay-browser-start-typing")[0]
+    q.check(not [e for e in q.d.elements() if (e.id or "").startswith("relay-typing-") and e.y + e.h > area.y + area.h - 130],
+            "the list's lower part is empty")
+    q.tap_xy(area.x + 120, area.y + area.h - 100, "an empty place of the typing list")
     q.tap(("Cancel", "Отмена", "Close", "Закрыть"), exact=True)
     q.see(id="relay-browser-start-page", timeout=6)
     q.not_see("qa-clear-test", ocr="only", timeout=2)

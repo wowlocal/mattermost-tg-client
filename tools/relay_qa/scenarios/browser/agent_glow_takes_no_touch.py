@@ -1,7 +1,7 @@
 """The agent's page glow (`relay-agent-page-glow`, docs/relay-browser-v2.md 2.3: «on the web view, under the cover; it
-never takes a touch») is a decoration, not a control: a person's tap on the page where it glows leaves the agent's
-page on screen and the agent driving — the glow does not swallow it or close the page, and the bot's next command
-still runs on it. (rc-4 gate coverage: the glow's identifier is on the agent surfaces since the cloud-first scenarios
+never takes a touch») is a decoration, not a control: a person's tap on the page where it glows reaches the page, so
+it does what a tap on the agent's page does (D4 «Touch pauses»): the page stays, the dock reads «Страница у вас» with
+«Продолжить»; giving it back brings the glow back and the bot's next command runs on the same page. (rc-4 gate coverage: the glow's identifier is on the agent surfaces since the cloud-first scenarios
 declared `relay-agent-`; PERF-004 changed when it animates.)"""
 import os
 import sys
@@ -32,9 +32,12 @@ def run(q):
     q.tapped_ids.add("relay-agent-page-glow")
     time.sleep(1.5)
     q.see(id=AGENT_BAR, timeout=6)
-    q.see(id="relay-agent-page-glow", timeout=4)
+    q.see(id="relay-agent-browser-give-back", timeout=6)   # the tap was not swallowed by the glow: D4's pause
     q.shot("after-tap")
+    q.tap(id="relay-agent-browser-give-back")
+    q.not_see(id="relay-agent-browser-give-back", timeout=6)
     q.step("The agent's next command still runs on its page (the bot's turn)")
     out = q.seed("agent_command", action="status", task=TASK, title="QA", timeout_ms=60000)
     expect_outcome(q, out["id"], "ok", wait=30)
+    q.see(id="relay-agent-page-glow", timeout=6)
     reset(q)

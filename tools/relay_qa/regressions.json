@@ -872,11 +872,15 @@
    "until": "2026-12-28"
   },
   "cloud-first/start-in-cloud": {
-   "reason": "cloud-first ships switched off in rc-4 (server setting CloudPhoneFirst=true); mmdev has no cloud browser tier for the QA lanes, so the task runs on the phone (runs_on None; 20261221-173235-ip1-smoke). To be run on the cloud-first lane before the flip.",
+   "reason": "cloud-first ships switched off in rc-4 (server setting CloudPhoneFirst=true); mmdev has no cloud browser tier for the QA lanes, so the task runs on the phone (runs_on None; ff094a1635 20261221-215148-ip1-smoke). To be run on the cloud-first lane before the flip.",
    "until": "2026-12-28"
   },
   "cloud-first/handover-done-returns": {
-   "reason": "cloud-first ships switched off in rc-4 (server setting CloudPhoneFirst=true); mmdev has no cloud browser tier for the QA lanes, so the task runs on the phone (runs_on None; 20261221-173235-ip1-smoke). To be run on the cloud-first lane before the flip.",
+   "reason": "cloud-first ships switched off in rc-4 (server setting CloudPhoneFirst=true); mmdev has no cloud browser tier for the QA lanes, so the task runs on the phone (runs_on None; ff094a1635 20261221-215148-ip1-smoke). To be run on the cloud-first lane before the flip.",
+   "until": "2026-12-28"
+  },
+  "cloud-first/take-over-cloud-task": {
+   "reason": "cloud-first ships switched off in rc-4 (server setting CloudPhoneFirst=true); mmdev has no cloud browser tier for the QA lanes, so the task runs on the phone (runs_on None; ff094a1635 20261222-013944-ip2-cloud), as the two cloud-first smoke scenarios. To be run on the cloud-first lane before the flip.",
    "until": "2026-12-28"
   }
  }
