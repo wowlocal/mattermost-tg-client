@@ -596,6 +596,11 @@ func (p *Plugin) joinRoute(rec *commandRecord) {
 // awayCommit: the plugin commits a site itself when every device of the person is gone (a new task while the phone
 // is away, or a phone killed or offline without a commit); the service takes it over by need.
 func (p *Plugin) awayCommit(rec *commandRecord) {
+	p.tryAwayCommit(rec, nil)
+}
+
+// The fast disconnect path rechecks ownership at each route CAS, including on contention.
+func (p *Plugin) tryAwayCommit(rec *commandRecord, eligible func(*cloudRoute) bool) bool {
 	now := p.clock().UnixMilli()
 	_, lastSeen := p.cloudPresence(rec.User)
 	hideAt := now - 10_000
@@ -607,14 +612,18 @@ func (p *Plugin) awayCommit(rec *commandRecord) {
 	// the bot's last grant from a phone commit, while it may start tasks (trusted only on an EvalAllowedSites site)
 	entry.Eval = p.botGrant(rec.User, rec.Bot, rec.Site, entry.URL)
 	old, cur, changed, err := p.updateRoute(rec.User, rec.Site, func(rt *cloudRoute) bool {
-		if rt.State != routePhone {
+		if rt.State != routePhone || (eligible != nil && !eligible(rt)) {
 			return false
 		}
+		prev := rt.Device
 		rt.setState(routeCommitted, "", now)
 		rt.Away, rt.HideAt, rt.Tier, rt.Reason, rt.Failed = true, hideAt, rec.cloudTier, "away", ""
 		rt.CloudFirst, rt.Origin, rt.Fresh = p.cloudPersonFor(rec.User).cloudFirst(), "away", nil
-		if rt.PhoneDevice == "" {
-			rt.PhoneDevice = rt.Device
+		if rec.State == stateClaimed && routedDevice(rec.Device) {
+			// A lost claim identifies the actual phone, including on the site's very first move.
+			rt.PhoneDevice = rec.Device
+		} else if rt.PhoneDevice == "" {
+			rt.PhoneDevice = prev
 		}
 		// Only the new command's task: tasks a phone route kept from an earlier move (closed, or of a bot no longer
 		// allowed, with their old grants) never ride an away commit.
@@ -622,11 +631,12 @@ func (p *Plugin) awayCommit(rec *commandRecord) {
 		return true
 	})
 	if err != nil || !changed {
-		return
+		return false
 	}
 	p.markTaskOnPhone(rec.User, rec.Bot, rec.Task, false)
 	p.cloudSend(cur.Tier, "/v1/committed", p.committedBody(cur, true))
 	p.afterRouteChange(old, cur, "")
+	return true
 }
 
 // startCommit (cloud-first, docs/relay-cloud-first.md): the plugin commits a site for a task that starts in the cloud.

@@ -106,6 +106,8 @@ func (a *fakeAPI) KVDelete(key string) *model.AppError {
 func (a *fakeAPI) LogWarn(string, ...any) {}
 
 func (a *fakeAPI) LoadPluginConfiguration(dest any) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	*dest.(*configuration) = a.config
 	return nil
 }

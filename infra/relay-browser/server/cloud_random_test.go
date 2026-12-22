@@ -307,7 +307,10 @@ func cloudRandomized(t *testing.T, first bool) {
 	// The end: the service works, every site comes back, every open command finishes.
 	svc.setFail(false)
 	if first {
+		// Forwarding goroutines can still be reading the configuration until cloud.wg drains.
+		api.mu.Lock()
 		api.config.CloudPhoneFirst = true // nothing restarts in the cloud while the sites come back
+		api.mu.Unlock()
 	}
 	p.cloud.wg.Wait()
 	for _, site := range sites {

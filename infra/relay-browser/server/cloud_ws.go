@@ -19,85 +19,104 @@ import (
 const cloudGoneGrace = 2 * time.Second
 
 type cloudWSState struct {
-	mu    sync.Mutex
-	conns map[string]int
-	gone  map[string]time.Time
+	mu        sync.Mutex
+	conns     map[string]map[string]bool // user -> live Mattermost connection IDs
+	gone      map[string]time.Time
+	lastSweep time.Time
 }
 
-// OnWebSocketConnect (Mattermost hook): the person's app opened a WebSocket.
+// A reconnect invalidates the last disconnect, even if the device uses a different connection ID.
 func (p *Plugin) OnWebSocketConnect(webConnID, userID string) {
-	p.cloudWS.mu.Lock()
-	defer p.cloudWS.mu.Unlock()
-	if p.cloudWS.conns == nil {
-		p.cloudWS.conns = map[string]int{}
-		p.cloudWS.gone = map[string]time.Time{}
+	if webConnID == "" || userID == "" {
+		return
 	}
-	p.cloudWS.conns[userID]++
-	delete(p.cloudWS.gone, userID)
+	ws := &p.cloudWS
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	if ws.conns == nil {
+		ws.conns = make(map[string]map[string]bool)
+		ws.gone = make(map[string]time.Time)
+	}
+	if ws.conns[userID] == nil {
+		ws.conns[userID] = make(map[string]bool)
+	}
+	ws.conns[userID][webConnID] = true
+	delete(ws.gone, userID)
 }
 
-// OnWebSocketDisconnect (Mattermost hook): the person's app closed its WebSocket.
+// Count only closes of connections we saw open. A duplicate close, or a stale hook from before a
+// plugin restart, is not evidence that the current holder went away.
 func (p *Plugin) OnWebSocketDisconnect(webConnID, userID string) {
-	p.cloudWS.mu.Lock()
-	defer p.cloudWS.mu.Unlock()
-	if p.cloudWS.conns[userID] > 0 {
-		p.cloudWS.conns[userID]--
+	ws := &p.cloudWS
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	live := ws.conns[userID]
+	if !live[webConnID] {
+		return
 	}
-	if p.cloudWS.conns[userID] <= 0 {
-		delete(p.cloudWS.conns, userID)
-		if p.cloudWS.gone == nil {
-			p.cloudWS.gone = map[string]time.Time{}
+	delete(live, webConnID)
+	if len(live) != 0 {
+		return
+	}
+	delete(ws.conns, userID)
+	now := p.clock()
+	ws.gone[userID] = now
+	// Hooks run for everyone on the server. Keep only recent evidence, without a timer per user.
+	if now.Sub(ws.lastSweep) >= time.Minute {
+		for user, at := range ws.gone {
+			if now.Sub(at) > time.Hour {
+				delete(ws.gone, user)
+			}
 		}
-		p.cloudWS.gone[userID] = p.clock()
+		ws.lastSweep = now
 	}
 }
 
-// cloudDeviceGone: the person's last Mattermost WebSocket closed at least cloudGoneGrace ago.
-func (p *Plugin) cloudDeviceGone(user string) bool {
+// A later HTTP claim or progress report proves that an earlier socket close is stale.
+func (p *Plugin) lostPhoneClaim(r *commandRecord) bool {
+	if r == nil || !r.Cloud || r.Site == "" || r.State != stateClaimed || r.Device == "" || r.Device == plugDevice ||
+		isCloudDevice(r.Device) || r.Target != "" || r.Fallback || r.CancelRequested || len(r.Event) == 0 {
+		return false
+	}
 	p.cloudWS.mu.Lock()
-	defer p.cloudWS.mu.Unlock()
-	if p.cloudWS.conns[user] > 0 {
-		return false
-	}
-	t, ok := p.cloudWS.gone[user]
-	return ok && p.clock().Sub(t) >= cloudGoneGrace
+	at, closed := p.cloudWS.gone[r.User]
+	p.cloudWS.mu.Unlock()
+	now := p.clock()
+	return closed && at.UnixMilli() >= max(r.Claimed, r.ProgressAt) && now.Sub(at) >= cloudGoneGrace && now.UnixMilli() < r.Deadline
 }
 
-// cloudLostClaim (hook in settleWith): the phone that claimed this command is gone (its WebSocket closed and did
-// not come back), the person's cloud browser may run the task's site, and the command is still running. The site is
-// committed for the cloud (away commit) and the command is answered app_backgrounded with cloud_continues: the bot
-// reads the page again and its next command goes to the cloud. True when this call answered the command.
+// Move the site only while the same phone still owns an unanswered command. The command itself is
+// never replayed: its side effects are unknown, so the bot must observe the page before continuing.
 func (p *Plugin) cloudLostClaim(rec *commandRecord) bool {
-	if rec == nil || !rec.Cloud || rec.Site == "" || rec.State != stateClaimed || rec.Device == "" ||
-		isCloudDevice(rec.Device) || rec.CancelRequested || len(rec.Event) == 0 {
-		return false
-	}
-	if raw, _ := p.kvGet(resultKey(rec.ID)); raw != nil {
-		return false
-	}
-	if !p.cloudDeviceGone(rec.User) {
+	if !p.lostPhoneClaim(rec) {
 		return false
 	}
 	cp := p.cloudPersonFor(rec.User)
-	if !cp.active() || cp.keptOnPhone(rec.Site) || !p.taskAdmitted(rec.User, rec.Bot, rec.Task) || !p.cloudReachable(cp.tier) {
+	if !cp.active() || cp.keptOnPhone(rec.Site) || !p.cloudReachable(cp.tier) {
 		return false
 	}
-	rt, _, _ := p.readRoute(rec.User, rec.Site)
-	if rt == nil || rt.State != routePhone {
+	rec.cloudTier = cp.tier
+	sameClaim := func(r *commandRecord) bool {
+		return r.State == stateClaimed && r.Device == rec.Device && r.Claimed == rec.Claimed && !r.CancelRequested
+	}
+	if !p.tryAwayCommit(rec, func(rt *cloudRoute) bool {
+		now := p.clock().UnixMilli()
+		if rt.handOverPending() || rt.refusedRecently(now) || rt.fullRecently(now) ||
+			p.activeTaskHandOver(rec.User, rec.Bot, rec.Task) != nil || !p.taskAdmitted(rec.User, rec.Bot, rec.Task) {
+			return false
+		}
+		current, _, err := p.readCommand(rec.ID)
+		if err != nil || current == nil || !sameClaim(current) {
+			return false
+		}
+		raw, err := p.kvGet(resultKey(rec.ID))
+		return err == nil && raw == nil && p.lostPhoneClaim(current)
+	}) {
 		return false
 	}
-	device := rec.Device
-	after, _, _ := p.readCommand(rec.ID)
-	if after == nil || after.State != stateClaimed || after.Device != device {
-		return false
-	}
-	after.cloudTier = cp.tier
-	p.markTaskOnPhone(after.User, after.Bot, after.Task, false)
-	p.awayCommit(after)
-	ok := p.cloudAnswer(after.ID, func(r *commandRecord) bool { return r.State == stateClaimed && r.Device == device },
-		func(r *commandRecord) map[string]any {
-			return p.withContinues(r, cloudErrorResult(r, "app_backgrounded", "executing"))
-		})
+	ok := p.cloudAnswer(rec.ID, sameClaim, func(r *commandRecord) map[string]any {
+		return p.withContinues(r, cloudErrorResult(r, "app_backgrounded", "executing"))
+	})
 	if ok {
 		p.API.LogInfo("relay browser: the phone's WebSocket closed while a command ran; the cloud takes its site over", "site", rec.Site)
 	}
