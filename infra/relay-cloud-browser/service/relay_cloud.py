@@ -1171,11 +1171,18 @@ class Cloud:
                 p["running"] = None
                 p["last"] = h.last_command = now()
             res["runs_on"], res["cloud_tier"] = "cloud", self.tier
+            # Only an explicit choice negotiated with the plugin keeps the page here.
+            # Ordinary hand-overs, identity-provider pages and passkeys stay native.
+            if (h.cloud_first and cmd.get("cloud_choice") is True and cmd.get("action") == "hand_over"
+                    and res.get("ok") and res.get("handover_id") == cid and res.get("handover_kind") == "hand_over"
+                    and H.page_url_in_site(res.get("url") or "", h.site)):
+                res["cloud_choice"] = True
+                res["outcome"] = "the person can confirm this choice on the phone; wait for their answer before acting"
         st, _ = await self.plugin.result(cid, res)
         self.note("command", user=h.user, site=h.site, action=cmd.get("action"), ok=res.get("ok"), error=res.get("error"),
                   ms=int((now() - t0) * 1000), delivered=st)
         await self.checkpoint(h, key)
-        if res.get("handover_id"):
+        if res.get("handover_id") and not res.get("cloud_choice"):
             # the bot needs the person: the page goes back to the phone, where the request card shows on open
             asyncio.create_task(self.give_back(h, "handover"))
         elif cmd.get("action") == "close" and res.get("ok"):

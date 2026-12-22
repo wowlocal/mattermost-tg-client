@@ -337,6 +337,9 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 	if opens {
 		rec.openURL, _ = args["url"].(string)
 	}
+	if p.waitingForChoice(rec) {
+		return
+	}
 	if rec.Action == "take_back" && taskSite != "" {
 		// The page is the cloud's already, or on its way there (a return the phone committed): nothing to move.
 		h := p.activeTaskHandOver(rec.User, rec.Bot, rec.Task)
@@ -394,6 +397,10 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 		if !p.taskAdmitted(rec.User, rec.Bot, rec.Task) {
 			rec.cloudRefuse = "needs_person"
 			return
+		}
+		if rec.Confirm && rt.State == routeCloud && rt.CloudFirst && cloudFirst && rt.taskIndex(rec.Bot, rec.Task) >= 0 &&
+			choiceText(args) != "" && p.hasChoiceDevice(rec.User) {
+			event["cloud_choice"] = true
 		}
 		p.holdFields(rec, now)
 	case cloudFirst && (opens || taskSite != "") && !onPhone:
@@ -1302,6 +1309,7 @@ func (p *Plugin) cloudAfterResult(rec *commandRecord, body []byte) {
 			})
 		}
 		var handover *routeHandover
+		choice := liveChoice(rec, res)
 		passkey := res["error"] == "needs_person" && res["handover_kind"] == "passkey"
 		if id, _ := res["handover_id"].(string); validID(id) && ((rec.Action == "hand_over" && ok) || res["error"] == "person_in_control" || passkey) {
 			hargs := commandArgs(json.RawMessage(stringArg(rec.Event, "args")))
@@ -1325,20 +1333,27 @@ func (p *Plugin) cloudAfterResult(rec *commandRecord, body []byte) {
 		now := p.clock().UnixMilli()
 		_, cur, changed, err := p.updateRoute(rec.User, rec.Site, func(rt *cloudRoute) bool {
 			i := rt.taskIndex(rec.Bot, rec.Task)
-			if i < 0 {
+			if i < 0 || (choice != nil && (rt.State != routeCloud || rec.RouteEpoch != rt.Epoch)) {
 				return false
 			}
 			if url != "" {
 				rt.Tasks[i].URL = trimRunes(url, 2048)
 			}
 			rt.Tasks[i].LastCommandAt = now
-			if handover != nil {
+			if choice != nil {
+				rt.Tasks[i].Choice = choice
+			} else if handover != nil {
 				rt.Tasks[i].Handover = handover
 			}
 			return true
 		})
 		if err == nil && changed {
 			p.publishRoute(cur)
+		} else if choice != nil {
+			if h := p.activeTaskHandOver(rec.User, rec.Bot, rec.Task); h != nil && h.ID == choice.ID {
+				p.endSpecificHandOver(h, "app_lost", "")
+			}
+			return
 		}
 		if handover != nil {
 			p.cloudDM(rec.Bot, rec.User, handOverDMText(p.personName(rec.Bot), rec.Site, handover.Message, rec.Lang))

@@ -46,6 +46,7 @@ type phoneReport struct {
 	// VisibleSites: the site of the person's own browser page on screen (at most a few).
 	VisibleSites []string `json:"visible_sites,omitempty"`
 	CloudFirst   bool     `json:"cloud_first,omitempty"`
+	CloudChoice  bool     `json:"cloud_choice,omitempty"`
 	FeaturesAt   int64    `json:"features_at,omitempty"`
 }
 
@@ -101,6 +102,7 @@ func (p *Plugin) storePhoneReport(user, device string, pages *[]reportedPage, vi
 			}
 		}
 		if features != nil {
+			r.CloudChoice = hasFeature(features, featureCloudChoice)
 			r.CloudFirst, r.FeaturesAt = hasFeature(features, featureCloudFirstDevice), now
 		}
 		all[device] = r
@@ -232,6 +234,10 @@ func (p *Plugin) activeTaskHandOver(user, bot, task string) *handOverRecord {
 // hand-over no device took): the watcher is woken, no note is posted for the person (they did not end it).
 func (p *Plugin) endTaskHandOver(user, bot, task, state, auto string) *handOverRecord {
 	h := p.activeTaskHandOver(user, bot, task)
+	return p.endSpecificHandOver(h, state, auto)
+}
+
+func (p *Plugin) endSpecificHandOver(h *handOverRecord, state, auto string) *handOverRecord {
 	if h == nil {
 		return nil
 	}
@@ -251,7 +257,7 @@ func (p *Plugin) endTaskHandOver(user, bot, task, state, auto string) *handOverR
 			p.wake(handOverKey(cur.ID))
 			p.liveHandOverEnded(cur)
 			p.appTaskHandOver(cur, nil)
-			p.clearRouteHandOver(user, cur.ID)
+			p.clearRouteHandOver(cur.User, cur.ID)
 			return cur
 		}
 	}

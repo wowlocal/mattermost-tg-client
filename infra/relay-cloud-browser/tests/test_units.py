@@ -78,6 +78,8 @@ class FakeSession:
                 pass
         if cmd.get("action") == "passkey":
             self.notify({"page": 0, "body": {"type": "passkey", "method": "get", "origin": "https://www.example.com"}})
+        if cmd.get("action") == "hand_over":
+            return {"ok": True, "handover_id": cmd["id"], "handover_kind": "hand_over", "url": self.cur}
         if cmd.get("action") == "logout":
             self.jar = {k: v for k, v in self.jar.items() if k[0] != "sid"}
         if cmd.get("action") == "rotate":
@@ -584,6 +586,21 @@ async def main():
     before = h.epoch
     await c.run_command(h, cmd("move", "open", "t3"), before)
     t.check("losing the lease cannot install a new page", "bot1/t3" not in h.pages and c.engine.sessions[-1].closed)
+
+    # 25. Only a choice explicitly negotiated by the plugin on the original site stays live.
+    for offered, same_site in ((True, True), (False, True), (True, False)):
+        c = make_cloud()
+        h = await in_cloud(c, cookies=[sid])
+        h.cloud_first = True
+        es = h.pages["bot1/t1"]["es"]
+        if not same_site:
+            es.cur = "https://accounts.idp.example/signin"
+        await c.run_command(h, dict(cmd("ask", "hand_over"), cloud_choice=offered), h.epoch)
+        await asyncio.sleep(.2)
+        live = offered and same_site
+        t.check(f"choice offered={offered}, same site={same_site}: correct holder",
+                bool(c.plugin.results["ask"].get("cloud_choice")) == live and
+                (h.state == "cloud") == live and es.closed != live)
 
     print(f"{t.ok} passed, {t.fail} failed")
     sys.exit(1 if t.fail else 0)

@@ -92,8 +92,10 @@ type handOverRecord struct {
 	// Task: the bot's task (plugin 0.17.0, the Live Activity's task key).
 	Task string `json:"task,omitempty"`
 	// Confirm, Lang: the hand-over asks to allow one step, and the conversation's language (from the command).
-	Confirm bool   `json:"confirm,omitempty"`
-	Lang    string `json:"lang,omitempty"`
+	Confirm     bool   `json:"confirm,omitempty"`
+	Lang        string `json:"lang,omitempty"`
+	ChoiceSite  string `json:"choice_site,omitempty"`
+	ChoiceEpoch int64  `json:"choice_epoch,omitempty"`
 	// Auto (cloud-first, plugin 0.22.0): the device ended it without the person's tap: "done_url" (the page reached
 	// the address the bot gave) or "agent" (the bot's take_back).
 	Auto string `json:"auto,omitempty"`
@@ -148,6 +150,9 @@ func (p *Plugin) startHandOverFromResult(rec *commandRecord, result map[string]a
 	h := handOverRecord{ID: id, State: handOverActive, Kind: kind, Bot: rec.Bot, User: rec.User, Channel: rec.Channel,
 		Started: p.clock().UnixMilli(), TaskTitle: rec.TaskTitle, RootID: rec.RootID, Task: rec.Task,
 		Confirm: rec.Confirm && kind == kindHandOver && rec.Action == "hand_over", Lang: rec.Lang}
+	if liveChoice(rec, result) != nil {
+		h.ChoiceSite, h.ChoiceEpoch = rec.Site, rec.RouteEpoch
+	}
 	value, _ := json.Marshal(h)
 	if _, err := p.kvSet(handOverKey(id), nil, value, handOverTTL); err != nil {
 		p.API.LogWarn("relay browser: hand-over not stored", "id", id, "error", err.Error())
@@ -237,6 +242,10 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 			return
 		} else if h.State != handOverActive {
 			writeJSON(w, http.StatusOK, h)
+			return
+		}
+		if h.ChoiceSite != "" && (in.Auto != "" || (in.State == "done" && !p.choiceCurrent(h))) {
+			fail(w, http.StatusConflict, "choice_expired", "the cloud page no longer holds this choice")
 			return
 		}
 		h.State, h.Ended = in.State, now

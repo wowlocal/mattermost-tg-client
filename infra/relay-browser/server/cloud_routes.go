@@ -46,14 +46,16 @@ type routeEval struct {
 }
 
 type routeTask struct {
-	Bot           string         `json:"bot"`
-	BotName       string         `json:"bot_name,omitempty"`
-	Task          string         `json:"task"`
-	Title         string         `json:"title,omitempty"`
-	Channel       string         `json:"channel,omitempty"`
-	Root          string         `json:"root,omitempty"`
-	URL           string         `json:"url,omitempty"`
-	Handover      *routeHandover `json:"handover"`
+	Bot      string         `json:"bot"`
+	BotName  string         `json:"bot_name,omitempty"`
+	Task     string         `json:"task"`
+	Title    string         `json:"title,omitempty"`
+	Channel  string         `json:"channel,omitempty"`
+	Root     string         `json:"root,omitempty"`
+	URL      string         `json:"url,omitempty"`
+	Handover *routeHandover `json:"handover"`
+	// A choice keeps the existing page in the cloud. Older clients must not bring it back as a hand-over.
+	Choice        *routeHandover `json:"choice,omitempty"`
 	LastCommandAt int64          `json:"last_command_at,omitempty"`
 	Eval          *routeEval     `json:"eval,omitempty"`
 	Lang          string         `json:"lang,omitempty"`
@@ -219,6 +221,9 @@ func (p *Plugin) updateRoute(user, site string, change func(r *cloudRoute) bool)
 // setState moves a route to a state with a new epoch (a pending take-back is over: the caller sets it again for a
 // give-back).
 func (r *cloudRoute) setState(state, device string, now int64) {
+	for i := range r.Tasks {
+		r.Tasks[i].Choice = nil
+	}
 	r.State, r.Device, r.Epoch, r.Since = state, device, r.Epoch+1, now
 	r.PendingTakeback, r.BringBackBy, r.Seed = false, "", false
 	r.Arriving, r.ArrivingAt = nil, 0
@@ -276,6 +281,13 @@ func (p *Plugin) afterRouteChange(old, cur *cloudRoute, failed string) {
 	p.publishRoute(cur)
 	if old.State == cur.State && old.Epoch == cur.Epoch {
 		return
+	}
+	for _, task := range old.Tasks {
+		if task.Choice != nil {
+			if h := p.activeTaskHandOver(old.User, task.Bot, task.Task); h != nil && h.ID == task.Choice.ID {
+				p.endSpecificHandOver(h, "app_lost", "")
+			}
+		}
 	}
 	moved := ""
 	switch {
@@ -363,7 +375,7 @@ func (p *Plugin) clearRouteHandOver(user, id string) {
 	for _, r := range p.personRoutes(user) {
 		carries := false
 		for _, t := range r.Tasks {
-			if t.Handover != nil && t.Handover.ID == id {
+			if (t.Handover != nil && t.Handover.ID == id) || (t.Choice != nil && t.Choice.ID == id) {
 				carries = true
 			}
 		}
@@ -373,6 +385,9 @@ func (p *Plugin) clearRouteHandOver(user, id string) {
 		_, cur, changed, err := p.updateRoute(user, r.Site, func(rt *cloudRoute) bool {
 			found := false
 			for i := range rt.Tasks {
+				if rt.Tasks[i].Choice != nil && rt.Tasks[i].Choice.ID == id {
+					rt.Tasks[i].Choice, found = nil, true
+				}
 				if rt.Tasks[i].Handover != nil && rt.Tasks[i].Handover.ID == id {
 					rt.Tasks[i].Handover, found = nil, true
 				}
