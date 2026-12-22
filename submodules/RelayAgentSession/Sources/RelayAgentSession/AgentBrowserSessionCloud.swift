@@ -1111,6 +1111,21 @@ public final class AgentSessionCloud: CloudSyncDelegate {
 
     // MARK: Bring back (through the cap)
 
+    /// An older restore may have been reading cookies when the next hand-over arrived. The
+    /// phone route is no longer in routes.routes, so a queued Bring back alone would miss it.
+    private func finishSiteReturn(_ site: String, epoch: Int64) {
+        self.bringingBack.remove(site)
+        let again = self.bringBackAgain.removeValue(forKey: site)
+        if let latest = self.pending.entry(site: site)?.adopt, latest > epoch {
+            self.note("take back \(site): a newer return e\(latest) arrived during e\(epoch)")
+            self.evaluate(site: site)
+        } else if let again, let route = self.routes.route(site: site), !route.heldBy(device: self.deviceId) {
+            Task { @MainActor in
+                await self.bringBack(site: site, reason: again)
+            }
+        }
+    }
+
     /// `POST /v2/cloud/bringback`, then (when the route is the phone's) the mailbox into each task's new staged page,
     /// made through the cap (evict-or-wait as for a new page), the hand-over's card on it if the bot handed over. The
     /// site's tasks are under restore from the start: a command the plugin publishes as the route comes back waits for
@@ -1125,6 +1140,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return
         }
         self.bringingBack.insert(site)
+        var returnEpoch = self.routes.epochs[site] ?? 0
         let before = self.routes.route(site: site)
         let routeTasks = before?.tasks ?? self.pending.entry(site: site)?.tasks ?? []
         let keys = routeTasks.map { $0.key }
@@ -1133,12 +1149,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         defer {
             self.restoreGate.end(keys)
             self.endRestoring(keys)
-            self.bringingBack.remove(site)
-            if let again = self.bringBackAgain.removeValue(forKey: site), let route = self.routes.route(site: site), !route.heldBy(device: self.deviceId) {
-                Task { @MainActor in
-                    await self.bringBack(site: site, reason: again)
-                }
-            }
+            self.finishSiteReturn(site, epoch: returnEpoch)
         }
         if let before {
             self.pending.note(before, deviceId: self.deviceId, now: Int64(Date().timeIntervalSince1970 * 1000.0))
@@ -1158,6 +1169,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             self.note("bring back \(site): the cloud did not give it back in 90 s")
             return
         }
+        returnEpoch = self.routes.epochs[site] ?? 0
+        let isCurrent = { self.routes.ownsReturn(site: site, epoch: returnEpoch, deviceId: self.deviceId) }
         let client = await self.sync.validTicket().map { CloudServiceClient(ticket: $0) }
         var fetched = await client?.fetchMailbox(site: site) ?? .failed
         for _ in 0 ..< 2 where fetched == .failed {
@@ -1165,6 +1178,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             fetched = await client?.fetchMailbox(site: site) ?? .failed
         }
+        guard isCurrent() else { return }
         if fetched == .failed {
             // The state stays with the service: the site is pending, and its take-back (on the next evaluation, or at
             // launch) reads the mailbox again. Nothing is reopened at the route's address meanwhile.
@@ -1200,9 +1214,11 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         } else {
             left = await self.restoreAll(routeTasks, site: site, mailbox: nil)
         }
+        guard isCurrent() else { return }
         if let mailbox, let client, left.isEmpty {
             await client.ackMailbox(site: site, epoch: mailbox.epoch)
         }
+        guard isCurrent() else { return }
         // A page that found no room keeps its state in the mailbox (a later launch or take-back applies it); the rest
         // were restored (or reopened at their address when there was no mailbox to read).
         if mailbox != nil {
@@ -1240,13 +1256,15 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return
         }
         self.bringingBack.insert(site)
+        let returnEpoch = self.routes.epochs[site] ?? 0
+        let isCurrent = { self.routes.ownsReturn(site: site, epoch: returnEpoch, deviceId: self.deviceId) }
         let keys = entry.tasks.map { $0.key }
         self.restoreGate.begin(keys)
         self.beginRestoring(keys, site: site)
         defer {
             self.restoreGate.end(keys)
             self.endRestoring(keys)
-            self.bringingBack.remove(site)
+            self.finishSiteReturn(site, epoch: returnEpoch)
         }
         guard !entry.tasks.isEmpty else {
             for key in self.localKeys(site: site) where self.fenced[key] != nil {
@@ -1264,7 +1282,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 if client == nil, let ticket = await self.sync.validTicket() {
                     client = CloudServiceClient(ticket: ticket)
                 }
-                switch await client?.fetchMailbox(site: site) ?? .failed {
+                let fetched = await client?.fetchMailbox(site: site) ?? .failed
+                guard isCurrent() else { return }
+                switch fetched {
                 case .failed:
                     self.note("take back \(site): the mailbox could not be read, tried again later")
                     return
@@ -1274,11 +1294,13 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                     if entry.accepts(mailboxEpoch: mailbox.epoch) {
                         await self.applyWithoutPage(site: site, mailbox: mailbox, why: "no task on the route")
                     }
+                    guard isCurrent() else { return }
                     if let client {
                         await client.ackMailbox(site: site, epoch: mailbox.epoch)
                     }
                 }
             }
+            guard isCurrent() else { return }
             self.pending.remove(site: site)
             await self.adopt(site: site, epoch: epoch)
             return
@@ -1288,12 +1310,14 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             client = CloudServiceClient(ticket: ticket)
         }
         let fetched = await client?.fetchMailbox(site: site) ?? .failed
+        guard isCurrent() else { return }
         switch fetched {
         case .none:
             if let epoch = entry.adopt {
                 // A give-back with no state written (a task that started in the cloud): its pages open at their
                 // addresses, the hand-over card on them, as a Bring back without a mailbox.
                 let left = await self.restoreAll(entry.tasks, site: site, mailbox: nil)
+                guard isCurrent() else { return }
                 self.pending.keep(site: site, tasks: left)
                 if left.isEmpty {
                     await self.adopt(site: site, epoch: epoch)
@@ -1322,9 +1346,11 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 // pages, so two devices never both restore it.
                 guard await self.adoptFirst(site: site, epoch: epoch) else {
                     self.note("take back \(site): another device took it")
+                    guard isCurrent() else { return }
                     self.pending.remove(site: site)
                     break
                 }
+                guard isCurrent() else { return }
                 adoptedFirst = true
             }
             let left: [CloudRouteTask]
@@ -1334,15 +1360,18 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             } else {
                 left = await self.restoreAll(reopen, site: site, mailbox: mailbox)
             }
+            guard isCurrent() else { return }
             if left.isEmpty, let client {
                 await client.ackMailbox(site: site, epoch: mailbox.epoch)
             }
+            guard isCurrent() else { return }
             self.pending.keep(site: site, tasks: left)
             if left.isEmpty, !adoptedFirst, let epoch = entry.adopt {
                 await self.adopt(site: site, epoch: epoch)
             }
             self.note("take back \(site): \(entry.tasks.count - left.count) of \(entry.tasks.count) page(s) restored")
         }
+        guard isCurrent() else { return }
         // Whatever came of it, a page of the site still fenced here goes on (the route is this phone's).
         for key in self.localKeys(site: site) where self.fenced[key] != nil {
             self.unfence(key)
@@ -1357,6 +1386,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// token the cloud rotated never stays stale here. Written from a short-lived hidden web view on a blank document of
     /// each origin (no site script runs).
     func applyWithoutPage(site: String, mailbox: CloudMailbox, why: String) async {
+        let epoch = self.routes.epochs[site] ?? 0
         guard let url = URL(string: "https://\(site)/"), let store = self.session?.screens?.websiteDataStore(for: url) else {
             self.note("take back \(site): \(why); no data store, nothing applied")
             return
@@ -1367,7 +1397,10 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             webView.alpha = 0.01
             webView.isUserInteractionEnabled = false
             container.insertSubview(webView, at: 0)
+        }, cancelled: {
+            !self.routes.ownsReturn(site: site, epoch: epoch, deviceId: self.deviceId)
         })
+        guard self.routes.ownsReturn(site: site, epoch: epoch, deviceId: self.deviceId) else { return }
         if applied.failed.isEmpty {
             // only what was written is this device's generation (review 2, #7)
             self.noteApplied(site: site, mailbox: mailbox)
@@ -1384,6 +1417,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     func adopt(site: String, epoch: Int64) async {
         let body = JSONEncoder.cloud(CloudAdoptedRequest(deviceId: self.deviceId, site: site, epoch: epoch))
         let response = await self.plugin.request(method: "POST", path: CloudPaths.adopted, body: body, timeout: 10.0)
+        guard (self.routes.epochs[site] ?? 0) <= epoch else { return }
         switch response?.status {
         case let status? where status < 300:
             self.note("adopted \(site) e\(epoch)")

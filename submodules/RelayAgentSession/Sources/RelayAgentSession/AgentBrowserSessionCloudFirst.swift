@@ -162,6 +162,7 @@ extension AgentSessionCloud {
     func adoptFirst(site: String, epoch: Int64) async -> Bool {
         let body = JSONEncoder.cloud(CloudAdoptedRequest(deviceId: self.deviceId, site: site, epoch: epoch))
         let response = await self.plugin.request(method: "POST", path: CloudPaths.adopted, body: body, timeout: 10.0)
+        guard (self.routes.epochs[site] ?? 0) <= epoch else { return false }
         switch response?.status {
         case let status? where status < 300:
             self.note("adopted \(site) e\(epoch) before restoring")

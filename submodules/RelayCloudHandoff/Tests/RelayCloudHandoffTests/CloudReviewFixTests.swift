@@ -106,6 +106,30 @@ final class CloudReviewFixTests: XCTestCase {
 
     // MARK: 10. Epochs survive
 
+    func testSlowerTakeBackCannotConsumeTheNextHandOver() {
+        let site = "shop.example", device = "phone"
+        var table = CloudRouteTable()
+        var pending = CloudPendingTakeBacks()
+        let old = CloudRoute(site: site, state: .phone, device: device, epoch: 32, pendingTakeback: true)
+        table.apply(old)
+        pending.note(old, deviceId: device, now: 100)
+        XCTAssertTrue(table.ownsReturn(site: site, epoch: 32, deviceId: device))
+        // A pageless restore is waiting for the cookie store. Another task opens on the same
+        // site and the cloud gives it to the person before the first restore returns.
+        let task = CloudRouteTask(bot: "b2", botName: "Agent", task: "new")
+        for route in [self.route(site, .cloud, epoch: 35, tasks: [task]),
+                      CloudRoute(site: site, state: .phone, device: device, epoch: 36, tasks: [task], pendingTakeback: true)] {
+            table.apply(route)
+            pending.note(route, deviceId: device, now: 200)
+            XCTAssertFalse(table.ownsReturn(site: site, epoch: 32, deviceId: device))
+        }
+        XCTAssertTrue(table.ownsReturn(site: site, epoch: 36, deviceId: device))
+        XCTAssertFalse(table.ownsReturn(site: site, epoch: 36, deviceId: "other"))
+        XCTAssertEqual(pending.entry(site: site)?.adopt, 36)
+        XCTAssertEqual(pending.entry(site: site)?.tasks.map(\.key), ["b2/new"])
+        XCTAssertEqual(pending.due(in: table, deviceId: device), [site])
+    }
+
     func testStaleAnswerCannotResurrectACloudRoute() {
         var table = CloudRouteTable()
         let asked = Date()

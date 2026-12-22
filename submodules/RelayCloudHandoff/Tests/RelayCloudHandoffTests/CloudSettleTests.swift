@@ -75,6 +75,42 @@ final class CloudSettleTests: XCTestCase {
         return (self.value(context, "__settled")?.toDictionary() as? [String: Any]) ?? [:]
     }
 
+    func testAlreadyIdleAtHideDoesNotNeedBackgroundTimers() async throws {
+        let context = try self.page()
+        self.value(context, """
+        __relayPause(true);
+        const hiddenAt = Date.now() + 500;
+        Date.now = () => hiddenAt;
+        let timerCount = 0;
+        setTimeout = () => { timerCount++; };
+        """)
+        let outcome = await self.settle(context, limit: 600, quiet: 200)
+        XCTAssertEqual(outcome["settled"] as? Bool, true)
+        XCTAssertEqual(self.value(context, "timerCount")?.toInt32(), 0)
+    }
+
+    func testLastCompletedRequestRestartsQuietInterval() async throws {
+        let context = try self.page()
+        self.value(context, """
+        let now = Date.now() + 500;
+        Date.now = () => now;
+        fetch('/early', {delay: 20});
+        const x = new XMLHttpRequest();
+        x.open('GET', '/later');
+        x.delay = 80;
+        x.send();
+        __relayPause(true);
+        """)
+        await self.wait("only the XHR is left") { self.value(context, "__relayInflight()")?.toInt32() == 1 }
+        self.value(context, "now += 250")
+        await self.wait("both requests answered") { self.value(context, "__relayInflight()")?.toInt32() == 0 }
+        XCTAssertTrue(self.value(context, "__relayInflight.idleSince === now")?.toBool() == true)
+        self.value(context, "setTimeout = (f, delay) => { now += delay; f(); }")
+        let outcome = await self.settle(context, limit: 600, quiet: 200)
+        XCTAssertEqual(outcome["settled"] as? Bool, true)
+        XCTAssertEqual((outcome["ms"] as? NSNumber)?.intValue, 200)
+    }
+
     /// A refresh under way at the fence: the settle waits for its answer, then for a quiet moment.
     func testSettleWaitsForTheRefreshInFlight() async throws {
         let context = try self.page()

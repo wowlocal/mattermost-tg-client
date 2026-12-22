@@ -113,6 +113,12 @@ public struct CloudRouteTable: Equatable {
         return holder.isEmpty || holder == deviceId
     }
 
+    /// Completing an asynchronous restore may only consume the generation it started reading.
+    /// The site can go back to the cloud and arrive here again while a cookie store is still busy.
+    public func ownsReturn(site: String, epoch: Int64, deviceId: String) -> Bool {
+        return (self.epochs[site] ?? 0) == epoch && self.isPhones(site: site, deviceId: deviceId)
+    }
+
     public func route(site: String) -> CloudRoute? {
         return self.routes[site]
     }
