@@ -56,10 +56,14 @@ def run(q):
         q.swipe("up", distance=0.2)
     q.check(bool(f), "the Tap Counter 6 tile is not on screen")
     time.sleep(4.0)                      # its live page is up
-    q.step("The tile's own +1, so the number is not empty; then its card")
-    q.tap_xy(f[0] + f[2] / 2, f[1] + f[3] * 0.74, "the tile's +1 (a web button in the widget)")
-    time.sleep(1.0)
-    before = tile_number(q, f)
+    q.step("The tile's own +1 until its number has two digits (a lone digit is not read off the screen); then its card")
+    before = None
+    for _ in range(14):
+        q.tap_xy(f[0] + f[2] / 2, f[1] + f[3] * 0.74, "the tile's +1 (a web button in the widget)")
+        time.sleep(0.6)
+        before = tile_number(q, f)
+        if before is not None and before >= 10:
+            break
     q.check(before is not None, "no number on the tile")
     q.tap_xy(f[0] + f[2] / 2, f[1] + f[3] * 0.45, "the tile outside its button: opens the card")
     q.see("Tap Counter 6", ocr="only", timeout=6)
