@@ -36,6 +36,7 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
     private let clipView: UIView
     /// The person's taps on the widget: only they open its links.
     private let linkTaps = RelayLinkTapWitness()
+    private weak var cardDrag: RelayCardDragRecognizer?
     private var bridge: RelayTGWidgetBridge?
     private var bridgePostId: String?
     private var storageKey: RelayTGWidgetStorage.Key?
@@ -130,9 +131,11 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
         self.view.insertSubview(self.clipView, at: 0)
         self.view.addSubview(self.crashLabel)
         self.clipView.addGestureRecognizer(self.linkTaps)
-        self.clipView.addGestureRecognizer(RelayCardDragRecognizer(claims: { [weak self] point in
+        let cardDrag = RelayCardDragRecognizer(claims: { [weak self] point in
             return self?.claimsHorizontalDrag(at: point) ?? false
-        }))
+        })
+        self.clipView.addGestureRecognizer(cardDrag)
+        self.cardDrag = cardDrag
     }
 
     /// Whether the press at `point` (the clip view's) is on something in the widget that takes horizontal drags: a slider, a
@@ -321,6 +324,9 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
                             }
                             if live.superview !== self.clipView {
                                 self.clipView.addSubview(live)
+                                (live as? MessageWidgetView)?.holdsChatPans = { [weak self] in
+                                    return self?.cardDrag?.isHolding ?? false
+                                }
                             }
                             live.frame = CGRect(origin: CGPoint(), size: CGSize(width: widgetWidth, height: max(widgetHeight, reported ?? 0.0)))
                         } else {

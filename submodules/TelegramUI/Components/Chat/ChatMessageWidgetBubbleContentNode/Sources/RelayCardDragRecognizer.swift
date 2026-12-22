@@ -17,6 +17,34 @@ final class RelayCardDragRecognizer: UIGestureRecognizer {
     /// Whether the press at a point (in the recognizer's view) is on something that claims sideways drags.
     private let claims: (CGPoint) -> Bool
     private var start: CGPoint?
+    private var isSideways = false
+
+    /// The touch is on something that claims sideways drags, and has not turned out to be the chat's: the pans above wait.
+    var isHolding: Bool {
+        return self.start != nil
+    }
+
+    /// The widget's recognizer fails everything above it once it takes a drag, this one too: that would let the waiting
+    /// pans go, so only `letGo` fails it while it holds.
+    override var state: UIGestureRecognizer.State {
+        get {
+            return super.state
+        }
+        set {
+            if newValue == .failed && self.isHolding {
+                return
+            }
+            super.state = newValue
+        }
+    }
+
+    private func letGo() {
+        if self.isSideways {
+            self.resetWaitingPans()
+        }
+        self.start = nil
+        self.state = .failed
+    }
 
     init(claims: @escaping (CGPoint) -> Bool) {
         self.claims = claims
@@ -68,15 +96,13 @@ final class RelayCardDragRecognizer: UIGestureRecognizer {
             self.isSideways = true
             self.resetWaitingPans()
         } else {
-            self.state = .failed
+            self.letGo()
         }
     }
 
-    private var isSideways = false
-
     /// A pan above that this same move took past its own threshold already says `.began` while it waits for this recognizer
-    /// (its action was never sent). The widget, which hears of the move next, would read that as the chat dragging and give
-    /// up its touch, so the pan starts over: disabling it drops the touch.
+    /// (its action was never sent; the widget is told so, `MessageWidgetView.holdsChatPans`). It must not act when this one
+    /// fails at the touch's end, so it starts over: disabling it drops the touch.
     private func resetWaitingPans() {
         var view = self.view?.superview
         while let current = view, !(current is UIWindow) {
@@ -91,13 +117,13 @@ final class RelayCardDragRecognizer: UIGestureRecognizer {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         super.touchesEnded(touches, with: event)
         if self.numberOfTouches <= touches.count {
-            self.state = .failed
+            self.letGo()
         }
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
         super.touchesCancelled(touches, with: event)
-        self.state = .failed
+        self.letGo()
     }
 
     override func reset() {

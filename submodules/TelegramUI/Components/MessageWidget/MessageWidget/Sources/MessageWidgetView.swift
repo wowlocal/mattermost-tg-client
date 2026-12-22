@@ -85,6 +85,17 @@ public final class MessageWidgetView: UIView {
 
     private weak var touchRecognizer: MessageWidgetTouchRecognizer?
 
+    /// MATTERMOST: whether the chat's pans only wait for this widget's drag now (`RelayCardDragRecognizer`): their state may
+    /// already say they began, though they have not.
+    public var holdsChatPans: (() -> Bool)? {
+        get {
+            return self.touchRecognizer?.holdsChatPans
+        }
+        set {
+            self.touchRecognizer?.holdsChatPans = newValue
+        }
+    }
+
     @objc private func pointerHovered(_ recognizer: UIHoverGestureRecognizer) {
         self.touchRecognizer?.pointerHovered(at: recognizer.location(in: self))
     }
@@ -331,6 +342,8 @@ final class MessageWidgetTouchRecognizer: UIGestureRecognizer {
     var onTouch: ((MessageWidgetView.TouchPhase, CGPoint, Int32, Bool, MessageWidgetPointerKind) -> MessageWidgetPress)?
     /// A pointer's secondary click whose press claims no holds ended, at its point: the chat's menu.
     var onSecondaryClick: ((CGPoint) -> Void)?
+    /// MATTERMOST: `MessageWidgetView.holdsChatPans`.
+    var holdsChatPans: (() -> Bool)?
     /// Tests: whether the chat is dragging; nil reads the recognizers above the view.
     var chatIsDragging: (() -> Bool)?
     /// Tests: where a touch is; nil is its location in the view.
@@ -408,6 +421,9 @@ final class MessageWidgetTouchRecognizer: UIGestureRecognizer {
     private func isChatDragging() -> Bool {
         if let chatIsDragging = self.chatIsDragging {
             return chatIsDragging()
+        }
+        if self.holdsChatPans?() == true {
+            return false
         }
         var view = self.view?.superview
         while let current = view, !(current is UIWindow) {
