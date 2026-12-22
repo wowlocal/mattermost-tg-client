@@ -1,0 +1,354 @@
+{
+ "app-after-refresh.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:40",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-040152-ipad-location-apps-geolocation-location-h"
+  },
+  "png": "24487d2af0212b77b32ec21bb17debe350bccc581583aea56d191ffad11cd383",
+  "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     320,
+     0,
+     514,
+     1210
+    ],
+    "key": "relay-app-webview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     734,
+     38,
+     44,
+     34
+    ],
+    "key": "relay-app-more",
+    "label": "Ещё",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     778,
+     38,
+     44,
+     34
+    ],
+    "key": "relay-app-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "app-after-refresh.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:40",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-043914-ip1-location-apps-geolocation-location-h"
+  },
+  "png": "8150f9334abf0ef1317ea6cce82f2c8c6ea5be682f08f1af950443a94e2fb984",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-app-webview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     302,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-more",
+    "label": "Ещё",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "app-nearest-central-minsk.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:40",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-040152-ipad-location-apps-geolocation-location-h"
+  },
+  "png": "748f73cb476f254d1a0eb8b051dc4cf310e0194366f0726adfd20c852a3e3b53",
+  "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     320,
+     0,
+     514,
+     1210
+    ],
+    "key": "relay-app-webview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     734,
+     38,
+     44,
+     34
+    ],
+    "key": "relay-app-more",
+    "label": "Ещё",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     778,
+     38,
+     44,
+     34
+    ],
+    "key": "relay-app-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "app-nearest-central-minsk.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:40",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-043914-ip1-location-apps-geolocation-location-h"
+  },
+  "png": "39e0184eb55acd50dce6e7c5dc6a48808723923ff9de18bea66f4ff507dc7074",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-app-webview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     302,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-more",
+    "label": "Ещё",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

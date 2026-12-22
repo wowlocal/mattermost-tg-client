@@ -89,12 +89,12 @@
  },
  "sheet-removed.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "aa213f99e8071011038428659bde538a581b0d89b0bc951704e8656f52b27c09",
+  "png": "33909c02fbd8119fec6fe9616b8c44c368653a9ef8a457c518f767bfc5d1eb7c",
   "tree": [
    {
     "frame": [
@@ -128,17 +128,39 @@
     "key": "relay-home-sheet-done",
     "label": "Закрыть ",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     916,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     922,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
  "sheet-removed.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-205143-integ2-home-widgets"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "fa2e7c49f6bd6bf22aa85ffeaa79ef8b673ec7f6deb38360087cf3a6687a2f69",
+  "png": "1a748c110379b0106ba7adc1d7e219385526b081823e4ac71ab1e8f9c0658b11",
   "tree": [
    {
     "frame": [
@@ -172,6 +194,28 @@
     "key": "relay-home-sheet-done",
     "label": "Закрыть ",
     "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  }

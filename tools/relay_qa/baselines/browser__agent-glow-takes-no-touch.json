@@ -1,4 +1,114 @@
 {
+ "after-tap.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-005359-ip2r-browser-address-field-clear-browser-"
+  },
+  "png": "a9478efef8c9ec5426e7954524cb1295edb9c47238d0e62107ae782d58eaa7cd",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     734,
+     402,
+     64
+    ],
+    "key": "relay-agent-browser-bar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     60,
+     746,
+     196,
+     22
+    ],
+    "key": "relay-agent-browser-step",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     264,
+     748,
+     122,
+     36
+    ],
+    "key": "relay-agent-browser-give-back",
+    "label": "Продолжить",
+    "type": "Button"
+   }
+  ]
+ },
  "agent-page-glowing.rc2.light.ru": {
   "approved": {
    "at": "2026-12-22T03:30:18",

@@ -1948,17 +1948,17 @@
  },
  "band-all-cards.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-040656-ip2f-hub"
   },
-  "png": "37224106cf716058370d1b807ed417919a05fc40ced64591774452fe3227526f",
+  "png": "7cc19ceaabb1de9b2398fac0148cd3831f203548c50fb72408d40e8b42db9a9f",
   "tree": [
    {
     "frame": [
-     179,
-     63,
+     184,
+     64,
      57,
      44
     ],
@@ -2127,8 +2127,8 @@
      64,
      64
     ],
-    "key": "relay-agent-entry-tabbar",
-    "label": "Спросить Agent Browser",
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
     "type": "Button"
    },
    {
@@ -2141,17 +2141,39 @@
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
     "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
  "band-all-cards.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:15",
+   "at": "2026-12-22T07:23:13",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261221-215004-ipad-hub"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-052512-ipadf-hub"
   },
-  "png": "8916b0457eb409c2c4527493dcdf94671c6b67fc21875677101b47a99e52e6bb",
+  "png": "23c0ea9f6f04f450916bb420f42115b4841185213c3cdad715f9d8465bc6168d",
   "tree": [
    {
     "frame": [
@@ -2338,6 +2360,105 @@
     ],
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     492,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     492,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     600,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     600,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     706,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     706,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     814,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     814,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     395,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {

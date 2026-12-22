@@ -1,12 +1,12 @@
 {
  "gallery-l.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-205143-integ2-home-widgets"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "632f54e8c32f2dc55a03d33543cabb386e1b1050543158bdf45a526776b1b09c",
+  "png": "148d28dddccd6cff799b0890e7029a6f1174a50a75475b747bc318614b821b22",
   "tree": [
    {
     "frame": [
@@ -458,28 +458,17 @@
     "key": "Button:закрыть",
     "label": "закрыть",
     "type": "Button"
-   },
-   {
-    "frame": [
-     138,
-     14,
-     125,
-     37
-    ],
-    "key": "jindo-container-view:1",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
  "large-list.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-205143-integ2-home-widgets"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "e70fc450ef21aac91404bfdcf6a5f2429046c1123fda2a4104d55f98e3af103b",
+  "png": "fbf244d491c1344df2d6b5f681286edbd3463171285abf151f2bebfe2a58c3b9",
   "tree": [
    {
     "frame": [
@@ -744,17 +733,6 @@
     "key": "Сообщения",
     "label": "Сообщения",
     "type": "Button"
-   },
-   {
-    "frame": [
-     138,
-     14,
-     125,
-     37
-    ],
-    "key": "jindo-container-view:1",
-    "label": "",
-    "type": "Group"
    },
    {
     "frame": [
@@ -782,12 +760,12 @@
  },
  "large-note.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-205143-integ2-home-widgets"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "ebce5978edc3fe0dfcef97fb0d4a79b9af2b4e1d21072af57078baabead0fd9e",
+  "png": "4d89bb9e49fb3a92775c5b9d97b11867f2110ce3973828581c3e8e3d908d0f5d",
   "tree": [
    {
     "frame": [
@@ -1052,17 +1030,6 @@
     "key": "Сообщения",
     "label": "Сообщения",
     "type": "Button"
-   },
-   {
-    "frame": [
-     138,
-     14,
-     125,
-     37
-    ],
-    "key": "jindo-container-view:1",
-    "label": "",
-    "type": "Group"
    },
    {
     "frame": [
@@ -1090,12 +1057,12 @@
  },
  "large-progress.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-205143-integ2-home-widgets"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "1731c76b69066de03aa5452bba52b899c48d922e24ad9a25820aab38b997ae4d",
+  "png": "02afcb4b89f77220125e032b3fbc2e3e67eff8f42010ff9db000bc5a2b3b5a51",
   "tree": [
    {
     "frame": [
@@ -1360,17 +1327,6 @@
     "key": "Сообщения",
     "label": "Сообщения",
     "type": "Button"
-   },
-   {
-    "frame": [
-     138,
-     14,
-     125,
-     37
-    ],
-    "key": "jindo-container-view:1",
-    "label": "",
-    "type": "Group"
    },
    {
     "frame": [

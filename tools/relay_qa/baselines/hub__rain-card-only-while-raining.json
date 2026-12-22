@@ -1,12 +1,133 @@
 {
+ "dry-smart-off.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-040656-ip2f-hub"
+  },
+  "png": "b0b1d5a4f68985a9cb9d87d21dce97ba59d7ffd3b0a5d58f9a451a1d0ba3b0b1",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     110,
+     402,
+     100
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     114,
+     378,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
+    "label": "QA Alpha, QA-A, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     122,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     12,
+     174,
+     378,
+     30
+    ],
+    "key": "relay-hub-inline-footer",
+    "label": "1 скрыта на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "dry-smart-off.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:15",
+   "at": "2026-12-22T07:23:13",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261221-215004-ipad-hub"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-052512-ipadf-hub"
   },
-  "png": "49322da8dc8933fcfbdbb0579d7f2b5f5c3f30587fb634f05d56f491d3ef3b9a",
+  "png": "66c3fe3d8a02ed9245a6904cdb31df48b18235faf9e7ac1d4b3a8e863b6a50d1",
   "tree": [
    {
     "frame": [
@@ -95,6 +216,28 @@
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -219,14 +362,135 @@
    }
   ]
  },
+ "dry-smart-on.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-040656-ip2f-hub"
+  },
+  "png": "4a3ba853eafe65d59e6096b109bd5f9dbae124b0ef367cac0d2150152027ce95",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     110,
+     402,
+     100
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     114,
+     378,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
+    "label": "QA Alpha, QA-A, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     122,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     12,
+     174,
+     378,
+     30
+    ],
+    "key": "relay-hub-inline-footer",
+    "label": "1 скрыта на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "dry-smart-on.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:15",
+   "at": "2026-12-22T07:23:13",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261221-215004-ipad-hub"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-052512-ipadf-hub"
   },
-  "png": "49322da8dc8933fcfbdbb0579d7f2b5f5c3f30587fb634f05d56f491d3ef3b9a",
+  "png": "3ff382a490cfaf59e59d9632de2a0fb32fda3e2ed6351ddc9f22362b17b18d41",
   "tree": [
    {
     "frame": [
@@ -315,6 +579,28 @@
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -439,14 +725,146 @@
    }
   ]
  },
+ "raining-smart-off.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-040656-ip2f-hub"
+  },
+  "png": "25b0af9b1676f2764682ef362a3ef96897dd7fa4ab1740d4fbe86e7012de917c",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     110,
+     402,
+     70
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     114,
+     185,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
+    "label": "QA Alpha, QA-A, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     122,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     205,
+     114,
+     185,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-b",
+    "label": "Дождь · 16:56, идёт Минск, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     122,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "raining-smart-off.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:15",
+   "at": "2026-12-22T07:23:13",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261221-215004-ipad-hub"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-052512-ipadf-hub"
   },
-  "png": "7bfa8d2c51efb489cb5d0a7592f062a97a6678d5042c569753a9d8936fe7e464",
+  "png": "36ca59f1577f1a3d2112bd6a0c5bafec0988776eb22065f76df5bbe34d6bda97",
   "tree": [
    {
     "frame": [
@@ -546,6 +964,28 @@
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -681,14 +1121,146 @@
    }
   ]
  },
+ "raining-smart-on.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-040656-ip2f-hub"
+  },
+  "png": "25b0af9b1676f2764682ef362a3ef96897dd7fa4ab1740d4fbe86e7012de917c",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     110,
+     402,
+     70
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     114,
+     185,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
+    "label": "QA Alpha, QA-A, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     122,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     205,
+     114,
+     185,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-b",
+    "label": "Дождь · 16:56, идёт Минск, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     122,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "raining-smart-on.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:15",
+   "at": "2026-12-22T07:23:13",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261221-215004-ipad-hub"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-052512-ipadf-hub"
   },
-  "png": "7bfa8d2c51efb489cb5d0a7592f062a97a6678d5042c569753a9d8936fe7e464",
+  "png": "36ca59f1577f1a3d2112bd6a0c5bafec0988776eb22065f76df5bbe34d6bda97",
   "tree": [
    {
     "frame": [
@@ -788,6 +1360,28 @@
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },

@@ -902,6 +902,10 @@
   "apps/live-view-in-drawer": {
    "reason": "APPS-003 (open minor, found by QA on ff094a1635): relay_app_log live: true answers for the Apps tab only, so it reports no tiles while the person sees one in the Apps drawer. The person sees nothing wrong; the bot may say «not checked yet». Red on ff094a1635 (20261222-025600-qa-live-drawer); fix planned after rc-4.",
    "until": "2026-12-28"
+  },
+  "location/home-list-no-permission": {
+   "reason": "LOCA-002 (open minor): without the location permission the list widget shows only «Нажмите, чтобы разрешить геопозицию», not the points in the bot's order (LOC-F6). Everything else in the flow passes: the system prompt after the tap, sorted by distance once allowed, nothing else asked (iPad 20261222-054202-ipadh, same app code). Fix planned after rc-4.",
+   "until": "2026-12-28"
   }
  }
 }

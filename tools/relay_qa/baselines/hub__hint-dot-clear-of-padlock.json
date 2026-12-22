@@ -197,6 +197,83 @@
    }
   ]
  },
+ "dot-no-passcode.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-040656-ip2f-hub"
+  },
+  "png": "73bb8d86bf2d76e634881fad01394683196776b8dfae1bd30f58a2e3a5f0b4ae",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
  "dot-no-passcode.rc3-full.light.ru": {
   "approved": {
    "at": "2026-12-22T03:30:16",
@@ -502,6 +579,94 @@
     "key": "Button:",
     "label": "",
     "type": "Button"
+   }
+  ]
+ },
+ "dot-with-padlock.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-040656-ip2f-hub"
+  },
+  "png": "26bb946e9079ae4b356af14d2b6912fe92e5df5a5a6b7975f232a15498ab88a6",
+  "tree": [
+   {
+    "frame": [
+     194,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     172,
+     72,
+     65,
+     28
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },

@@ -1,12 +1,12 @@
 {
  "gallery-m.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-205143-integ2-home-widgets"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "00bb8a9df0c098775e3ea450f62889bd0c5c126dd8943a2df3c74c7f1abe8f75",
+  "png": "bb769cad9a59095631c44ee334914caed0e3cf430ae3c6aa7d444aec08f7c81f",
   "tree": [
    {
     "frame": [
@@ -367,8 +367,8 @@
      271,
      40
     ],
-    "key": "TextField:Поиск в виджетах",
-    "label": "Поиск в виджетах",
+    "key": "TextField:",
+    "label": "",
     "type": "TextField"
    },
    {

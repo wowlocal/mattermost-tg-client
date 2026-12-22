@@ -296,6 +296,160 @@
    }
   ]
  },
+ "page-agrees.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-044043-carol-models-final"
+  },
+  "png": "151a4734d9df84c51c87e27274a4fafd24aeff5943c9d565a038e6ab208afa5d",
+  "tree": [
+   {
+    "frame": [
+     16,
+     -11,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6 Luna",
+    "label": "GPT-6 Luna",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     52,
+     370,
+     44
+    ],
+    "key": "Button:gpt-6-luna-900k",
+    "label": "gpt-6-luna-900k",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     96,
+     370,
+     63
+    ],
+    "key": "Button:GPT-5.6 Luna",
+    "label": "GPT-5.6 Luna",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     159,
+     370,
+     44
+    ],
+    "key": "Button:gpt-5.6-luna-900k",
+    "label": "gpt-5.6-luna-900k",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     260,
+     370,
+     63
+    ],
+    "key": "Button:GigaChat 4 708B",
+    "label": "GigaChat 4 708B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     323,
+     370,
+     63
+    ],
+    "key": "Button:GigaChat 4 37B",
+    "label": "GigaChat 4 37B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     386,
+     370,
+     63
+    ],
+    "key": "Button:GigaChat 3 Pro",
+    "label": "GigaChat 3 Pro",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     449,
+     370,
+     63
+    ],
+    "key": "Button:GigaChat 3.5 432B",
+    "label": "GigaChat 3.5 432B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     512,
+     370,
+     63
+    ],
+    "key": "Button:Qwen 3.6 35B",
+    "label": "Qwen 3.6 35B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     575,
+     370,
+     63
+    ],
+    "key": "Button:Qwen3 Coder Next",
+    "label": "Qwen3 Coder Next",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     638,
+     370,
+     63
+    ],
+    "key": "Button:gpt-oss 120B",
+    "label": "gpt-oss 120B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     701,
+     370,
+     63
+    ],
+    "key": "Button:DeepSeek V4.1 Flash",
+    "label": "DeepSeek V4.1 Flash",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     764,
+     370,
+     63
+    ],
+    "key": "Button:GLM 5.2",
+    "label": "GLM 5.2",
+    "type": "Button"
+   }
+  ]
+ },
  "switched.rc2-carol.light.ru": {
   "approved": {
    "at": "2026-12-22T03:30:18",

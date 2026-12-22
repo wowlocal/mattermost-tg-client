@@ -1134,12 +1134,12 @@
  },
  "drawer-accessible.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:16",
+   "at": "2026-12-22T07:23:14",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261221-225812-ip1-apps"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-061340-ip1f-apps"
   },
-  "png": "b713be2bdf7797bc779b56b4b7cc69054ae45751d56ad9ae5b18957c8154576e",
+  "png": "832ed877f8d2a0c1c662b55c4d1d4d048fcc5f24c3c5d6527ff742a1dea4adcc",
   "tree": [
    {
     "frame": [
@@ -1335,9 +1335,9 @@
      171,
      171
     ],
-    "key": "relay-apps-drawer-widget:qa-stamps-3/near",
-    "label": "",
-    "type": "Group"
+    "key": "relay-apps-drawer-widget:drawer-shortcut-free-10-10/today",
+    "label": "Today, виджет Quiet Notes 10",
+    "type": "Button"
    },
    {
     "frame": [
@@ -1349,28 +1349,6 @@
     "key": "relay-apps-drawer-section-2",
     "label": "",
     "type": "Heading"
-   },
-   {
-    "frame": [
-     302,
-     682,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     688,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  }

@@ -7,9 +7,13 @@ META = {
 }
 
 
+# With new Hub cards a blue dot stands beside the title, and OCR reads it as part of it.
+TITLE = ("Chats", "Чаты", "Chats •", "Чаты •")
+
+
 def run(q):
     q.flow_begin("SMOKE-F1", "launch")
-    q.see(("Chats", "Чаты"), exact=True, timeout=15)
+    q.see(TITLE, exact=True, timeout=15)
     q.see(id="relay-tabbar-accessory")
     q.shot("chat-list")
     q.step("Open Apps, then close it with a swipe down")
@@ -27,4 +31,4 @@ def run(q):
     else:
         q.swipe("down", at=title, distance=0.4)
     q.not_see(("Pull up for all", "Потяните вверх"), ocr="only", timeout=3)
-    q.see(("Chats", "Чаты"), exact=True)
+    q.see(TITLE, exact=True)

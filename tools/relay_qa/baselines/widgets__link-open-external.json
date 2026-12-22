@@ -164,6 +164,127 @@
    }
   ]
  },
+ "confirm.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:41",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-065529-ip1t-widgets-link-open-external"
+  },
+  "png": "4db0fef286e71f59f360234430310e3c51e7f15f2deef44478d40449f99e22a1",
+  "tree": [
+   {
+    "frame": [
+     9,
+     556,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     556,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
  "system-browser.rc3-full-ipad.light.ru": {
   "approved": {
    "at": "2026-12-22T03:30:18",
@@ -469,6 +590,127 @@
     "key": "Toolbar",
     "label": "",
     "type": "Group"
+   }
+  ]
+ },
+ "system-browser.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:41",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-065529-ip1t-widgets-link-open-external"
+  },
+  "png": "599c13db516d320269ed9f6987adf6862c5caa56bf535c7b9da802498d8fd6df",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "SafariWindow?View=Narrow&BarsKeptMinimized=false&UUID=59CBAD1E-F59E-4654-AAAE-5BDE70F8194F&UsingLoweredBar=true&IsSecure=true&IsTabBarAvailable=false",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "TabDocument?IsLoadedUsingDesktopUserAgent=false&InReaderMode=false&UUID=DB575754-2614-48B9-8FA8-1374A3A8671D&IsPrivate=false&IsPageLoaded=true&WebViewProcessID=1868",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "WebView",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "CapsuleViewController",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     34,
+     792,
+     48,
+     48
+    ],
+    "key": "BackButton",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     792,
+     222,
+     48
+    ],
+    "key": "CapsuleNavigationBar?isSelected=true&isDistractionControlOverlayUp=false",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     90,
+     792,
+     48,
+     48
+    ],
+    "key": "MoreMenuButton",
+    "label": "Меню страницы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     149,
+     806,
+     104,
+     20
+    ],
+    "key": "TabBarItemTitle",
+    "label": "Адрес",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     281,
+     806,
+     18,
+     21
+    ],
+    "key": "ReloadButton",
+    "label": "обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     320,
+     792,
+     48,
+     48
+    ],
+    "key": "TabOverviewButton",
+    "label": "Вкладки",
+    "type": "Button"
    }
   ]
  }

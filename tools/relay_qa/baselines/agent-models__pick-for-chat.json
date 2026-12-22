@@ -97,5 +97,588 @@
     "type": "Button"
    }
   ]
+ },
+ "cleared.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:40",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-022904-qa-am-pick-for-chat"
+  },
+  "png": "45de7f7833ddc738f9912fb2da7ab2947a244d972cb638375afa29da9608351a",
+  "tree": [
+   {
+    "frame": [
+     16,
+     185,
+     370,
+     63
+    ],
+    "key": "Button:По умолчанию",
+    "label": "По умолчанию",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     248,
+     370,
+     63
+    ],
+    "key": "Button:Для этого чата",
+    "label": "Для этого чата",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     414,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6.3 Astra",
+    "label": "GPT-6.3 Astra",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     477,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6.2 Astra",
+    "label": "GPT-6.2 Astra",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     540,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6.2 Sol",
+    "label": "GPT-6.2 Sol",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     603,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6.1 Terra",
+    "label": "GPT-6.1 Terra",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     666,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6.1 Sol",
+    "label": "GPT-6.1 Sol",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     729,
+     370,
+     44
+    ],
+    "key": "Button:gpt-6.1-sol-900k",
+    "label": "gpt-6.1-sol-900k",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     773,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6 Astra",
+    "label": "GPT-6 Astra",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     836,
+     370,
+     44
+    ],
+    "key": "Button:gpt-6-astra-900k",
+    "label": "gpt-6-astra-900k",
+    "type": "Button"
+   }
+  ]
+ },
+ "picked-for-chat.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-044043-carol-models-final"
+  },
+  "png": "321e8b553db9f9c6c1c7c67c407b451198ebef8d6485ecad2e883eb5b1ba946d",
+  "tree": [
+   {
+    "frame": [
+     16,
+     -20,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6 Sol",
+    "label": "GPT-6 Sol",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     43,
+     370,
+     44
+    ],
+    "key": "Button:gpt-6-sol-900k",
+    "label": "gpt-6-sol-900k",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     87,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6 Luna",
+    "label": "GPT-6 Luna",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     150,
+     370,
+     44
+    ],
+    "key": "Button:gpt-6-luna-900k",
+    "label": "gpt-6-luna-900k",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     194,
+     370,
+     63
+    ],
+    "key": "Button:GPT-5.6 Luna",
+    "label": "GPT-5.6 Luna",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     257,
+     370,
+     44
+    ],
+    "key": "Button:gpt-5.6-luna-900k",
+    "label": "gpt-5.6-luna-900k",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     358,
+     370,
+     63
+    ],
+    "key": "Button:GigaChat 4 708B",
+    "label": "GigaChat 4 708B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     421,
+     370,
+     63
+    ],
+    "key": "Button:GigaChat 4 37B",
+    "label": "GigaChat 4 37B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     484,
+     370,
+     63
+    ],
+    "key": "Button:GigaChat 3 Pro",
+    "label": "GigaChat 3 Pro",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     547,
+     370,
+     63
+    ],
+    "key": "Button:GigaChat 3.5 432B",
+    "label": "GigaChat 3.5 432B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     610,
+     370,
+     63
+    ],
+    "key": "Button:Qwen 3.6 35B",
+    "label": "Qwen 3.6 35B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     673,
+     370,
+     63
+    ],
+    "key": "Button:Qwen3 Coder Next",
+    "label": "Qwen3 Coder Next",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     736,
+     370,
+     63
+    ],
+    "key": "Button:gpt-oss 120B",
+    "label": "gpt-oss 120B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     799,
+     370,
+     63
+    ],
+    "key": "Button:DeepSeek V4.1 Flash",
+    "label": "DeepSeek V4.1 Flash",
+    "type": "Button"
+   }
+  ]
+ },
+ "reopened.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-044043-carol-models-final"
+  },
+  "png": "361ca058df2dc8d4297a762157b41c1a8c927ce4c0a6a6d78517d6c5240a2b36",
+  "tree": [
+   {
+    "frame": [
+     16,
+     -21,
+     370,
+     44
+    ],
+    "key": "Button:gpt-6-astra-900k",
+    "label": "gpt-6-astra-900k",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     23,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6 Sol",
+    "label": "GPT-6 Sol",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     86,
+     370,
+     44
+    ],
+    "key": "Button:gpt-6-sol-900k",
+    "label": "gpt-6-sol-900k",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     130,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6 Luna",
+    "label": "GPT-6 Luna",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     193,
+     370,
+     44
+    ],
+    "key": "Button:gpt-6-luna-900k",
+    "label": "gpt-6-luna-900k",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     237,
+     370,
+     63
+    ],
+    "key": "Button:GPT-5.6 Luna",
+    "label": "GPT-5.6 Luna",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     300,
+     370,
+     44
+    ],
+    "key": "Button:gpt-5.6-luna-900k",
+    "label": "gpt-5.6-luna-900k",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     401,
+     370,
+     63
+    ],
+    "key": "Button:GigaChat 4 708B",
+    "label": "GigaChat 4 708B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     464,
+     370,
+     63
+    ],
+    "key": "Button:GigaChat 4 37B",
+    "label": "GigaChat 4 37B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     527,
+     370,
+     63
+    ],
+    "key": "Button:GigaChat 3 Pro",
+    "label": "GigaChat 3 Pro",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     590,
+     370,
+     63
+    ],
+    "key": "Button:GigaChat 3.5 432B",
+    "label": "GigaChat 3.5 432B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     653,
+     370,
+     63
+    ],
+    "key": "Button:Qwen 3.6 35B",
+    "label": "Qwen 3.6 35B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     716,
+     370,
+     63
+    ],
+    "key": "Button:Qwen3 Coder Next",
+    "label": "Qwen3 Coder Next",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     779,
+     370,
+     63
+    ],
+    "key": "Button:gpt-oss 120B",
+    "label": "gpt-oss 120B",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     842,
+     370,
+     63
+    ],
+    "key": "Button:DeepSeek V4.1 Flash",
+    "label": "DeepSeek V4.1 Flash",
+    "type": "Button"
+   }
+  ]
+ },
+ "sheet-model-page.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-044043-carol-models-final"
+  },
+  "png": "45de7f7833ddc738f9912fb2da7ab2947a244d972cb638375afa29da9608351a",
+  "tree": [
+   {
+    "frame": [
+     16,
+     185,
+     370,
+     63
+    ],
+    "key": "Button:По умолчанию",
+    "label": "По умолчанию",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     248,
+     370,
+     63
+    ],
+    "key": "Button:Для этого чата",
+    "label": "Для этого чата",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     414,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6.3 Astra",
+    "label": "GPT-6.3 Astra",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     477,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6.2 Astra",
+    "label": "GPT-6.2 Astra",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     540,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6.2 Sol",
+    "label": "GPT-6.2 Sol",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     603,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6.1 Terra",
+    "label": "GPT-6.1 Terra",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     666,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6.1 Sol",
+    "label": "GPT-6.1 Sol",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     729,
+     370,
+     44
+    ],
+    "key": "Button:gpt-6.1-sol-900k",
+    "label": "gpt-6.1-sol-900k",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     773,
+     370,
+     63
+    ],
+    "key": "Button:GPT-6 Astra",
+    "label": "GPT-6 Astra",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     836,
+     370,
+     44
+    ],
+    "key": "Button:gpt-6-astra-900k",
+    "label": "gpt-6-astra-900k",
+    "type": "Button"
+   }
+  ]
  }
 }

@@ -617,12 +617,12 @@
  },
  "deleted.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-161005-integ-ipad-rerun2"
+   "at": "2026-12-22T07:22:40",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "a59c77789b0ece912e36d0d0eaacca9f878a9bc37b5d074d70966c49261cf489",
+  "png": "1bc73aaded78407022beb29eac8412e429962e1d59a5d861a785ad6f64dcd129",
   "tree": [
    {
     "frame": [
@@ -651,7 +651,7 @@
      101,
      72,
      304,
-     157
+     164
     ],
     "key": "Relay",
     "label": "Relay",
@@ -1022,12 +1022,12 @@
    },
    {
     "frame": [
-     736,
+     708,
      1124,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-1:com.khm.snippets.iOSUITests.xctrunner",
+    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
     "label": "",
     "type": "Group"
    },
@@ -1044,12 +1044,12 @@
    },
    {
     "frame": [
-     708,
+     736,
      1124,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
+    "key": "SBHLibraryCategoryStackView-innerIcon-1:com.khm.snippets.iOSUITests.xctrunner",
     "label": "",
     "type": "Group"
    },
@@ -1079,12 +1079,12 @@
  },
  "deleted.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-015901-integ4-widget-tap-deleted"
+   "at": "2026-12-22T07:22:40",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-053645-ip1s-home-widgets-widget-tap-deleted"
   },
-  "png": "a8e406b5e3984bca3425990b7a48d356b7dc056d24487713d9f6b5386ce55e91",
+  "png": "f4ef0fd2e715f9f9dfc29f0b2b5187d7017761f749afb67dab427c238d8ad7fc",
   "tree": [
    {
     "frame": [
@@ -1165,29 +1165,7 @@
    },
    {
     "frame": [
-     207,
-     289,
-     81,
-     91
-    ],
-    "key": "Просмотр",
-    "label": "Просмотр",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     209,
-     358,
-     77,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     288,
+     196,
      289,
      103,
      91
@@ -1198,7 +1176,7 @@
    },
    {
     "frame": [
-     290,
+     198,
      358,
      99,
      20
@@ -1209,19 +1187,8 @@
    },
    {
     "frame": [
-     27,
-     389,
-     71,
-     91
-    ],
-    "key": "Утилиты",
-    "label": "Папка Утилиты",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     121,
-     389,
+     306,
+     289,
      68,
      91
     ],
@@ -1231,14 +1198,47 @@
    },
    {
     "frame": [
-     126,
-     458,
+     311,
+     358,
      57,
      20
     ],
     "key": "label-view",
     "label": "",
     "type": "Group"
+   },
+   {
+    "frame": [
+     22,
+     389,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     458,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     119,
+     389,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
    },
    {
     "frame": [
@@ -2707,12 +2707,12 @@
  },
  "gallery-m.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-015901-integ4-widget-tap-deleted"
+   "at": "2026-12-22T07:22:40",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-053645-ip1s-home-widgets-widget-tap-deleted"
   },
-  "png": "a45cd5ab69637fa4ccc2afcfba9f3a89af4d9791a71fd5aaee3a095e1350b008",
+  "png": "604b6c11b6d5a67b03e729af02b5d3a8ef7df85620d0b3dc98d52cdc0aea56ce",
   "tree": [
    {
     "frame": [
@@ -2793,29 +2793,7 @@
    },
    {
     "frame": [
-     207,
-     88,
-     81,
-     91
-    ],
-    "key": "Просмотр",
-    "label": "Просмотр",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     209,
-     157,
-     77,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     288,
+     196,
      88,
      103,
      91
@@ -2826,7 +2804,7 @@
    },
    {
     "frame": [
-     290,
+     198,
      157,
      99,
      20
@@ -2837,19 +2815,8 @@
    },
    {
     "frame": [
-     27,
-     188,
-     71,
-     91
-    ],
-    "key": "Утилиты",
-    "label": "Папка Утилиты",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     121,
-     188,
+     306,
+     88,
      68,
      91
     ],
@@ -2859,14 +2826,47 @@
    },
    {
     "frame": [
-     126,
-     257,
+     311,
+     157,
      57,
      20
     ],
     "key": "label-view",
     "label": "",
     "type": "Group"
+   },
+   {
+    "frame": [
+     22,
+     188,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     257,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     119,
+     188,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
    },
    {
     "frame": [

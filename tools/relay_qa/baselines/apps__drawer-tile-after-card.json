@@ -131,14 +131,135 @@
    }
   ]
  },
+ "card-plus-one.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:14",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-061340-ip1f-apps"
+  },
+  "png": "7df95aa527e44a6fd3f5005561541241a4cce81bb4fbe648c431c6264bb22f41",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-apps-drawer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     285,
+     362,
+     543
+    ],
+    "key": "relay-app-card",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     20,
+     285,
+     362,
+     543
+    ],
+    "key": "relay-app-webview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     282,
+     295,
+     44,
+     34
+    ],
+    "key": "relay-app-more",
+    "label": "Ещё",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     326,
+     295,
+     44,
+     34
+    ],
+    "key": "relay-app-fullscreen",
+    "label": "На весь экран",
+    "type": "Button"
+   }
+  ]
+ },
  "tile-after-card.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:45",
+   "at": "2026-12-22T07:23:12",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "252477923de5a9db94be20bcbc575d2ed9dc4869",
-   "run": "20261222-032324-ip2n-tile"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-033258-ip2f-smoke-chat-list-launch-smoke-saved-m"
   },
-  "png": "cb05be1ad1b3a0340f1119a52de624de6e984342088907455bab24c61cca399b",
+  "png": "e3c4d31378a75549e0bfb903ba5d42c7d528b45034bb1aed20963c2019f19a72",
   "tree": [
    {
     "frame": [
@@ -209,7 +330,7 @@
    {
     "frame": [
      20,
-     69,
+     63,
      171,
      171
     ],
@@ -220,7 +341,7 @@
    {
     "frame": [
      211,
-     69,
+     63,
      171,
      171
     ],
@@ -231,7 +352,7 @@
    {
     "frame": [
      0,
-     248,
+     242,
      402,
      34
     ],
@@ -242,7 +363,7 @@
    {
     "frame": [
      10,
-     286,
+     280,
      95,
      92
     ],
@@ -253,7 +374,7 @@
    {
     "frame": [
      105,
-     286,
+     280,
      95,
      92
     ],
@@ -264,7 +385,7 @@
    {
     "frame": [
      0,
-     382,
+     376,
      402,
      34
     ],
@@ -275,7 +396,7 @@
    {
     "frame": [
      20,
-     424,
+     418,
      171,
      171
     ],
@@ -286,7 +407,7 @@
    {
     "frame": [
      211,
-     424,
+     418,
      171,
      171
     ],
@@ -297,7 +418,7 @@
    {
     "frame": [
      20,
-     611,
+     605,
      362,
      171
     ],
@@ -326,6 +447,160 @@
     "key": "relay-otter-badge",
     "label": "",
     "type": "Group"
+   }
+  ]
+ },
+ "tile-after-card.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:14",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-061340-ip1f-apps"
+  },
+  "png": "b9ba4ee931ff8f55ffce6298e0588aab8957111f850d5cca019bb18196a061d4",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-apps-drawer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     70,
+     402,
+     55
+    ],
+    "key": "relay-apps-drawer-header",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     20,
+     121,
+     362,
+     38
+    ],
+    "key": "relay-apps-drawer-search",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     20,
+     101,
+     362,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:drawer-mac-status-7-10/summary",
+    "label": "Summary, виджет Mac Status 7",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     288,
+     171,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:drawer-tap-counter-6-10/count",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     211,
+     288,
+     171,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:drawer-shortcut-free-5-10/today",
+    "label": "Today, виджет Quiet Notes 5",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     475,
+     171,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:drawer-pulse-4-10/status",
+    "label": "Server, виджет Pulse 4",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     475,
+     171,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:drawer-pulse-4-10/streak",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     20,
+     662,
+     362,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:drawer-mac-status-2-10/summary",
+    "label": "Summary, виджет Mac Status 2",
+    "type": "Button"
    }
   ]
  }

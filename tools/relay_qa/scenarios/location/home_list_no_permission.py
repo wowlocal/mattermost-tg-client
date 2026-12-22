@@ -45,6 +45,19 @@ def prompts(q):
     return q.find(OS_PROMPT + ("Разрешить виджетам", "Allow widgets"), ocr="only")
 
 
+def answer_widget_prompt(q, tries):
+    """iOS's own second prompt, for widgets, once (NSWidgetWantsLocation): «Разрешить». True when it was up."""
+    for _ in range(tries):
+        hit = [t for t in q.find(("Разрешить", "Allow"), ocr="only") if t.label.strip() in ("Разрешить", "Allow")]
+        if q.find(("Разрешить виджетам", "Allow widgets", "widgets from"), ocr="only") and hit:
+            b = max(hit, key=lambda e: e.cy)
+            q.tap_xy(b.cx, b.cy, "the OS prompt's «Разрешить» (widgets' location)")
+            time.sleep(1.5)
+            return True
+        time.sleep(1.0)
+    return False
+
+
 def run(q):
     rows, f = fields()
     q.log("PRIVACY reset location: waiting for the app's location permission to be reset (outside the runner)")
@@ -72,7 +85,8 @@ def run(q):
     deadline = time.time() + 25
     asked = False
     while time.time() < deadline:
-        if q.find(OS_PROMPT, ocr="only"):
+        # On the iPad the alert breaks its question in the middle of the phrase: its own button tells it too.
+        if q.find(OS_PROMPT, ocr="only") or q.find(WHILE_USING, ocr="only"):
             asked = True
             break
         time.sleep(1.0)
@@ -81,18 +95,14 @@ def run(q):
     if asked:
         q.tap_text(WHILE_USING)
         time.sleep(2.0)
-    for _ in range(4):                       # iOS's own second prompt for widgets, once (NSWidgetWantsLocation)
-        hit = [t for t in q.find(("Разрешить", "Allow"), ocr="only") if t.label.strip() in ("Разрешить", "Allow")]
-        if q.find(("Разрешить виджетам", "Allow widgets", "widgets from"), ocr="only") and hit:
-            b = max(hit, key=lambda e: e.cy)
-            q.tap_xy(b.cx, b.cy, "the OS prompt's «Разрешить» (widgets' location)")
-            time.sleep(1.5)
-            break
-        time.sleep(1.0)
+    answered = answer_widget_prompt(q, 4)
 
     q.step("Allowed: the widget sorts by distance; nothing else asks")
     q.launch()
     time.sleep(4.0)
+    if not answered and answer_widget_prompt(q, 3):   # iOS may keep its one widgets' question for the next launch
+        q.launch()
+        time.sleep(4.0)
     q.check(not prompts(q), "no other location prompt after allowing")
     to_page(q, 2)
     time.sleep(3.0)

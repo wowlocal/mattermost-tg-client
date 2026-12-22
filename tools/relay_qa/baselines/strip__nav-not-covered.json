@@ -1090,12 +1090,12 @@
  },
  "nav-browser-needs.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T19:13:13",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-185339-ip2-strip"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-034430-ip2f-strip-appears-working-strip-nav-not-"
   },
-  "png": "de23c119b9136f05d72dd5194aad5e31285c14404b844063e627ed2c7ee25f14",
+  "png": "82ed3e8ae93988d6d9aa4182113fdb728499c694ef027924f0b707358e6769b8",
   "tree": [
    {
     "frame": [
@@ -1192,8 +1192,8 @@
      370,
      56
     ],
-    "key": "relay-start-recent-127.0.0.1",
-    "label": "Длинная страница, 127.0.0.1",
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
     "type": "Link"
    },
    {
@@ -1203,25 +1203,58 @@
      370,
      56
     ],
-    "key": "relay-start-recent-localhost",
-    "label": "DHL Tracking, localhost",
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
     "type": "Link"
    },
    {
     "frame": [
      16,
-     368,
-     162,
-     36
+     318,
+     370,
+     56
     ],
-    "key": "relay-start-ask-127.0.0.1-whatsNew",
-    "label": "Что нового · 127",
+    "key": "relay-start-recent-maps.apple.com",
+    "label": "Минск, Минск, Беларусь - Карта и маршруты - Карты Apple, maps.apple.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     388,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
     "type": "Button"
    },
    {
     "frame": [
      16,
-     412,
+     424,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA qa-rc3 Start: Payment: I stop befo, example.com · Agent Browser · 9 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     480,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved96206, example.com · QA · 3 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     586,
      226,
      36
     ],
@@ -1232,7 +1265,29 @@
    {
     "frame": [
      16,
-     498,
+     630,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     186,
+     630,
+     174,
+     36
+    ],
+    "key": "relay-start-ask-maps.apple.com-whatsNew",
+    "label": "Что нового · maps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     716,
      66,
      74
     ],
@@ -1243,12 +1298,45 @@
    {
     "frame": [
      90,
-     498,
+     716,
      66,
      74
     ],
     "key": "relay-start-app-qa-order-tracker-9",
     "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     716,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-12",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     716,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-12",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     716,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-12",
+    "label": "Reading 3",
     "type": "Button"
    },
    {
@@ -1277,12 +1365,12 @@
  },
  "nav-browser-needs.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:17",
+   "at": "2026-12-22T07:23:13",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261221-233104-ipad-strip-appears-working-strip-done-lea"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-051301-ipadf-smoke-chat-list-launch-smoke-saved-m"
   },
-  "png": "b2ef163a72e9e84ca0ad446ca6ebce51f61325eb56431bbc726a02e54b7855d1",
+  "png": "2c6932d9fa5a963b032835d0fca4c77f482edeb705dea9f58df681f7c1f4ccb8",
   "tree": [
    {
     "frame": [
@@ -1380,13 +1468,35 @@
      56
     ],
     "key": "relay-start-recent-127.0.0.1",
-    "label": "Длинная страница, 127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
     "type": "Link"
    },
    {
     "frame": [
      117,
      254,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-2gis.by",
+    "label": "Как проехать до Минск, Минск — 2ГИС, 2gis.by",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     310,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-example.com",
+    "label": "Example Domain, example.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     366,
      600,
      56
     ],
@@ -1397,7 +1507,7 @@
    {
     "frame": [
      117,
-     310,
+     422,
      600,
      56
     ],
@@ -1408,7 +1518,7 @@
    {
     "frame": [
      681,
-     380,
+     492,
      34,
      37
     ],
@@ -1419,18 +1529,29 @@
    {
     "frame": [
      117,
-     416,
+     528,
      600,
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · 1 ч",
+    "label": "saved96098, example.com · QA · 4 ч",
     "type": "Link"
    },
    {
     "frame": [
      117,
-     522,
+     584,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · 7 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     690,
      162,
      36
     ],
@@ -1441,7 +1562,29 @@
    {
     "frame": [
      287,
-     522,
+     690,
+     166,
+     36
+    ],
+    "key": "relay-start-ask-2gis.by-whatsNew",
+    "label": "Что нового · 2gis",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     461,
+     690,
+     193,
+     36
+    ],
+    "key": "relay-start-ask-example.com-whatsNew",
+    "label": "Что нового · example",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     117,
+     734,
      226,
      36
     ],
@@ -1451,19 +1594,8 @@
    },
    {
     "frame": [
-     521,
-     522,
-     174,
-     36
-    ],
-    "key": "relay-start-ask-maps.apple.com-whatsNew",
-    "label": "Что нового · maps",
-    "type": "Button"
-   },
-   {
-    "frame": [
      117,
-     608,
+     820,
      66,
      74
     ],
@@ -1474,7 +1606,7 @@
    {
     "frame": [
      191,
-     608,
+     820,
      66,
      74
     ],
@@ -1485,7 +1617,7 @@
    {
     "frame": [
      265,
-     608,
+     820,
      66,
      74
     ],
@@ -1496,7 +1628,7 @@
    {
     "frame": [
      339,
-     608,
+     820,
      66,
      74
     ],
@@ -1507,7 +1639,7 @@
    {
     "frame": [
      413,
-     608,
+     820,
      66,
      74
     ],
@@ -2828,12 +2960,12 @@
  },
  "nav-browser-working.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T19:13:13",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-185339-ip2-strip"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-034430-ip2f-strip-appears-working-strip-nav-not-"
   },
-  "png": "e4532bf2e1d3a64305dd28088d9ef6e510d22f9219067b80abeb3cd7555fbfa2",
+  "png": "a0d3b3fbb0002fb0707eff457cfd580f6f66c3e276fb87f0c5e9b5f2c2ad7840",
   "tree": [
    {
     "frame": [
@@ -2930,8 +3062,8 @@
      370,
      56
     ],
-    "key": "relay-start-recent-127.0.0.1",
-    "label": "Длинная страница, 127.0.0.1",
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
     "type": "Link"
    },
    {
@@ -2941,25 +3073,58 @@
      370,
      56
     ],
-    "key": "relay-start-recent-localhost",
-    "label": "DHL Tracking, localhost",
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
     "type": "Link"
    },
    {
     "frame": [
      16,
-     368,
-     162,
-     36
+     318,
+     370,
+     56
     ],
-    "key": "relay-start-ask-127.0.0.1-whatsNew",
-    "label": "Что нового · 127",
+    "key": "relay-start-recent-maps.apple.com",
+    "label": "Минск, Минск, Беларусь - Карта и маршруты - Карты Apple, maps.apple.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     388,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
     "type": "Button"
    },
    {
     "frame": [
      16,
-     412,
+     424,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA qa-rc3 Start: Payment: I stop befo, example.com · Agent Browser · 9 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     480,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved96206, example.com · QA · 3 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     586,
      226,
      36
     ],
@@ -2970,7 +3135,29 @@
    {
     "frame": [
      16,
-     498,
+     630,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     186,
+     630,
+     174,
+     36
+    ],
+    "key": "relay-start-ask-maps.apple.com-whatsNew",
+    "label": "Что нового · maps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     716,
      66,
      74
     ],
@@ -2981,12 +3168,45 @@
    {
     "frame": [
      90,
-     498,
+     716,
      66,
      74
     ],
     "key": "relay-start-app-qa-order-tracker-9",
     "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     716,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-12",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     716,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-12",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     716,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-12",
+    "label": "Reading 3",
     "type": "Button"
    },
    {
@@ -3015,12 +3235,12 @@
  },
  "nav-browser-working.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:17",
+   "at": "2026-12-22T07:23:13",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261221-233104-ipad-strip-appears-working-strip-done-lea"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-051301-ipadf-smoke-chat-list-launch-smoke-saved-m"
   },
-  "png": "449423432e6849d29aa1f3f4ba11091d2aa2ae45bfc7a2086f64a5edc3b3746a",
+  "png": "c7a6ca7d17641b5072f7f95a6dd13f026aab731e239fcfc076fff713a936805a",
   "tree": [
    {
     "frame": [
@@ -3118,13 +3338,35 @@
      56
     ],
     "key": "relay-start-recent-127.0.0.1",
-    "label": "Длинная страница, 127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
     "type": "Link"
    },
    {
     "frame": [
      117,
      254,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-2gis.by",
+    "label": "Как проехать до Минск, Минск — 2ГИС, 2gis.by",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     310,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-example.com",
+    "label": "Example Domain, example.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     366,
      600,
      56
     ],
@@ -3135,7 +3377,7 @@
    {
     "frame": [
      117,
-     310,
+     422,
      600,
      56
     ],
@@ -3146,7 +3388,7 @@
    {
     "frame": [
      681,
-     380,
+     492,
      34,
      37
     ],
@@ -3157,18 +3399,29 @@
    {
     "frame": [
      117,
-     416,
+     528,
      600,
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · 1 ч",
+    "label": "saved96098, example.com · QA · 4 ч",
     "type": "Link"
    },
    {
     "frame": [
      117,
-     522,
+     584,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · 7 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     690,
      162,
      36
     ],
@@ -3179,7 +3432,29 @@
    {
     "frame": [
      287,
-     522,
+     690,
+     166,
+     36
+    ],
+    "key": "relay-start-ask-2gis.by-whatsNew",
+    "label": "Что нового · 2gis",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     461,
+     690,
+     193,
+     36
+    ],
+    "key": "relay-start-ask-example.com-whatsNew",
+    "label": "Что нового · example",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     117,
+     734,
      226,
      36
     ],
@@ -3189,19 +3464,8 @@
    },
    {
     "frame": [
-     521,
-     522,
-     174,
-     36
-    ],
-    "key": "relay-start-ask-maps.apple.com-whatsNew",
-    "label": "Что нового · maps",
-    "type": "Button"
-   },
-   {
-    "frame": [
      117,
-     608,
+     820,
      66,
      74
     ],
@@ -3212,7 +3476,7 @@
    {
     "frame": [
      191,
-     608,
+     820,
      66,
      74
     ],
@@ -3223,7 +3487,7 @@
    {
     "frame": [
      265,
-     608,
+     820,
      66,
      74
     ],
@@ -3234,7 +3498,7 @@
    {
     "frame": [
      339,
-     608,
+     820,
      66,
      74
     ],
@@ -3245,7 +3509,7 @@
    {
     "frame": [
      413,
-     608,
+     820,
      66,
      74
     ],
@@ -4753,12 +5017,12 @@
  },
  "nav-chat-needs.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T19:13:13",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-185339-ip2-strip"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-034430-ip2f-strip-appears-working-strip-nav-not-"
   },
-  "png": "1bd8494b9d978217f3cc7a8d8279e628250ef072fe5d3fc3523e007dbf464baa",
+  "png": "09f68f7cf60f7a53b501a012d06e8827eddb3158cba48c2310a02351070151f1",
   "tree": [
    {
     "frame": [
@@ -4774,8 +5038,8 @@
    {
     "frame": [
      9,
-     311,
-     297,
+     92,
+     351,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -4785,8 +5049,8 @@
    {
     "frame": [
      9,
-     311,
-     297,
+     92,
+     351,
      42
     ],
     "key": "Button:",
@@ -4796,67 +5060,23 @@
    {
     "frame": [
      9,
-     418,
-     336,
+     521,
+     338,
      42
     ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
     "frame": [
      9,
-     418,
-     336,
+     751,
+     338,
      42
     ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     524,
-     286,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     524,
-     286,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     631,
-     286,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     631,
-     286,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
@@ -4951,12 +5171,12 @@
  },
  "nav-chat-needs.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:17",
+   "at": "2026-12-22T07:23:13",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261221-233104-ipad-strip-appears-working-strip-done-lea"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-051301-ipadf-smoke-chat-list-launch-smoke-saved-m"
   },
-  "png": "2d8b393c998008a8bbea4a8787c0b3c2d609a5416be4a3d0602f7106ebe7a18a",
+  "png": "28fe239160a1b4a324f438949f0f8ffac5280f44fd1b3ec4fd24eecc5654e87f",
   "tree": [
    {
     "frame": [
@@ -5016,12 +5236,111 @@
    {
     "frame": [
      335,
-     860,
-     395,
+     34,
+     350,
      42
     ],
-    "key": "Button:3  ответа",
-    "label": "3  ответа",
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     34,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     758,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     758,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     866,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     866,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     972,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     972,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    },
    {
@@ -6678,12 +6997,12 @@
  },
  "nav-chat-working.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T19:13:13",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-185339-ip2-strip"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-034430-ip2f-strip-appears-working-strip-nav-not-"
   },
-  "png": "8dd18eec8aba31e463337050f4c537b4410068d384381fb217f592f2cb52d764",
+  "png": "79629e4534ce451ee6725d7f5b68eae62b953713af645f74281143c84eac9e65",
   "tree": [
    {
     "frame": [
@@ -6699,8 +7018,8 @@
    {
     "frame": [
      9,
-     311,
-     297,
+     92,
+     351,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -6710,8 +7029,8 @@
    {
     "frame": [
      9,
-     311,
-     297,
+     92,
+     351,
      42
     ],
     "key": "Button:",
@@ -6721,67 +7040,23 @@
    {
     "frame": [
      9,
-     418,
-     336,
+     521,
+     338,
      42
     ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
     "frame": [
      9,
-     418,
-     336,
+     751,
+     338,
      42
     ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     524,
-     286,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     524,
-     286,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     631,
-     286,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     631,
-     286,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
@@ -6876,12 +7151,12 @@
  },
  "nav-chat-working.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:17",
+   "at": "2026-12-22T07:23:13",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261221-233104-ipad-strip-appears-working-strip-done-lea"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-051301-ipadf-smoke-chat-list-launch-smoke-saved-m"
   },
-  "png": "c87a423a8292aebf3ccece49c8cf2d0769c1b748afa582cfec857d0c8147be56",
+  "png": "a126fce1fb280ee22d1c08edfb0e8b91fd9b158301f0737d07826459f052aee9",
   "tree": [
    {
     "frame": [
@@ -6941,12 +7216,111 @@
    {
     "frame": [
      335,
-     860,
-     395,
+     34,
+     350,
      42
     ],
-    "key": "Button:3  ответа",
-    "label": "3  ответа",
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     34,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     758,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     758,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     866,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     866,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     972,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     972,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     350,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     350,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    },
    {

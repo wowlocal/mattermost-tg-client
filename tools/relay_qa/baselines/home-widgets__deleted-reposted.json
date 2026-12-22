@@ -683,12 +683,12 @@
  },
  "deleted.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "9480d446de0c9c0c7c0fb378fd7955aa8ce9afe3864e47167cd7fdbdc1e8c678",
+  "png": "c346265eec9dbab0dce64dc20f2c010f5e421d84b110ef6b248253cc575c576f",
   "tree": [
    {
     "frame": [
@@ -717,7 +717,7 @@
      101,
      72,
      304,
-     157
+     164
     ],
     "key": "Relay",
     "label": "Relay",
@@ -813,20 +813,20 @@
    },
    {
     "frame": [
-     460,
+     463,
      268,
-     78,
+     72,
      96
     ],
-    "key": "Здоровье",
-    "label": "Здоровье",
+    "key": "Fitness",
+    "label": "Fitness",
     "type": "Button"
    },
    {
     "frame": [
-     462,
+     470,
      342,
-     74,
+     58,
      20
     ],
     "key": "label-view",
@@ -840,15 +840,15 @@
      72,
      96
     ],
-    "key": "Fitness",
-    "label": "Fitness",
+    "key": "Wallet",
+    "label": "Wallet",
     "type": "Button"
    },
    {
     "frame": [
-     634,
+     637,
      342,
-     58,
+     52,
      20
     ],
     "key": "label-view",
@@ -862,15 +862,15 @@
      72,
      96
     ],
-    "key": "Wallet",
-    "label": "Wallet",
+    "key": "Relay",
+    "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     145,
+     147,
      504,
-     52,
+     48,
      20
     ],
     "key": "label-view",
@@ -879,20 +879,20 @@
    },
    {
     "frame": [
-     299,
+     296,
      430,
-     72,
+     78,
      96
     ],
-    "key": "Relay",
-    "label": "Relay",
+    "key": "Здоровье",
+    "label": "Здоровье",
     "type": "Button"
    },
    {
     "frame": [
-     311,
+     298,
      504,
-     48,
+     74,
      20
     ],
     "key": "label-view",
@@ -1089,22 +1089,22 @@
    {
     "frame": [
      708,
-     1151,
+     1124,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
+    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
     "label": "",
     "type": "Group"
    },
    {
     "frame": [
      708,
-     1124,
+     1151,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
+    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
     "label": "",
     "type": "Group"
    },
@@ -1145,12 +1145,12 @@
  },
  "deleted.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-004742-integ3-deleted-reposted"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "e148d535927a043e6fb1b28677eb14991d8a9b9136a72bf8cd596b0a8df44f93",
+  "png": "6e94ac6bb89a1d4ca121717ef60add8d762377f8f817c14a450eec7be6471249",
   "tree": [
    {
     "frame": [
@@ -1231,63 +1231,8 @@
    },
    {
     "frame": [
-     207,
+     214,
      289,
-     81,
-     91
-    ],
-    "key": "Просмотр",
-    "label": "Просмотр",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     209,
-     358,
-     77,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     288,
-     289,
-     103,
-     91
-    ],
-    "key": "Напоминания",
-    "label": "Напоминания",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     290,
-     358,
-     99,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     27,
-     389,
-     71,
-     91
-    ],
-    "key": "Утилиты",
-    "label": "Папка Утилиты",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     121,
-     389,
      68,
      91
     ],
@@ -1297,9 +1242,64 @@
    },
    {
     "frame": [
-     126,
-     458,
+     219,
+     358,
      57,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     304,
+     289,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     389,
+     103,
+     91
+    ],
+    "key": "Напоминания",
+    "label": "Напоминания",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     13,
+     458,
+     99,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     114,
+     389,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     116,
+     458,
+     77,
      20
     ],
     "key": "label-view",
@@ -2410,12 +2410,12 @@
  },
  "gallery-m.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "54a5a293efc73739eb1fc572f4f2cd9eb9c08e57ef5fd3643a65da5dafc5debc",
+  "png": "26e33d7200f724056cd6349192722f7ac877f85109a4e0424ac71f7557b7102a",
   "tree": [
    {
     "frame": [
@@ -2551,30 +2551,8 @@
    },
    {
     "frame": [
-     645,
+     642,
      106,
-     72,
-     96
-    ],
-    "key": "Relay",
-    "label": "Relay",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     657,
-     179,
-     48,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     114,
-     268,
      78,
      96
     ],
@@ -2584,9 +2562,31 @@
    },
    {
     "frame": [
-     116,
-     342,
+     644,
+     179,
      74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     117,
+     268,
+     72,
+     96
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     342,
+     58,
      20
     ],
     "key": "label-view",
@@ -2600,15 +2600,15 @@
      72,
      96
     ],
-    "key": "Fitness",
-    "label": "Fitness",
+    "key": "Wallet",
+    "label": "Wallet",
     "type": "Button"
    },
    {
     "frame": [
-     256,
+     259,
      342,
-     58,
+     52,
      20
     ],
     "key": "label-view",
@@ -2622,15 +2622,15 @@
      72,
      96
     ],
-    "key": "Wallet",
-    "label": "Wallet",
+    "key": "Relay",
+    "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     391,
+     393,
      342,
-     52,
+     48,
      20
     ],
     "key": "label-view",
@@ -2839,12 +2839,12 @@
  },
  "gallery-m.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-004742-integ3-deleted-reposted"
+   "at": "2026-12-22T07:22:38",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "d3281637352bca9fbdc51c610103f180d2031e21e7ce3f46397f9afa830d3a8c",
+  "png": "06c55daa4b9e3f8730f6f6ba27bf606452503f6ef6e4f01bdfa1c42497e8f66b",
   "tree": [
    {
     "frame": [
@@ -2925,63 +2925,8 @@
    },
    {
     "frame": [
-     207,
+     214,
      88,
-     81,
-     91
-    ],
-    "key": "Просмотр",
-    "label": "Просмотр",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     209,
-     157,
-     77,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     288,
-     88,
-     103,
-     91
-    ],
-    "key": "Напоминания",
-    "label": "Напоминания",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     290,
-     157,
-     99,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     27,
-     188,
-     71,
-     91
-    ],
-    "key": "Утилиты",
-    "label": "Папка Утилиты",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     121,
-     188,
      68,
      91
     ],
@@ -2991,9 +2936,64 @@
    },
    {
     "frame": [
-     126,
-     257,
+     219,
+     157,
      57,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     304,
+     88,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     188,
+     103,
+     91
+    ],
+    "key": "Напоминания",
+    "label": "Напоминания",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     13,
+     257,
+     99,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     114,
+     188,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     116,
+     257,
+     77,
      20
     ],
     "key": "label-view",
@@ -3950,12 +3950,12 @@
  },
  "picker-after-delete.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "cbc53a10a5858e9aa425fe51c26491220b60e08f04b928cc921d5e44d0d32c2d",
+  "png": "5bbf7c7eb037f509da312f0677e05ed873903d46f10cc5bff8c042b3a52514e6",
   "tree": [
    {
     "frame": [
@@ -3984,7 +3984,7 @@
      132,
      125,
      274,
-     142
+     148
     ],
     "key": "Relay",
     "label": "Relay",
@@ -3998,19 +3998,19 @@
      86
     ],
     "key": "Пароли",
-    "label": "",
-    "type": "GenericElement"
+    "label": "Пароли",
+    "type": "Button"
    },
    {
     "frame": [
-     451,
-     149,
-     23,
-     23
+     463,
+     222,
+     55,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -4020,19 +4020,19 @@
      86
     ],
     "key": "Просмотр",
-    "label": "",
-    "type": "GenericElement"
+    "label": "Просмотр",
+    "type": "Button"
    },
    {
     "frame": [
-     599,
-     149,
-     23,
-     23
+     604,
+     222,
+     69,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -4042,19 +4042,19 @@
      86
     ],
     "key": "Контакты",
-    "label": "",
-    "type": "GenericElement"
+    "label": "Контакты",
+    "type": "Button"
    },
    {
     "frame": [
-     156,
-     295,
-     23,
-     23
+     162,
+     368,
+     66,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -4064,41 +4064,41 @@
      86
     ],
     "key": "Команды",
-    "label": "",
-    "type": "GenericElement"
-   },
-   {
-    "frame": [
-     304,
-     295,
-     23,
-     23
-    ],
-    "key": "DeleteButton",
-    "label": "",
+    "label": "Команды",
     "type": "Button"
    },
    {
     "frame": [
-     456,
+     311,
+     368,
+     64,
+     18
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     458,
      302,
-     71,
+     65,
      86
     ],
-    "key": "Здоровье",
-    "label": "",
-    "type": "GenericElement"
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
    },
    {
     "frame": [
-     451,
-     295,
-     23,
-     23
+     465,
+     368,
+     52,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -4107,20 +4107,20 @@
      65,
      86
     ],
-    "key": "Fitness",
-    "label": "",
-    "type": "GenericElement"
+    "key": "Wallet",
+    "label": "Wallet",
+    "type": "Button"
    },
    {
     "frame": [
-     599,
-     295,
-     23,
-     23
+     615,
+     368,
+     47,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -4129,42 +4129,42 @@
      65,
      86
     ],
-    "key": "Wallet",
-    "label": "",
-    "type": "GenericElement"
-   },
-   {
-    "frame": [
-     156,
-     441,
-     23,
-     23
-    ],
-    "key": "DeleteButton",
-    "label": "",
+    "key": "Relay",
+    "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     311,
+     174,
+     514,
+     43,
+     18
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     308,
      448,
-     65,
+     71,
      86
     ],
-    "key": "Relay",
-    "label": "",
-    "type": "GenericElement"
+    "key": "Здоровье",
+    "label": "Здоровье",
+    "type": "Button"
    },
    {
     "frame": [
-     304,
-     441,
-     23,
-     23
+     310,
+     514,
+     67,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -4174,19 +4174,19 @@
      86
     ],
     "key": "Snippets",
-    "label": "",
-    "type": "GenericElement"
+    "label": "Snippets",
+    "type": "Button"
    },
    {
     "frame": [
-     451,
-     441,
-     23,
-     23
+     461,
+     514,
+     60,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -4196,41 +4196,63 @@
      90
     ],
     "key": "Snippets iOSUITests-Runner",
-    "label": "",
-    "type": "GenericElement"
-   },
-   {
-    "frame": [
-     599,
-     441,
-     23,
-     23
-    ],
-    "key": "DeleteButton",
-    "label": "",
+    "label": "Snippets iOSUITests-Runner",
     "type": "Button"
    },
    {
     "frame": [
-     380,
+     592,
+     510,
+     94,
+     26
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     388,
      996,
-     74,
+     58,
      37
     ],
     "key": "Page control",
     "label": "",
     "type": "Slider"
+   },
+   {
+    "frame": [
+     759,
+     8,
+     18,
+     16
+    ],
+    "key": "3 из 3 полосы Wi-Fi",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     759,
+     9,
+     18,
+     14
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
    }
   ]
  },
  "picker-after-delete.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-004742-integ3-deleted-reposted"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "9e9a83be1881d5d535690e3647d5f2fd25b91a05d41fdb700d42dd9b5d2e2b7a",
+  "png": "67e9f3ea796c4b5562987c9b7c3ef5a679e3634664fe1acaa806f425a08f675d",
   "tree": [
    {
     "frame": [
@@ -4300,12 +4322,12 @@
    },
    {
     "frame": [
-     206,
+     212,
      303,
-     73,
+     62,
      82
     ],
-    "key": "Просмотр",
+    "key": "Файлы",
     "label": "",
     "type": "GenericElement"
    },
@@ -4322,30 +4344,8 @@
    },
    {
     "frame": [
-     279,
+     294,
      303,
-     93,
-     82
-    ],
-    "key": "Напоминания",
-    "label": "",
-    "type": "GenericElement"
-   },
-   {
-    "frame": [
-     288,
-     296,
-     23,
-     23
-    ],
-    "key": "DeleteButton",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     44,
-     394,
      64,
      82
     ],
@@ -4355,12 +4355,34 @@
    },
    {
     "frame": [
-     129,
+     29,
      394,
-     62,
+     93,
      82
     ],
-    "key": "Файлы",
+    "key": "Напоминания",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     38,
+     387,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     394,
+     73,
+     82
+    ],
+    "key": "Просмотр",
     "label": "",
     "type": "GenericElement"
    },
@@ -5237,12 +5259,12 @@
  },
  "reposted.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "4ba1722dad95c39ca47400b74a836ceefdb170c453274d9b3f67dbb3f11d4938",
+  "png": "1ec4b707901acde3784ac3102f5dd6581138fc948dbaaa6b0492546ea8e9f648",
   "tree": [
    {
     "frame": [
@@ -5271,7 +5293,7 @@
      101,
      72,
      304,
-     157
+     164
     ],
     "key": "Relay",
     "label": "Relay",
@@ -5367,20 +5389,20 @@
    },
    {
     "frame": [
-     460,
+     463,
      268,
-     78,
+     72,
      96
     ],
-    "key": "Здоровье",
-    "label": "Здоровье",
+    "key": "Fitness",
+    "label": "Fitness",
     "type": "Button"
    },
    {
     "frame": [
-     462,
+     470,
      342,
-     74,
+     58,
      20
     ],
     "key": "label-view",
@@ -5394,15 +5416,15 @@
      72,
      96
     ],
-    "key": "Fitness",
-    "label": "Fitness",
+    "key": "Wallet",
+    "label": "Wallet",
     "type": "Button"
    },
    {
     "frame": [
-     634,
+     637,
      342,
-     58,
+     52,
      20
     ],
     "key": "label-view",
@@ -5416,15 +5438,15 @@
      72,
      96
     ],
-    "key": "Wallet",
-    "label": "Wallet",
+    "key": "Relay",
+    "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     145,
+     147,
      504,
-     52,
+     48,
      20
     ],
     "key": "label-view",
@@ -5433,20 +5455,20 @@
    },
    {
     "frame": [
-     299,
+     296,
      430,
-     72,
+     78,
      96
     ],
-    "key": "Relay",
-    "label": "Relay",
+    "key": "Здоровье",
+    "label": "Здоровье",
     "type": "Button"
    },
    {
     "frame": [
-     311,
+     298,
      504,
-     48,
+     74,
      20
     ],
     "key": "label-view",
@@ -5643,22 +5665,22 @@
    {
     "frame": [
      708,
-     1151,
+     1124,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
+    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
     "label": "",
     "type": "Group"
    },
    {
     "frame": [
      708,
-     1124,
+     1151,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
+    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
     "label": "",
     "type": "Group"
    },
@@ -5699,12 +5721,12 @@
  },
  "reposted.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-004742-integ3-deleted-reposted"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "faa9fd3db5b1a582b39b8e7509910dfb55f673d21b5757325ac8127dcf450ce1",
+  "png": "3da2a3d20dbf7979b529cc05e551680249fea15d2913de848268c1d5e9c94a99",
   "tree": [
    {
     "frame": [
@@ -5785,63 +5807,8 @@
    },
    {
     "frame": [
-     207,
+     214,
      289,
-     81,
-     91
-    ],
-    "key": "Просмотр",
-    "label": "Просмотр",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     209,
-     358,
-     77,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     288,
-     289,
-     103,
-     91
-    ],
-    "key": "Напоминания",
-    "label": "Напоминания",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     290,
-     358,
-     99,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     27,
-     389,
-     71,
-     91
-    ],
-    "key": "Утилиты",
-    "label": "Папка Утилиты",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     121,
-     389,
      68,
      91
     ],
@@ -5851,9 +5818,64 @@
    },
    {
     "frame": [
-     126,
-     458,
+     219,
+     358,
      57,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     304,
+     289,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     389,
+     103,
+     91
+    ],
+    "key": "Напоминания",
+    "label": "Напоминания",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     13,
+     458,
+     99,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     114,
+     389,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     116,
+     458,
+     77,
      20
     ],
     "key": "label-view",

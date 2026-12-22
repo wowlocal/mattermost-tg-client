@@ -65,6 +65,116 @@
    }
   ]
  },
+ "person-first.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-043746-ip2f-store"
+  },
+  "png": "f987733350484054d7a9908a1f37b4acfb74e3a194d6915a20939cecb1d0473c",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-app-webview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     302,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-more",
+    "label": "Ещё",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "person-first.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:41",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-062327-ip1t-smoke-chat-list-launch-apps-snapshot"
+  },
+  "png": "37e007dfea7310f634a6cf0ae1a5bd6cbef60a5b955e6e435cdf0905cda1113e",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-app-webview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     302,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-more",
+    "label": "Ещё",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-close",
+    "label": "Закрыть",
+    "type": "Button"
+   }
+  ]
+ },
  "person-second.rc2-carol.light.ru": {
   "approved": {
    "at": "2026-12-22T03:30:18",
@@ -128,6 +238,116 @@
     "key": "relay-otter-badge",
     "label": "",
     "type": "Group"
+   }
+  ]
+ },
+ "person-second.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-043746-ip2f-store"
+  },
+  "png": "0fa97fd27d4373f6a7fa4f04cb681ae55e351df6669d4c37c384759b8c94b1aa",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-app-webview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     302,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-more",
+    "label": "Ещё",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "person-second.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:41",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-062327-ip1t-smoke-chat-list-launch-apps-snapshot"
+  },
+  "png": "698ae525538e2d3a6ab28211a09431c6f4208da0ac6ffe980979353cfc577264",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-app-webview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     302,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-more",
+    "label": "Ещё",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     60,
+     44,
+     34
+    ],
+    "key": "relay-app-close",
+    "label": "Закрыть",
+    "type": "Button"
    }
   ]
  }

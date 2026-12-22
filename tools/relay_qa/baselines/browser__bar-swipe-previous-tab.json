@@ -265,12 +265,12 @@
  },
  "dhl-before-swipe.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:40",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-035409-ip2f-browser-bar-swipe-previous-tab-brows"
   },
-  "png": "4630b878f4d934a59f9467578da89cdeccc85d4fb72cce52c418c657f72d37b8",
+  "png": "2678c2ad1062c6c702e19aa409855556ad889e0d4c9d5b3dc1962a49bf7ce195",
   "tree": [
    {
     "frame": [
@@ -348,28 +348,6 @@
     "key": "relay-browser-menu",
     "label": "Меню",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     684,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     690,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
@@ -815,12 +793,12 @@
  },
  "dns-after-swipe.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:40",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-035409-ip2f-browser-bar-swipe-previous-tab-brows"
   },
-  "png": "f1be1c0708414033341639860a8646a2605e6153e99d1f1ec370ffa58517c032",
+  "png": "31963f9e32c892821ffa7698be0304d78b38982737910ca3458a01b66a8f0b16",
   "tree": [
    {
     "frame": [
@@ -898,28 +876,6 @@
     "key": "relay-browser-menu",
     "label": "Меню",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     631,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     637,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
@@ -1530,12 +1486,12 @@
  },
  "overview-both-tabs.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:40",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-035409-ip2f-browser-bar-swipe-previous-tab-brows"
   },
-  "png": "0666aa8e26a774ee2480d1d77ae2904e1f3ae44d620a629e7f213ff57952a9b4",
+  "png": "6af2b54cbc3b8e349679eeb0679facfacd32fea318eaefe37d2e6b56ea32c12f",
   "tree": [
    {
     "frame": [
@@ -1646,28 +1602,6 @@
     "key": "relay-tab-overview-done",
     "label": "Готово",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     631,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     637,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },

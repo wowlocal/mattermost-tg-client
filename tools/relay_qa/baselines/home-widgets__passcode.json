@@ -419,12 +419,12 @@
  },
  "gallery-m.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-010533-integ3-passcode"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "2c803e1f5eb06212b5962ecc12f3ffb97d2a4799f5f07e9287280fb95bd52abe",
+  "png": "10e2c647fbead46c3341e715cb1e6e852ceafb667e44ec00d54aa24d27077a5a",
   "tree": [
    {
     "frame": [
@@ -505,63 +505,8 @@
    },
    {
     "frame": [
-     207,
+     214,
      88,
-     81,
-     91
-    ],
-    "key": "Просмотр",
-    "label": "Просмотр",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     209,
-     157,
-     77,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     288,
-     88,
-     103,
-     91
-    ],
-    "key": "Напоминания",
-    "label": "Напоминания",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     290,
-     157,
-     99,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     27,
-     188,
-     71,
-     91
-    ],
-    "key": "Утилиты",
-    "label": "Папка Утилиты",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     121,
-     188,
      68,
      91
     ],
@@ -571,9 +516,64 @@
    },
    {
     "frame": [
-     126,
-     257,
+     219,
+     157,
      57,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     304,
+     88,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     188,
+     103,
+     91
+    ],
+    "key": "Напоминания",
+    "label": "Напоминания",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     13,
+     257,
+     99,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     114,
+     188,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     116,
+     257,
+     77,
      20
     ],
     "key": "label-view",
@@ -876,6 +876,17 @@
     "key": "Button:закрыть",
     "label": "закрыть",
     "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -1013,13 +1024,35 @@
  },
  "relay-locked.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-010533-integ3-passcode"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
   "png": "ead5896b37d08c33a71d1b6291d92ae9f132de9d789eebde6926541559ab6aed",
   "tree": [
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   },
    {
     "frame": [
      60,
@@ -1442,12 +1475,12 @@
  },
  "widget-locked.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-010533-integ3-passcode"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "15b81303521b33817136749e5d6bc95a24f420850d47db6b525a1ec22c59f802",
+  "png": "2307af9b3289ca2a5dbd34d502a2672c8159abfe64407b34abbee3a7b8391a69",
   "tree": [
    {
     "frame": [
@@ -1528,63 +1561,8 @@
    },
    {
     "frame": [
-     207,
+     214,
      289,
-     81,
-     91
-    ],
-    "key": "Просмотр",
-    "label": "Просмотр",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     209,
-     358,
-     77,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     288,
-     289,
-     103,
-     91
-    ],
-    "key": "Напоминания",
-    "label": "Напоминания",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     290,
-     358,
-     99,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     27,
-     389,
-     71,
-     91
-    ],
-    "key": "Утилиты",
-    "label": "Папка Утилиты",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     121,
-     389,
      68,
      91
     ],
@@ -1594,9 +1572,64 @@
    },
    {
     "frame": [
-     126,
-     458,
+     219,
+     358,
      57,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     304,
+     289,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     389,
+     103,
+     91
+    ],
+    "key": "Напоминания",
+    "label": "Напоминания",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     13,
+     458,
+     99,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     114,
+     389,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     116,
+     458,
+     77,
      20
     ],
     "key": "label-view",
@@ -1756,6 +1789,17 @@
     "key": "Сообщения",
     "label": "Сообщения",
     "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
    },
    {
     "frame": [
@@ -2080,12 +2124,12 @@
  },
  "widget-unlocked.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261221-010533-integ3-passcode"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "bf50a81f42ffb29867d7c96ee1c4955435d143a16dfc841a2c40074f0a531ee4",
+  "png": "b5dfe1fd219815a2d74493c6e31d1b207177f041413c1181412068130514cba3",
   "tree": [
    {
     "frame": [
@@ -2166,63 +2210,8 @@
    },
    {
     "frame": [
-     207,
+     214,
      289,
-     81,
-     91
-    ],
-    "key": "Просмотр",
-    "label": "Просмотр",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     209,
-     358,
-     77,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     288,
-     289,
-     103,
-     91
-    ],
-    "key": "Напоминания",
-    "label": "Напоминания",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     290,
-     358,
-     99,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     27,
-     389,
-     71,
-     91
-    ],
-    "key": "Утилиты",
-    "label": "Папка Утилиты",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     121,
-     389,
      68,
      91
     ],
@@ -2232,9 +2221,64 @@
    },
    {
     "frame": [
-     126,
-     458,
+     219,
+     358,
      57,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     304,
+     289,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     389,
+     103,
+     91
+    ],
+    "key": "Напоминания",
+    "label": "Напоминания",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     13,
+     458,
+     99,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     114,
+     389,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     116,
+     458,
+     77,
      20
     ],
     "key": "label-view",
@@ -2394,6 +2438,17 @@
     "key": "Сообщения",
     "label": "Сообщения",
     "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
    },
    {
     "frame": [

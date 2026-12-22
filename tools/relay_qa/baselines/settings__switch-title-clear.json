@@ -186,6 +186,83 @@
    }
   ]
  },
+ "push-and-mentions.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-004258-ip2-settings"
+  },
+  "png": "c994badd467901210bf6e7f80d9d36d39c085d9269022d752642960d92e31f85",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     52
+    ],
+    "key": "Button:Вся активность",
+    "label": "Вся активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     219,
+     370,
+     52
+    ],
+    "key": "Button:Упоминания, личные и групповые сообщения",
+    "label": "Упоминания, личные и групповые сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     271,
+     370,
+     52
+    ],
+    "key": "Button:Не присылать",
+    "label": "Не присылать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     370,
+     52
+    ],
+    "key": "Button:В сети, отошёл или не в сети",
+    "label": "В сети, отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     432,
+     370,
+     52
+    ],
+    "key": "Button:Отошёл или не в сети",
+    "label": "Отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     484,
+     370,
+     52
+    ],
+    "key": "Button:Не в сети",
+    "label": "Не в сети",
+    "type": "Button"
+   }
+  ]
+ },
  "push-and-mentions.rc3-full-ipad.light.ru": {
   "approved": {
    "at": "2026-12-22T03:30:17",

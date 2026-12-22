@@ -48,10 +48,12 @@ def open_app(q):
     q.see(("Apps", "Приложения"), ocr="only")
     q.swipe("up", distance=0.35)
     time.sleep(1.0)
-    q.tap_text(("Search", "Поиск среди"))
-    q.type("Snapshot")
-    time.sleep(1.5)
-    q.tap_text(NAME, below=150)
+    # The drawer offers search only with many apps (carol's 24); with a few the icon is on screen.
+    if not q.find(NAME, ocr="only"):
+        q.tap_text(("Search", "Поиск среди"))
+        q.type("Snapshot")
+        time.sleep(1.5)
+    q.tap_text(NAME, below=100)
     q.see("Opened", ocr="only", timeout=10)
     time.sleep(1.0)
 

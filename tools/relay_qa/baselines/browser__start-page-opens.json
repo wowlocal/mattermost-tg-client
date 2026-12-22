@@ -2113,12 +2113,12 @@
  },
  "start-page.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:15",
+   "at": "2026-12-22T07:23:13",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261221-215757-ip2-browser"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-035409-ip2f-browser-bar-swipe-previous-tab-brows"
   },
-  "png": "7b987ef6427c7c5d76b68278edb644bfeb734b9565e218779ea745ceee82a3f1",
+  "png": "32234e32a6f385ec6c12cd1808b385e51111917da253539b3cc3c8483db601aa",
   "tree": [
    {
     "frame": [
@@ -2215,8 +2215,8 @@
      370,
      56
     ],
-    "key": "relay-start-recent-maps.apple.com",
-    "label": "Минск, Минск, Беларусь - Карта и маршруты - Карты Apple, maps.apple.com",
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
     "type": "Link"
    },
    {
@@ -2226,8 +2226,8 @@
      370,
      56
     ],
-    "key": "relay-start-recent-localhost",
-    "label": "DHL Tracking, localhost",
+    "key": "relay-start-recent-maps.apple.com",
+    "label": "Минск, Минск, Беларусь - Карта и маршруты - Карты Apple, maps.apple.com",
     "type": "Link"
    },
    {
@@ -2249,13 +2249,24 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA qa-rc3 Start: Payment: I stop befo, example.com · Agent Browser · 1 ч",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA qa-rc3 Start: Payment: I stop befo, example.com · Agent Browser · 21 мин",
     "type": "Link"
    },
    {
     "frame": [
      16,
-     510,
+     460,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved96206, example.com · QA · 3 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     566,
      162,
      36
     ],
@@ -2265,19 +2276,8 @@
    },
    {
     "frame": [
-     186,
-     510,
-     174,
-     36
-    ],
-    "key": "relay-start-ask-maps.apple.com-whatsNew",
-    "label": "Что нового · maps",
-    "type": "Button"
-   },
-   {
-    "frame": [
      16,
-     554,
+     610,
      226,
      36
     ],
@@ -2288,7 +2288,18 @@
    {
     "frame": [
      16,
-     640,
+     654,
+     174,
+     36
+    ],
+    "key": "relay-start-ask-maps.apple.com-whatsNew",
+    "label": "Что нового · maps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     740,
      66,
      74
     ],
@@ -2299,7 +2310,7 @@
    {
     "frame": [
      90,
-     640,
+     740,
      66,
      74
     ],
@@ -2310,7 +2321,7 @@
    {
     "frame": [
      164,
-     640,
+     740,
      66,
      74
     ],
@@ -2321,7 +2332,7 @@
    {
     "frame": [
      238,
-     640,
+     740,
      66,
      74
     ],
@@ -2332,46 +2343,24 @@
    {
     "frame": [
      312,
-     640,
+     740,
      66,
      74
     ],
     "key": "relay-start-app-drawer-reading-list-3-12",
     "label": "Reading 3",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     690,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     696,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
  "start-page.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:16",
+   "at": "2026-12-22T07:23:13",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261221-221002-ipad-browser"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-051301-ipadf-smoke-chat-list-launch-smoke-saved-m"
   },
-  "png": "d948ce6bfa8d4275fe3812bb7a5efcf71b415e58da472a05052566be649d35ee",
+  "png": "f05b0cf75aa2a44d91622e10ab18dc0b8dca0444ecbda870579ce07f8b3d4347",
   "tree": [
    {
     "frame": [
@@ -2457,8 +2446,8 @@
      600,
      56
     ],
-    "key": "relay-start-recent-127.0.0.1",
-    "label": "Длинная страница, 127.0.0.1",
+    "key": "relay-start-recent-2gis.by",
+    "label": "Как проехать до Минск, Минск — 2ГИС, 2gis.by",
     "type": "Link"
    },
    {
@@ -2468,8 +2457,8 @@
      600,
      56
     ],
-    "key": "relay-start-recent-maps.apple.com",
-    "label": "Поиск — Apple Maps, maps.apple.com",
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
     "type": "Link"
    },
    {
@@ -2479,14 +2468,36 @@
      600,
      56
     ],
+    "key": "relay-start-recent-example.com",
+    "label": "Example Domain, example.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     366,
+     600,
+     56
+    ],
     "key": "relay-start-recent-localhost",
     "label": "DHL Tracking, localhost",
     "type": "Link"
    },
    {
     "frame": [
+     117,
+     422,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-maps.apple.com",
+    "label": "Поиск — Apple Maps, maps.apple.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
      681,
-     380,
+     492,
      34,
      37
     ],
@@ -2497,29 +2508,40 @@
    {
     "frame": [
      117,
-     416,
+     528,
      600,
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · 41 мин",
+    "label": "saved96098, example.com · QA · 4 ч",
     "type": "Link"
    },
    {
     "frame": [
      117,
-     472,
+     584,
      600,
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "saved81256, example.com · QA · 2 ч",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · 7 ч",
     "type": "Link"
    },
    {
     "frame": [
      117,
-     578,
+     690,
+     166,
+     36
+    ],
+    "key": "relay-start-ask-2gis.by-whatsNew",
+    "label": "Что нового · 2gis",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     291,
+     690,
      162,
      36
     ],
@@ -2529,19 +2551,19 @@
    },
    {
     "frame": [
-     287,
-     578,
-     174,
+     461,
+     690,
+     193,
      36
     ],
-    "key": "relay-start-ask-maps.apple.com-whatsNew",
-    "label": "Что нового · maps",
+    "key": "relay-start-ask-example.com-whatsNew",
+    "label": "Что нового · example",
     "type": "Button"
    },
    {
     "frame": [
-     469,
-     578,
+     117,
+     734,
      226,
      36
     ],
@@ -2552,7 +2574,7 @@
    {
     "frame": [
      117,
-     664,
+     820,
      66,
      74
     ],
@@ -2563,7 +2585,7 @@
    {
     "frame": [
      191,
-     664,
+     820,
      66,
      74
     ],
@@ -2574,7 +2596,7 @@
    {
     "frame": [
      265,
-     664,
+     820,
      66,
      74
     ],
@@ -2585,7 +2607,7 @@
    {
     "frame": [
      339,
-     664,
+     820,
      66,
      74
     ],
@@ -2596,7 +2618,7 @@
    {
     "frame": [
      413,
-     664,
+     820,
      66,
      74
     ],
@@ -3675,12 +3697,12 @@
  },
  "typed-address-page.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:54:40",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173916-ip2-browser"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-035409-ip2f-browser-bar-swipe-previous-tab-brows"
   },
-  "png": "82f60f9cf852a78daddbfac02ea8119d3c7b05dd51b583d0833c40953075f0a4",
+  "png": "ee9506391479235511b12a91a991aa36eb2aa3219043ec4e8f4acea24c4f0f47",
   "tree": [
    {
     "frame": [
@@ -3747,28 +3769,6 @@
     "key": "relay-browser-menu",
     "label": "Меню",
     "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     690,
-     96,
-     104
-    ],
-    "key": "relay-otter",
-    "label": "Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     370,
-     696,
-     22,
-     22
-    ],
-    "key": "relay-otter-badge",
-    "label": "",
-    "type": "Group"
    }
   ]
  },

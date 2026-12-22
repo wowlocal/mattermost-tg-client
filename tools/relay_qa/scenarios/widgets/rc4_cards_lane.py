@@ -21,4 +21,7 @@ META = {
 def run(q):
     q.launch()
     open_bot_dm(q)
+    # The chat opens at its first unread message (Telegram's rule): to the newest first, so the new cards come into view.
+    for _ in range(10):
+        q.swipe("up", at=(0.5, 0.55), distance=0.5, settle=0.5)
     run_cards(q)

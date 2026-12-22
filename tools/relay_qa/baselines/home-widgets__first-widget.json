@@ -430,12 +430,12 @@
  },
  "gallery-m.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-17T00:07:11",
-   "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
-   "run": "20261216-231955-fdc-rc2"
+   "at": "2026-12-22T07:30:00",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-072006-ip2z-home-widgets-first-widget"
   },
-  "png": "fdbd1d8aa0abc9522f22ef81e341bf154a6789c76e33e504e5273fe841fb9bd8",
+  "png": "5abcde1d91d6c6633ac82314e75df10f2eaea998e8d477153213e40a90ee3618",
   "tree": [
    {
     "frame": [
@@ -848,12 +848,12 @@
  },
  "gallery-m.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "2230a7760d25744793a7936797710655750abc2362f3867be7397c808a18fc2d",
+  "png": "c59797ca5d5b942482abd4293548411dd4e0d287d654f295b12472383d1c7b61",
   "tree": [
    {
     "frame": [
@@ -989,20 +989,20 @@
    },
    {
     "frame": [
-     642,
+     645,
      106,
-     78,
+     72,
      96
     ],
-    "key": "Здоровье",
-    "label": "Здоровье",
+    "key": "Fitness",
+    "label": "Fitness",
     "type": "Button"
    },
    {
     "frame": [
-     644,
+     652,
      179,
-     74,
+     58,
      20
     ],
     "key": "label-view",
@@ -1016,15 +1016,15 @@
      72,
      96
     ],
-    "key": "Fitness",
-    "label": "Fitness",
+    "key": "Wallet",
+    "label": "Wallet",
     "type": "Button"
    },
    {
     "frame": [
-     124,
+     127,
      342,
-     58,
+     52,
      20
     ],
     "key": "label-view",
@@ -1038,15 +1038,15 @@
      72,
      96
     ],
-    "key": "Wallet",
-    "label": "Wallet",
+    "key": "Relay",
+    "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     259,
+     261,
      342,
-     52,
+     48,
      20
     ],
     "key": "label-view",
@@ -1055,20 +1055,20 @@
    },
    {
     "frame": [
-     381,
+     378,
      268,
-     72,
+     78,
      96
     ],
-    "key": "Relay",
-    "label": "Relay",
+    "key": "Здоровье",
+    "label": "Здоровье",
     "type": "Button"
    },
    {
     "frame": [
-     393,
+     380,
      342,
-     48,
+     74,
      20
     ],
     "key": "label-view",
@@ -1277,12 +1277,12 @@
  },
  "gallery-m.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:47:28",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173235-ip1-smoke"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-055257-ip1f-home-widgets-first-widget-home-widge"
   },
-  "png": "dae1b8d2bdfd19fdb46acb1cf128aadd04aaef94f2bfdc1b9cf1da58618f8ecd",
+  "png": "7396942f349a0ff7706f27da92f5c5786cec61ed057c3a9898e4e00ba1e6b108",
   "tree": [
    {
     "frame": [
@@ -2047,12 +2047,12 @@
  },
  "placed-medium.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-17T00:07:11",
-   "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
-   "run": "20261216-231955-fdc-rc2"
+   "at": "2026-12-22T07:30:00",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-072006-ip2z-home-widgets-first-widget"
   },
-  "png": "312f8568a9d9afb320742ee57c2e79f4c757ced382e93d238f36e0a0f4e2dc73",
+  "png": "3eab62533e70f64c90ea8f2ab431a6ccea40481bf19b9360c9ab54a5eea134d7",
   "tree": [
    {
     "frame": [
@@ -2344,12 +2344,12 @@
  },
  "placed-medium.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "d953e48076629b62d802069cc740bf139eef7923211d977d5ac178f929a2bf08",
+  "png": "7239ffb459f278771169183aa6a8044119956ffa05690cb65d35ac83a8f41131",
   "tree": [
    {
     "frame": [
@@ -2378,7 +2378,7 @@
      101,
      72,
      304,
-     157
+     164
     ],
     "key": "Relay",
     "label": "Relay",
@@ -2479,15 +2479,15 @@
      72,
      96
     ],
-    "key": "Fitness",
-    "label": "Fitness",
+    "key": "Wallet",
+    "label": "Wallet",
     "type": "Button"
    },
    {
     "frame": [
-     470,
+     473,
      342,
-     58,
+     52,
      20
     ],
     "key": "label-view",
@@ -2501,36 +2501,14 @@
      72,
      96
     ],
-    "key": "Wallet",
-    "label": "Wallet",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     637,
-     342,
-     52,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     135,
-     430,
-     72,
-     96
-    ],
     "key": "Relay",
     "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     147,
-     504,
+     639,
+     342,
      48,
      20
     ],
@@ -2540,7 +2518,7 @@
    },
    {
     "frame": [
-     296,
+     132,
      430,
      78,
      96
@@ -2551,9 +2529,31 @@
    },
    {
     "frame": [
-     298,
+     134,
      504,
      74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     299,
+     430,
+     72,
+     96
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     504,
+     58,
      20
     ],
     "key": "label-view",
@@ -2750,22 +2750,22 @@
    {
     "frame": [
      708,
-     1151,
+     1124,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
+    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
     "label": "",
     "type": "Group"
    },
    {
     "frame": [
      708,
-     1124,
+     1151,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
+    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
     "label": "",
     "type": "Group"
    },
@@ -2806,12 +2806,12 @@
  },
  "placed-medium.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:47:28",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173235-ip1-smoke"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-055257-ip1f-home-widgets-first-widget-home-widge"
   },
-  "png": "9c135df04bfdf621fce1cc5b0ee0281261794331a06443161d5345e3f40ca934",
+  "png": "0bd3112722c6dace070c85aba26624eb44391123420b505895198991b77c3de3",
   "tree": [
    {
     "frame": [
@@ -3191,12 +3191,12 @@
  },
  "sheet.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-191234-tt2-142b"
+   "at": "2026-12-22T07:22:41",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-065759-ip2x-home-widgets-first-widget-widgets-rc"
   },
-  "png": "995956953134a778f7f6c40c07113aebaa10b50ca7ba5ebae81612d6006bcbd9",
+  "png": "402c6af7f4be73c090da67d2a25ca136ff100260ea4610bba75b9ba69927c294",
   "tree": [
    {
     "frame": [
@@ -3230,17 +3230,39 @@
     "key": "relay-home-sheet-done",
     "label": "Понятно ",
     "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
  "sheet.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "f44075356699fc377b88854324c7013641061b040f5434340c712b821fba947b",
+  "png": "98f92c3d429c7066f27bfc2d1c383566c107c64f377131e21b5c864025dcbd20",
   "tree": [
    {
     "frame": [
@@ -3274,17 +3296,39 @@
     "key": "relay-home-sheet-done",
     "label": "Понятно ",
     "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     916,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     922,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
  "sheet.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:47:28",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173235-ip1-smoke"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-055257-ip1f-home-widgets-first-widget-home-widge"
   },
-  "png": "08e7eba3d19f56181377ce82849569432cbe588c7fe8f53abfa844c10380f085",
+  "png": "624c427b5b82a3bf852586d5335b2b528f46cc02debb10aa9aab01a193c40a7d",
   "tree": [
    {
     "frame": [
@@ -3318,6 +3362,28 @@
     "key": "relay-home-sheet-done",
     "label": "Понятно ",
     "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -3631,12 +3697,12 @@
  },
  "unconfigured.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-17T00:07:11",
-   "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
-   "run": "20261216-231955-fdc-rc2"
+   "at": "2026-12-22T07:30:00",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-072006-ip2z-home-widgets-first-widget"
   },
-  "png": "8a6616a2fca190b980601722c79121285eaefc2196ecaf4086b7e7f1d5f33b85",
+  "png": "340be75c1a24aee569914388b3a49df36cfa3d6261360f789a776670a5686249",
   "tree": [
    {
     "frame": [
@@ -3928,12 +3994,12 @@
  },
  "unconfigured.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "9dd526b09628d0b70071c7e697f9f569b9e3dd788dbdf5f576896c9e82ef0939",
+  "png": "5af5a50a72d0e3e8078171702a93ceef7414a8303f770bd9f6653bef736c5087",
   "tree": [
    {
     "frame": [
@@ -3962,7 +4028,7 @@
      101,
      72,
      304,
-     157
+     164
     ],
     "key": "Relay",
     "label": "Relay",
@@ -4063,15 +4129,15 @@
      72,
      96
     ],
-    "key": "Fitness",
-    "label": "Fitness",
+    "key": "Wallet",
+    "label": "Wallet",
     "type": "Button"
    },
    {
     "frame": [
-     470,
+     473,
      342,
-     58,
+     52,
      20
     ],
     "key": "label-view",
@@ -4085,36 +4151,14 @@
      72,
      96
     ],
-    "key": "Wallet",
-    "label": "Wallet",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     637,
-     342,
-     52,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     135,
-     430,
-     72,
-     96
-    ],
     "key": "Relay",
     "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     147,
-     504,
+     639,
+     342,
      48,
      20
     ],
@@ -4124,7 +4168,7 @@
    },
    {
     "frame": [
-     296,
+     132,
      430,
      78,
      96
@@ -4135,9 +4179,31 @@
    },
    {
     "frame": [
-     298,
+     134,
      504,
      74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     299,
+     430,
+     72,
+     96
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     504,
+     58,
      20
     ],
     "key": "label-view",
@@ -4334,22 +4400,22 @@
    {
     "frame": [
      708,
-     1151,
+     1124,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
+    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
     "label": "",
     "type": "Group"
    },
    {
     "frame": [
      708,
-     1124,
+     1151,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
+    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
     "label": "",
     "type": "Group"
    },
@@ -4390,12 +4456,12 @@
  },
  "unconfigured.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T18:47:28",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-173235-ip1-smoke"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-055257-ip1f-home-widgets-first-widget-home-widge"
   },
-  "png": "c2b735dd45b40a8a97b150166d64cccfef73d5171d02be8ec1932c77b334b832",
+  "png": "fb0d0160b4d731fdae2e2ffaf6b1a0a22d9097b5e82a36485f11694af556a46c",
   "tree": [
    {
     "frame": [

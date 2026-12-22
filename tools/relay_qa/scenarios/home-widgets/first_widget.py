@@ -43,7 +43,8 @@ def run(q):
         prev = q.see(id="relay-home-sheet-preview-m")
     q.check("Посылка DHL" in prev.label and "В пути" in prev.label and "67%" in prev.label,
             "the sheet previews the medium widget: %r" % prev.label)
-    for n in ("1.", "2.", "3.", "4."):
+    # Each step by its number or its words: OCR drops a lone «3.» now and then, with the step in full view.
+    for n in ("1.", "2.", ("3.", "Найдите Relay", "Find Relay"), ("4.", "Удерживайте новый виджет", "hold the new widget")):
         q.see(n, ocr="only", timeout=3)
     q.see(q.L("Edit", "Изменить"), ocr="only")
     q.shot("sheet")

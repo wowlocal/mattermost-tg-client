@@ -100,17 +100,39 @@
  },
  "back-in-dm.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:17",
+   "at": "2026-12-22T07:23:13",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261221-235108-ip2-agent-control"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-034813-ip2f-agent-control-nav-settings-row-agent"
   },
-  "png": "9d27695d2cb29b8aa7a1b44caa848225a81c5a4cf8877afd2577c4be03e16b1f",
+  "png": "637fd5a4ba1d7397bc80b0aeb42f659fa71b6f16eb7c963fa0eb595d0d447d0a",
   "tree": [
    {
     "frame": [
      9,
-     143,
+     92,
+     351,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     92,
+     351,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     521,
      338,
      42
     ],
@@ -121,12 +143,12 @@
    {
     "frame": [
      9,
-     373,
+     751,
      338,
      42
     ],
-    "key": "Button:3  ответа",
-    "label": "3  ответа",
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
@@ -672,12 +694,12 @@
  },
  "row-flash.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:25:58",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194559-ip2-agent-control"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-034813-ip2f-agent-control-nav-settings-row-agent"
   },
-  "png": "fdb35d3cf6aa8e46aaf51ea89791b8943a1cca90308e41bf1d888c6a05d9b251",
+  "png": "4ba4584e58b2a55b7ee317b0cc7e6e66437f65ddfd4a2db035464df868a61a21",
   "tree": [
    {
     "frame": [
@@ -700,6 +722,28 @@
     "key": "Button:Включить в настройках",
     "label": "Включить в настройках",
     "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -859,12 +903,12 @@
  },
  "settings-row.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-21T20:25:58",
-   "by": "ux-reviewer rc-4 (Opus 5.5)",
-   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
-   "run": "20261221-194559-ip2-agent-control"
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-034813-ip2f-agent-control-nav-settings-row-agent"
   },
-  "png": "fdb35d3cf6aa8e46aaf51ea89791b8943a1cca90308e41bf1d888c6a05d9b251",
+  "png": "1ad7439e006fa632c15657a873c61f4dd821bbf128375bb620b141c7ecd6a540",
   "tree": [
    {
     "frame": [
@@ -887,6 +931,28 @@
     "key": "Button:Включить в настройках",
     "label": "Включить в настройках",
     "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },

@@ -958,12 +958,12 @@
  },
  "gallery-m.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "9d28b5bbdb0543de224e6e775db5e8306ea5beb47595326a626a6f7aca1a2bff",
+  "png": "35fb61758cb5e426edb5b547b048e7a4ff5a4ea4197d55d063677d1190ed9830",
   "tree": [
    {
     "frame": [
@@ -1099,30 +1099,8 @@
    },
    {
     "frame": [
-     645,
+     642,
      106,
-     72,
-     96
-    ],
-    "key": "Relay",
-    "label": "Relay",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     657,
-     179,
-     48,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     114,
-     268,
      78,
      96
     ],
@@ -1132,9 +1110,31 @@
    },
    {
     "frame": [
-     116,
-     342,
+     644,
+     179,
      74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     117,
+     268,
+     72,
+     96
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     342,
+     58,
      20
     ],
     "key": "label-view",
@@ -1148,15 +1148,15 @@
      72,
      96
     ],
-    "key": "Fitness",
-    "label": "Fitness",
+    "key": "Wallet",
+    "label": "Wallet",
     "type": "Button"
    },
    {
     "frame": [
-     256,
+     259,
      342,
-     58,
+     52,
      20
     ],
     "key": "label-view",
@@ -1170,15 +1170,15 @@
      72,
      96
     ],
-    "key": "Wallet",
-    "label": "Wallet",
+    "key": "Relay",
+    "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     391,
+     393,
      342,
-     52,
+     48,
      20
     ],
     "key": "label-view",
@@ -2828,12 +2828,12 @@
  },
  "gallery-s.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "ba65426c2773f8a6bf4cd128c273c96f920dbfc034ec8488408317a1b01b1e04",
+  "png": "028693e91582ffa2baf33cd72dcc9180402644b931bb96d5f7557b455d12b249",
   "tree": [
    {
     "frame": [
@@ -2980,20 +2980,20 @@
    },
    {
     "frame": [
-     460,
+     463,
      268,
-     78,
+     72,
      96
     ],
-    "key": "Здоровье",
-    "label": "Здоровье",
+    "key": "Fitness",
+    "label": "Fitness",
     "type": "Button"
    },
    {
     "frame": [
-     462,
+     470,
      342,
-     74,
+     58,
      20
     ],
     "key": "label-view",
@@ -3007,15 +3007,15 @@
      72,
      96
     ],
-    "key": "Fitness",
-    "label": "Fitness",
+    "key": "Wallet",
+    "label": "Wallet",
     "type": "Button"
    },
    {
     "frame": [
-     634,
+     637,
      342,
-     58,
+     52,
      20
     ],
     "key": "label-view",
@@ -3029,15 +3029,15 @@
      72,
      96
     ],
-    "key": "Wallet",
-    "label": "Wallet",
+    "key": "Relay",
+    "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     145,
+     147,
      504,
-     52,
+     48,
      20
     ],
     "key": "label-view",
@@ -3046,20 +3046,20 @@
    },
    {
     "frame": [
-     299,
+     296,
      430,
-     72,
+     78,
      96
     ],
-    "key": "Relay",
-    "label": "Relay",
+    "key": "Здоровье",
+    "label": "Здоровье",
     "type": "Button"
    },
    {
     "frame": [
-     311,
+     298,
      504,
-     48,
+     74,
      20
     ],
     "key": "label-view",
@@ -4478,12 +4478,12 @@
  },
  "picked-weather.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "d88e8db6127d57ef583a6161daf80b42eebe838b65419afb130d519e126fbfe2",
+  "png": "fac9a87e63c1649c79b4529961136d25d1b2e05607ce09071ca8614a8f770ca6",
   "tree": [
    {
     "frame": [
@@ -4608,20 +4608,20 @@
    },
    {
     "frame": [
-     460,
+     463,
      268,
-     78,
+     72,
      96
     ],
-    "key": "Здоровье",
-    "label": "Здоровье",
+    "key": "Fitness",
+    "label": "Fitness",
     "type": "Button"
    },
    {
     "frame": [
-     462,
+     470,
      342,
-     74,
+     58,
      20
     ],
     "key": "label-view",
@@ -4635,15 +4635,15 @@
      72,
      96
     ],
-    "key": "Fitness",
-    "label": "Fitness",
+    "key": "Wallet",
+    "label": "Wallet",
     "type": "Button"
    },
    {
     "frame": [
-     634,
+     637,
      342,
-     58,
+     52,
      20
     ],
     "key": "label-view",
@@ -4657,15 +4657,15 @@
      72,
      96
     ],
-    "key": "Wallet",
-    "label": "Wallet",
+    "key": "Relay",
+    "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     145,
+     147,
      504,
-     52,
+     48,
      20
     ],
     "key": "label-view",
@@ -4674,20 +4674,20 @@
    },
    {
     "frame": [
-     299,
+     296,
      430,
-     72,
+     78,
      96
     ],
-    "key": "Relay",
-    "label": "Relay",
+    "key": "Здоровье",
+    "label": "Здоровье",
     "type": "Button"
    },
    {
     "frame": [
-     311,
+     298,
      504,
-     48,
+     74,
      20
     ],
     "key": "label-view",
@@ -4884,22 +4884,22 @@
    {
     "frame": [
      708,
-     1151,
+     1124,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
+    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
     "label": "",
     "type": "Group"
    },
    {
     "frame": [
      708,
-     1124,
+     1151,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
+    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
     "label": "",
     "type": "Group"
    },
@@ -5941,12 +5941,12 @@
  },
  "picker-list.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "b15a30b8947c1bbc9ec95452ea31e02cb82f928f0266a9f089a3254c14f297bb",
+  "png": "24299b2bf00272a11d21e3205ce557c0c7329ee544157dfcd1d263d841151125",
   "tree": [
    {
     "frame": [
@@ -5989,19 +5989,19 @@
      86
     ],
     "key": "Пароли",
-    "label": "",
-    "type": "GenericElement"
+    "label": "Пароли",
+    "type": "Button"
    },
    {
     "frame": [
-     451,
-     149,
-     23,
-     23
+     463,
+     222,
+     55,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -6011,19 +6011,19 @@
      86
     ],
     "key": "Просмотр",
-    "label": "",
-    "type": "GenericElement"
+    "label": "Просмотр",
+    "type": "Button"
    },
    {
     "frame": [
-     599,
-     149,
-     23,
-     23
+     604,
+     222,
+     69,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -6033,19 +6033,19 @@
      86
     ],
     "key": "Контакты",
-    "label": "",
-    "type": "GenericElement"
+    "label": "Контакты",
+    "type": "Button"
    },
    {
     "frame": [
-     156,
-     295,
-     23,
-     23
+     162,
+     368,
+     66,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -6055,41 +6055,41 @@
      86
     ],
     "key": "Команды",
-    "label": "",
-    "type": "GenericElement"
-   },
-   {
-    "frame": [
-     304,
-     295,
-     23,
-     23
-    ],
-    "key": "DeleteButton",
-    "label": "",
+    "label": "Команды",
     "type": "Button"
    },
    {
     "frame": [
-     456,
+     311,
+     368,
+     64,
+     18
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     458,
      302,
-     71,
+     65,
      86
     ],
-    "key": "Здоровье",
-    "label": "",
-    "type": "GenericElement"
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
    },
    {
     "frame": [
-     451,
-     295,
-     23,
-     23
+     465,
+     368,
+     52,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -6098,20 +6098,20 @@
      65,
      86
     ],
-    "key": "Fitness",
-    "label": "",
-    "type": "GenericElement"
+    "key": "Wallet",
+    "label": "Wallet",
+    "type": "Button"
    },
    {
     "frame": [
-     599,
-     295,
-     23,
-     23
+     615,
+     368,
+     47,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -6120,42 +6120,42 @@
      65,
      86
     ],
-    "key": "Wallet",
-    "label": "",
-    "type": "GenericElement"
-   },
-   {
-    "frame": [
-     156,
-     441,
-     23,
-     23
-    ],
-    "key": "DeleteButton",
-    "label": "",
+    "key": "Relay",
+    "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     311,
+     174,
+     514,
+     43,
+     18
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     308,
      448,
-     65,
+     71,
      86
     ],
-    "key": "Relay",
-    "label": "",
-    "type": "GenericElement"
+    "key": "Здоровье",
+    "label": "Здоровье",
+    "type": "Button"
    },
    {
     "frame": [
-     304,
-     441,
-     23,
-     23
+     310,
+     514,
+     67,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -6165,19 +6165,19 @@
      86
     ],
     "key": "Snippets",
-    "label": "",
-    "type": "GenericElement"
+    "label": "Snippets",
+    "type": "Button"
    },
    {
     "frame": [
-     451,
-     441,
-     23,
-     23
+     461,
+     514,
+     60,
+     18
     ],
-    "key": "DeleteButton",
+    "key": "label-view",
     "label": "",
-    "type": "Button"
+    "type": "Group"
    },
    {
     "frame": [
@@ -6187,30 +6187,52 @@
      90
     ],
     "key": "Snippets iOSUITests-Runner",
-    "label": "",
-    "type": "GenericElement"
-   },
-   {
-    "frame": [
-     599,
-     441,
-     23,
-     23
-    ],
-    "key": "DeleteButton",
-    "label": "",
+    "label": "Snippets iOSUITests-Runner",
     "type": "Button"
    },
    {
     "frame": [
-     380,
+     592,
+     510,
+     94,
+     26
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     388,
      996,
-     74,
+     58,
      37
     ],
     "key": "Page control",
     "label": "",
     "type": "Slider"
+   },
+   {
+    "frame": [
+     759,
+     8,
+     18,
+     16
+    ],
+    "key": "3 из 3 полосы Wi-Fi",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     759,
+     9,
+     18,
+     14
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
    }
   ]
  },
@@ -6645,12 +6667,12 @@
  },
  "settings-list.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-205143-integ2-home-widgets"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "f42927e7aa78a544ec4619e0aa39ebc218927c4a72db5f4db0f85c16e8ed94d7",
+  "png": "6420a13de129e9295aa552772dd44569a4ba090a79cc74d9f02aeb9f67cc5bd4",
   "tree": [
    {
     "frame": [
@@ -6684,6 +6706,28 @@
     "key": "Button:📦 Посылка DHL",
     "label": "📦 Посылка DHL",
     "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },
@@ -7382,12 +7426,12 @@
  },
  "two-widgets.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "43bb96a10c879a7b1333dd3b557feb8759f0a6ad9958e36b67ec5bf9764635de",
+  "png": "3c406a7a7651cf7de75a21d6397461f9b249d4cf7fab3cc3426e72edd6b5ff3a",
   "tree": [
    {
     "frame": [
@@ -7523,20 +7567,20 @@
    },
    {
     "frame": [
-     624,
+     627,
      268,
-     78,
+     72,
      96
     ],
-    "key": "Здоровье",
-    "label": "Здоровье",
+    "key": "Fitness",
+    "label": "Fitness",
     "type": "Button"
    },
    {
     "frame": [
-     626,
+     634,
      342,
-     74,
+     58,
      20
     ],
     "key": "label-view",
@@ -7550,15 +7594,15 @@
      72,
      96
     ],
-    "key": "Fitness",
-    "label": "Fitness",
+    "key": "Wallet",
+    "label": "Wallet",
     "type": "Button"
    },
    {
     "frame": [
-     142,
+     145,
      504,
-     58,
+     52,
      20
     ],
     "key": "label-view",
@@ -7572,15 +7616,15 @@
      72,
      96
     ],
-    "key": "Wallet",
-    "label": "Wallet",
+    "key": "Relay",
+    "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     309,
+     311,
      504,
-     52,
+     48,
      20
     ],
     "key": "label-view",
@@ -7589,20 +7633,20 @@
    },
    {
     "frame": [
-     463,
+     460,
      430,
-     72,
+     78,
      96
     ],
-    "key": "Relay",
-    "label": "Relay",
+    "key": "Здоровье",
+    "label": "Здоровье",
     "type": "Button"
    },
    {
     "frame": [
-     475,
+     462,
      504,
-     48,
+     74,
      20
     ],
     "key": "label-view",
@@ -7799,22 +7843,22 @@
    {
     "frame": [
      708,
-     1151,
+     1124,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
+    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
     "label": "",
     "type": "Group"
    },
    {
     "frame": [
      708,
-     1124,
+     1151,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
+    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
     "label": "",
     "type": "Group"
    },

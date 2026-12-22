@@ -1,12 +1,12 @@
 {
  "gallery-l.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-205143-integ2-home-widgets"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "80f644fc44b350e74dffd37804f281d1027f38b6a3442e3bd427ddbc285aa101",
+  "png": "ab6019b33289bd67f1b8811b146fd0b5cc2d7e57c4f721e6386703e15e4a8170",
   "tree": [
    {
     "frame": [
@@ -65,86 +65,20 @@
    },
    {
     "frame": [
-     20,
-     289,
-     85,
-     91
-    ],
-    "key": "Календарь",
-    "label": "Календарь",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     22,
-     358,
-     81,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     121,
-     289,
-     68,
-     91
-    ],
-    "key": "Фото",
-    "label": "Фото",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     131,
-     358,
-     46,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     210,
-     289,
-     168,
-     191
-    ],
-    "key": "Карты",
-    "label": "Карты",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     267,
-     458,
-     53,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
      28,
-     389,
+     289,
      68,
      91
     ],
-    "key": "News",
-    "label": "News",
+    "key": "Fitness",
+    "label": "Fitness",
     "type": "Button"
    },
    {
     "frame": [
-     38,
-     458,
-     48,
+     33,
+     358,
+     58,
      20
     ],
     "key": "label-view",
@@ -154,19 +88,140 @@
    {
     "frame": [
      121,
-     389,
+     289,
      68,
      91
     ],
-    "key": "Карты",
-    "label": "Карты",
+    "key": "Watch",
+    "label": "Watch",
     "type": "Button"
    },
    {
     "frame": [
      128,
+     358,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     289,
+     68,
+     91
+    ],
+    "key": "Файлы",
+    "label": "Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     219,
+     358,
+     57,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     304,
+     289,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     389,
+     103,
+     91
+    ],
+    "key": "Напоминания",
+    "label": "Напоминания",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     13,
      458,
-     53,
+     99,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     114,
+     389,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     116,
+     458,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     209,
+     389,
+     77,
+     91
+    ],
+    "key": "Контакты",
+    "label": "Контакты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     458,
+     73,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     378,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     458,
+     47,
      20
     ],
     "key": "label-view",
@@ -177,51 +232,18 @@
     "frame": [
      24,
      489,
-     168,
-     191
+     76,
+     91
     ],
-    "key": "Календарь",
-    "label": "Календарь",
+    "key": "Relay Lab",
+    "label": "Relay Lab",
     "type": "Button"
    },
    {
     "frame": [
      26,
-     491,
-     164,
-     164
-    ],
-    "key": "widget-stack:<Календарь,News,Фото>",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     68,
-     659,
-     81,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     214,
-     489,
-     68,
-     91
-    ],
-    "key": "Wallet",
-    "label": "Wallet",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     222,
      558,
-     52,
+     72,
      20
     ],
     "key": "label-view",
@@ -230,64 +252,20 @@
    },
    {
     "frame": [
-     301,
+     102,
      489,
-     78,
+     104,
      91
     ],
-    "key": "Здоровье",
-    "label": "Здоровье",
+    "key": "Cloud Handoff",
+    "label": "Cloud Handoff",
     "type": "Button"
    },
    {
     "frame": [
-     303,
+     104,
      558,
-     74,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     214,
-     590,
-     68,
-     91
-    ],
-    "key": "Siri",
-    "label": "Siri",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     230,
-     659,
-     35,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     297,
-     590,
-     85,
-     91
-    ],
-    "key": "Настройки",
-    "label": "Настройки",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     299,
-     659,
-     81,
+     100,
      20
     ],
     "key": "label-view",
@@ -502,28 +480,17 @@
     "key": "Button:закрыть",
     "label": "закрыть",
     "type": "Button"
-   },
-   {
-    "frame": [
-     138,
-     14,
-     125,
-     37
-    ],
-    "key": "jindo-container-view:1",
-    "label": "",
-    "type": "Group"
    }
   ]
  },
  "gallery-m.rc3-full.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:14",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-205143-integ2-home-widgets"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
   },
-  "png": "26c65571b7a9e43716cf5a0c06c7dcf2aed866c563c6b4017d6969095c79c847",
+  "png": "d95578834e85eb16a3b60b5ff42de335f149906412e2990f801c1d54689cfbe9",
   "tree": [
    {
     "frame": [
@@ -582,86 +549,20 @@
    },
    {
     "frame": [
-     20,
-     289,
-     85,
-     91
-    ],
-    "key": "Календарь",
-    "label": "Календарь",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     22,
-     358,
-     81,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     121,
-     289,
-     68,
-     91
-    ],
-    "key": "Фото",
-    "label": "Фото",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     131,
-     358,
-     46,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     210,
-     289,
-     168,
-     191
-    ],
-    "key": "Карты",
-    "label": "Карты",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     267,
-     458,
-     53,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
      28,
-     389,
+     289,
      68,
      91
     ],
-    "key": "News",
-    "label": "News",
+    "key": "Fitness",
+    "label": "Fitness",
     "type": "Button"
    },
    {
     "frame": [
-     38,
-     458,
-     48,
+     33,
+     358,
+     58,
      20
     ],
     "key": "label-view",
@@ -671,19 +572,140 @@
    {
     "frame": [
      121,
-     389,
+     289,
      68,
      91
     ],
-    "key": "Карты",
-    "label": "Карты",
+    "key": "Watch",
+    "label": "Watch",
     "type": "Button"
    },
    {
     "frame": [
      128,
+     358,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     289,
+     68,
+     91
+    ],
+    "key": "Файлы",
+    "label": "Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     219,
+     358,
+     57,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     304,
+     289,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     389,
+     103,
+     91
+    ],
+    "key": "Напоминания",
+    "label": "Напоминания",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     13,
      458,
-     53,
+     99,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     114,
+     389,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     116,
+     458,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     209,
+     389,
+     77,
+     91
+    ],
+    "key": "Контакты",
+    "label": "Контакты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     458,
+     73,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     378,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     458,
+     47,
      20
     ],
     "key": "label-view",
@@ -694,51 +716,18 @@
     "frame": [
      24,
      489,
-     168,
-     191
+     76,
+     91
     ],
-    "key": "Календарь",
-    "label": "Календарь",
+    "key": "Relay Lab",
+    "label": "Relay Lab",
     "type": "Button"
    },
    {
     "frame": [
      26,
-     491,
-     164,
-     164
-    ],
-    "key": "widget-stack:<Календарь,News,Фото>",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     68,
-     659,
-     81,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     214,
-     489,
-     68,
-     91
-    ],
-    "key": "Wallet",
-    "label": "Wallet",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     222,
      558,
-     52,
+     72,
      20
     ],
     "key": "label-view",
@@ -747,64 +736,20 @@
    },
    {
     "frame": [
-     301,
+     102,
      489,
-     78,
+     104,
      91
     ],
-    "key": "Здоровье",
-    "label": "Здоровье",
+    "key": "Cloud Handoff",
+    "label": "Cloud Handoff",
     "type": "Button"
    },
    {
     "frame": [
-     303,
+     104,
      558,
-     74,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     214,
-     590,
-     68,
-     91
-    ],
-    "key": "Siri",
-    "label": "Siri",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     230,
-     659,
-     35,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     297,
-     590,
-     85,
-     91
-    ],
-    "key": "Настройки",
-    "label": "Настройки",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     299,
-     659,
-     81,
+     100,
      20
     ],
     "key": "label-view",
@@ -1019,17 +964,6 @@
     "key": "Button:закрыть",
     "label": "закрыть",
     "type": "Button"
-   },
-   {
-    "frame": [
-     138,
-     14,
-     125,
-     37
-    ],
-    "key": "jindo-container-view:1",
-    "label": "",
-    "type": "Group"
    }
   ]
  }

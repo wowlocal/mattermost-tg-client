@@ -848,12 +848,12 @@
  },
  "gallery-s.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "10eaac74f94de29450829a77eba2eae4d4569bdd861c6bd0d0b6164f0192d5df",
+  "png": "2453529971a935e2dd4e6a734b42f0e838aa47dc633a3cd1146685cd9af62890",
   "tree": [
    {
     "frame": [
@@ -994,36 +994,14 @@
      72,
      96
     ],
-    "key": "Wallet",
-    "label": "Wallet",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     655,
-     179,
-     52,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     117,
-     268,
-     72,
-     96
-    ],
     "key": "Relay",
     "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     129,
-     342,
+     657,
+     179,
      48,
      20
     ],
@@ -1033,7 +1011,7 @@
    },
    {
     "frame": [
-     246,
+     114,
      268,
      78,
      96
@@ -1044,9 +1022,31 @@
    },
    {
     "frame": [
-     248,
+     116,
      342,
      74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     249,
+     268,
+     72,
+     96
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     256,
+     342,
+     58,
      20
     ],
     "key": "label-view",
@@ -1060,15 +1060,15 @@
      72,
      96
     ],
-    "key": "Fitness",
-    "label": "Fitness",
+    "key": "Wallet",
+    "label": "Wallet",
     "type": "Button"
    },
    {
     "frame": [
-     388,
+     391,
      342,
-     58,
+     52,
      20
     ],
     "key": "label-view",
@@ -2355,12 +2355,12 @@
  },
  "note-small.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-21T03:09:13",
-   "by": "ux-reviewer r4 (Opus 5.5)",
-   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
-   "run": "20261220-114801-integ-ipad-matrix"
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
   },
-  "png": "8a3df6e5c14a8aa9f047a9987c8a740f50c698f9953e2f299a3d316cf87641ab",
+  "png": "c87f21b3a23f29cbc7e4560cfe922ed843c85812524108e45c983ee2a00da9f4",
   "tree": [
    {
     "frame": [
@@ -2485,29 +2485,7 @@
    },
    {
     "frame": [
-     299,
-     268,
-     72,
-     96
-    ],
-    "key": "Relay",
-    "label": "Relay",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     311,
-     342,
-     48,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     460,
+     296,
      268,
      78,
      96
@@ -2518,9 +2496,31 @@
    },
    {
     "frame": [
-     462,
+     298,
      342,
      74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     463,
+     268,
+     72,
+     96
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     470,
+     342,
+     58,
      20
     ],
     "key": "label-view",
@@ -2534,15 +2534,15 @@
      72,
      96
     ],
-    "key": "Fitness",
-    "label": "Fitness",
+    "key": "Wallet",
+    "label": "Wallet",
     "type": "Button"
    },
    {
     "frame": [
-     634,
+     637,
      342,
-     58,
+     52,
      20
     ],
     "key": "label-view",
@@ -2556,15 +2556,15 @@
      72,
      96
     ],
-    "key": "Wallet",
-    "label": "Wallet",
+    "key": "Relay",
+    "label": "Relay",
     "type": "Button"
    },
    {
     "frame": [
-     145,
+     147,
      504,
-     52,
+     48,
      20
     ],
     "key": "label-view",
@@ -2761,22 +2761,22 @@
    {
     "frame": [
      708,
-     1151,
+     1124,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
+    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
     "label": "",
     "type": "Group"
    },
    {
     "frame": [
      708,
-     1124,
+     1151,
      22,
      22
     ],
-    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
+    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
     "label": "",
     "type": "Group"
    },

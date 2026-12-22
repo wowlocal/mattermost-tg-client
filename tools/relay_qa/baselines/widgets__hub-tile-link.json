@@ -1,12 +1,122 @@
 {
+ "hub-external.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-042538-ip2f-widgets-hub-tile-link"
+  },
+  "png": "851f332e1bfd2154521d5ac929e700a7457210e18851c96d7869b47b06131638",
+  "tree": [
+   {
+    "frame": [
+     154,
+     14,
+     95,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "SBSwitcherWindow:Main",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "AppSwitcherContentView",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "card:com.apple.mobilesafari:sceneID:com.apple.mobilesafari-D9AB054A-1D1A-40CE-900B-7432EC2C9339",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     33,
+     41,
+     13
+    ],
+    "key": "breadcrumb",
+    "label": "Назад к приложению «Relay»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     307,
+     26,
+     17,
+     13
+    ],
+    "key": "3 из 3 полосы Wi-Fi",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     304,
+     24,
+     23,
+     18
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     57,
+     543,
+     140,
+     48
+    ],
+    "key": "Button:Настройки",
+    "label": "Настройки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     205,
+     543,
+     140,
+     48
+    ],
+    "key": "Button:Продолжить",
+    "label": "Продолжить",
+    "type": "Button"
+   }
+  ]
+ },
  "hub-external.rc3-full-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-22T03:30:18",
+   "at": "2026-12-22T07:23:13",
    "by": "ux-reviewer rc-4 final (Opus)",
-   "commit": "ff094a16354283af8dea026ed692ca738d157391",
-   "run": "20261222-005109-ipad-widgets-home-widget-link-widgets-hub"
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-051301-ipadf-smoke-chat-list-launch-smoke-saved-m"
   },
-  "png": "d1d93bd045c6d67ad9e43ce13dc5cbdde089ec7248d2748add06fe0cfc0f0507",
+  "png": "3a40ddb50bfe47befa3a4ec0913a801c619269871398f2c4982e5c26d23a1c84",
   "tree": [
    {
     "frame": [
@@ -257,7 +367,7 @@
      834,
      1210
     ],
-    "key": "TabDocument?IsLoadedUsingDesktopUserAgent=true&InReaderMode=false&UUID=6021522E-56E3-46CB-8627-1A94A4C77264&IsPrivate=false&IsPageLoaded=true&WebViewProcessID=43743",
+    "key": "TabDocument?IsLoadedUsingDesktopUserAgent=true&InReaderMode=false&UUID=6021522E-56E3-46CB-8627-1A94A4C77264&IsPrivate=false&IsPageLoaded=true&WebViewProcessID=70130",
     "label": "",
     "type": "Group"
    },
@@ -403,6 +513,105 @@
     "key": "Button:Продолжить",
     "label": "Продолжить",
     "type": "Button"
+   }
+  ]
+ },
+ "hub-in-app.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:23:13",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-042538-ip2f-widgets-hub-tile-link"
+  },
+  "png": "a2a047b52362bbfeff20fdbe4bc6f95054c4e2f8bb7f1a29301da8682d37de69",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
    }
   ]
  },

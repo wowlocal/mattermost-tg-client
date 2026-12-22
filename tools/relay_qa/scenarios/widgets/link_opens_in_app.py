@@ -24,6 +24,11 @@ def run(q):
     open_bot_dm(q)
     q.step("The bot posts a details card with a link (SEED, no open)")
     title = post_details(q, "Open example")
+    # The chat opens at its first unread message (Telegram's rule): down to the newest, as a person does.
+    for _ in range(12):
+        if q.find(title, ocr="only"):
+            break
+        q.swipe("up", at=(0.5, 0.55), distance=0.5, settle=0.8)
     q.see(title, ocr="only", timeout=25)
     q.flow_begin("LINK-F1", "tap the link, confirm: Relay's browser")
     tap_link(q, "Open example")
