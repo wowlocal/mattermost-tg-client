@@ -90,6 +90,46 @@ func proxySetup(t *testing.T) (*Plugin, *upstreamService, *httptest.Server, stri
 	return p, u, front, ticket
 }
 
+func TestCloudDeviceHTTPFollowsRouteAfterTierChange(t *testing.T) {
+	api, p, _ := cloudSetup(t)
+	standard, reliable := newUpstream(t), newUpstream(t)
+	api.config.CloudStandardURL, api.config.CloudReliableURL = standard.srv.URL, reliable.srv.URL
+	ticket := cloudTicket(cloudSecret, personID, deviceA, time.Now().Add(5*time.Minute).UnixMilli())
+	for _, owner := range []string{tierStandard, tierReliable} {
+		cached, old, current := tierReliable, reliable, standard
+		if owner == tierReliable {
+			cached, old, current = tierStandard, standard, reliable
+		}
+		_, _, _, err := p.updateRoute(personID, "example.com", func(rt *cloudRoute) bool {
+			rt.Tier = owner
+			rt.setState(routePhone, deviceA, time.Now().UnixMilli())
+			return true
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"mailbox/example.com", "mailbox/example.com/ack", "frames/example.com/" + botID + "/t1", "seed/example.com"} {
+			method := http.MethodGet
+			if strings.HasSuffix(path, "/ack") || strings.HasPrefix(path, "seed/") {
+				method = http.MethodPost
+			}
+			check := func(server *upstreamService) int {
+				server.mu.Lock()
+				defer server.mu.Unlock()
+				return len(server.paths)
+			}
+			previous, next := check(old), check(current)
+			req := httptest.NewRequest(method, "/v2/cloud/device/"+cached+"/v1/"+path, strings.NewReader("{}"))
+			req.Header.Set("X-Relay-Cloud-Ticket", ticket)
+			w := httptest.NewRecorder()
+			p.ServeHTTP(nil, w, req)
+			if check(old) != previous || check(current) != next+1 {
+				t.Fatalf("%s %s should have gone to %s, status %d", method, path, owner, w.Code)
+			}
+		}
+	}
+}
+
 func TestCloudProxySocket(t *testing.T) {
 	_, u, front, ticket := proxySetup(t)
 	wsURL := "ws" + strings.TrimPrefix(front.URL, "http") + "/v2/cloud/device/standard/v1/devices/ws?ticket=" + ticket

@@ -125,8 +125,7 @@ func (p *Plugin) serveCloudDevice(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	cfg := p.config()
-	base := cfg.cloudTierURL(tier)
-	if !cfg.cloudAvailable() || base == "" {
+	if !cfg.cloudAvailable() {
 		fail(w, http.StatusServiceUnavailable, "cloud_unavailable", "this cloud tier is not configured on this server")
 		return true
 	}
@@ -142,6 +141,26 @@ func (p *Plugin) serveCloudDevice(w http.ResponseWriter, r *http.Request) bool {
 	cp := p.cloudPersonFor(user)
 	if !cp.available || !cp.allowed {
 		fail(w, http.StatusForbidden, "cloud_not_allowed", "the cloud browser is not available for this account")
+		return true
+	}
+	if !ws {
+		// The client may still have the URL from a previous ticket. An HTTP read on the
+		// wrong tier can legitimately return 404, causing a signed-out reopen. A route
+		// keeps its tier across the give-back and adoption. Use it for frames, seeds and
+		// both mailbox operations. devicePath has already validated /v1/<verb>/<site>/...
+		site := strings.Split(svcPath, "/")[3]
+		route, _, err := p.readRoute(user, site)
+		if err != nil {
+			fail(w, http.StatusServiceUnavailable, "cloud_unavailable", "the page's route could not be read")
+			return true
+		}
+		if route != nil && (route.Tier == tierStandard || route.Tier == tierReliable) {
+			tier = route.Tier
+		}
+	}
+	base := cfg.cloudTierURL(tier)
+	if base == "" {
+		fail(w, http.StatusServiceUnavailable, "cloud_unavailable", "this cloud tier is not configured on this server")
 		return true
 	}
 	switch {
