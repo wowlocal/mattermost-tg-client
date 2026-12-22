@@ -102,6 +102,8 @@ public enum CloudTier: String, Codable, CaseIterable {
 public struct CloudSettings: Codable, Equatable {
     public var enabled: Bool
     public var tier: CloudTier
+    public var resolvedTier: CloudTier?
+    public var effectiveTier: CloudTier { self.resolvedTier ?? self.tier }
     /// Sites (registrable domains) the person keeps on the phone.
     public var keptOnPhone: [String]
     public var adminOn: Bool
@@ -112,6 +114,7 @@ public struct CloudSettings: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case enabled, tier
+        case resolvedTier = "resolved_tier"
         case keptOnPhone = "kept_on_phone"
         case adminOn = "admin_on"
         case setByPerson = "set_by_person"
@@ -133,6 +136,7 @@ public struct CloudSettings: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.enabled = c.value(.enabled, false)
         self.tier = CloudTier(rawValue: c.value(.tier, "auto")) ?? .auto
+        self.resolvedTier = c.optional(.resolvedTier)
         self.keptOnPhone = c.value(.keptOnPhone, [])
         self.adminOn = c.value(.adminOn, false)
         self.setByPerson = c.value(.setByPerson, false)

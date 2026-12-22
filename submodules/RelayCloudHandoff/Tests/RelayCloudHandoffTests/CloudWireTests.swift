@@ -34,6 +34,16 @@ final class CloudWireTests: XCTestCase {
         XCTAssertEqual(put2["kept_on_phone"] as? [String], ["a.example"])
     }
 
+    func testEngineFromSettingsSurvivesAutoCache() throws {
+        let settings = try JSONDecoder().decode(CloudSettings.self, from: Data(#"{"tier":"auto","resolved_tier":"standard"}"#.utf8))
+        XCTAssertEqual(settings.tier, .auto)
+        XCTAssertEqual(settings.effectiveTier, .standard)
+        let cache = CloudSettingsCache(settings: settings)
+        let stored = try JSONDecoder().decode(CloudSettingsCache.self, from: JSONEncoder().encode(cache))
+        XCTAssertEqual(stored.settings.effectiveTier, .standard)
+        XCTAssertEqual(CloudSettings(tier: .reliable).effectiveTier, .reliable)
+    }
+
     func testSettingsCache() throws {
         var cache = CloudSettingsCache(settings: CloudSettings(enabled: true), config: CloudConfig(available: true, allowed: true), savedAt: 1)
         XCTAssertTrue(cache.isOn)

@@ -3,6 +3,14 @@ import Foundation
 /// The optional deviceProfile in a page delta. Only the settings the cloud browser consumes may
 /// cross the wire. The values come from the page world, so even the types are untrusted.
 enum CloudDeviceProfile {
+    static func viewport(_ value: [String: Any]?) -> CloudJSON? {
+        guard let width = value?["width"] as? NSNumber, let height = value?["height"] as? NSNumber,
+              (100 ... 8000).contains(width.doubleValue), (100 ... 8000).contains(height.doubleValue) else {
+            return nil
+        }
+        return .object(["width": .number(width.doubleValue.rounded(.down)), "height": .number(height.doubleValue.rounded(.down))])
+    }
+
     static func collect(_ raw: Any?) -> CloudJSON? {
         guard let input = raw as? [String: Any], let ua = input["ua"] as? String,
               !ua.isEmpty, ua.utf16.count < 400, ua.rangeOfCharacter(from: .controlCharacters) == nil else {
@@ -26,10 +34,7 @@ enum CloudDeviceProfile {
             }
             return n.doubleValue
         }
-        if let screen = input["screen"] as? [String: Any],
-           let width = number(screen["width"], in: 100 ... 8000), let height = number(screen["height"], in: 100 ... 8000) {
-            result["screen"] = .object(["width": .number(width.rounded(.down)), "height": .number(height.rounded(.down))])
-        }
+        result["screen"] = self.viewport(input["screen"] as? [String: Any])
         if let scale = number(input["dpr"], in: 0.5 ... 5) {
             result["dpr"] = .number(scale)
         }

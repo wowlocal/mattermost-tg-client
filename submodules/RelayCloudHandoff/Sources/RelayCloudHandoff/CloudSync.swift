@@ -165,6 +165,7 @@ public final class CloudSync {
     public weak var delegate: CloudSyncDelegate?
 
     public private(set) var ticket: CloudTicket?
+    private var ticketGeneration = 0
     private var connection: CloudSocketConnection?
     /// hello went out on the current socket.
     public private(set) var connected = false
@@ -290,13 +291,29 @@ public final class CloudSync {
 
     // MARK: Ticket
 
+    /// The cached URL and an existing device socket belong to the previous engine. On the new
+    /// socket every page starts with a full sync. Ignore outstanding ticket replies from the old tier.
+    public func tierChanged() {
+        self.ticketGeneration += 1
+        self.ticket = nil
+        self.renewTimer?.invalidate()
+        self.renewTimer = nil
+        self.dropConnection()
+        if self.wanted {
+            self.socketDownSince = self.socketDownSince ?? Date()
+            self.reconnectNow()
+        }
+    }
+
     /// `POST /v2/cloud/ticket`; renewed two minutes before it ends.
     public func fetchTicket() async -> CloudTicket? {
+        let generation = self.ticketGeneration
         let body = JSONEncoder.cloud(CloudTicketRequest(deviceId: self.deviceId))
         guard let response = await self.plugin.request(method: "POST", path: CloudPaths.ticket, body: body, timeout: 10.0) else {
             self.note("ticket: unreachable")
             return nil
         }
+        guard generation == self.ticketGeneration else { return nil }
         guard response.status == 200, let ticket = try? JSONDecoder().decode(CloudTicket.self, from: response.body) else {
             self.note("ticket: \(response.status)")
             if response.status == 403 {
@@ -366,7 +383,7 @@ public final class CloudSync {
                 self.scheduleReconnect()
                 return
             }
-            guard self.wanted, self.connection == nil else {
+            guard self.wanted, self.connection == nil, self.ticket?.tier == ticket.tier else {
                 return
             }
             let connection = self.factory.connect(url: url)

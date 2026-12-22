@@ -120,6 +120,26 @@ final class CloudSyncTests: XCTestCase {
         }
     }
 
+    func testTierChangeReplacesDeviceSocketAndResendsFullPage() async throws {
+        let factory = FakeFactory()
+        let sync = CloudSync(deviceId: "ios-1", plugin: FakePlugin(), factory: factory)
+        let page = FakePage()
+        sync.start()
+        defer { sync.stop() }
+        sync.register(page: "b1/t", site: "example.com", source: page)
+        await self.wait("first sync") { factory.sockets.first?.messages.contains { $0["t"] as? String == "sync" } == true }
+        let old = try XCTUnwrap(factory.sockets.first)
+        old.deliver(#"{"t":"synced","site":"example.com","page":"b1/t","seq":1}"#)
+        await self.wait("first ack") { sync.isSynced(page: "b1/t") }
+        sync.tierChanged()
+        XCTAssertTrue(old.cancelled)
+        XCTAssertNil(sync.unexpiredTicket())
+        XCTAssertFalse(sync.isSynced(page: "b1/t"))
+        await self.wait("new service gets the full page") {
+            factory.sockets.count == 2 && factory.sockets[1].messages.contains { $0["t"] as? String == "sync" && $0["full"] as? Bool == true }
+        }
+    }
+
     func testHelloSyncAckAndDelta() async {
         let factory = FakeFactory()
         let sync = CloudSync(deviceId: "ios-1", plugin: FakePlugin(), factory: factory)

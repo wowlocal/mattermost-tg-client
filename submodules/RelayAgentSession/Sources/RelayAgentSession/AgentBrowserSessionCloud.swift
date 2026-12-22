@@ -207,7 +207,11 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     func apply(_ cache: CloudSettingsCache) {
         let wasOn = self.isOn
         let settingWasOn = self.cache.isOn
+        let oldTier = self.cache.settings.effectiveTier
         self.cache = cache
+        if self.isOn, oldTier != cache.settings.effectiveTier {
+            self.sync.tierChanged()
+        }
         if self.isOn != wasOn {
             self.note("setting: \(self.isOn ? "on" : "off")")
         }
