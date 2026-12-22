@@ -534,11 +534,11 @@
       for (var i = 0; i < list.length; i++) {
         var el = list[i];
         if ((i & 63) === 0) late();
-        if (seen.has(el) || el.id === '__gep_overlay' || el.id === '__relay_hover_css') continue;
+        if (seen.has(el) || el.id === '__gep_overlay' || el.id === '__gep_overlay_doc' || el.id === '__relay_hover_css') continue;
         if (el === el.ownerDocument.body || el === el.ownerDocument.documentElement) continue;
         var how = interactiveKind(el, chosenIcons, budget);
         if (!how) continue;
-        if (el.closest('#__gep_overlay')) continue;
+        if (el.closest('#__gep_overlay, #__gep_overlay_doc')) continue;
         // Hidden from assistive tech AND out of the tab order: a duplicate of a control listed elsewhere (D3).
         if (el.getAttribute('aria-hidden') === 'true' && el.getAttribute('tabindex') === '-1') continue;
         if (el.closest('[inert]')) continue;
@@ -650,7 +650,7 @@
   }
 
   // Gepetto's visible text (its function is private): text of elements in or near the viewport, in reading order.
-  var TEXT_SKIP = 'script, style, noscript, template, head, #__gep_overlay';
+  var TEXT_SKIP = 'script, style, noscript, template, head, #__gep_overlay, #__gep_overlay_doc';
   function walk(node, visit) {
     var kids = node.childNodes;
     for (var i = 0; i < kids.length; i++) {

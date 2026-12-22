@@ -15,8 +15,10 @@
   // ---- Mutation tracking (for settle detection) ----------------------
   // Our own writes are not the page changing: the data-gep-ref attributes
   // a snapshot sets, inserting the overlay, and anything inside it.
+  // Relay's spotlight layer (#__gep_overlay_doc, PageScriptExtras) is ours too: a ring that follows the field
+  // is not the page changing (it kept the page from settling and broke the page mark's reuse).
   function onlyOverlay(nodes) {
-    for (var j = 0; j < nodes.length; j++) { if (nodes[j].id !== '__gep_overlay') return false; }
+    for (var j = 0; j < nodes.length; j++) { if (nodes[j].id !== '__gep_overlay' && nodes[j].id !== '__gep_overlay_doc') return false; }
     return true;
   }
   try {
@@ -24,7 +26,7 @@
       for (var i = 0; i < list.length; i++) {
         var m = list[i], t = m.target;
         if (m.type === 'attributes' && m.attributeName === 'data-gep-ref') { continue; }
-        if (t && t.closest && t.closest('#__gep_overlay')) { continue; }
+        if (t && t.closest && t.closest('#__gep_overlay, #__gep_overlay_doc')) { continue; }
         if (m.type === 'childList' && onlyOverlay(m.addedNodes) && onlyOverlay(m.removedNodes)) { continue; }
         mutationCount++;
         lastMutationAt = performance.now();

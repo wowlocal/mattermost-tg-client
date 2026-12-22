@@ -173,6 +173,12 @@ public final class AgentPage {
     /// `keep`: refs that must be listed (when still in the page) whatever else is: what tap_at reported by ref.
     /// `budgetMs`: the snapshot's time budget (past it, one probe per element and no icon or hint passes).
     public func observe(full: Bool = false, forAgent: Bool = false, keep: [String] = [], budgetMs: Int? = nil) async -> PageSnapshot {
+        return await self.readSnapshot(full: full, forAgent: forAgent, keep: keep, budgetMs: budgetMs, structured: false).page
+    }
+
+    /// Bundle the extra reads into the same web process call. An older page script can omit either.
+    func readSnapshot(full: Bool, forAgent: Bool, keep: [String], budgetMs: Int? = nil, structured: Bool)
+        async -> (page: PageSnapshot, blockers: [String]?, sideways: [[String: Any]]?) {
         var options: [String: Any] = [
             "viewportOnly": !full,
             "maxElements": full ? 150 : 80,
@@ -186,10 +192,14 @@ public final class AgentPage {
         if let budgetMs {
             options["budgetMs"] = budgetMs
         }
-        if let snapshot = PageSnapshot.from(json: await self.call("snapshot", [options])) {
-            return snapshot
+        if structured {
+            options["structured"] = true
+            options["clearHighlight"] = true
         }
-        return PageSnapshot(url: self.webView.url?.absoluteString ?? "", title: self.webView.title ?? "", elements: [])
+        if let raw = await self.call("snapshot", [options]) as? [String: Any], let snapshot = PageSnapshot.from(json: raw) {
+            return (snapshot, raw["blockers"] as? [String], raw["sideways"] as? [[String: Any]])
+        }
+        return (PageSnapshot(url: self.webView.url?.absoluteString ?? "", title: self.webView.title ?? "", elements: []), nil, nil)
     }
 
     public func blockers() async -> [String] {
@@ -314,6 +324,10 @@ public final class AgentPage {
     }
 
     public func click(_ index: Int) async -> ActionResult { self.result(await self.call("click", [index]), ["text"]) }
+
+    func prepareTap(_ index: Int, label: String) async -> ActionResult {
+        return self.result(await self.call("prepareTap", [index, AgentPage.ringColor, label]), [])
+    }
 
     /// What a tap at a point hit (docs/relay-agent-driving.md, D6).
     public struct PointTap {
@@ -518,13 +532,15 @@ public final class AgentPage {
     /// A line for the observation about sideways scrollers on screen with something hidden to a side (a carousel,
     /// a wide table), or nil when there are none. `count` is the number of elements of the last observation.
     public func sidewaysNote(elementCount count: Int) async -> String? {
-        guard let list = await self.call("sideways", [count]) as? [[String: Any]], !list.isEmpty else {
-            return nil
-        }
-        let parts = list.map { item -> String in
+        return AgentPage.sidewaysNote(await self.call("sideways", [count]) as? [[String: Any]] ?? [])
+    }
+
+    static func sidewaysNote(_ list: [[String: Any]]) -> String? {
+        let parts = list.compactMap { item -> String? in
             let left = (item["left"] as? NSNumber)?.intValue ?? 0
             let right = (item["right"] as? NSNumber)?.intValue ?? 0
             let sides = [right >= 8 ? "right" : nil, left >= 8 ? "left" : nil].compactMap { $0 }
+            guard !sides.isEmpty else { return nil }
             let more = "more to the " + sides.joined(separator: " and ")
             if item["page"] as? Bool == true {
                 return "the page itself is wider than the screen (\(more))"
@@ -535,7 +551,7 @@ public final class AgentPage {
             let how = indexes.isEmpty ? "scroll {direction: \(sides[0])}" : "scroll {direction: \(sides[0]), index: \(indexes[0])}"
             return "\(name)\(range) has \(more): \(how)"
         }
-        return "SIDEWAYS: " + parts.joined(separator: "; ")
+        return parts.isEmpty ? nil : "SIDEWAYS: " + parts.joined(separator: "; ")
     }
 
     // MARK: Overlays (what the person sees the agent do)

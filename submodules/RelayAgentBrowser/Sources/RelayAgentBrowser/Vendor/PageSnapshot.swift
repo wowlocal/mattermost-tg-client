@@ -59,6 +59,8 @@ public struct PageSnapshot: Sendable, Equatable {
         public var isDisabled: Bool = false
         /// Relay (D4): for a control without a name, its icon and the text beside it ("plus, next to “People”").
         public var hint: String?
+        /// A uniquely associated product card, present only for a structured observation.
+        var context: [String: String]?
 
         public var id: Int { index }
 
@@ -301,6 +303,11 @@ public struct PageSnapshot: Sendable, Equatable {
             )
             element.isDisabled = e["disabled"] as? Bool ?? false
             element.hint = e["hint"] as? String
+            if !element.isSecret, let context = e["context"] as? [String: Any],
+               let title = context["title"] as? String, let text = context["text"] as? String,
+               !title.isEmpty, title.utf16.count <= 200, text.utf16.count <= 200 {
+                element.context = ["title": title, "text": text]
+            }
             return element
         }
         let scroll = dict["scroll"] as? [String: Any] ?? [:]

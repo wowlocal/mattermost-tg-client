@@ -9,6 +9,8 @@ let package = Package(
     platforms: [
         // Relay's floor (Telegram/BUILD minimum_os_version).
         .iOS(.v15),
+        // The cloud's Mac WebKit helper uses this same executor (macwk/build.sh).
+        .macOS("15.0"),
     ],
     products: [
         .library(name: "RelayAgentBrowser", targets: ["RelayAgentBrowser"]),
@@ -21,6 +23,7 @@ let package = Package(
             path: "Sources/RelayAgentBrowser",
             exclude: ["Vendor/LICENSE-page-agent", "Vendor/LICENSE-Gepetto"]
         ),
+        .testTarget(name: "RelayAgentBrowserTests", dependencies: ["RelayAgentBrowser"]),
     ],
     swiftLanguageVersions: [.v5]
 )

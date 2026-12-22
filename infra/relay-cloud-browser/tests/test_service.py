@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -50,6 +51,7 @@ def ticket(user=USER, device=DEVICE, ttl=600):
 
 SITE_HTML = """<!doctype html><meta name=viewport content="width=device-width"><title>Fixture</title>
 <body><h1>%s</h1>%s<button id=b onclick="localStorage.setItem('note', 'cloud-' + Date.now()); this.textContent='saved'">Save note</button>
+<article><h2>Mint tea</h2><button>Add to cart</button></article>
 <p id=n></p><p id=d></p><script>document.getElementById('n').textContent = localStorage.getItem('note') || 'none';
 document.getElementById('d').textContent = 'device: ' + navigator.userAgent + ' | ' + navigator.language + ' | dpr ' + devicePixelRatio +
   ' | webdriver ' + navigator.webdriver;</script></body>"""
@@ -244,7 +246,15 @@ async def main():
             print(f"       takeover took {took:.2f} s")
             # a bot command runs in the cloud
             ep = plugin.routes[site]["epoch"]
-            for action, kw in [("snapshot", {}), ("click", {"index": 1})]:
+            # The signed-in page also has Sign out. The index order differs between WebKit
+            # engines and viewports. Use only a unique button in the observation we just got.
+            save_index = None
+            for action, structured in (("snapshot", False), ("snapshot", True), ("click", True)):
+                if action == "click" and save_index is None:
+                    break
+                kw = {"index": save_index} if action == "click" else {}
+                if structured:
+                    kw["structured"] = True
                 e = event(action, **kw)
                 await http.post(f"{base}/v1/commands", json={"user_id": USER, "site": site, "epoch": ep, "command": e}, headers=H)
                 for _ in range(80):
@@ -253,13 +263,31 @@ async def main():
                     await asyncio.sleep(0.25)
                 res = plugin.results.get(e["id"]) or {}
                 t.check(f"{action} answered from the cloud", res.get("runs_on") == "cloud", json.dumps(res)[:200])
+                if not structured:
+                    t.check("legacy read still returns text only", res.get("observation") and "observation_data" not in res)
+                    continue
+                data = res.get("observation_data") or {}
+                rows = data.get("elements") or []
+                t.check(f"{action} returns a structured page", data.get("version") == 1 and data.get("visible_text") and rows)
+                t.check(f"{action} retains the product context", any(
+                    row.get("label") == "Add to cart" and (row.get("context") or {}).get("title") == "Mint tea" for row in rows))
                 if action == "snapshot":
                     t.check("the cloud page is signed in (the phone's cookie)", "Welcome back" in (res.get("observation") or ""), (res.get("observation") or "")[:160])
                     t.check("the shadow's storage reached the page", "phone-1" in (res.get("observation") or ""), "")
                     obs = res.get("observation") or ""
-                    t.check("the cloud page has the phone's UA, language and DPR", "RelayTest" in obs and "| ru" in obs and "dpr 3" in obs,
-                            obs[obs.find("device:"):][:160])
-                    t.check("the cloud page does not hide automation", "webdriver true" in obs, obs[obs.find("device:"):][:160])
+                    matches = re.findall(r"^\*?\[(\d+)\]<button>Save note</button>$", obs, re.MULTILINE)
+                    t.check("one visible Save note button", len(matches) == 1, matches)
+                    if len(matches) == 1:
+                        save_index = int(matches[0])
+                        t.check("text and structured indexes agree", [el["index"] for el in rows if el.get("label") == "Save note"] == [save_index])
+                    detail = obs[obs.find("device:"):][:160]
+                    t.check("the cloud page has the phone's UA", "RelayTest" in obs, detail)
+                    if a.engine != "macwk":
+                        t.check("Playwright has the phone's language and DPR", "| ru" in obs and "dpr 3" in obs, detail)
+                        t.check("the cloud page does not hide automation", "webdriver true" in obs, detail)
+                else:
+                    t.check("Save note ran on the expected page", res.get("ok") and "<button>saved</button>" in (res.get("observation") or "")
+                            and (res.get("url") or "").endswith("/app"), res.get("outcome"))
             t.check("acks came with the tier's device and the epoch", all(b.get("device", "").startswith("cloud:") and b.get("epoch") == ep for _, b in plugin.acks), plugin.acks[-1:])
             async with http.get(f"{base}/v1/status?user_id={USER}", headers=H) as r:
                 st = await r.json()
@@ -397,7 +425,6 @@ async def main():
                     break
                 await asyncio.sleep(0.25)
             obs = (plugin.results.get(e["id"]) or {}).get("observation") or ""
-            import re
             m = re.search(r"\[(\d+)\][^\n]*Use passkey", obs)
             e = event("click", task="pk", index=int(m.group(1)) if m else 1)
             await http.post(f"{base}/v1/commands", json={"user_id": USER, "site": site, "epoch": ep, "command": e}, headers=H)

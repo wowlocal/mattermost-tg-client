@@ -10,6 +10,7 @@
   // so an index from another page is never taken for an element of this one. Gepetto's own functions resolve
   // through NS.elementForIndex, so they follow this too.
   var agentRefs = null;
+  var agentContexts = null;
   NS.elementForIndex = function (index) {
     var ref = agentRefs ? agentRefs[index] : null;
     return ref ? NS.elementForRef(ref) : null;
@@ -70,6 +71,40 @@
       if (/^cc-/.test(ac[i]) || /^(one-time-code|new-password|current-password)$/.test(ac[i])) return true;
     }
     return /card|cvv|cvc|ssn|passcode|passw(or)?d|otp|pin\b/i.test((el.getAttribute('name') || '') + ' ' + (el.id || ''));
+  }
+
+  // Associate a cart control with its nearest small product container. Ambiguous groups have no context.
+  var CART_ACTION = /\badd\b.*\b(?:cart|basket)\b|в корзину/i;
+  function cartContext(el) {
+    var titleSelector = '[itemprop="name"],h2,h3,h4,[role="heading"]';
+    for (var n = flatParentElement(el), depth = 0; n && n !== el.ownerDocument.body && depth < 5; n = flatParentElement(n), depth++) {
+      var text = norm(n.innerText);
+      if (!text || text === norm(el.innerText)) continue;
+      if (text.length > 200 || n.querySelector('input,textarea,[contenteditable="true"]')) return null;
+      var controls = n.querySelectorAll('button,a[href],[role="button"]');
+      var count = 0;
+      for (var i = 0; i < controls.length; i++) {
+        if (CART_ACTION.test(label(controls[i])) && shown(controls[i]) && ++count > 1) return null;
+      }
+      if (!count) continue;
+      var names = n.querySelectorAll(titleSelector);
+      if (!names.length) names = n.querySelectorAll('a[href]');
+      var titles = new Set();
+      for (var j = 0; j < names.length; j++) {
+        var title = norm(names[j].innerText);
+        if (names[j] !== el && title && shown(names[j]) && !CART_ACTION.test(title)) titles.add(title);
+      }
+      if (titles.size > 1) return null;
+      if (titles.size === 1) return { title: titles.values().next().value, text: text };
+    }
+    return null;
+  }
+
+  function contextStillMatches(index, el) {
+    var expected = agentContexts && agentContexts[index];
+    if (!expected) return true;
+    var current = cartContext(el);
+    return current && current.title === expected.title && current.text === expected.text;
   }
 
   // Into view only when it is not wholly there already (page-agent's scrollIntoViewIfNeeded): a tap on a
@@ -335,7 +370,7 @@
         var el = found[m];
         if (seen.has(el) || el === document.documentElement || el === document.body) continue;
         seen.add(el);
-        if (el.closest && el.closest('#__gep_overlay')) continue;
+        if (el.closest && el.closest('#__gep_overlay, #__gep_overlay_doc')) continue;
         var holds = false;
         for (var n = 0; n < listed.length && !holds; n++) holds = listed[n] && (listed[n] === el || flatContains(el, listed[n]) || flatContains(listed[n], el));
         if (holds || !shown(el)) continue;
@@ -353,9 +388,32 @@
   }
   var hoverRefCount = 0;
 
+  // Preserve the interruption check on the native side between preparation and the actual click.
+  // A product list may reuse a live DOM node for a different product during that interval.
+  function contextReachable(index, el) {
+    if (!agentContexts || !agentContexts[index]) return true;
+    try {
+      if (!contextStillMatches(index, el)) return false;
+      var point = NS.tapPoint(el);
+      if (!point) return false;
+      var off = relayOffset(el);
+      var hit = NS.elementAt(point.x + off.x, point.y + off.y);
+      return !!(hit && !hit.crossOrigin && flatContains(el, hit.el));
+    } catch (e) { return false; }
+  }
+  NS.prepareTap = function (target, accent, line) {
+    var el = resolve(target);
+    if (!el) return { ok: false, error: 'no element for ' + target };
+    reveal(el);
+    if (!contextReachable(target, el)) return { ok: false, error: 'element context or visibility changed; read the page again' };
+    NS.highlight(target, accent, line);
+    return { ok: true };
+  };
+
   NS.click = function (target) {
     var el = resolve(target);
     if (!el) return { ok: false, error: 'no element for ' + target };
+    if (!contextReachable(target, el)) return { ok: false, error: 'element context or visibility changed; read the page again' };
     // A finger cannot use a disabled control, and a synthetic click would still run the page's listeners. Only a
     // real `disabled` (the browser ignores a person's tap on it too): aria-disabled is a page's own word, and some
     // pages handle a tap on it (explaining what is missing), so the tap goes through.
@@ -704,6 +762,7 @@
   // Gepetto lists a contenteditable element as a textarea but reads its value from .value, which it lacks:
   // report the text it holds as its value instead (never a secret's), and its label without that text.
   NS.snapshot = function (opts) {
+    if (opts && opts.clearHighlight) NS.clearHighlight();
     var snap = baseSnapshot(opts);
     // Elements that reveal something only on CSS :hover get an index too (kind "hoverable"), in reading order.
     // Not past the snapshot's time budget (snap.degraded).
@@ -723,9 +782,24 @@
         for (var q = 0; q < snap.elements.length; q++) snap.elements[q].index = q;
       }
     } catch (e) {}
-    if (opts && opts.forAgent) agentRefs = snap.elements.map(function (e) { return e.ref; });
+    if (opts && opts.forAgent) {
+      agentRefs = snap.elements.map(function (e) { return e.ref; });
+      agentContexts = null;
+    }
     for (var i = 0; i < snap.elements.length; i++) {
       var entry = snap.elements[i];
+      if (opts && opts.structured && (entry.kind === 'button' || entry.kind === 'link') && CART_ACTION.test(entry.text)) {
+        var control = NS.elementForRef(entry.ref);
+        var context = null;
+        try { context = control && cartContext(control); } catch (e) {}
+        if (context) {
+          entry.context = context;
+          if (opts.forAgent) {
+            if (!agentContexts) agentContexts = [];
+            agentContexts[entry.index] = context;
+          }
+        }
+      }
       if (entry.kind !== 'textarea' || entry.tag === 'textarea') continue;
       var el = NS.elementForRef(entry.ref);
       if (!el || !el.isContentEditable) continue;
@@ -736,6 +810,12 @@
       var hint = el.getAttribute('data-placeholder') || el.getAttribute('placeholder') || el.getAttribute('aria-placeholder');
       if (hint) entry.placeholder = hint.slice(0, 60);
     }
+    if (opts && opts.structured) {
+      try { snap.blockers = NS.blockers(); } catch (e) {}
+      try { snap.sideways = NS.sideways(snap.elements.length); } catch (e) {}
+    }
+    // The page's mark with this very walk (docs/relay-browser-speed.md): the next action compares the page with it.
+    try { snap.mark = NS.pageMark(); } catch (e) {}
     return snap;
   };
 
@@ -791,7 +871,7 @@
       var all = root.querySelectorAll('*');
       for (var i = 0; i < all.length; i++) {
         var el = all[i];
-        if (el.scrollWidth > el.clientWidth + 2 && el.id !== '__gep_overlay' && canScroll(el, 'x', 0)) out.push(el);
+        if (el.scrollWidth > el.clientWidth + 2 && el.id !== '__gep_overlay' && el.id !== '__gep_overlay_doc' && canScroll(el, 'x', 0)) out.push(el);
         if (el.shadowRoot) visit(el.shadowRoot);
       }
     })(document);
@@ -937,5 +1017,255 @@
     counted.__counted = true;
     NS[name] = counted;
   });
+
+  // ---- Relay browser v2 (docs/relay-browser-v2.md, 1.4 and 1.5) ----------
+  // The step's label beside the ring, the "needs you" spotlight, and the focused field brought back into view when
+  // the page's height changes (the dock under it, the keyboard). All of it lives in #__gep_overlay, which settle
+  // and snapshots ignore, and none of it takes a touch (pointer-events: none).
+  function relayOverlay() {
+    var o = document.getElementById('__gep_overlay');
+    if (!o) {
+      o = document.createElement('div');
+      o.id = '__gep_overlay';
+      o.setAttribute('aria-hidden', 'true');
+      o.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483646;';
+      (document.body || document.documentElement).appendChild(o);
+    }
+    return o;
+  }
+  // The spotlight's layer in the document's own coordinates: it moves and zooms with the page natively. iOS keeps
+  // a fixed layer where the layout viewport was while the keyboard is up and the page zooms onto a small field, so
+  // a ring in #__gep_overlay framed the picture above the field (QA, chat #6). Ignored like #__gep_overlay.
+  function relayDocOverlay() {
+    var o = document.getElementById('__gep_overlay_doc');
+    if (!o) {
+      o = document.createElement('div');
+      o.id = '__gep_overlay_doc';
+      o.setAttribute('aria-hidden', 'true');
+      o.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:2147483646;';
+      document.documentElement.appendChild(o);
+    }
+    return o;
+  }
+  function relayRemove(cls) {
+    var o = document.getElementById('__gep_overlay'); if (!o) return;
+    var l = o.querySelectorAll('.' + cls); for (var i = 0; i < l.length; i++) l[i].remove();
+  }
+  // Where an element of a same-origin frame is in this window.
+  function relayOffset(el) {
+    var x = 0, y = 0, w = el.ownerDocument && el.ownerDocument.defaultView;
+    try {
+      while (w && w !== window && w.frameElement) {
+        var fr = w.frameElement.getBoundingClientRect();
+        x += fr.left + (w.frameElement.clientLeft || 0); y += fr.top + (w.frameElement.clientTop || 0);
+        w = w.parent;
+      }
+    } catch (e) {}
+    return { x: x, y: y };
+  }
+  function relayLabelAt(rect, text, color) {
+    relayRemove('__relay_label');
+    if (!text) return;
+    var o = relayOverlay();
+    var tag = document.createElement('div');
+    tag.className = '__relay_label';
+    tag.textContent = text;
+    tag.style.cssText = 'position:absolute;left:0;top:0;max-width:' + Math.max(120, window.innerWidth - 24) + 'px;' +
+      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;' +
+      'font:600 13px/18px -apple-system,system-ui,sans-serif;color:#fff;background:' + color + ';' +
+      'padding:3px 10px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:0;transition:opacity .2s ease;';
+    o.appendChild(tag);
+    var w = tag.offsetWidth, h = tag.offsetHeight;
+    var left = Math.min(Math.max(8, rect.left + rect.width / 2 - w / 2), window.innerWidth - w - 8);
+    var top = rect.top - h - 6;
+    if (top < 8) top = Math.min(rect.top + rect.height + 6, window.innerHeight - h - 8);
+    tag.style.left = Math.max(8, left) + 'px';
+    tag.style.top = Math.max(8, top) + 'px';
+    requestAnimationFrame(function () { tag.style.opacity = '1'; });
+  }
+  function relayRingRect() {
+    var o = document.getElementById('__gep_overlay'); if (!o) return null;
+    var rings = o.querySelectorAll('.__gep_ring'); if (!rings.length) return null;
+    var ring = rings[rings.length - 1];
+    var l = parseFloat(ring.style.left), t = parseFloat(ring.style.top), w = parseFloat(ring.style.width), h = parseFloat(ring.style.height);
+    if (!isFinite(l) || !isFinite(t)) return null;
+    return { left: l, top: t, width: w, height: h };
+  }
+  // The agent's pointer (docs/relay-browser-v2.md, 2.3): an arrow that glides to the element before the act, with a
+  // ripple where it lands; it stays where it was between steps, so the person sees where the next one comes from.
+  var pointerAt = null;
+  function relayPointer(rect, color) {
+    var o = relayOverlay();
+    var p = o.querySelector('.__relay_pointer');
+    var x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    if (!p) {
+      p = document.createElement('div');
+      p.className = '__relay_pointer';
+      p.innerHTML = '<svg width="22" height="26" viewBox="0 0 22 26"><path d="M2 2 L2 21 L7.5 16 L11 24 L14.5 22.5 L11 15 L19 15 Z" fill="#111" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>';
+      var start = pointerAt || { x: window.innerWidth - 40, y: window.innerHeight - 60 };
+      p.style.cssText = 'position:absolute;left:' + start.x + 'px;top:' + start.y + 'px;width:22px;height:26px;' +
+        'transition:left .28s cubic-bezier(.2,.8,.2,1),top .28s cubic-bezier(.2,.8,.2,1),opacity .3s ease;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));';
+      o.appendChild(p);
+      p.getBoundingClientRect();
+    }
+    p.style.opacity = '1';
+    p.style.left = x + 'px';
+    p.style.top = y + 'px';
+    pointerAt = { x: x, y: y };
+    setTimeout(function () {
+      var r = document.createElement('div');
+      r.className = '__relay_ripple';
+      r.style.cssText = 'position:absolute;left:' + (x - 14) + 'px;top:' + (y - 14) + 'px;width:28px;height:28px;border-radius:14px;' +
+        'border:2px solid ' + color + ';opacity:.9;transform:scale(.4);transition:transform .45s ease-out,opacity .45s ease-out;';
+      relayOverlay().appendChild(r);
+      requestAnimationFrame(function () { r.style.transform = 'scale(1.6)'; r.style.opacity = '0'; });
+      setTimeout(function () { r.remove(); }, 520);
+    }, 300);
+  }
+  var relayBaseHighlight = NS.highlight, relayBaseHighlightAt = NS.highlightAt, relayBaseClear = NS.clearHighlight;
+  function relayDropFading() {
+    var o = document.getElementById('__gep_overlay'); if (!o) return;
+    var l = o.querySelectorAll('.__relay_fading'); for (var i = 0; i < l.length; i++) l[i].remove();
+  }
+  NS.highlight = function (target, accent, label) {
+    relayDropFading();
+    var ok = relayBaseHighlight(target, accent, '');
+    var r = ok ? relayRingRect() : null;
+    if (r && label) relayLabelAt(r, label, accent || '#7B61FF');
+    if (r) relayPointer(r, accent || '#7B61FF');
+    return ok;
+  };
+  NS.highlightAt = function (x, y, m, accent, label) {
+    relayDropFading();
+    var ok = relayBaseHighlightAt(x, y, m, accent);
+    var r = ok ? relayRingRect() : null;
+    if (r && label) relayLabelAt(r, label, accent || '#7B61FF');
+    if (r) relayPointer(r, accent || '#7B61FF');
+    return ok;
+  };
+  // The ring and its label stay a moment after the step (the person reads what the agent just did), then fade;
+  // `now` takes them off at once (before the bot's own screenshot).
+  NS.clearHighlight = function (now) {
+    var o = document.getElementById('__gep_overlay');
+    var marks = o ? Array.prototype.slice.call(o.querySelectorAll('.__gep_ring, .__relay_label')) : [];
+    if (now === 'now' || !marks.length) {
+      if (relayBaseClear) relayBaseClear();
+      relayRemove('__relay_label');
+      if (now === 'now') relayRemove('__relay_pointer');
+      return true;
+    }
+    marks.forEach(function (m) { m.classList.add('__relay_fading'); m.style.transition = 'opacity .5s ease .7s'; m.style.opacity = '0'; });
+    setTimeout(function () { marks.forEach(function (m) { if (m.parentNode) m.remove(); }); }, 1300);
+    return true;
+  };
+
+  // The spotlight: an orange ring that follows the field and a dim around it, until the hand-over ends. The dim
+  // goes at the person's first focus inside the field; the ring stays.
+  var spot = null;
+  function spotPlace() {
+    if (!spot) return;
+    if (!spot.el.isConnected) { NS.relayClearSpotlight(); return; }
+    var r = spot.el.getBoundingClientRect(), off = relayOffset(spot.el);
+    var s = spot.ring.style, sx = window.pageXOffset || 0, sy = window.pageYOffset || 0;
+    s.left = (r.left + off.x + sx - 5) + 'px'; s.top = (r.top + off.y + sy - 5) + 'px';
+    s.width = (r.width + 10) + 'px'; s.height = (r.height + 10) + 'px';
+    spot.raf = requestAnimationFrame(spotPlace);
+  }
+  function spotFocus(e) {
+    if (!spot || !spot.dim) return;
+    var t = e.target;
+    if (t && (t === spot.el || (spot.el.contains && spot.el.contains(t)))) {
+      spot.dim = false;
+      spot.ring.style.boxShadow = '0 0 0 4px ' + spot.color + '59';
+    }
+  }
+  NS.relayHidePointer = function () { relayRemove('__relay_pointer'); pointerAt = null; return true; };
+  NS.relaySpotlight = function (index, color) {
+    color = color || '#FF9F0A';
+    NS.relayHidePointer();
+    NS.relayClearSpotlight();
+    var el = NS.elementForIndex(index);
+    if (!el) return false;
+    var ring = document.createElement('div');
+    ring.className = '__relay_spot';
+    ring.style.cssText = 'position:absolute;border:2.5px solid ' + color + ';border-radius:10px;box-sizing:border-box;' +
+      'box-shadow:0 0 0 4px ' + color + '59,0 0 0 200vmax rgba(0,0,0,.35);transition:box-shadow .3s ease;';
+    relayDocOverlay().appendChild(ring);
+    spot = { el: el, ring: ring, raf: 0, dim: true, color: color };
+    document.addEventListener('focusin', spotFocus, true);
+    spotPlace();
+    // Into the middle of the page's view once the page has its new height (the dock under it is laid out on the
+    // native side; the web process learns the size a moment later).
+    var h0 = window.innerHeight, t0 = Date.now();
+    (function settle() {
+      if (!spot || spot.el !== el) return;
+      if (window.innerHeight !== h0 || Date.now() - t0 > 500) {
+        try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) {}
+      } else {
+        setTimeout(settle, 50);
+      }
+    })();
+    return true;
+  };
+  NS.relayClearSpotlight = function () {
+    if (!spot) return true;
+    cancelAnimationFrame(spot.raf);
+    document.removeEventListener('focusin', spotFocus, true);
+    spot.ring.remove();
+    spot = null;
+    return true;
+  };
+  // The field the person types in (or the spotlit one) back into view after the page's height changed.
+  NS.relayRevealFocus = function () {
+    var el = document.activeElement;
+    if (!el || el === document.body || el === document.documentElement) el = spot ? spot.el : null;
+    if (!el || !el.getBoundingClientRect) return false;
+    var r = el.getBoundingClientRect();
+    if (r.bottom > window.innerHeight - 8 || r.top < 0) {
+      try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) {}
+      return true;
+    }
+    return false;
+  };
+  if (!NS.relayResizeWatch) {
+    NS.relayResizeWatch = true;
+    var resizeTimer = 0;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        var el = document.activeElement;
+        if (el && el.matches && el.matches('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) NS.relayRevealFocus();
+      }, 120);
+    });
+  }
+  // How long until the page has been quiet for quietMs (0: settled now; -1: the document is not ready). The native
+  // wait sleeps exactly that long instead of polling on a fixed beat (docs/relay-browser-speed.md); isSettled's rule.
+  NS.settleLeft = function (quietMs) {
+    quietMs = quietMs || 300;
+    if (document.readyState !== 'complete' && document.readyState !== 'interactive') return -1;
+    var q = NS.quietMs();
+    return q >= quietMs ? 0 : Math.ceil(quietMs - q);
+  };
+
+  // A load that runs long (docs/relay-browser-speed.md): which document this is (a new id in every document the
+  // scripts go into), whether it is parsed, and how long its DOM has been quiet.
+  var documentId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  // parsed: DOMContentLoaded has finished, so deferred and module scripts have run (an app shell's empty root
+  // before its bundle is not a page yet).
+  NS.loadState = function () {
+    var nav = null;
+    try { nav = performance.getEntriesByType('navigation')[0]; } catch (e) {}
+    var parsed = document.readyState === 'complete' || (document.readyState === 'interactive' && !!nav && nav.domContentLoadedEventEnd > 0);
+    return { doc: documentId, parsed: parsed, quiet: Math.round(NS.quietMs()) };
+  };
+  // What the page is now, cheaply: this document, its own DOM changes so far (Gepetto's count: not the agent's refs
+  // and overlay), the scroll, the viewport and the address. Equal marks mean the agent's last look still shows it.
+  NS.pageMark = function () {
+    var vv = window.visualViewport;
+    return [documentId, NS.mutationCount(), actionCount, Math.round(window.scrollX), Math.round(window.scrollY),
+            window.innerWidth, window.innerHeight, vv ? [Math.round(vv.scale * 100), Math.round(vv.offsetLeft), Math.round(vv.offsetTop)].join(',') : '',
+            location.href].join('|');
+  };
+
   NS.extras = true;
 })();

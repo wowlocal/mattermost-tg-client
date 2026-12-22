@@ -172,6 +172,10 @@ public final class AgentBrowserExecutor {
     /// them: reads (`snapshot`, `status`), `screenshot`, `extract` and `hand_over`.
     static let actionsWithoutReceipt: Set<String> = ["snapshot", "status", "screenshot", "extract", "hand_over"]
 
+    static let structuredActions: Set<String> = [
+        "open", "navigate", "snapshot", "status", "click", "type", "select", "scroll", "back", "forward", "reload"
+    ]
+
     /// Actions that move or change the page (rc-3 BROW-073): they wait while the person's finger is on the screen
     /// (`AgentBrowserHost.agentWaitForPersonGesture`). Reads, `wait`, `hand_over` and `close` do not.
     static let actionsAfterPersonGesture: Set<String> = [
@@ -235,6 +239,7 @@ public final class AgentBrowserExecutor {
             self.lastScreenshot = nil
         }
         let page = AgentPage(webView: webView)
+        let structured = command.bool("structured") == true && Self.structuredActions.contains(command.action)
         // A load behind an HTTP sign-in dialog never finishes by itself: stop waiting as soon as one shows.
         page.stopWaiting = { [weak host] in host?.agentPendingHTTPAuth() != nil }
         // The executor's own look before acting, for the receipt ("2 new elements", "nothing visible changed"). A read, a
@@ -317,13 +322,23 @@ public final class AgentBrowserExecutor {
         case "click":
             guard let index = command.int("index") else { return .failure("bad_args", "click needs index") }
             let line = step("click", index, english: "Tapping \(label(index))")
-            await page.reveal(index)
-            await page.highlight(index, label: line)
+            var prepared: AgentPage.ActionResult?
+            if structured {
+                prepared = await page.prepareTap(index, label: line)
+            } else {
+                await page.reveal(index)
+                await page.highlight(index, label: line)
+            }
             if let stopped = stoppedBeforeActing() {
                 await page.clearHighlight()
                 return stopped
             }
-            let r = await page.click(index)
+            let r: AgentPage.ActionResult
+            if let prepared, !prepared.ok {
+                r = prepared
+            } else {
+                r = await page.click(index)
+            }
             ok = r.ok
             if r.ok {
                 await page.waitForSettle()
@@ -571,7 +586,9 @@ public final class AgentBrowserExecutor {
         if page.isFrozen {
             return self.frozenResult(host: host, detail: "the page stopped responding during \(command.action) (its JavaScript is stuck)")
         }
-        await page.clearHighlight()
+        if !structured || !includeObservation {
+            await page.clearHighlight()
+        }
         var result = AgentBrowserResult(ok: ok, outcome: outcome, error: ok ? nil : (extra.removeValue(forKey: "tap_error") as? String ?? "action_failed"))
         result.url = webView.url?.absoluteString
         result.title = webView.title
@@ -582,7 +599,7 @@ public final class AgentBrowserExecutor {
             result.blockers = markedResult.blockers
         }
         if includeObservation {
-            let after = await self.observe(page, full: fullObservation, into: &result, keep: keepRefs)
+            let after = await self.observe(page, full: fullObservation, into: &result, keep: keepRefs, structured: structured)
             if page.isFrozen {
                 // A read no longer looks before acting: the observation is the first call that can find the page stuck.
                 return self.frozenResult(host: host, detail: "the page stopped responding during \(command.action) (its JavaScript is stuck)")
@@ -604,14 +621,24 @@ public final class AgentBrowserExecutor {
     /// Observes the page into `result` (`observation`, `blockers`) and remembers its elements for the next
     /// observation's new-element stars.
     @discardableResult
-    private func observe(_ page: AgentPage, full: Bool, into result: inout AgentBrowserResult, keep: [String] = []) async -> PageSnapshot {
-        let after = await page.observe(full: full, forAgent: true, keep: keep)
+    private func observe(_ page: AgentPage, full: Bool, into result: inout AgentBrowserResult, keep: [String] = [], structured: Bool = false) async -> PageSnapshot {
+        let read = await page.readSnapshot(full: full, forAgent: true, keep: keep, structured: structured)
+        let after = read.page
         var observation = after.modelDescription(maxTextChars: full ? 6000 : 1500, maxElements: full ? 150 : 60, previousRefs: self.previousRefs,
                                                  alwaysShow: Set(keep))
-        if let sideways = await page.sidewaysNote(elementCount: after.elements.count) {
+        let sideways: String?
+        if let items = read.sideways {
+            sideways = AgentPage.sidewaysNote(items)
+        } else {
+            sideways = await page.sidewaysNote(elementCount: after.elements.count)
+        }
+        if let sideways {
             observation += "\n" + sideways
         }
         result.observation = observation
+        if structured {
+            result.extra["observation_data"] = after.modelData(full: full, previousRefs: self.previousRefs, sideways: sideways)
+        }
         if !full, keep.isEmpty, let mark = after.mark {
             // The mark taken in the same call as the walk; the next action compares the page with it.
             self.lastSeen = (after, mark)
@@ -620,7 +647,11 @@ public final class AgentBrowserExecutor {
         }
         self.previousRefs = Set(after.elements.map(\.ref))
         self.shownElements = Dictionary(after.elements.map { ($0.index, $0) }, uniquingKeysWith: { first, _ in first })
-        result.blockers = await page.blockers()
+        if let blockers = read.blockers {
+            result.blockers = blockers
+        } else {
+            result.blockers = await page.blockers()
+        }
         if let authHost = self.host?.agentPendingHTTPAuth() {
             // The dialog is native, not on the page: the observation alone would never show it.
             result.blockers.append("http_auth")

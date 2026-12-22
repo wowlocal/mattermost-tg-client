@@ -45,6 +45,7 @@ ACTIONS = {"open", "navigate", "snapshot", "click", "tap_at", "hover", "type", "
            "scroll_to", "press", "back", "forward", "reload", "extract", "screenshot", "wait", "hand_over", "close",
            "status", "eval", "console"}
 SCROLL_DIRECTIONS = {"down", "up", "top", "bottom", "left", "right"}
+STRUCTURED_ACTIONS = {"open", "navigate", "snapshot", "status", "click", "type", "select", "scroll", "back", "forward", "reload"}
 # AgentPage.answerTimeout: a page that does not answer one call in this long is frozen (its JavaScript is stuck).
 ANSWER_TIMEOUT = 10.0
 SCREENSHOT_MAX_AGE = 60.0
@@ -184,6 +185,36 @@ class Element:
         self.filled = (e.get("filled") is True) or bool(value)
         self.disabled = e.get("disabled") is True
         self.hint = s("hint")
+        self.context = None
+        context = e.get("context")
+        if not secret and isinstance(context, dict) and context.get("title") and all(
+                isinstance(context.get(k), str) and len(context[k]) <= 200 for k in ("title", "text")):
+            self.context = {k: context[k] for k in ("title", "text")}
+
+    def model_data(self, previous_refs):
+        row = {"index": self.index, "kind": self.kind, "label": self.text}
+        if previous_refs is not None and self.ref not in previous_refs:
+            row["new"] = True
+        if self.href is not None:
+            href = short_href(self.href)
+            if href is not None:
+                row["href"] = href
+        if self.input_type:
+            row["input_type"] = self.input_type
+        for key in ("placeholder", "checked", "options", "context"):
+            if getattr(self, key) is not None:
+                row[key] = getattr(self, key)
+        if self.secret:
+            row.update(secret=True, filled=self.filled)
+        elif self.value is not None:
+            row["value"] = self.value
+        if self.disabled:
+            row["disabled"] = True
+        if not self.in_view:
+            row["offscreen"] = True
+        if not self.text and self.hint:
+            row["hint"] = self.hint
+        return row
 
     def model_line(self):
         attrs = []
@@ -240,6 +271,7 @@ class Snapshot:
         self.url, self.title, self.elements = url, title, elements or []
         self.truncated, self.scroll_y, self.viewport_h, self.total_h = False, 0.0, 0.0, 0.0
         self.text, self.ready_state, self.scroll_areas = "", ready_state, []
+        self.blockers, self.sideways, self.mark = None, None, None
 
     @staticmethod
     def from_json(d):
@@ -258,6 +290,12 @@ class Snapshot:
         s.truncated = d.get("truncated") is True
         s.scroll_y, s.viewport_h, s.total_h = dbl("y"), dbl("viewport"), dbl("total")
         s.text = d.get("text") if isinstance(d.get("text"), str) else ""
+        if isinstance(d.get("blockers"), list):
+            s.blockers = [b for b in d["blockers"] if isinstance(b, str)]
+        if isinstance(d.get("sideways"), list):
+            s.sideways = d["sideways"]
+        if isinstance(d.get("mark"), str):
+            s.mark = d["mark"]
         by_ref = {}
         for e in els:
             by_ref.setdefault(e.ref, e.index)
@@ -283,6 +321,18 @@ class Snapshot:
     def digest(self):
         return hash((self.url, self.title, tuple(e.model_line() for e in self.elements), self.text[:400],
                      int(self.scroll_y / 50)))
+
+    def model_data(self, full, max_text, max_elements, previous_refs, sideways):
+        """PageSnapshot.modelData, as in RelayAgentBrowser and relay-agent."""
+        page = {"version": 1, "url": self.url, "title": self.title, "scroll": self.scroll_description(),
+                "full": full, "more_elements": self.truncated or len(self.elements) > max_elements,
+                "visible_text": self.text[:max_text - 1] + "…" if len(self.text) > max_text else self.text,
+                "elements": [e.model_data(previous_refs) for e in self.elements[:max_elements]]}
+        if self.ready_state and self.ready_state != "complete":
+            page["loading"] = True
+        if sideways:
+            page["sideways"] = sideways
+        return page
 
     def model_description(self, max_text=1200, max_elements=60, previous_refs=None, always_show=()):
         lines = [f"URL: {self.url}", f"TITLE: {self.title or '(none)'}", f"SCROLL: {self.scroll_description()}"]
@@ -680,13 +730,15 @@ class AgentPage:
 
     # -- observation
 
-    async def observe(self, full=False, for_agent=False, keep=(), budget_ms=None):
+    async def observe(self, full=False, for_agent=False, keep=(), budget_ms=None, structured=False):
         opts = {"viewportOnly": not full, "maxElements": 150 if full else 80, "textMax": 8000 if full else 2000,
                 "includeText": True, "forAgent": for_agent}
         if keep:
             opts["keep"] = list(keep)
         if budget_ms is not None:
             opts["budgetMs"] = budget_ms
+        if structured:
+            opts.update(structured=True, clearHighlight=True)
         snap = Snapshot.from_json(await self.call("snapshot", opts))
         if snap:
             return snap
@@ -811,8 +863,9 @@ class AgentPage:
     async def scroll_container(self, i, direction):
         return self.scroll_result(await self.call("scrollElement", i, direction))
 
-    async def sideways_note(self, count):
-        items = await self.call("sideways", count)
+    async def sideways_note(self, count, items=None):
+        if items is None:
+            items = await self.call("sideways", count)
         if not isinstance(items, list) or not items:
             return None
         parts = []
@@ -1032,6 +1085,7 @@ class PyExecutor:
         self.host = host or CloudHost()
         self.ns = "__r" + secrets.token_hex(6)
         self.previous_refs = None
+        self.last_seen = None
         self.shown = {}
         self.last_screenshot = None
         self.loads, self.navigated, self.titles = {}, {}, {}
@@ -1081,6 +1135,7 @@ class PyExecutor:
 
     def forget(self):
         self.previous_refs, self.shown, self.last_screenshot = None, {}, None
+        self.last_seen = None
 
     forget_page = forget
 
@@ -1134,7 +1189,16 @@ class PyExecutor:
         if cmd.action not in ("snapshot", "status", "screenshot", "extract", "wait", "tap_at"):
             self.last_screenshot = None
         ap = AgentPage(self, page)
-        before = await ap.observe()
+        structured = cmd.action in STRUCTURED_ACTIONS and cmd.bool("structured") is True
+        # A read has no receipt. For an action the previous walk is usable only if the page
+        # still has the same document, viewport, scroll position and mutation count.
+        last, self.last_seen = self.last_seen, None
+        if cmd.action in ("snapshot", "status", "screenshot", "extract", "hand_over"):
+            before = None
+        elif last is not None and last.mark == await ap.call("pageMark"):
+            before = last
+        else:
+            before = await ap.observe()
         if ap.frozen:
             return self.frozen_result("the page stopped responding (its JavaScript is stuck)")
         url_before = ap.url or ""
@@ -1174,9 +1238,16 @@ class PyExecutor:
             if i is None:
                 return failure("bad_args", "click needs index")
             host.activity(f"Tapping {label(i)}")
-            await ap.reveal(i)
-            await ap.highlight(i)
-            r = await ap.click(i)
+            prepared = None
+            if structured:
+                prepared = ap.result(await ap.call("prepareTap", i, "#2AABEE", ""), [])
+            else:
+                await ap.reveal(i)
+                await ap.highlight(i)
+            if host.interruption:
+                await ap.clear_highlight()
+                return failure("stopped", host.interruption)
+            r = prepared if prepared and not prepared["ok"] else await ap.click(i)
             ok = r["ok"]
             if ok:
                 await ap.wait_for_settle()
@@ -1369,7 +1440,8 @@ class PyExecutor:
 
         if ap.frozen:
             return self.frozen_result(f"the page stopped responding during {a} (its JavaScript is stuck)")
-        await ap.clear_highlight()
+        if not structured or not include_obs:
+            await ap.clear_highlight()
         error = None if ok else (extra.pop("tap_error", None) or "action_failed")
         result = {"ok": ok, "outcome": outcome}
         if error:
@@ -1385,14 +1457,16 @@ class PyExecutor:
             if marked.get("blockers"):
                 result["blockers"] = marked["blockers"]
         if include_obs:
-            after = await self._observe(ap, full_obs, result, keep=keep_refs)
+            after = await self._observe(ap, full_obs, result, keep=keep_refs, structured=structured)
+            if ap.frozen:
+                return self.frozen_result("the page stopped responding (its JavaScript is stuck)")
             if tapped:
                 idx = {}
                 for e in after.elements:
                     idx.setdefault(e.ref, e.index)
                 r, x, y = tapped
                 result["outcome"] = tap_outcome(r, x, y, idx.get) + (navigated_note() if r["ok"] else "")
-            changes = "" if a in ("snapshot", "status", "screenshot") else receipt(before, after, a)
+            changes = receipt(before, after, a) if before is not None else ""
             if changes:
                 result["outcome"] += " (" + changes + ")"
         for k, v in extra.items():
@@ -1419,20 +1493,24 @@ class PyExecutor:
                 return False
         return True
 
-    async def _observe(self, ap, full, into, keep=()):
+    async def _observe(self, ap, full, into, keep=(), structured=False):
         """The executor's observe(into:): the observation and blockers into `into`; remembers the elements."""
-        after = await ap.observe(full=full, for_agent=True, keep=keep)
-        obs = after.model_description(max_text=6000 if full else 1500, max_elements=150 if full else 60,
+        after = await ap.observe(full=full, for_agent=True, keep=keep, structured=structured)
+        self.last_seen = after if after.mark and not full and not keep else None
+        max_text, max_elements = (6000, 150) if full else (1500, 60)
+        obs = after.model_description(max_text=max_text, max_elements=max_elements,
                                       previous_refs=self.previous_refs, always_show=set(keep))
-        side = await ap.sideways_note(len(after.elements))
+        side = await ap.sideways_note(len(after.elements), after.sideways)
         if side:
             obs += "\n" + side
         into["observation"] = obs
+        if structured:
+            into["observation_data"] = after.model_data(full, max_text, max_elements, self.previous_refs, side)
         self.previous_refs = {e.ref for e in after.elements}
         self.shown = {}
         for e in after.elements:
             self.shown.setdefault(e.index, e)
-        blockers = await ap.blockers()
+        blockers = after.blockers if after.blockers is not None else await ap.blockers()
         if blockers:
             into["blockers"] = blockers
         else:

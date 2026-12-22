@@ -26,6 +26,7 @@ enum PageScriptExtras {
       // so an index from another page is never taken for an element of this one. Gepetto's own functions resolve
       // through NS.elementForIndex, so they follow this too.
       var agentRefs = null;
+      var agentContexts = null;
       NS.elementForIndex = function (index) {
         var ref = agentRefs ? agentRefs[index] : null;
         return ref ? NS.elementForRef(ref) : null;
@@ -86,6 +87,40 @@ enum PageScriptExtras {
           if (/^cc-/.test(ac[i]) || /^(one-time-code|new-password|current-password)$/.test(ac[i])) return true;
         }
         return /card|cvv|cvc|ssn|passcode|passw(or)?d|otp|pin\b/i.test((el.getAttribute('name') || '') + ' ' + (el.id || ''));
+      }
+
+      // Associate a cart control with its nearest small product container. Ambiguous groups have no context.
+      var CART_ACTION = /\badd\b.*\b(?:cart|basket)\b|в корзину/i;
+      function cartContext(el) {
+        var titleSelector = '[itemprop="name"],h2,h3,h4,[role="heading"]';
+        for (var n = flatParentElement(el), depth = 0; n && n !== el.ownerDocument.body && depth < 5; n = flatParentElement(n), depth++) {
+          var text = norm(n.innerText);
+          if (!text || text === norm(el.innerText)) continue;
+          if (text.length > 200 || n.querySelector('input,textarea,[contenteditable="true"]')) return null;
+          var controls = n.querySelectorAll('button,a[href],[role="button"]');
+          var count = 0;
+          for (var i = 0; i < controls.length; i++) {
+            if (CART_ACTION.test(label(controls[i])) && shown(controls[i]) && ++count > 1) return null;
+          }
+          if (!count) continue;
+          var names = n.querySelectorAll(titleSelector);
+          if (!names.length) names = n.querySelectorAll('a[href]');
+          var titles = new Set();
+          for (var j = 0; j < names.length; j++) {
+            var title = norm(names[j].innerText);
+            if (names[j] !== el && title && shown(names[j]) && !CART_ACTION.test(title)) titles.add(title);
+          }
+          if (titles.size > 1) return null;
+          if (titles.size === 1) return { title: titles.values().next().value, text: text };
+        }
+        return null;
+      }
+
+      function contextStillMatches(index, el) {
+        var expected = agentContexts && agentContexts[index];
+        if (!expected) return true;
+        var current = cartContext(el);
+        return current && current.title === expected.title && current.text === expected.text;
       }
 
       // Into view only when it is not wholly there already (page-agent's scrollIntoViewIfNeeded): a tap on a
@@ -369,9 +404,32 @@ enum PageScriptExtras {
       }
       var hoverRefCount = 0;
 
+      // Preserve the interruption check on the native side between preparation and the actual click.
+      // A product list may reuse a live DOM node for a different product during that interval.
+      function contextReachable(index, el) {
+        if (!agentContexts || !agentContexts[index]) return true;
+        try {
+          if (!contextStillMatches(index, el)) return false;
+          var point = NS.tapPoint(el);
+          if (!point) return false;
+          var off = relayOffset(el);
+          var hit = NS.elementAt(point.x + off.x, point.y + off.y);
+          return !!(hit && !hit.crossOrigin && flatContains(el, hit.el));
+        } catch (e) { return false; }
+      }
+      NS.prepareTap = function (target, accent, line) {
+        var el = resolve(target);
+        if (!el) return { ok: false, error: 'no element for ' + target };
+        reveal(el);
+        if (!contextReachable(target, el)) return { ok: false, error: 'element context or visibility changed; read the page again' };
+        NS.highlight(target, accent, line);
+        return { ok: true };
+      };
+
       NS.click = function (target) {
         var el = resolve(target);
         if (!el) return { ok: false, error: 'no element for ' + target };
+        if (!contextReachable(target, el)) return { ok: false, error: 'element context or visibility changed; read the page again' };
         // A finger cannot use a disabled control, and a synthetic click would still run the page's listeners. Only a
         // real `disabled` (the browser ignores a person's tap on it too): aria-disabled is a page's own word, and some
         // pages handle a tap on it (explaining what is missing), so the tap goes through.
@@ -720,6 +778,7 @@ enum PageScriptExtras {
       // Gepetto lists a contenteditable element as a textarea but reads its value from .value, which it lacks:
       // report the text it holds as its value instead (never a secret's), and its label without that text.
       NS.snapshot = function (opts) {
+        if (opts && opts.clearHighlight) NS.clearHighlight();
         var snap = baseSnapshot(opts);
         // Elements that reveal something only on CSS :hover get an index too (kind "hoverable"), in reading order.
         // Not past the snapshot's time budget (snap.degraded).
@@ -739,9 +798,24 @@ enum PageScriptExtras {
             for (var q = 0; q < snap.elements.length; q++) snap.elements[q].index = q;
           }
         } catch (e) {}
-        if (opts && opts.forAgent) agentRefs = snap.elements.map(function (e) { return e.ref; });
+        if (opts && opts.forAgent) {
+          agentRefs = snap.elements.map(function (e) { return e.ref; });
+          agentContexts = null;
+        }
         for (var i = 0; i < snap.elements.length; i++) {
           var entry = snap.elements[i];
+          if (opts && opts.structured && (entry.kind === 'button' || entry.kind === 'link') && CART_ACTION.test(entry.text)) {
+            var control = NS.elementForRef(entry.ref);
+            var context = null;
+            try { context = control && cartContext(control); } catch (e) {}
+            if (context) {
+              entry.context = context;
+              if (opts.forAgent) {
+                if (!agentContexts) agentContexts = [];
+                agentContexts[entry.index] = context;
+              }
+            }
+          }
           if (entry.kind !== 'textarea' || entry.tag === 'textarea') continue;
           var el = NS.elementForRef(entry.ref);
           if (!el || !el.isContentEditable) continue;
@@ -751,6 +825,10 @@ enum PageScriptExtras {
           if (!el.getAttribute('aria-label')) entry.text = '';
           var hint = el.getAttribute('data-placeholder') || el.getAttribute('placeholder') || el.getAttribute('aria-placeholder');
           if (hint) entry.placeholder = hint.slice(0, 60);
+        }
+        if (opts && opts.structured) {
+          try { snap.blockers = NS.blockers(); } catch (e) {}
+          try { snap.sideways = NS.sideways(snap.elements.length); } catch (e) {}
         }
         // The page's mark with this very walk (docs/relay-browser-speed.md): the next action compares the page with it.
         try { snap.mark = NS.pageMark(); } catch (e) {}
