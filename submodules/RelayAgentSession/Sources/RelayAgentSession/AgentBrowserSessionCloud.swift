@@ -2076,6 +2076,7 @@ private final class AgentCloudChoiceSheet: AgentQuestionSheet<Bool> {
         self.epoch = epoch
         self.strings = strings
         super.init(theme: theme, dismissAnswer: false)
+        self.keepContentClear = true
         self.heading.text = heading
         self.summary.text = message
     }

@@ -59,7 +59,7 @@ func TestChoiceStaysInTheCloud(t *testing.T) {
 			for i, verb := range []string{"snapshot", "hand_over", "open"} {
 				id := cid(10 + i)
 				cloudCmd(p, id, verb, "first", nav("example.com"), 5000)
-				if got := get(p, botID, id, "0"); !strings.Contains(got.raw, "person_in_control") {
+				if got := get(p, botID, id, "0"); got.str("runs_on") != routeCloud || !strings.Contains(got.raw, "person_in_control") {
 					t.Fatalf("unblocked %s %s", verb, got.raw)
 				}
 			}

@@ -1437,12 +1437,12 @@ func (p *Plugin) cloudView(body map[string]any, rec *commandRecord, result json.
 			runsOn = routeCloud
 		}
 	}
-	if rec.Action == "take_back" && rec.Device == plugDevice && rec.State == stateDone && len(result) > 0 {
-		// the plugin's own answer says where the page is
+	if rec.Device == plugDevice && rec.State == stateDone && len(result) > 0 {
+		// The plugin may answer on behalf of a live page (take_back or a pending choice).
 		var r struct {
 			RunsOn string `json:"runs_on"`
 		}
-		if json.Unmarshal(result, &r) == nil && r.RunsOn != "" {
+		if json.Unmarshal(result, &r) == nil && (r.RunsOn == routePhone || r.RunsOn == routeCloud) {
 			runsOn = r.RunsOn
 		}
 	}
