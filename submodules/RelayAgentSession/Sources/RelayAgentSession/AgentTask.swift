@@ -123,6 +123,8 @@ final class AgentTask {
     var endAuto: String?
     /// The plugin sent this task's command here only for the person's consent: after it, the page returns.
     var returnAfterConsent = false
+    /// The plugin accepted the unopened command. Only the cloud may deliver its result.
+    var yieldedOpenId: String?
     /// Why this task's page runs on the phone although the person's cloud browser is on (the row's second line).
     var cloudFallback: String?
     var personTimer: Foundation.Timer?

@@ -737,7 +737,10 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 result.extra["channel_pages"] = self.channelPages(bot: command.botUserId, channel: command.channelId)
             }
             self.logCommand(task, command, "end", result)
-            if !self.resolvedIds.contains(command.id) || self.cancelledIds.contains(command.id) {
+            if task.yieldedOpenId == command.id {
+                task.yieldedOpenId = nil
+                self.store.setPhase(nil, for: command.id)
+            } else if !self.resolvedIds.contains(command.id) || self.cancelledIds.contains(command.id) {
                 self.deliver(result, for: command)
             } else {
                 self.store.setPhase(nil, for: command.id)
@@ -912,7 +915,56 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if let refusal = await self.refuseWhilePersonTypes(task, command) {
             return refusal
         }
+        if page == nil, opensWebsite, command.action == "open", command.cloudFirst,
+           command.contractVersion >= 2, command.features.contains("cloud_consent_start"),
+           let cloud = self.cloud, cloud.isCloudFirst {
+            task.returnAfterConsent = false
+            if let result = await self.startAfterConsent(task, command, cloud) {
+                return result
+            }
+        }
         return await self.execute(task, command)
+    }
+
+    /// Keep the native prompt. The site first sees the URL in the cloud. Only a
+    /// definite refusal before the transfer permits the local executor to run.
+    private func startAfterConsent(_ task: AgentTask, _ command: AgentBrowserCommand, _ cloud: AgentSessionCloud) async -> AgentBrowserResult? {
+        let path = "v2/commands/\(command.id)/cloud-start?device_id=\(self.store.deviceId)"
+        cloud.allowedBotsChanged()
+        var uncertain = false
+        let epoch = task.epoch
+        for attempt in 0 ..< 6 {
+            guard !self.cancelledIds.contains(command.id), !self.resolvedIds.contains(command.id),
+                  !Task.isCancelled, command.deadline > Date(), task.epoch == epoch,
+                  self.allowedBots.contains(command.botUserId), !self.stopMarked.contains(command.botUserId),
+                  task.browser == nil, !self.personHasPage(task) else {
+                return .failure("cancelled", "the task changed before its first page opened")
+            }
+            let status = await self.plugin.request(method: "POST", path: path, body: nil, timeout: 4.0)?.status
+            if status == 204 {
+                task.yieldedOpenId = command.id
+                // A session grant lasts while this task is remote, even if the
+                // route event arrives later than the HTTP acknowledgement.
+                await cloud.refreshRoutes()
+                return AgentBrowserResult(ok: true, outcome: "the cloud accepted the unopened command")
+            }
+            if status == 412 && !uncertain {
+                guard task.epoch == epoch, task.browser == nil, !self.personHasPage(task),
+                      self.allowedBots.contains(command.botUserId), !self.stopMarked.contains(command.botUserId),
+                      !self.cancelledIds.contains(command.id), !self.resolvedIds.contains(command.id), command.deadline > Date() else {
+                    return .failure("cancelled", "the task changed while checking the cloud")
+                }
+                return nil
+            }
+            if status != 425 {
+                guard (status ?? 500) >= 500, !uncertain else { break }
+                uncertain = true
+            }
+            if attempt < 5 {
+                try? await Task.sleep(nanoseconds: UInt64(attempt + 1) * 180_000_000)
+            }
+        }
+        return .failure("cloud_unavailable", "could not confirm the cloud start, so Relay did not open a second copy")
     }
 
     /// Runs an allowed command on the task's page (the executor), with the cover up and the bar's state kept, holding
