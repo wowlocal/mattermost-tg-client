@@ -19,6 +19,27 @@ public-address rule, passkey hand-back, Stop) is kept as it is.
 Scope line (owner): no fingerprint or TLS impersonation, no anti-detection, no bot-wall evasion. A site that refuses
 the cloud runs on the phone.
 
+## What stays in the same tab (plugin 0.27.4)
+
+Starting in the cloud keeps one browser document alive through phone backgrounding and foregrounding.
+The first permission prompt and a structured choice can now stay on the phone while the site remains
+in that tab. A full hand-over to a native WebView still reloads the URL. The new document, request
+headers and browser capabilities can be visible to the site even when the session and form survive.
+[The local site check](../tools/relay-cloud-handoff/site_continuity.md) measures these outcomes separately.
+
+- A new task's first `open` can advertise `cloud_consent_start`. After the usual permission prompt the device
+  yields the unexecuted command. The service installs the sign-in seed on a blank tab and the original
+  command navigates once. Denial and cancellation leave the URL unopened. A temporary grant expires on
+  the last close, including when that page existed only in the cloud.
+- A `hand_over` with `confirm.kind = "choose"` can ask for a decision on the phone without moving the page.
+  The phone shows the agent, site, title, rows and effect. The agent waits for the person's answer.
+  Its own withdrawal counts as a decline. A new owner invalidates the question. The only possible user
+  input is the one-step decision. Passwords, codes, passkeys, ordinary hand-overs and Bring back keep
+  the existing native path.
+- The engine preference affects the next start. Requests for an existing site's mailbox, seed and frames
+  follow its holder. A second live tab of the same bot on that site starts with the latest live cookie
+  jar, including deletions. Each tab keeps its own session storage.
+
 ## In one paragraph
 
 With the cloud browser available to the person (on by default now), every new agent task page opens in the cloud. The
@@ -84,9 +105,8 @@ A command starts its task in the cloud (a **start commit**) when all hold:
 5. the bot may run there: `allowed_bots` or `continue_tasks` (the phone's consent, mirrored);
 6. the person's tier answers `/health`.
 
-Not 5 (a bot the person has not allowed yet): the command goes to the phone as today, with `cloud_first: true` in its
-event. The phone asks the Telegram consent alert; after the person allows and that command's result is delivered, the
-phone **returns** the page to the cloud (below). Not 6: the command goes to the phone with
+If rule 5 fails, the phone gets `cloud_first: true` and asks the person. A fresh open uses the consent flow above
+when supported. Older combinations open on the phone and return the page to the cloud. If rule 6 fails the command goes to the phone with
 `cloud_fallback: "cloud_unavailable"` in its event (the row note). Not 4 (kept, refused, or another task's page on
 the phone): the phone, as today, with the matching `cloud_fallback` code.
 

@@ -7,7 +7,31 @@ domain (eTLD+1) of a page's host, lower case (`github.com`, `127.0.0.1.sslip.io`
 `*.sslip.io`, `*.nip.io`, `localtest.me` subdomains as their own site: the last 3 labels for `sslip.io`/`nip.io` hosts
 of an IP, e.g. `lab.127.0.0.1.sslip.io` → `127.0.0.1.sslip.io`; plain IP hosts are their own site).
 
-Auth:
+## Cloud continuity additions through plugin 0.27.4
+
+The four participants negotiate each change independently.
+
+- **Existing sites.** A device ticket can outlive an engine switch. The HTTP proxy resolves mailbox reads,
+  acknowledgements, seeds and Watch frames against the authenticated person's route for that site.
+  WebSockets retain their tier checks. On an engine change, clients discard the old connection and ticket,
+  including any outstanding ticket response.
+- **First permission.** Only a fresh `open` event needing consent carries both `cloud_first: true` and the
+  `cloud_consent_start` feature. The claiming device mirrors permission as usual, then calls
+  `POST /v2/commands/{id}/cloud-start?device_id=…` before local navigation. The plugin obtains the user, bot,
+  site, task and URL from the original claim. An unanswered, unexpired claim can become held once. The service
+  gets the original id as a fresh open and the phone clears its local phase without publishing a result.
+  A repeat from that device gets 204. A 425 means the consent mirror has not arrived yet. A 412 before any
+  uncertain response leaves execution on the phone. A lost response never authorizes local replay.
+- **A choice.** The page report includes `cloud_choice`. On an eligible cloud-first route the plugin marks
+  a structured `hand_over` of kind `choose` with `cloud_choice: true` in the command event. The service
+  acknowledges with the same flag only on a successful hand-over on the held site. The plugin publishes
+  `tasks[].choice = {id, message}` separately from `handover`. The app shows a native question. It posts
+  `{"state":"done"}` or `{"state":"declined"}` to `/v2/handovers/{id}/end`. Automatic answers cannot
+  authorize a choice. The plugin checks the task and route epoch before accepting approval. During the wait
+  the agent gets `person_in_control` and `runs_on: cloud`. Withdrawing the request leaves the page in place.
+  Unsupported combinations and `done_url` retain the ordinary WebView hand-over.
+
+## Auth
 
 - **device → plugin:** the person's Mattermost session, as every plugin call (`/plugins/org.relaychat.browser/...`).
 - **service → plugin:** header `X-Relay-Cloud-Secret: <CloudServiceSecret>` on routes under `/plugins/org.relaychat.browser/v2/cloud/svc/...`.
