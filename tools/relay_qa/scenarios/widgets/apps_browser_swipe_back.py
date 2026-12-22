@@ -31,7 +31,7 @@ def run(q):
     q.see(id="relay-browser-address", timeout=12)
     time.sleep(2.0)
     y = q.screen_h * 0.5
-    q.drag(2, y, q.screen_w * 0.25, y, "a slow short swipe back, given up", duration=1.5, settle=2.0)
+    q.drag(2, y, q.screen_w * 0.13, y, "a slow short swipe back, given up", duration=1.5, settle=2.0)
     q.check(not clear(q, MARKER), "the browser stays after a swipe given up")
     q.shot("swipe-given-up")
     q.drag(2, y, q.screen_w * 0.95, y, "the swipe back", duration=0.4, settle=2.5)

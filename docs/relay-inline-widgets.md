@@ -640,6 +640,32 @@ without a word (the card asked only the Apps tab for a host), and a drawer tile'
 
 ### Sideways drags on a chat card (WIDG-001, rc-4.1)
 
+A slider, a carousel or anything else in a card that takes horizontal drags keeps them. Three of the chat's pans used to
+race the widget for the touch and won when the first move was longer than their 10 pt (a quick finger, a busy phone): the
+bubble's swipe to reply (an empty «Ответы» thread), the back swipe (out of the chat) and the list's scroll (nothing moved).
+Now every pan above the card waits for `RelayCardDragRecognizer`, which asks the widget at the touch's down
+(`MessageWidgetView.claimsHorizontalDrag(at:)`) and fails at once where the part under the finger claims nothing, and as
+soon as the finger goes up or down. So swipe to reply works from the rest of the card and bubble as always, and a vertical
+drag is always the chat's scroll.
+
+### On top, and back again (rc-4.1; HUB-029, HUB-030)
+
+The browser opens over whatever showed the link, and closing it comes back there: the drawer at its place, the card
+still up, the app full screen. In rc-4 a card opened from the Apps drawer or a chat's Apps pill dropped its links
+without a word (the card asked only the Apps tab for a host), and a drawer tile's link opened behind the drawer.
+
+- iOS: the card asks its owner for its host (`RelayAppCardOwner.cardUIHost`, which every owner must answer). The drawer
+  moves into the view of the screen on top before the browser is pushed (`RelayAppsDrawerRelayHost`
+  `goUnderTheNextScreen`), so the push and the swipe back carry it; a card waits outside the window
+  (`RelayAppCardPresenter.waitUnderTheLink`).
+- Android: the drawer keeps itself when the root pauses for its own link (`RelayAppsDrawer.linkOpening`).
+- A link whose surface has no host any more opens over the main screen (`RelayAppsLinks.fallback`) and the app's log
+  says so (`kind: link`, `no_host`).
+- A tile that is not interactive opens its app on a tap, as its manifest says; a widget opens it as a card from the
+  drawer whatever `open_mode` says, an icon follows `open_mode`.
+
+### Sideways drags on a chat card (WIDG-001, rc-4.1)
+
 A slider, a carousel or anything else in a card that takes horizontal drags keeps them: the bubble's swipe to reply and
 the back swipe ask the widget at the touch's down (`MessageWidgetView.claimsHorizontalDrag(at:)`, from
 `ChatMessageWidgetBubbleContentNode`) and stand back when the part under the finger claims the drag. Before, they raced,

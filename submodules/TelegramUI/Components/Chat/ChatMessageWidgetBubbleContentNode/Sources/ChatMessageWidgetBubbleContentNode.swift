@@ -17,7 +17,6 @@ import MessageWidget
 import WidgetCoreValues
 import RelayTGWidgetKit
 import RelayAppsCore
-import ChatSwipeToReplyRecognizer
 
 /// A Telegram-format widget in a bot's Mattermost post (docs/relay-telegram-widgets.md, §3.3), run by Telegram's
 /// native widget runtime (`MessageWidgetRegistry`, one per node) and drawn inside the bubble above its caption (the
@@ -37,8 +36,6 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
     private let clipView: UIView
     /// The person's taps on the widget: only they open its links.
     private let linkTaps = RelayLinkTapWitness()
-    /// The bubble's swipe to reply, once it asks the widget first (`yieldSwipeToReply`).
-    private weak var yieldingSwipe: ChatSwipeToReplyRecognizer?
     private var bridge: RelayTGWidgetBridge?
     private var bridgePostId: String?
     private var storageKey: RelayTGWidgetStorage.Key?
@@ -133,61 +130,18 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
         self.view.insertSubview(self.clipView, at: 0)
         self.view.addSubview(self.crashLabel)
         self.clipView.addGestureRecognizer(self.linkTaps)
-        // The back swipe begins after 2 pt, before the widget takes its drag at 4: it asks at the touch's down.
-        self.clipView.interactiveTransitionGestureRecognizerTest = { [weak self] point in
-            guard let self else {
-                return false
-            }
-            return self.claimsHorizontalDrag(at: self.clipView.convert(point, to: self.view))
-        }
+        self.clipView.addGestureRecognizer(RelayCardDragRecognizer(claims: { [weak self] point in
+            return self?.claimsHorizontalDrag(at: point) ?? false
+        }))
     }
 
-    // MARK: - Horizontal drags
-
-    /// Whether the press at `point` (this view's) is on something in the widget that takes horizontal drags: a slider, a
+    /// Whether the press at `point` (the clip view's) is on something in the widget that takes horizontal drags: a slider, a
     /// carousel, anything whose touch-action or scrolling claims them (SDK v1 §5.5).
     private func claimsHorizontalDrag(at point: CGPoint) -> Bool {
-        guard !self.clipView.isHidden, self.clipView.frame.contains(point), self.registry.isLive(path: ChatMessageWidgetBubbleContentNode.path), let widgetView = self.clipView.subviews.first as? MessageWidgetView else {
+        guard self.registry.isLive(path: ChatMessageWidgetBubbleContentNode.path), let widgetView = self.clipView.subviews.first as? MessageWidgetView else {
             return false
         }
-        return widgetView.claimsHorizontalDrag(at: self.view.convert(point, to: widgetView))
-    }
-
-    /// The bubble's swipe to reply asks the widget at the touch's down whether the drag is the widget's, as upstream's
-    /// bubble does; without it the two race, and a fast first move gives the drag to the reply (WIDG-001). Elsewhere on
-    /// the bubble, and on a part of the widget that claims nothing, it swipes as before. Set from here, so Telegram's
-    /// bubble stays as it is.
-    private func yieldSwipeToReply() {
-        if let swipe = self.yieldingSwipe, let view = swipe.view, self.view.isDescendant(of: view) {
-            return
-        }
-        var view = self.view.superview
-        while let current = view {
-            for recognizer in current.gestureRecognizers ?? [] {
-                guard let swipe = recognizer as? ChatSwipeToReplyRecognizer else {
-                    continue
-                }
-                let shouldBegin = swipe.shouldBegin
-                swipe.shouldBegin = { [weak self, weak swipe] in
-                    if let shouldBegin, !shouldBegin() {
-                        return false
-                    }
-                    guard let self, let swipe else {
-                        return true
-                    }
-                    return !self.claimsHorizontalDrag(at: swipe.location(in: self.view))
-                }
-                self.yieldingSwipe = swipe
-                return
-            }
-            view = current.superview
-        }
-    }
-
-    override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        // Before any recognizer hears of the touch; the bubble makes its recognizers after its content.
-        self.yieldSwipeToReply()
-        return super.hitTest(point, with: event)
+        return widgetView.claimsHorizontalDrag(at: self.clipView.convert(point, to: widgetView))
     }
 
     /// The widget's flags as Telegram's server would compute them (§3.2): only a bot's own post asks, never in the

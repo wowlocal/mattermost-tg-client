@@ -29,7 +29,6 @@ swift_library(
         "//submodules/TelegramUI/Components/MessageWidget/WidgetCoreValues",
         "//submodules/RelayTGWidgets:RelayTGWidgetKit",
         "//submodules/RelayApps:RelayAppsCore",
-        "//submodules/TelegramUI/Components/Chat/ChatSwipeToReplyRecognizer",
     ],
     visibility = [
         "//visibility:public",
