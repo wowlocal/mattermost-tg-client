@@ -354,6 +354,13 @@ public struct CloudHandover: Codable, Equatable {
         self.index = index
         self.doneURL = doneURL
     }
+
+    /// Only a plugin command ID can be used as a path component for an answer.
+    public var isChoice: Bool {
+        guard let message, !message.isEmpty, message.unicodeScalars.count <= 1400,
+              self.index == nil, self.doneURL == nil, (8 ... 64).contains(self.id.utf8.count) else { return false }
+        return self.id.utf8.allSatisfy { (48 ... 57).contains($0) || (65 ... 90).contains($0) || (97 ... 122).contains($0) || $0 == 45 || $0 == 95 }
+    }
 }
 
 public struct CloudRouteTask: Codable, Equatable {
@@ -365,10 +372,11 @@ public struct CloudRouteTask: Codable, Equatable {
     public var root: String
     public var url: String?
     public var handover: CloudHandover?
+    public var choice: CloudHandover?
     public var lastCommandAt: Int64?
 
     enum CodingKeys: String, CodingKey {
-        case bot, task, title, channel, root, url, handover
+        case bot, task, title, channel, root, url, handover, choice
         case botName = "bot_name"
         case lastCommandAt = "last_command_at"
     }
@@ -395,6 +403,7 @@ public struct CloudRouteTask: Codable, Equatable {
         self.root = c.value(.root, "")
         self.url = c.optional(.url)
         self.handover = c.optional(.handover)
+        self.choice = c.optional(.choice)
         self.lastCommandAt = c.optional(.lastCommandAt)
     }
 
@@ -693,7 +702,7 @@ public struct CloudReportedPage: Codable, Equatable, Hashable {
 /// task's page is on a phone", the sites a cloud-first start must leave to the phone, and that this build knows
 /// cloud-first. Sorted, so a change is a change of the set.
 public struct CloudPageReport: Equatable {
-    public static let features = ["cloud_first", "cloud_take_back", "handover_done_url"]
+    public static let features = ["cloud_first", "cloud_take_back", "handover_done_url", "cloud_choice"]
     public var pages: [CloudReportedPage]
     public var visibleSites: [String]
     public var features: [String]

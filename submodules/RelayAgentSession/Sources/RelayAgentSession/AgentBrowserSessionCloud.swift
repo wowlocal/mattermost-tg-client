@@ -89,6 +89,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// The host keeps the server's answer (Relay: the account's preferences, key 1002).
     public var onSettingsFetched: (@MainActor (CloudSettingsCache) -> Void)?
     public internal(set) var routes = CloudRouteTable()
+    private weak var choiceSheet: AgentCloudChoiceSheet?
+    private var answeringChoice = false
     var followed: [String: Followed] = [:]
     var fenced: [String: FenceKind] = [:]
     /// What the shadow had of pages that left the phone (the base of their take-back), by task key. Kept on disk
@@ -292,6 +294,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     }
 
     private func turnOff() {
+        self.dismissChoice()
         for key in Array(self.fenced.keys) {
             self.unfence(key)
         }
@@ -987,6 +990,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             self.pending.note(route, deviceId: self.deviceId, now: now)
         }
         self.releaseEndedSessions(previousBots, updates: answer.routes)
+        self.showPendingChoice()
         self.allowedBotsChanged()
         if evaluate {
             self.evaluateAll()
@@ -1632,6 +1636,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 self.pending.note(route, deviceId: self.deviceId, now: Int64(Date().timeIntervalSince1970 * 1000.0))
                 // A remote task came or went: the bots allowed may follow.
                 self.releaseEndedSessions(previousBots, updates: [route])
+                self.showPendingChoice()
                 self.allowedBotsChanged()
             }
             self.note("route \(route.site): \(route.state.rawValue) e\(route.epoch)")
@@ -1751,6 +1756,56 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         for remote in self.remoteTasks {
             self.stop(remote, forget: false)
         }
+    }
+
+    private func dismissChoice() {
+        self.choiceSheet?.onAnswer = nil
+        self.choiceSheet?.answer(false)
+        self.choiceSheet = nil
+    }
+
+    /// Only structured choices have this path. No URL is loaded by the phone,
+    /// and the only data returned is the person's explicit one-step decision.
+    private func showPendingChoice() {
+        let pending = self.remoteTasks.filter { $0.choice != nil }
+        if let sheet = self.choiceSheet {
+            if pending.contains(where: { $0.choice?.id == sheet.id && $0.epoch == sheet.epoch }) {
+                return
+            }
+            self.dismissChoice()
+        }
+        guard !self.answeringChoice, self.isCloudFirst, AgentBrowserSession.applicationState() == .active,
+              let session = self.session, let presentation = session.presentation, let theme = presentation.sheetTheme,
+              let remote = pending.first, let choice = remote.choice, let message = choice.message else {
+            return
+        }
+        let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
+        let name = remote.botName.isEmpty ? strings.anAgent : remote.botName
+        let sheet = AgentCloudChoiceSheet(theme: theme, id: choice.id, epoch: remote.epoch, strings: strings,
+            heading: strings.asks(name, site: remote.site), message: message)
+        sheet.onAnswer = { [weak self] allow in
+            guard let self else { return }
+            self.choiceSheet = nil
+            guard self.isCloudFirst, !self.answeringChoice,
+                  self.remoteTasks.contains(where: { $0.key == remote.key && $0.epoch == remote.epoch && $0.choice == choice }) else {
+                return
+            }
+            self.answeringChoice = true
+            Task { @MainActor in
+                let body = try? JSONSerialization.data(withJSONObject: ["state": allow ? "done" : "declined"])
+                let path = "v2/handovers/\(choice.id)/end"
+                for attempt in 0 ..< 3 {
+                    if let response = await self.plugin.request(method: "POST", path: path, body: body, timeout: 5.0), response.status < 500 {
+                        break
+                    }
+                    if attempt < 2 { try? await Task.sleep(nanoseconds: 500_000_000) }
+                }
+                self.answeringChoice = false
+                await self.refreshRoutes()
+            }
+        }
+        self.choiceSheet = sheet
+        presentation.presentSheet(sheet)
     }
 
     /// Watch: the cloud's frames, read-only, with Bring back and Stop.
@@ -2003,6 +2058,55 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             "sync": self.sync.debugState(),
             "log": Array(self.log.suffix(40))
         ]
+    }
+}
+
+/// A choice in the running cloud page. The source and action are separate
+/// from the agent's text. Longer summaries scroll without hiding the buttons.
+private final class AgentCloudChoiceSheet: AgentQuestionSheet<Bool> {
+    let id: String
+    let epoch: Int64
+    private let strings: AgentStrings
+    private let heading = UILabel()
+    private let summary = UILabel()
+    private let scroll = UIScrollView()
+
+    init(theme: AgentSheetTheme, id: String, epoch: Int64, strings: AgentStrings, heading: String, message: String) {
+        self.id = id
+        self.epoch = epoch
+        self.strings = strings
+        super.init(theme: theme, dismissAnswer: false)
+        self.heading.text = heading
+        self.summary.text = message
+    }
+
+    required init?(coder: NSCoder) { preconditionFailure() }
+
+    override func loadContent() {
+        self.heading.font = .systemFont(ofSize: 16, weight: .semibold)
+        self.heading.textColor = self.theme.primaryText
+        self.heading.numberOfLines = 0
+        self.heading.accessibilityIdentifier = "relay-cloud-choice-source"
+        self.summary.font = .systemFont(ofSize: 16)
+        self.summary.textColor = self.theme.primaryText
+        self.summary.numberOfLines = 0
+        self.summary.accessibilityIdentifier = "relay-cloud-choice-message"
+        self.scroll.addSubview(self.heading)
+        self.scroll.addSubview(self.summary)
+        self.cardView.addSubview(self.scroll)
+        self.addButton(self.strings.allowOnce, answer: true, weight: .semibold, identifier: "relay-cloud-choice-allow")
+        self.addButton(self.strings.decline, answer: false, weight: .regular, identifier: "relay-cloud-choice-decline")
+    }
+
+    override func layoutContent(width: CGFloat, available: CGFloat) -> CGFloat {
+        let limit = CGSize(width: width, height: .greatestFiniteMagnitude)
+        let headingHeight = ceil(self.heading.sizeThatFits(limit).height)
+        self.heading.frame = CGRect(x: 0, y: 0, width: width, height: headingHeight)
+        self.summary.frame = CGRect(x: 0, y: headingHeight + 12, width: width, height: ceil(self.summary.sizeThatFits(limit).height))
+        let height = min(max(0, available - 36), self.summary.frame.maxY)
+        self.scroll.frame = CGRect(x: 16, y: 18, width: width, height: height)
+        self.scroll.contentSize = CGSize(width: width, height: self.summary.frame.maxY)
+        return height + 36
     }
 }
 

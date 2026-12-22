@@ -15,6 +15,7 @@ public struct CloudRemoteTask: Equatable {
     public var state: CloudRouteState
     public var tier: String?
     public var handover: CloudHandover?
+    public var choice: CloudHandover?
     public var lastCommandAt: Int64?
     public var epoch: Int64
 
@@ -143,7 +144,8 @@ public struct CloudRouteTable: Equatable {
         var out: [CloudRemoteTask] = []
         for route in self.routes.values.sorted(by: { ($0.since ?? 0, $0.site) < ($1.since ?? 0, $1.site) }) where route.showsRemote {
             for task in route.tasks {
-                out.append(CloudRemoteTask(key: task.key, bot: task.bot, botName: task.botName, task: task.task, title: task.title, site: route.site, url: task.url, channel: task.channel, state: route.state, tier: route.tier, handover: task.handover, lastCommandAt: task.lastCommandAt, epoch: route.epoch))
+                let choice = route.state == .cloud && task.handover == nil && task.choice?.isChoice == true ? task.choice : nil
+                out.append(CloudRemoteTask(key: task.key, bot: task.bot, botName: task.botName, task: task.task, title: task.title, site: route.site, url: task.url, channel: task.channel, state: route.state, tier: route.tier, handover: task.handover, choice: choice, lastCommandAt: task.lastCommandAt, epoch: route.epoch))
             }
         }
         return out

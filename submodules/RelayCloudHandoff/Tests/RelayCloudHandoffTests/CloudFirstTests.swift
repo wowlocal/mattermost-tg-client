@@ -4,6 +4,19 @@ import XCTest
 /// Cloud-first (docs/relay-cloud-first.md): the phone never pulls a cloud-first route back on its own, the page report,
 /// done_url, the wire's new fields.
 final class CloudFirstTests: XCTestCase {
+    func testChoiceIsSeparateFromAHandOver() throws {
+        let data = Data(#"{"site":"example.org","state":"cloud","epoch":7,"cloud_first":true,"tasks":[{"bot":"b","task":"t","choice":{"id":"ask-0001","message":"Mint?"}}]}"#.utf8)
+        let route = try JSONDecoder().decode(CloudRoute.self, from: data)
+        var routes = CloudRouteTable()
+        routes.apply(route)
+        XCTAssertTrue(CloudPageReport.features.contains("cloud_choice"))
+        XCTAssertNil(routes.remoteTasks().first?.handover)
+        XCTAssertEqual(routes.remoteTasks().first?.choice?.id, "ask-0001")
+        XCTAssertFalse(CloudHandover(id: "../other", message: "x").isChoice)
+        XCTAssertFalse(CloudHandover(id: "ask-0001", message: nil).isChoice)
+        XCTAssertFalse(CloudHandover(id: "ask-0001", message: "x", doneURL: "*").isChoice)
+    }
+
     func route(_ state: CloudRouteState, origin: String? = "start", cloudFirst: Bool = true, device: String = "", tasks: [CloudRouteTask] = [CloudRouteTask(bot: "b", task: "t")]) -> CloudRoute {
         return CloudRoute(site: "github.com", state: state, device: device, epoch: 3, tasks: tasks, cloudFirst: cloudFirst, origin: origin)
     }
