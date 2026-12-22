@@ -13,6 +13,13 @@ import executor_py as executor  # noqa: E402
 
 
 class BrowserContractTest(unittest.IsolatedAsyncioTestCase):
+    async def test_eval_invalidates_receipt_even_if_the_page_mark_does_not_change(self):
+        browser = executor.PyExecutor()
+        browser.last_seen = executor.Snapshot()
+        browser._eval = AsyncMock(return_value={"ok": True})
+        await browser._execute(None, SimpleNamespace(action="eval"))
+        self.assertIsNone(browser.last_seen)
+
     async def test_native_accepts_profile_and_preserves_explicit_ua(self):
         engine = engines.MacWKEngine()
         engine.call = AsyncMock(return_value={"ok": True})

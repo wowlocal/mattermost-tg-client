@@ -1165,6 +1165,9 @@ class PyExecutor:
             return {"ok": True, "outcome": "closed the browser"}
         if cmd.action == "eval":
             self.last_screenshot = None
+            # Code can change form properties without a DOM mutation. Match the phone's
+            # receipt baseline by discarding the cached walk before running it.
+            self.last_seen = None
             return await self._eval(page, cmd)
         if cmd.action == "console":
             if page is None:
