@@ -618,8 +618,24 @@ chat cards), on both platforms:
   a tile's refusals reach `app_log` too, with the runtime's reason; a chat card's stay in Relay's own log or, when the
   runtime refused them, its diagnostics.
 
-An app's own full page is not a widget: its links open as before. Telegram's dialogs outside bot widgets (a message
-link whose label hides the address) stay.
+An app's own page, as a card or full screen, follows the same rule: it never asked, and its links too open only from a
+tap. Telegram's dialogs outside bot widgets (a message link whose label hides the address) stay.
+
+### On top, and back again (rc-4.1; HUB-029, HUB-030)
+
+The browser opens over whatever showed the link, and closing it comes back there: the drawer at its place, the card
+still up, the app full screen. In rc-4 a card opened from the Apps drawer or a chat's Apps pill dropped its links
+without a word (the card asked only the Apps tab for a host), and a drawer tile's link opened behind the drawer.
+
+- iOS: the card asks its owner for its host (`RelayAppCardOwner.cardUIHost`, which every owner must answer). The drawer
+  moves into the view of the screen on top before the browser is pushed (`RelayAppsDrawerRelayHost`
+  `goUnderTheNextScreen`), so the push and the swipe back carry it; a card waits outside the window
+  (`RelayAppCardPresenter.waitUnderTheLink`).
+- Android: the drawer keeps itself when the root pauses for its own link (`RelayAppsDrawer.linkOpening`).
+- A link whose surface has no host any more opens over the main screen (`RelayAppsLinks.fallback`) and the app's log
+  says so (`kind: link`, `no_host`).
+- A tile that is not interactive opens its app on a tap, as its manifest says; a widget opens it as a card from the
+  drawer whatever `open_mode` says, an icon follows `open_mode`.
 
 ### Sideways drags on a chat card (WIDG-001, rc-4.1)
 
@@ -869,4 +885,9 @@ fetch → Relay's in-app browser at once, no question. Scenario `widgets/tile-li
 
 **LINK-F5.** a tile's code opens links on load, or 3 s after a tap → nothing opens, nothing is asked → still true: the
 app's log says why (`no_tap`, `late_tap`). Same scenario.
+
+**LINK-F6.** from Apps (the drawer, the full tab), in a compact tile, a rich tile, an app's card and an app full screen,
+the person taps `<a target="_blank">`, `<a>`, `relay.openLink` with no mode, `app` or `external` → the browser on top at
+once → still true: closing it comes back to that tile, card or app. Scenarios `widgets/apps-browser-fixture`,
+`widgets/apps-browser-owner`.
 

@@ -64,8 +64,9 @@ def tap_opens(q, label, url):
 
 
 def run(q):
-    q.seed("app_push", slug=SLUG, name="Tile Links", files={"index.html": "<!doctype html><h1>Tile Links</h1>",
-                                                           "relay.json": MANIFEST, "widget.html": WIDGET})
+    app = q.seed("app_push", slug=SLUG, name="Tile Links",
+                 files={"index.html": "<!doctype html><h1>Tile Links</h1>", "relay.json": MANIFEST,
+                        "widget.html": WIDGET})["app"]
     q.seed("wait", seconds=3.0)
     dismiss_open_prompt(q)
     q.launch(settle=5.0)
@@ -92,6 +93,6 @@ def run(q):
     q.see("late tried", ocr="only", timeout=10)
     time.sleep(1.0)
     nothing_opened(q, before, "3 s after the tap")
-    out = q.seed("ui", action="app_log", args={"app": SLUG, "last": 20}, timeout=60)
+    out = q.seed("ui", action="app_log", args={"app": app, "last": 20}, timeout=60)
     codes = [e.get("code") for e in (out.get("result") or {}).get("entries", []) if e.get("kind") == "link"]
     q.check("no_tap" in codes and "late_tap" in codes, "the app's log tells the bot why: %s" % codes)
