@@ -276,7 +276,12 @@ status and body; 401 `bad_ticket`, 403 `cloud_not_allowed` / `wrong_tier`, 404 f
     `{"t": "sync", "site", "page": "<bot>/<task>", "seq", "base", "full", "d": <delta>}` with the prototype's delta
     format (`cookies_up` with `key`, `cookies_del`, `origins: {origin: {ls_set, ls_del, ss_set, ss_del,
     localStorage_full, sessionStorage_full, indexedDB, cacheStorage}}`, `url`, `pageState`, `hosts`, `history`,
-    `phoneSignature`, `phoneProbe`, `viewport`);
+    `phoneSignature`, `phoneProbe`, `viewport`, `deviceProfile`).
+    The optional `deviceProfile` contains the page's UA string, up to four languages, timezone, screen width and
+    height, and device pixel ratio. Android and iOS collect it as part of the storage read. Unchanged fields
+    stay out of incremental deltas. A null profile clears a previous one. Standard uses Playwright context
+    settings. Reliable passes the UA and viewport to WKWebView and keeps the Mac's native locale, clock and
+    display scale. Neither tier requires a profile, and neither client sends a hardware fingerprint.
   - service → device: `{"t": "synced", "site", "page", "seq"}`, `{"t": "need_full", "site", "page"}`,
     `{"t": "over_budget", "site", "page", "detail"}` (sent while an origin is over a budget; it clears when the origin
     is back under both).
@@ -356,6 +361,14 @@ challenge page (`wall`) in the cloud is refused either way. A device may send th
 - **Phone-state claims stay open to all the person's devices** (today's behaviour), rather than "only `device`": a
   route's device that is gone for good would otherwise lock the site's commands out. Commit refuses a site committed
   by another device (`refused: not_on_phone`), and `kept_on_phone` sites (`refused: kept_on_phone`).
+- **An interrupted claim (plugin 0.27.1).** A waiter can recover a page when the last known Mattermost
+  connection of its owner has stayed closed for two seconds since the latest claim or progress report.
+  A reconnect, an HTTP result, cancellation, expiry, an active hand-over, a fallback or a recent refusal or
+  capacity error prevents that recovery. The plugin checks admission and the current holder again before
+  committing. On success it records the claiming device for give-back and returns `app_backgrounded` with
+  `phase: executing` and `cloud_continues` while the cloud holds the site. The interrupted action may already
+  have taken effect. Read the page before deciding on the next step. A socket belonging to another open
+  Mattermost session of the same person keeps this fast recovery path inactive.
 - **A missed ack is the dead-man's confirmation.** Mattermost keeps a killed app's WebSocket, so the person reads
   online for tens of seconds after Relay is swiped away or crashes. A command published to the devices that no
   device acks within the ack window, for a person with the cloud browser on, a task the cloud may run

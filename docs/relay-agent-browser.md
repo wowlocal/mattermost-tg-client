@@ -142,9 +142,18 @@ page's JavaScript stopped answering; the browser was closed: open it again).
 ### Structured browser observations in Hermes
 
 Set `RELAY_BROWSER_STRUCTURED_OBSERVATION=1` in the Hermes profile `.env` to request structured observations
-from Relay Android. The ordinary `client_browser_*` tools return an object in `page` with `visible_text` and
-numbered `elements`. A cart control can include the title and visible text of its product card. Clients that
-return the legacy text observation still work. The tool uses the Hermes model already configured for the chat.
+from Android, iOS and both cloud tiers. The supported browser actions keep the text `observation` and add
+`observation_data` version 1 when asked. Hermes exposes that object in `page`. The two representations share
+element indexes and text limits. A secret field reports only whether it is filled. Older clients may return
+text alone. The tool uses the Hermes model already configured for the chat.
+
+A cart button can carry the title and text of its nearest unambiguous product card. The executor checks the
+card and the tap target again before dispatch. If the list reused the button for a different product or a dialog
+covered it, use the new observation to decide what to do. Never replay a click solely because the page moved.
+
+Run `python3 infra/relay-cloud-browser/parity/gate.py --public 0` for the local fixture comparison. Repeat with
+`--structured` to check the JSON indexes against the text of each response. The gate uses the built Mac helper
+and Playwright WebKit. Set `RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS=127.0.0.1` in the test process only.
 
 ### Decision-model navigation in Hermes
 
