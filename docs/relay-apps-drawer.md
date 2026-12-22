@@ -113,7 +113,9 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
   live cap and the launcher's peek render again. A picture of a tile past the live cap runs the widget's
   `relay.browse` while it renders (never shown, as the tab's past-the-cap picture; its storage writes stay in the
   snapshot's overlay), so it holds the widget's data; a tile with a live page renders its picture without it. A web
-  tile scrolled into view gets its page at the scroll's end, interactive or not. Regression: `apps/drawer-tiles-live`.
+  tile scrolled into view gets its page at the scroll's end, interactive or not. When an app's card closes over the
+  drawer, that app's live tiles refresh as the tab's do (`relay.widget.onRefresh` or a reload, under a still of the page)
+  and its pictures are stale (APPS-002). Regression: `apps/drawer-tiles-live`.
 - Widgets: pictures (web ones live once the sheet settles: "Interactive widgets" and "Time moves" above), each at the size the tab places it (S, M or L) with the tab's geometry. All the widgets are
   packed once, on their own, in layout order, with the tab's packer and metrics (`RelayAppsGridPacker` + `RelayAppsGridMetrics.frames` + the tab's centring, tile-geometry.json): the tab's
   sizes and corner radii, no holes where the tab has icons (x may differ from the tab's). The packing's bands (runs

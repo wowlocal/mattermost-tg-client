@@ -244,6 +244,15 @@ public final class RelayAppsDrawerPictures {
         }
     }
 
+    /// The app's card closed over the drawer: it may have changed what its widgets read (its storage), which has no head
+    /// or data etag to judge a picture by, so its pictures are stale (APPS-002).
+    public func appClosed(_ app: String) {
+        for key in Array(self.cache.keys) where key.app == app {
+            self.cache[key]?.stale = true
+        }
+        self.appChanged(app)
+    }
+
     /// The drawer closed: nothing more is rendered (a render under way finishes and is kept), for good.
     public func cancel() {
         self.cancelled = true

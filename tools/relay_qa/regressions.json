@@ -856,6 +856,22 @@
    "scenario": "apps/drawer-card-slow-drag",
    "bad": "519d625010",
    "stage_should_have_caught": "2 (HUB-027's fix made every tile live; the drawer still left a live tile's taps to its page)"
+  },
+  "APPS-002": {
+   "title": "Apps drawer: after the app's card changed its data, the closed card leaves the live tile on the old value until the drawer is reopened",
+   "found_by": "qa (black box, rc-4 delta)",
+   "platform": "ios",
+   "scenario": "apps/drawer-tile-after-card",
+   "bad": "ff094a1635",
+   "stage_should_have_caught": "2 (the drawer's live pages never got the tab's «app closed» refresh)"
+  },
+  "APPS-003": {
+   "title": "relay_app_log live: true reports no tiles while the person sees one in the Apps drawer",
+   "found_by": "qa (black box, rc-4 delta)",
+   "platform": "ios",
+   "scenario": "apps/live-view-in-drawer",
+   "bad": "ff094a1635",
+   "stage_should_have_caught": "1 (the live view was specified for the Apps tab only)"
   }
  },
  "quarantine": {

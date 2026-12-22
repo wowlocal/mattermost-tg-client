@@ -1249,6 +1249,12 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             self.card = nil
             self.pictures.paused = false
             self.setFrozen(false)
+            // The app may have changed its storage: its tiles show it at once, as on the tab.
+            self.live.appClosed(appId)
+            self.pictures.appClosed(appId)
+            if self.phase == .open {
+                self.refreshPictures()
+            }
         }
     }
 

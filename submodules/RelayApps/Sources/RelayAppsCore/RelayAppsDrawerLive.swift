@@ -62,6 +62,8 @@ final class RelayAppsDrawerLiveWidgets {
         var shown = false
         var dataEtag: String?
         var headVersion: String?
+        /// The page as it was, over it while it refreshes (`appClosed`).
+        var still: UIView?
 
         init(key: RelayWidgetHost.Key, spec: RelayWidgetSpec, page: RelayAppPage) {
             self.key = key
@@ -158,6 +160,7 @@ final class RelayAppsDrawerLiveWidgets {
             _ = await page.widgetSettled(timeout: 2.5)
             guard let self, let entry = self.entries[key], entry.page === page, entry.ready else { return }
             entry.shown = true
+            self.uncover(entry)
             self.note("\(key): shown")
             self.onShown?(key)
         }
@@ -198,6 +201,46 @@ final class RelayAppsDrawerLiveWidgets {
                 entry.page.deliverDataToWidget()
             }
         }
+    }
+
+    /// The app's card closed over the drawer: the app may have changed what its widgets read (its storage), so its live
+    /// pages refresh, as the tab's do (`RelayWidgetHost.appClosed`): `relay.widget.onRefresh`, or a reload, under a
+    /// still of the page until it has drawn again (rc-4 APPS-002: the card counted to 5, its tile stayed at 4).
+    func appClosed(_ app: String) {
+        for entry in self.entries.values where entry.key.app == app && entry.ready {
+            let key = entry.key
+            let page = entry.page
+            self.uncover(entry)
+            if entry.shown, page.webView.window != nil, let still = page.webView.snapshotView(afterScreenUpdates: false) {
+                still.frame = page.webView.bounds
+                still.isUserInteractionEnabled = false
+                page.webView.addSubview(still)
+                entry.still = still
+            }
+            page.refreshWidget { [weak self] outcome in
+                guard let self, let entry = self.entries[key], entry.page === page else { return }
+                self.note("\(key): refreshed after its card (\(outcome))")
+                if outcome == "reload" {
+                    // `pageReady` again once it has loaded: it takes the still away when the page has settled.
+                    entry.ready = false
+                }
+                Task { @MainActor [weak self] in
+                    if outcome == "reload" {
+                        // A page that never reports ready must not stay under its still.
+                        try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    } else {
+                        _ = await page.widgetSettled(timeout: 2.5)
+                    }
+                    guard let self, let entry = self.entries[key], entry.page === page else { return }
+                    self.uncover(entry)
+                }
+            }
+        }
+    }
+
+    private func uncover(_ entry: Entry) {
+        entry.still?.removeFromSuperview()
+        entry.still = nil
     }
 
     func setTheme(_ theme: RelayWidgetTheme) {
