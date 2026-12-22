@@ -363,11 +363,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     /// The bot's permission (and its site grants) ends once nothing of it is left: no page, no other command past its
     /// Allow, no page evicted within the idle close window.
-    func dropPermissionIfUnused(_ bot: String, except task: AgentTask) {
+    func dropPermissionIfUnused(_ bot: String, except task: AgentTask? = nil) {
         guard self.allowedBots.contains(bot), !self.botHasLivePage(bot, except: task) else {
             return
         }
-        if self.tasks.values.contains(where: { $0 !== task && $0.bot.botUserId == bot && $0.executing }) {
+        if self.tasks.values.contains(where: { $0 !== task && $0.bot.botUserId == bot && ($0.executing || $0.runningCommand != nil) }) {
             return
         }
         if let at = self.botEvictedAt[bot], Date().timeIntervalSince(at) < self.idlePageClose {
@@ -746,6 +746,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 self.store.setPhase(nil, for: command.id)
             }
             task.runningCommand = nil
+            if command.cloudFirst && task.browser == nil {
+                // A failed or already closed first open leaves no local page whose
+                // close callback could end the session-only permission.
+                self.dropPermissionIfUnused(command.botUserId)
+            }
             task.lastActivity = Date()
             if task.evictAfterCommand {
                 // Another bot waits for this page (its bot is over its share): it closes before the next command.

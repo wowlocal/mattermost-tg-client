@@ -179,6 +179,15 @@ final class CloudReviewFixTests: XCTestCase {
         XCTAssertEqual(CloudAllowedBots.tasks(phone: [], cloud: []), [])
     }
 
+    func testSessionGrantTracksAllRemoteAndReturningTasks() {
+        let ended = CloudAllowedBots.endedSessions(previous: ["done", "other-tab", "restore"],
+                                                  current: ["other-tab", "new"], returning: ["restore"])
+        XCTAssertEqual(ended, ["done"])
+        XCTAssertEqual(CloudAllowedBots.bots(allowedThisSession: ["other-tab", "restore"],
+                                            alwaysAllowed: ["done"], askNextTime: [], stopped: []),
+                       ["done", "other-tab", "restore"])
+    }
+
     func testAllowedBotsOnTheWire() throws {
         let commit = CloudCommitRequest(deviceId: "ios-1", hideAt: 1, sites: [], allowedBots: ["b1", "b2"])
         let object = self.json(JSONEncoder.cloud(commit))

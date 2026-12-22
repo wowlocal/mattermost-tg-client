@@ -812,6 +812,12 @@ public struct CloudConsent: Equatable {
 ///   mark (Stop ends one task; the bot's others go on, as on the phone).
 /// A bot is never allowed because of a task alone. Both sorted, so a change is a change of the set.
 public enum CloudAllowedBots {
+    /// A one-session grant follows a live task, including while its page is
+    /// returning to a phone. An empty give-back only has a cookie jar to apply.
+    public static func endedSessions(previous: Set<String>, current: Set<String>, returning: Set<String>) -> Set<String> {
+        return previous.subtracting(current).subtracting(returning)
+    }
+
     public static func bots(allowedThisSession: Set<String>, alwaysAllowed: [String], askNextTime: [String], stopped: Set<String>) -> [String] {
         let ask = Set(askNextTime)
         return allowedThisSession.union(alwaysAllowed).filter { !$0.isEmpty && !ask.contains($0) && !stopped.contains($0) }.sorted()

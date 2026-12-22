@@ -973,6 +973,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return false
         }
         // An answer older than a change that landed meanwhile (an event, a commit) does not undo it (epochs).
+        let previousBots = Set(self.routes.remoteTasks().map { $0.bot })
         self.routes.replaceAll(answer.routes, requestedAt: asked)
         self.routesKnown = true
         self.allowAlwaysAllowed(Set(self.routes.remoteTasks().map { $0.bot }))
@@ -985,6 +986,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         for route in answer.routes where route.pendingTakeback && self.routes.epochs[route.site] == route.epoch {
             self.pending.note(route, deviceId: self.deviceId, now: now)
         }
+        self.releaseEndedSessions(previousBots, updates: answer.routes)
         self.allowedBotsChanged()
         if evaluate {
             self.evaluateAll()
@@ -1593,6 +1595,19 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         }
     }
 
+    /// A cloud-only task has no local page-close callback. End its temporary
+    /// permission on the last close, whether observed by event or by refresh.
+    private func releaseEndedSessions(_ previous: Set<String>, updates: [CloudRoute]) {
+        guard !previous.isEmpty, let session = self.session else { return }
+        let returning = updates.filter { $0.state == .phone && self.routes.epochs[$0.site] == $0.epoch }
+        let ended = CloudAllowedBots.endedSessions(previous: previous,
+            current: Set(self.routes.remoteTasks().map { $0.bot }),
+            returning: Set(returning.flatMap { $0.tasks }.map { $0.bot }))
+        for bot in ended {
+            session.dropPermissionIfUnused(bot)
+        }
+    }
+
     // MARK: Events
 
     func handle(_ event: AgentPluginEvent) -> Bool {
@@ -1601,6 +1616,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 return true
             }
             let route = envelope.route
+            let previousBots = Set(self.routes.route(site: route.site)?.tasks.map { $0.bot } ?? [])
             let epochBefore = self.routes.route(site: route.site)?.epoch
             let applied = self.routes.apply(route)
             // Only the change that refused counts: the plugin keeps `failed` on the route until its next state change
@@ -1615,6 +1631,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 }
                 self.pending.note(route, deviceId: self.deviceId, now: Int64(Date().timeIntervalSince1970 * 1000.0))
                 // A remote task came or went: the bots allowed may follow.
+                self.releaseEndedSessions(previousBots, updates: [route])
                 self.allowedBotsChanged()
             }
             self.note("route \(route.site): \(route.state.rawValue) e\(route.epoch)")
