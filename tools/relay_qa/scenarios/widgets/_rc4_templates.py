@@ -45,6 +45,46 @@ def left_dm(q):
         bool(q.find(("Chats",), exact=True, ocr="only"))
 
 
+# WIDG-001 (open major, accepted by the release lead for rc-4 only): the chat may take a sideways drag that starts on the
+# calculator's slider or the carousel, and swipe to reply opens an empty «Ответы» thread. Until this date, and only while
+# the bug is open in the registry, that exact outcome is recorded as the known defect; after it the scenario fails on it.
+WIDG001_UNTIL = "2026-12-29"
+BUGS = os.path.join(os.path.expanduser(os.environ.get("RELAY_QA_HOME", "~/relay-builds/qa")), "bugs.json")
+
+
+def widg001_accepted(today=None):
+    """WIDG-001 is still open in the registry and its acceptance has not run out (no registry, no entry: not accepted)."""
+    if (today or time.strftime("%Y-%m-%d")) > WIDG001_UNTIL:
+        return False
+    try:
+        with open(BUGS, encoding="utf-8") as f:
+            return any(b.get("id") == "WIDG-001" and b.get("status") == "open" for b in json.load(f)["bugs"])
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def empty_replies_thread(q):
+    """Exactly WIDG-001's screen: the thread's title and its «no replies yet», both."""
+    texts = [t.label.strip() for t in q.d.texts()]
+    return any(t in ("Ответы", "Replies") for t in texts) and \
+        any("Ответов пока нет" in t or "No replies yet" in t for t in texts)
+
+
+def lost_drag(q, what, state):
+    """iOS: the drag did not move `what`. WIDG-001's exact screen is evidence of the known defect, not a state to approve
+    (while accepted; a failure afterwards). Any other screen is the state `state`, for the UX review."""
+    if not empty_replies_thread(q):
+        q.shot(state)
+        return
+    if not widg001_accepted():
+        q.shot(state)
+        q.fail("WIDG-001: the chat took the %s and opened an empty «Ответы» thread (accepted until %s, while the bug is "
+               "open)" % (what, WIDG001_UNTIL))
+    path = q._save("known-WIDG-001-" + state)
+    q.log("KNOWN DEFECT WIDG-001: the chat took the %s and opened an empty «Ответы» thread (accepted for rc-4 until %s; "
+          "evidence %s)" % (what, WIDG001_UNTIL, os.path.basename(str(path))))
+
+
 def back_to_dm(q, anchor):
     """A horizontal drag the chat took (Telegram's swipe to reply opens the thread, the swipe back leaves the chat):
     back to the DM, with the card in view again."""
@@ -76,8 +116,11 @@ def run_cards(q):
     y = label.cy + 22
     q.drag(q.screen_w * 0.53, y, q.screen_w * 0.2, y, "the rate slider's thumb, to the left", duration=1.0, settle=1.5)
     after = money(q)
-    q.shot("calculator-dragged")
     dragged = before != after and bool(after) and not left_dm(q)
+    if dragged or not ios:
+        q.shot("calculator-dragged")
+    else:
+        lost_drag(q, "slider drag", "calculator-dragged")
     q.log("NOTE the slider drag %s" % ("moved the totals" if dragged else "was taken by the chat (no widget drag claim)"))
     if not ios:
         q.check(dragged, "Android: the drag moved the totals: %s → %s" % (before[:3], after[:3]))
@@ -114,7 +157,10 @@ def run_cards(q):
     q.shot("carousel")
     q.drag(q.screen_w * 0.8, e.cy, q.screen_w * 0.2, e.cy, "the carousel, sideways", duration=0.6, settle=1.5)
     swiped = second_in_front() and not left_dm(q)
-    q.shot("carousel-swiped")
+    if swiped or not ios:
+        q.shot("carousel-swiped")
+    else:
+        lost_drag(q, "carousel swipe", "carousel-swiped")
     q.log("NOTE the carousel swipe %s" % ("showed the next card" if swiped else "was taken by the chat"))
     if not ios:
         q.check(swiped, "Android: the swipe shows «%s»" % c2)
