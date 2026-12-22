@@ -48,13 +48,17 @@ final class CloudRaceTests: XCTestCase {
     func testNoJobsAndAPastDeadline() async {
         let none = await CloudRace.run(deadline: Date().addingTimeInterval(5.0), jobs: [])
         XCTAssertEqual(none.finished, [:])
+        var started = false
         let past = await CloudRace.run(deadline: Date().addingTimeInterval(-1.0), jobs: [
             { index, progress in
+                started = true
                 progress.step(index, "pause")
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
                 return "x"
             },
         ])
+        await Task.yield()
+        XCTAssertFalse(started)
+        XCTAssertTrue(past.finished.isEmpty)
         XCTAssertEqual(past.timedOut, [0: "start"], "the deadline came before the job began")
     }
 }

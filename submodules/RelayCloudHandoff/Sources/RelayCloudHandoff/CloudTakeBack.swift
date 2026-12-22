@@ -288,17 +288,27 @@ public enum CloudRace {
         var tasks: [Task<Void, Never>] = []
         let outcome = await withCheckedContinuation { (continuation: CheckedContinuation<Outcome, Never>) in
             progress.continuation = continuation
-            if jobs.isEmpty {
+            let wait = deadline.timeIntervalSinceNow
+            guard !jobs.isEmpty, wait > 0 else {
                 progress.end()
                 return
             }
-            let wait = max(0.0, deadline.timeIntervalSinceNow)
-            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + wait) {
+            let cutoff = DispatchTime.now() + wait
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: cutoff) {
                 progress.end()
             }
             for (index, job) in jobs.enumerated() {
                 tasks.append(Task { @MainActor in
+                    // A queued page can outlive the budget if the main actor was busy.
+                    guard !Task.isCancelled, DispatchTime.now() < cutoff else {
+                        progress.end()
+                        return
+                    }
                     let result = await job(index, progress)
+                    guard DispatchTime.now() < cutoff else {
+                        progress.end()
+                        return
+                    }
                     progress.finish(index, result)
                 })
             }
