@@ -109,13 +109,13 @@ def link_of(q, marker, label):
 
 
 def scroll_to(q, text):
-    for _ in range(9):
+    for _ in range(12):
         e = clear(q, text)
         if e:
             time.sleep(1.0)
             return clear(q, text) or e
-        q.swipe("up", distance=0.35)
-        time.sleep(0.8)
+        # a slow drag: a swipe here is a fling that passes a tile unseen
+        q.drag(q.screen_w * 0.5, q.screen_h * 0.8, q.screen_w * 0.5, q.screen_h * 0.45, "the list of apps, up", duration=0.9, settle=0.8)
     raise Lost("no «%s» in Apps" % text)
 
 
@@ -207,6 +207,8 @@ def run_matrix(q, owner):
     for place in ["tab"] if not android(q) and ipad(q) else ["drawer", "tab"]:
         for kind, tile, marker, labels in surfaces:
             surface = "%s: %s" % (place, kind)
+            if os.environ.get("RELAY_QA_ONLY_SURFACE") and os.environ["RELAY_QA_ONLY_SURFACE"] not in surface:
+                continue  # exploring one surface by hand; the regression run sets nothing
             if place == "tab" and not (not android(q) and ipad(q)):
                 labels = [n for n in labels if n not in ("Script app", "Script external")]
             shown = False

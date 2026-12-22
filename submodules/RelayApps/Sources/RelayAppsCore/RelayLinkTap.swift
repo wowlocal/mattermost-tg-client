@@ -86,23 +86,24 @@ public final class RelayLinkTapWitness: UIGestureRecognizer {
 
     /// Some of the view is in its window, inside every ancestor that clips, and nothing above hides it.
     static func isOnScreen(_ view: UIView) -> Bool {
-        guard let window = view.window else {
-            return false
-        }
+        return view.window.map { self.isShown(view, in: $0) } ?? false
+    }
+
+    static func isShown(_ view: UIView, in root: UIView) -> Bool {
         var rect = view.bounds
         var current = view
         while true {
             if current.isHidden || current.alpha < 0.02 {
                 return false
             }
-            if current.clipsToBounds || current === window {
+            if current.clipsToBounds || current === root {
                 rect = rect.intersection(current.bounds)
             }
             if rect.isNull || rect.width < 1.0 || rect.height < 1.0 {
                 return false
             }
-            guard let superview = current.superview else {
-                return true
+            guard current !== root, let superview = current.superview else {
+                return current === root
             }
             rect = current.convert(rect, to: superview)
             current = superview

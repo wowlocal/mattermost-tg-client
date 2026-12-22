@@ -5,7 +5,7 @@ Owner: «прикрути провайдера cloud ru foundation models и с�
 
 Tier T2 (new surface). Branches: `relay/agent-models` (iOS, server plugin, Hermes plugin; from `relay/rc-4-int`) and
 `relay-agent-models` (Android; from `relay-rc-4-int`). Versions: server plugin `org.relaychat.browser` **0.27.0**,
-Hermes `relay_browser` **0.37.1**, skill `relay` **0.20.1**.
+Hermes `relay_browser` **0.37.1**, skill `relay` **0.20.1** (0.20.2 with rc-4.1).
 
 ## What it is
 

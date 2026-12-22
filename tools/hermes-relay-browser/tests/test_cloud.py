@@ -70,7 +70,7 @@ class CloudResults(unittest.TestCase):
         here = os.path.join(os.path.dirname(__file__), "..")
         self.assertIn("version: 0.37.1", open(os.path.join(here, "relay_browser", "plugin.yaml")).read())
         skill = open(os.path.join(here, "skills", "relay", "SKILL.md")).read()
-        self.assertIn("version: 0.20.1", skill)
+        self.assertIn("version: 0.20.2", skill)
         self.assertIn("cloud browser", skill)
 
 

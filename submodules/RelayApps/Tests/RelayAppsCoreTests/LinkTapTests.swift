@@ -44,21 +44,21 @@ final class LinkTapTests: XCTestCase {
     }
 
     @MainActor func testOnScreen() {
-        let window = UIWindow(frame: CGRect(x: 0.0, y: 0.0, width: 300.0, height: 600.0))
+        let window = UIView(frame: CGRect(x: 0.0, y: 0.0, width: 300.0, height: 600.0))
         let list = UIView(frame: window.bounds)
         list.clipsToBounds = true
         let tile = UIView(frame: CGRect(x: 10.0, y: 10.0, width: 100.0, height: 100.0))
-        XCTAssertFalse(RelayLinkTapWitness.isOnScreen(tile))
+        XCTAssertFalse(RelayLinkTapWitness.isShown(tile, in: window))
         window.addSubview(list)
         list.addSubview(tile)
-        XCTAssertTrue(RelayLinkTapWitness.isOnScreen(tile))
+        XCTAssertTrue(RelayLinkTapWitness.isShown(tile, in: window))
         tile.frame.origin.y = 700.0
-        XCTAssertFalse(RelayLinkTapWitness.isOnScreen(tile), "scrolled out")
+        XCTAssertFalse(RelayLinkTapWitness.isShown(tile, in: window), "scrolled out")
         tile.frame.origin.y = 10.0
         list.alpha = 0.01
-        XCTAssertFalse(RelayLinkTapWitness.isOnScreen(tile), "the pages' holder")
+        XCTAssertFalse(RelayLinkTapWitness.isShown(tile, in: window), "the pages' holder")
         list.alpha = 1.0
         list.isHidden = true
-        XCTAssertFalse(RelayLinkTapWitness.isOnScreen(tile))
+        XCTAssertFalse(RelayLinkTapWitness.isShown(tile, in: window))
     }
 }
