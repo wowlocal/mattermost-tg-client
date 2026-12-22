@@ -1035,6 +1035,31 @@ class Cloud:
 
     # ---- running a bot command
 
+    async def cookies_for_new_page(self, h, key, bundle):
+        """A second tab of the same bot gets the live site's jar. The phone's
+        shadow predates redirects, rotations and sign-outs in the first tab.
+        Never add a deleted cookie back from that shadow or copy tab storage."""
+        bot = key.split("/", 1)[0]
+        siblings = [(k, p) for k, p in h.pages.items() if k != key and k.split("/", 1)[0] == bot
+                    and not p.get("closing")]
+        if not siblings:
+            return [c for c in bundle.get("cookies", []) if H.cookie_in_play(c, h.site, bundle.get("play_hosts") or ())]
+        source, page = max(siblings, key=lambda pair: pair[1].get("last") or 0)
+        epoch = h.epoch
+        jar = await asyncio.wait_for(page["es"].cookies(), timeout=4)
+        if h.epoch != epoch or h.state != "cloud" or h.pages.get(source) is not page or page.get("closing"):
+            raise RuntimeError("the page closed or moved while opening another tab")
+        allowed = []
+        partitions = page.get("partitions") or {}
+        for cookie in jar:
+            if H.cookie_in_play(cookie, h.site, h.play_hosts):
+                c = dict(cookie)
+                partition = partitions.get(H.cookie_key(c))
+                if partition and not c.get("partition"):
+                    c["partition"] = partition
+                allowed.append(c)
+        return allowed
+
     async def run_command(self, h, cmd, epoch):
         cid = cmd.get("id")
         task = cmd.get("task") or ""
@@ -1080,7 +1105,7 @@ class Cloud:
                 es = await self.engine.open(None, sp.get("viewport") or {"width": 402, "height": 874}, self.page_events(h, key),
                                             site=h.site, profile=sp.get("deviceProfile"))
                 bundle = sh.bundle() if sh and (sh.cookies or sh.origins) else (self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
-                cookies = [c for c in bundle.get("cookies", []) if H.cookie_in_play(c, h.site, bundle.get("play_hosts") or ())]
+                cookies = await self.cookies_for_new_page(h, key, bundle)
                 await es.set_cookies(cookies)
             except Exception as e:
                 if es is not None:
@@ -1088,13 +1113,14 @@ class Cloud:
                 await self.plugin.result(cid, {"ok": False, "error": "unavailable", "outcome": f"the cloud page could not open: {type(e).__name__}",
                                                "runs_on": "cloud", "cloud_tier": self.tier})
                 return
-            if h.state != "cloud" or key in h.pages:
+            if h.state != "cloud" or h.epoch != epoch or key in h.pages:
                 await self.safe_close(es)               # the site went meanwhile, or another command opened the page
             else:
                 h.imported |= {H.cookie_wire_key(c) for c in cookies}
-                h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": {}, "fp": None, "last": now()}
+                partitions = {H.cookie_key(c): c["partition"] for c in cookies if c.get("partition")}
+                h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": partitions, "fp": None, "last": now()}
         p = h.pages.get(key)
-        if not p or h.state != "cloud":
+        if not p or h.state != "cloud" or h.epoch != epoch:
             if h.state == "returning":
                 await self.plugin.release(cid, self.device_name, epoch)
             else:
@@ -1110,7 +1136,7 @@ class Cloud:
                 await self.plugin.result(cid, {"ok": False, "error": "stopped", "outcome": "the person stopped this task",
                                                "runs_on": "cloud", "cloud_tier": self.tier})
                 return
-            if h.state != "cloud" or h.pages.get(key) is not p:
+            if h.state != "cloud" or h.epoch != epoch or h.pages.get(key) is not p:
                 # the page went while this waited (give-back, Stop): the plugin re-targets it
                 await self.plugin.release(cid, self.device_name, epoch)
                 return

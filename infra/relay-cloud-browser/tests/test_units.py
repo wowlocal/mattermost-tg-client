@@ -559,6 +559,32 @@ async def main():
     wd.cancel()
     t.check("and closes as idle_end after 15 min", h.state == "idle" and c.plugin.calls[-1][3] == "idle_end", c.plugin.calls[-1:])
 
+    # 24. A second page of the bot on a live site sees its latest sign-in.
+    c = make_cloud()
+    h = await in_cloud(c, cookies=[sid])
+    first = h.pages["bot1/t1"]
+    await first["es"].set_cookies([dict(sid, value="rotated"), dict(sid, name="foreign", domain="unrelated.example")])
+    first["partitions"] = {RC.H.cookie_key(sid): "https://www.example.com"}
+    await c.run_command(h, cmd("second", "open", "t2"), h.epoch)
+    second = h.pages["bot1/t2"]
+    jar = await second["es"].cookies()
+    t.check("second tab inherits the rotated session, never another site's cookie",
+            [(x["name"], x["value"]) for x in jar] == [("sid", "rotated")])
+    t.check("partition metadata follows a new tab", second["partitions"] == first["partitions"])
+    t.check("another bot does not read the live tab's session",
+            await c.cookies_for_new_page(h, "bot2/t3", {"cookies": []}) == [])
+    await c.run_command(h, cmd("logout", "logout", "t2"), h.epoch)
+    t.check("a signed-out tab never falls back to the stale seed",
+            await c.cookies_for_new_page(h, "bot1/t3", {"cookies": [sid]}) == [])
+
+    async def moved():
+        h.epoch += 1
+        return [sid]
+    second["es"].cookies = moved
+    before = h.epoch
+    await c.run_command(h, cmd("move", "open", "t3"), before)
+    t.check("losing the lease cannot install a new page", "bot1/t3" not in h.pages and c.engine.sessions[-1].closed)
+
     print(f"{t.ok} passed, {t.fail} failed")
     sys.exit(1 if t.fail else 0)
 
