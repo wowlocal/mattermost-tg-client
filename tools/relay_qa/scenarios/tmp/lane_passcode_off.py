@@ -31,4 +31,4 @@ def run(q):
     q.launch()
     time.sleep(2.0)
     q.see(("Chats", "Чаты"), ocr="only", timeout=10)
-    q.shot("unlocked")
+    q.log("lane setup, no picture: " + "unlocked")

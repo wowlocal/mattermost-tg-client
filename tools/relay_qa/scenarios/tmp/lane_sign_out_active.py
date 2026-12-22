@@ -13,5 +13,5 @@ META = {"id": "tmp/lane-sign-out-active", "title": "Lane teardown: sign the acti
 def run(q):
     q.see(("Chats", "Чаты"), ocr="only", timeout=15)
     log_out(q)
-    q.shot("signed-out")
+    q.log("lane setup, no picture: " + "signed-out")
     q.check(True, "lane teardown done")

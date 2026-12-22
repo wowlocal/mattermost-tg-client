@@ -20,5 +20,5 @@ def run(q):
     q.paste("Заметка в личке")
     q.key("return")
     time.sleep(2.0)
-    q.shot("dm-note")
+    q.log("lane setup, no picture: " + "dm-note")
     q.check(True, "sent")

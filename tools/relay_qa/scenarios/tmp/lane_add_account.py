@@ -35,5 +35,5 @@ def run(q):
     for label in ("Not Now", "Не сейчас"):
         if q.find(label, ocr="only"):
             q.tap_text(label)
-    q.shot("signed-in")
+    q.log("lane setup, no picture: " + "signed-in")
     q.check(True, "lane setup done")
