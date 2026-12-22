@@ -63,7 +63,7 @@ SURFACES = [
 OWNER = [("DHH card", "expand"), ("DHH full screen", "fullscreen")]
 OWNER_NAMES = {"expand": "DHH card", "fullscreen": "DHH full"}   # short: the Apps tab cuts an icon's name
 
-MISREAD = {"Профиль в": ("Профиль в", "Проиль в")}   # the text recognizer drops the «ф» now and then
+MISREAD = {"Профиль в": "иль в"}   # the text recognizer drops or changes the «ф»: «Проиль в», «Прочиль в»
 
 
 class Lost(Exception):
