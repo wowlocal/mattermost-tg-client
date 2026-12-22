@@ -66,12 +66,27 @@ final class RelayCardDragRecognizer: UIGestureRecognizer {
         }
         if dx >= dy {
             self.isSideways = true
+            self.resetWaitingPans()
         } else {
             self.state = .failed
         }
     }
 
     private var isSideways = false
+
+    /// A pan above that this same move took past its own threshold already says `.began` while it waits for this recognizer
+    /// (its action was never sent). The widget, which hears of the move next, would read that as the chat dragging and give
+    /// up its touch, so the pan starts over: disabling it drops the touch.
+    private func resetWaitingPans() {
+        var view = self.view?.superview
+        while let current = view, !(current is UIWindow) {
+            for recognizer in current.gestureRecognizers ?? [] where recognizer is UIPanGestureRecognizer && recognizer.isEnabled && (recognizer.state == .began || recognizer.state == .changed) {
+                recognizer.isEnabled = false
+                recognizer.isEnabled = true
+            }
+            view = current.superview
+        }
+    }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         super.touchesEnded(touches, with: event)
