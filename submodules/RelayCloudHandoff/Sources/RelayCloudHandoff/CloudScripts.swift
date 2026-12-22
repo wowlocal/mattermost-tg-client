@@ -217,7 +217,7 @@ public enum CloudScripts {
     for (const [k, v] of Object.entries(data.localStorage || {})) { localStorage.setItem(k, v); n.ls++; }
     for (const [k, v] of Object.entries(data.sessionStorage || {})) { sessionStorage.setItem(k, v); n.ss++; }
     const want = new Set((data.indexedDB || []).map(d => d.name));
-    if (opts.replace && indexedDB.databases) {
+    if (opts.replace && (want.size || opts.deleteMissing) && indexedDB.databases) {
       for (const info of await indexedDB.databases()) {
         // replace: databases the other side has are rewritten; databases it deleted go (but never ones it could not export)
         const keep = (data.idbSkipped || []).some(s => s.db === info.name);

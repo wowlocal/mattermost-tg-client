@@ -7,6 +7,40 @@ import WebKit
 /// session), written from a short-lived hidden web view on a blank document of each origin.
 @MainActor
 final class CloudPagelessTakeBackTests: XCTestCase {
+    func testNewLeaseReleasesAStalledWriteBeforeTheLateCallback() async {
+        let pending = CloudTransfer.PendingWrite(epoch: 7)
+        var late: CheckedContinuation<Void, Never>?
+        var finished = false
+        var wrote = false
+        let result = Task { @MainActor in
+            await pending.run {
+                await withCheckedContinuation { late = $0 }
+                wrote = !Task.isCancelled
+                finished = true
+                return CloudTransfer.Applied()
+            }
+        }
+        while late == nil { await Task.yield() }
+        pending.cancel()
+        let outcome = await result.value
+        XCTAssertNil(outcome)
+        XCTAssertFalse(finished)
+        late?.resume()
+        while !finished { await Task.yield() }
+        XCTAssertFalse(wrote)
+        pending.cancel()
+    }
+
+    func testCancelledMailboxNeverStartsAStorageWrite() async {
+        let pending = CloudTransfer.PendingWrite(epoch: 8)
+        pending.cancel()
+        let outcome = await pending.run {
+            XCTFail("the cancelled generation started")
+            return CloudTransfer.Applied()
+        }
+        XCTAssertNil(outcome)
+    }
+
     func testWhichOriginsAndWhichBase() {
         let mailbox = CloudMailbox(site: "127.0.0.1.sslip.io", epoch: 3, origins: [
             "https://kc.127.0.0.1.sslip.io": .object(["localStorage": .object(["rt": .string("new")])]),

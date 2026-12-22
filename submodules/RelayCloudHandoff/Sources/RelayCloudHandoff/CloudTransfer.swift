@@ -128,6 +128,47 @@ public enum CloudTransfer {
 
     // MARK: Take-back
 
+    /// Applying a closed tab's state can wait on WebKit callbacks that ignore
+    /// Task cancellation. Release the site immediately when its lease changes.
+    /// The operation checks its cancellation before every subsequent write.
+    @MainActor
+    public final class PendingWrite {
+        public let epoch: Int64
+        private var worker: Task<Void, Never>?
+        private var waiting: CheckedContinuation<Applied?, Never>?
+        private var ended = false
+
+        public init(epoch: Int64) {
+            self.epoch = epoch
+        }
+
+        public func run(_ work: @escaping @MainActor () async -> Applied) async -> Applied? {
+            guard !self.ended, self.worker == nil else { return nil }
+            return await withCheckedContinuation { continuation in
+                self.waiting = continuation
+                self.worker = Task { @MainActor [weak self] in
+                    guard !Task.isCancelled else { return }
+                    let result = await work()
+                    self?.finish(result)
+                }
+            }
+        }
+
+        public func cancel() {
+            self.worker?.cancel()
+            self.finish(nil)
+        }
+
+        private func finish(_ result: Applied?) {
+            guard !self.ended else { return }
+            self.ended = true
+            self.worker = nil
+            let waiting = self.waiting
+            self.waiting = nil
+            waiting?.resume(returning: result)
+        }
+    }
+
     public struct Applied: Equatable {
         public var cookiesSet = 0
         public var cookiesDeleted = 0
@@ -184,11 +225,15 @@ public enum CloudTransfer {
         await CloudNavigationWaiter.load(webView, until: blank, cancelled: cancelled) {
             webView.loadHTMLString("<!doctype html><title>restore</title>", baseURL: blank)
         }
-        guard let url = webView.url, CloudSite.origin(of: url) == origin else {
+        guard !cancelled(), let url = webView.url, CloudSite.origin(of: url) == origin else {
             applied.failed.append(origin)
             return applied
         }
         let phone = await CloudTransfer.dump(webView, big: false, pageState: false)
+        guard !cancelled(), phone["localStorage"] != nil else {
+            applied.failed.append(origin)
+            return applied
+        }
         let local = CloudMerge.storage(phone: CloudTransfer.strings(phone["localStorage"]), cloud: CloudTransfer.strings(data["localStorage"]?.any), base: base.localStorage[origin] ?? [:])
         // sessionStorage lives with the page, and the phone's page closed when the cloud took the site: the restore's
         // fresh page always reads empty, which against the base would look like the phone deleting every key (the lab's
@@ -201,10 +246,19 @@ public enum CloudTransfer {
         if let caches = data["cacheStorage"]?.arrayValue, !caches.isEmpty, CloudMerge.hash(json: CloudJSON.array(caches).any) != base.caches[origin] {
             seed["cacheStorage"] = CloudJSON.array(caches).any
         }
-        _ = try? await CloudTransfer.js(webView, CloudScripts.transfer + "\nreturn await __relayT.seed(data, {replace: true});", ["data": seed])
+        guard !cancelled() else { return applied }
+        let seeded = try? await CloudTransfer.js(webView, CloudScripts.transfer + "\nreturn await __relayT.seed(data, {replace: true});", ["data": seed]) as? [String: Any]
+        guard !cancelled(), (seeded?["errors"] as? [Any])?.isEmpty == true else {
+            applied.failed.append(origin)
+            return applied
+        }
         let stores = CloudMerge.indexedDB(cloud: data["indexedDB"]?.arrayValue ?? [], base: base.stores[origin] ?? [:])
         if !stores.write.isEmpty {
-            _ = try? await CloudTransfer.js(webView, CloudScripts.transfer + "\nreturn await __relayT.seedStores(dbs);", ["dbs": CloudJSON.array(stores.write).any])
+            let written = try? await CloudTransfer.js(webView, CloudScripts.transfer + "\nreturn await __relayT.seedStores(dbs);", ["dbs": CloudJSON.array(stores.write).any]) as? [String: Any]
+            guard !cancelled(), (written?["errors"] as? [Any])?.isEmpty == true else {
+                applied.failed.append(origin)
+                return applied
+            }
         }
         applied.stores += stores.tookCloud.count
         applied.origins += 1
@@ -247,7 +301,8 @@ public enum CloudTransfer {
         for key in mirrors.keys.sorted() {
             cookieBase.cookieValues.merge(mirrors[key]?.cookieValues ?? [:]) { _, newer in newer }
         }
-        var applied = await CloudTransfer.applyCookies(mailbox, mirror: cookieBase, filter: filter, to: dataStore.httpCookieStore)
+        var applied = await CloudTransfer.applyCookies(mailbox, mirror: cookieBase, filter: filter, to: dataStore.httpCookieStore, cancelled: cancelled)
+        guard !cancelled() else { return applied }
         let origins = CloudTransfer.storageOrigins(mailbox, filter: filter)
         applied.filtered += mailbox.origins.keys.filter { !filter.allows(origin: $0) }.count
         guard !origins.isEmpty else {
@@ -273,7 +328,7 @@ public enum CloudTransfer {
 
     public static func apply(_ mailbox: CloudMailbox, page: CloudMailbox.Page?, mirror: CloudShadowMirror?, filter: CloudImportFilter, to webView: WKWebView, cancelled: @escaping @MainActor () -> Bool = { false }) async -> Applied {
         let base = mirror ?? CloudShadowMirror()
-        var applied = await CloudTransfer.applyCookies(mailbox, mirror: mirror, filter: filter, to: webView.configuration.websiteDataStore.httpCookieStore)
+        var applied = await CloudTransfer.applyCookies(mailbox, mirror: mirror, filter: filter, to: webView.configuration.websiteDataStore.httpCookieStore, cancelled: cancelled)
 
         let finalURL = (page?.url ?? mailbox.url).flatMap { URL(string: $0) }
         let finalOrigin = finalURL.map { CloudSite.origin(of: $0) }
@@ -302,6 +357,7 @@ public enum CloudTransfer {
             await CloudNavigationWaiter.load(webView, until: url, cancelled: cancelled) {
                 webView.load(URLRequest(url: url))
             }
+            guard !cancelled() else { return applied }
             applied.url = url.absoluteString
             if let state = page?.pageState, state != .null {
                 let restored = (try? await CloudTransfer.js(webView, CloudScripts.transfer + "\nreturn await __relayT.restoreState(ps);", ["ps": state.any])) as? [String: Any]
@@ -316,8 +372,9 @@ extension CloudTransfer {
     /// The mailbox's cookies alone, three-way against the mirror's values, into a cookie store (the site's data store):
     /// the whole of a take-back whose route names no task (the bot ended it in the cloud), and the first part of
     /// `apply`. Only what `filter` allows.
-    public static func applyCookies(_ mailbox: CloudMailbox, mirror: CloudShadowMirror?, filter: CloudImportFilter, to cookieStore: WKHTTPCookieStore) async -> Applied {
+    public static func applyCookies(_ mailbox: CloudMailbox, mirror: CloudShadowMirror?, filter: CloudImportFilter, to cookieStore: WKHTTPCookieStore, cancelled: @MainActor () -> Bool = { false }) async -> Applied {
         var applied = Applied()
+        guard !cancelled() else { return applied }
         let base = mirror ?? CloudShadowMirror()
         let phoneCookies = await cookieStore.allCookies()
         var byKey: [String: HTTPCookie] = [:]
@@ -329,12 +386,14 @@ extension CloudTransfer {
         }
         let cookies = CloudMerge.cookies(cloud: mailbox.cookies, deleted: mailbox.deleted, phone: phoneValues, base: base.cookieValues, filter: filter)
         for cookie in cookies.set {
+            guard !cancelled() else { return applied }
             if let object = cookie.any as? [String: Any], let decoded = CloudCookieCodec.decode(object) {
                 await cookieStore.setCookie(decoded)
                 applied.cookiesSet += 1
             }
         }
         for key in cookies.delete {
+            guard !cancelled() else { return applied }
             if let cookie = byKey[key] {
                 await cookieStore.deleteCookie(cookie)
                 applied.cookiesDeleted += 1

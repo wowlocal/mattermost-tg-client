@@ -88,7 +88,14 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     public private(set) var cache = CloudSettingsCache()
     /// The host keeps the server's answer (Relay: the account's preferences, key 1002).
     public var onSettingsFetched: (@MainActor (CloudSettingsCache) -> Void)?
-    public internal(set) var routes = CloudRouteTable()
+    private var pagelessWrites: [String: CloudTransfer.PendingWrite] = [:]
+    public internal(set) var routes = CloudRouteTable() {
+        didSet {
+            for (site, write) in self.pagelessWrites where !self.routes.ownsReturn(site: site, epoch: write.epoch, deviceId: self.deviceId) {
+                write.cancel()
+            }
+        }
+    }
     private weak var choiceSheet: AgentCloudChoiceSheet?
     private var answeringChoice = false
     var followed: [String: Followed] = [:]
@@ -1402,14 +1409,23 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return
         }
         let container = self.session?.screens?.windowContainerView
-        let applied = await CloudTransfer.applyWithoutPage(mailbox, mirrors: self.mirrors, filter: CloudImportFilter(sites: mailbox.filterSites(site), hosts: [site]), dataStore: store, attach: { webView in
-            guard let container else { return }
-            webView.alpha = 0.01
-            webView.isUserInteractionEnabled = false
-            container.insertSubview(webView, at: 0)
-        }, cancelled: {
-            !self.routes.ownsReturn(site: site, epoch: epoch, deviceId: self.deviceId)
-        })
+        let write = CloudTransfer.PendingWrite(epoch: epoch)
+        self.pagelessWrites[site] = write
+        defer { self.pagelessWrites[site] = nil }
+        let result = await write.run {
+            await CloudTransfer.applyWithoutPage(mailbox, mirrors: self.mirrors, filter: CloudImportFilter(sites: mailbox.filterSites(site), hosts: [site]), dataStore: store, attach: { webView in
+                guard let container else { return }
+                webView.alpha = 0.01
+                webView.isUserInteractionEnabled = false
+                container.insertSubview(webView, at: 0)
+            }, cancelled: {
+                Task.isCancelled || !self.routes.ownsReturn(site: site, epoch: epoch, deviceId: self.deviceId)
+            })
+        }
+        guard let applied = result else {
+            self.note("take back \(site): cancelled obsolete state write e\(epoch)")
+            return
+        }
         guard self.routes.ownsReturn(site: site, epoch: epoch, deviceId: self.deviceId) else { return }
         if applied.failed.isEmpty {
             // only what was written is this device's generation (review 2, #7)
