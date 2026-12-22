@@ -187,6 +187,15 @@ def owner_files(mode):
 
 
 def run_matrix(q, owner):
+    try:
+        cells_of(q, owner)
+    finally:
+        # Their tiles would push other scenarios' tiles down the drawer.
+        for slug in ["qa-owner-" + mode for _, mode in OWNER] if owner else APPS:
+            q.seed("app_push", slug=slug, name=slug, files={"index.html": "<!doctype html>", "relay.json": "{}"})
+
+
+def cells_of(q, owner):
     """Phones: the drawer with every link, then the full Apps tab (the round button held › All Apps) with the plain
     ones. The iPad has only the tab."""
     cells = []

@@ -95,4 +95,5 @@ def run(q):
     nothing_opened(q, before, "3 s after the tap")
     out = q.seed("ui", action="app_log", args={"app": app, "last": 20}, timeout=60)
     codes = [e.get("code") for e in (out.get("result") or {}).get("entries", []) if e.get("kind") == "link"]
+    q.seed("app_push", slug=SLUG, name="Tile Links", files={"index.html": "<!doctype html>", "relay.json": "{}"})   # the tile goes
     q.check("no_tap" in codes and "late_tap" in codes, "the app's log tells the bot why: %s" % codes)
