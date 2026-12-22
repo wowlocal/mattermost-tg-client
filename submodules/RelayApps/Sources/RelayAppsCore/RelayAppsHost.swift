@@ -113,6 +113,25 @@ public protocol RelayAppsUIHost: AnyObject {
     func relayAppsOpenLink(_ url: String, open: RelayLinkOpen?)
 }
 
+/// Links out of apps and their widgets, whoever shows them. One without a host (its surface is going, or was never given
+/// one) is not dropped: it goes to the main navigation and the app's log says so (rc-4 lost every link of a card opened
+/// from the Apps drawer without a word, HUB-029).
+@MainActor
+public enum RelayAppsLinks {
+    /// Relay: the browser on the root navigation (`RelayAgentHub.installHub`).
+    public static var fallback: ((_ url: String, _ open: RelayLinkOpen?) -> Void)?
+
+    static func open(_ url: String, open: RelayLinkOpen? = nil, app: String, manager: RelayAppsManager?, host: RelayAppsUIHost?) {
+        if let host {
+            host.relayAppsOpenLink(url, open: open)
+            return
+        }
+        let message = self.fallback != nil ? "the screen that showed it was gone; opened over the main screen" : "nothing here can open it"
+        manager?.native.activity.append(RelayAppActivityLog.Entry(kind: "link", origin: "app", url: url, code: "no_host", message: message), app: app)
+        self.fallback?(url, open)
+    }
+}
+
 /// The Apps tab's host (Relay: `RelayAppsTabController`).
 @MainActor
 public protocol RelayAppsGridHost: RelayAppsUIHost {

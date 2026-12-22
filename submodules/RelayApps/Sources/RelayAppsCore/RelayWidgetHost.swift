@@ -230,7 +230,7 @@ public final class RelayWidgetHost {
     public var onUsed: ((String) -> Void)?
     /// A link out of the app the person tapped in a widget on screen (a link, `relay.openLink`): the host opens it at
     /// once (Relay's browser by default).
-    public var onLink: ((_ url: String) -> Void)?
+    public var onLink: ((_ key: Key, _ url: String) -> Void)?
     public private(set) var stats: [String: Int] = [:]
     public private(set) var log: [String] = []
 
@@ -349,7 +349,7 @@ public final class RelayWidgetHost {
                 return
             }
             self.noteUsed(key, .tap)
-            self.onLink?(url)
+            self.onLink?(key, url)
         }
         page.onProcessTerminated = { [weak self] in
             guard let self, let entry = self.entries[key] else { return }

@@ -268,7 +268,7 @@ public final class RelayNativeWidgetHost {
                     return
                 }
                 // Relay's browser, unless the marker says the system browser or an app (docs/relay-inline-widgets.md §9).
-                self?.uiHost?.relayAppsOpenLink(url, open: nil)
+                RelayAppsLinks.open(url, app: app, manager: manager, host: self?.uiHost)
             }
         )
         guard let view = make(request) else {

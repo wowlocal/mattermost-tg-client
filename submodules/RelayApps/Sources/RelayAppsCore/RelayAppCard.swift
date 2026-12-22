@@ -46,6 +46,11 @@ protocol RelayAppCardOwner: AnyObject {
     /// Full screen from the card: present `appView` with `morph` (the existing screen and its morph).
     func cardPresentFullScreen(_ card: RelayAppCardView, appView: RelayAppView, morph: RelayAppMorph?)
     func cardTheme() -> RelayAppsTheme
+    /// Who opens the app's links, its bot's chat and its confirmations: every owner says, so a card shown somewhere new
+    /// cannot lose them (HUB-029).
+    var cardUIHost: RelayAppsUIHost? { get }
+    /// A link of the app is about to open: what covers the card then is no reason to close it.
+    func cardWillOpenLink()
 }
 
 /// The expanded card (docs/relay-apps-layout.md): a tile of the Apps tab grows in place into a card over the dimmed
@@ -911,17 +916,19 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
     }
 
     func relayAppsAskBot(_ app: RelayAppSummary) {
+        let host = self.owner?.cardUIHost
         self.collapseNow()
-        (self.owner as? RelayAppsGridView)?.host?.relayAppsAskBot(app)
+        host?.relayAppsAskBot(app)
     }
 
     func relayAppsConfirm(title: String, message: String, action: String, perform: @escaping () -> Void) {
-        (self.owner as? RelayAppsGridView)?.host?.relayAppsConfirm(title: title, message: message, action: action, perform: perform)
+        self.owner?.cardUIHost?.relayAppsConfirm(title: title, message: message, action: action, perform: perform)
     }
 
     func relayAppsOpenLink(_ url: String, open: RelayLinkOpen?) {
-        // The tab's navigation opens it (the browser goes over the tab, the card stays as it was).
-        (self.owner as? RelayAppsGridView)?.host?.relayAppsOpenLink(url, open: open)
+        // The browser goes over whatever shows the card, and the card is there when it closes.
+        self.owner?.cardWillOpenLink()
+        RelayAppsLinks.open(url, open: open, app: self.appView.appId, manager: self.appView.manager, host: self.owner?.cardUIHost)
     }
 
     // MARK: DEBUG

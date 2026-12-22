@@ -80,7 +80,7 @@ final class RelayAppsDrawerLiveWidgets {
     /// The page asked to open its app (a tap outside its controls, a link, `relay.widget.open`).
     var onOpen: ((RelayWidgetHost.Key, String) -> Void)?
     /// A shown page opens a link out of its app (a link, `relay.openLink`; docs/relay-inline-widgets.md, "Links").
-    var onLink: ((String) -> Void)?
+    var onLink: ((RelayWidgetHost.Key, String) -> Void)?
     private(set) var log: [String] = []
 
     init(manager: RelayAppsManager) {
@@ -135,7 +135,7 @@ final class RelayAppsDrawerLiveWidgets {
                     return
                 }
                 self.noteUsed(key, .tap)
-                self.onLink?(url)
+                self.onLink?(key, url)
             }
             page.onWidgetUsed = { [weak self] in
                 self?.used(key)

@@ -30,11 +30,11 @@ public struct RelayLinkTapRule: Equatable {
             case .open:
                 return "opened"
             case .noTap:
-                return "no tap behind it: a widget's link opens only when the person taps the widget, one link per tap"
+                return "no tap behind it: a link opens only when the person taps the page that has it, one link per tap"
             case .lateTap:
                 return "too long after the tap: call openLink within \(Int(RelayLinkTapRule.window)) s of it"
             case .offScreen:
-                return "the widget is not on screen"
+                return "the page is not on screen"
             }
         }
     }

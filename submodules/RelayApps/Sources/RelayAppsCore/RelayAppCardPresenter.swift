@@ -17,6 +17,10 @@ public final class RelayAppCardPresenter {
     private let host: RelayAppCardHostView
     private let layoutProvider: @MainActor (_ bounds: CGSize) -> RelayAppsHostLayout
     private let presentFullScreen: @MainActor (RelayAppView) -> Void
+    private let uiHost: @MainActor () -> RelayAppsUIHost?
+    /// When a link of the app opened: the browser then takes the card's screen out of the window, and it comes back.
+    private var linkOpenedAt: CFTimeInterval?
+    private var awayTimer: Foundation.Timer?
     private var card: RelayAppCardView?
     /// Keeps the presenter alive while its card is up (the card holds its owner weakly).
     private var retainedSelf: RelayAppCardPresenter?
@@ -36,14 +40,14 @@ public final class RelayAppCardPresenter {
     /// `sourceContent`: that picture without corners of its own (the card rounds it with its glass at every frame);
     /// without it, a snapshot of the source view.
     /// `lighterDim`: over something that already dims the screen (the Apps drawer): a lighter dim over a blur.
-    public static func present(manager: RelayAppsManager, appId: String, path: String? = nil, theme: RelayAppsTheme, container: UIView, sourceView: UIView?, sourcePicture: Bool = false, sourceCornerRadius: CGFloat? = nil, sourceContent: (@MainActor () -> UIView?)? = nil, lighterDim: Bool = false, layout: @escaping @MainActor (_ size: CGSize) -> RelayAppsHostLayout, presentFullScreen: @escaping @MainActor (RelayAppView) -> Void) -> RelayAppCardPresenter? {
+    public static func present(manager: RelayAppsManager, appId: String, path: String? = nil, theme: RelayAppsTheme, container: UIView, sourceView: UIView?, sourcePicture: Bool = false, sourceCornerRadius: CGFloat? = nil, sourceContent: (@MainActor () -> UIView?)? = nil, lighterDim: Bool = false, layout: @escaping @MainActor (_ size: CGSize) -> RelayAppsHostLayout, uiHost: @escaping @MainActor () -> RelayAppsUIHost?, presentFullScreen: @escaping @MainActor (RelayAppView) -> Void) -> RelayAppCardPresenter? {
         guard manager.app(appId) != nil, manager.hasPage(appId), container.window != nil else {
             return nil
         }
         self.current?.collapseNow()
         // One view of the app: its card up in the Apps tab collapses first (docs/relay-nav-activity-hub.md §4.2).
         RelayAppsGridView.collapseCard(manager: manager, appId: appId)
-        let presenter = RelayAppCardPresenter(manager: manager, appId: appId, theme: theme, container: container, sourceView: sourceView, layout: layout, presentFullScreen: presentFullScreen)
+        let presenter = RelayAppCardPresenter(manager: manager, appId: appId, theme: theme, container: container, sourceView: sourceView, layout: layout, uiHost: uiHost, presentFullScreen: presentFullScreen)
         presenter.sourcePicture = sourcePicture
         presenter.sourceCornerRadius = sourceCornerRadius
         presenter.sourceContent = sourceContent
@@ -56,13 +60,14 @@ public final class RelayAppCardPresenter {
         return presenter
     }
 
-    private init(manager: RelayAppsManager, appId: String, theme: RelayAppsTheme, container: UIView, sourceView: UIView?, layout: @escaping @MainActor (CGSize) -> RelayAppsHostLayout, presentFullScreen: @escaping @MainActor (RelayAppView) -> Void) {
+    private init(manager: RelayAppsManager, appId: String, theme: RelayAppsTheme, container: UIView, sourceView: UIView?, layout: @escaping @MainActor (CGSize) -> RelayAppsHostLayout, uiHost: @escaping @MainActor () -> RelayAppsUIHost?, presentFullScreen: @escaping @MainActor (RelayAppView) -> Void) {
         self.manager = manager
         self.appId = appId
         self.theme = theme
         self.sourceView = sourceView
         self.layoutProvider = layout
         self.presentFullScreen = presentFullScreen
+        self.uiHost = uiHost
         self.host = RelayAppCardHostView(frame: container.bounds)
         self.host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.addSubview(self.host)
@@ -97,7 +102,11 @@ public final class RelayAppCardPresenter {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self, self.host.window == nil else { return }
-                    self.collapseNow()
+                    if let openedAt = self.linkOpenedAt, CACurrentMediaTime() - openedAt < 10.0 {
+                        self.waitUnderTheLink()
+                    } else {
+                        self.collapseNow()
+                    }
                 }
             }
         }
@@ -138,7 +147,30 @@ public final class RelayAppCardPresenter {
         return self.card?.goFullScreen() ?? false
     }
 
+    /// The link's screen covers the card: it waits there. The screen under it may go for good meanwhile (popped, its
+    /// drawer closed): then the card goes too.
+    private func waitUnderTheLink() {
+        self.linkOpenedAt = nil
+        self.awayTimer?.invalidate()
+        let timer = Foundation.Timer(timeInterval: 1.0, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, self.card != nil, self.host.window == nil else {
+                    timer.invalidate()
+                    return
+                }
+                if self.host.superview?.superview == nil && self.host.superview?.next == nil {
+                    timer.invalidate()
+                    self.collapseNow()
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.awayTimer = timer
+    }
+
     private func finished() {
+        self.awayTimer?.invalidate()
+        self.awayTimer = nil
         self.card = nil
         self.host.onLayout = nil
         self.host.onLeftWindow = nil
@@ -192,6 +224,14 @@ extension RelayAppCardPresenter: RelayAppCardOwner {
 
     func cardTheme() -> RelayAppsTheme {
         return self.theme
+    }
+
+    var cardUIHost: RelayAppsUIHost? {
+        return self.uiHost()
+    }
+
+    func cardWillOpenLink() {
+        self.linkOpenedAt = CACurrentMediaTime()
     }
 }
 

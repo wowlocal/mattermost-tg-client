@@ -84,13 +84,18 @@ enum RelayAppsNavigation {
         })
     }
 
+    /// `controller` nil: over everything (the drawer, which is no Telegram controller).
     @MainActor
-    static func confirm(context: AccountContext, on controller: ViewController, title: String, message: String, action: String, perform: @escaping () -> Void) {
+    static func confirm(context: AccountContext, on controller: ViewController?, title: String, message: String, action: String, perform: @escaping () -> Void) {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         let alert = textAlertController(context: context, title: title, text: message, actions: [
             TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}),
             TextAlertAction(type: .destructiveAction, title: action, action: perform)
         ])
-        controller.present(alert, in: .window(.root))
+        if let controller {
+            controller.present(alert, in: .window(.root))
+        } else {
+            context.sharedContext.presentGlobalController(alert, nil)
+        }
     }
 }

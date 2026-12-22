@@ -24,6 +24,7 @@ public enum RelayAppsOpening {
             controller.view.endEditing(true)
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
             let theme = RelayAppsTheme(presentationTheme: presentationData.theme)
+            let cardHost = RelayAppsCardHost(context: context, controller: controller, navigationController: navigationController)
             let presented = RelayAppCardPresenter.present(manager: manager, appId: appId, path: path, theme: theme, container: controller.view, sourceView: sourceView, layout: { [weak controller] size in
                 // The controller's own layout, as the Apps tab reads it: under its navigation bar, above what covers
                 // its bottom (a floating tab bar's inset over Chats or Activity; the home indicator in a chat).
@@ -36,6 +37,8 @@ public enum RelayAppsOpening {
                 }
                 let top = controller.navigationBar?.frame.maxY ?? controller.view.safeAreaInsets.top
                 return RelayAppsHostLayout(size: size, safeInsets: controller.view.safeAreaInsets, top: top, bottom: controller.view.safeAreaInsets.bottom, topCornerRadius: 0.0, bottomCornerRadius: 0.0)
+            }, uiHost: {
+                return cardHost
             }, presentFullScreen: { [weak navigationController] appView in
                 // ⤢ in the card: the same app view (no reload) on the root stack.
                 navigationController?.pushViewController(RelayAppScreen(context: context, appView: appView), animated: false, completion: {})
@@ -88,5 +91,33 @@ public enum RelayAppsOpening {
             }
         }
         return nil
+    }
+}
+
+/// What an app's card over a chat asks of Relay's navigation; the card keeps it while it is up.
+@MainActor
+private final class RelayAppsCardHost: RelayAppsUIHost {
+    private let context: AccountContext
+    private weak var controller: ViewController?
+    private weak var navigationController: NavigationController?
+
+    init(context: AccountContext, controller: ViewController, navigationController: NavigationController?) {
+        self.context = context
+        self.controller = controller
+        self.navigationController = navigationController
+    }
+
+    func relayAppsAskBot(_ app: RelayAppSummary) {
+        guard let navigationController = self.navigationController else { return }
+        RelayAppsNavigation.openChat(context: self.context, app: app, navigationController: navigationController)
+    }
+
+    func relayAppsConfirm(title: String, message: String, action: String, perform: @escaping () -> Void) {
+        guard let controller = self.controller else { return }
+        RelayAppsNavigation.confirm(context: self.context, on: controller, title: title, message: message, action: action, perform: perform)
+    }
+
+    func relayAppsOpenLink(_ url: String, open: RelayLinkOpen?) {
+        RelayLinkOpener.open(context: self.context, url: url, open: open, navigationController: self.navigationController)
     }
 }

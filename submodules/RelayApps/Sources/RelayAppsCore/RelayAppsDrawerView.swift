@@ -4,16 +4,13 @@ import WebKit
 
 /// What the Apps drawer asks of its host (Relay: `RelayAppsDrawerRelayHost`).
 @MainActor
-public protocol RelayAppsDrawerHost: AnyObject {
+public protocol RelayAppsDrawerHost: RelayAppsUIHost {
     /// Push the app screen for `appView` (its morph set: pushed without the navigation's slide).
     func relayAppsDrawerPresent(_ appView: RelayAppView, animated: Bool)
     /// The Browser tile: the in-app browser (the drawer closes).
     func relayAppsDrawerOpenBrowser()
     /// The drawer is gone (closed, or removed under an app that went full screen).
     func relayAppsDrawerDidClose(_ drawer: RelayAppsDrawerView)
-    /// A link the person tapped in a live widget (docs/relay-inline-widgets.md, "Links"): Relay's browser unless the link
-    /// opts out (the drawer closes).
-    func relayAppsDrawerOpenLink(_ url: String)
 }
 
 /// The Apps drawer (docs/relay-apps-drawer.md): a sheet over the current screen, opened by a tap on the round Apps
@@ -129,11 +126,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.live.onOpen = { [weak self] key, path in
             self?.liveAskedToOpen(key, path: path)
         }
-        self.live.onLink = { [weak self] url in
-            guard let self else { return }
-            // As the Browser tile: the drawer goes, else the browser opens behind it (it did in rc-4).
-            self.host?.relayAppsDrawerOpenLink(url)
-            self.removeNow()
+        self.live.onLink = { [weak self] key, url in
+            RelayAppsLinks.open(url, app: key.app, manager: self?.manager, host: self?.host)
         }
         self.pictures.tileSize = { [weak self] key in
             return self?.portraitTileSize(key.size) ?? .zero
@@ -1222,6 +1216,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             // Resting on the safe areas (the drawer covers the bars).
             let safe = self?.safeInsets ?? .zero
             return RelayAppsHostLayout(size: size, safeInsets: safe, top: safe.top, bottom: safe.bottom, topCornerRadius: 0.0, bottomCornerRadius: 0.0)
+        }, uiHost: { [weak self] in
+            return self?.host
         }, presentFullScreen: { [weak self] appView in
             guard let self else { return }
             // ⤢ in the card: the same app view full screen; the drawer goes when the app covers it.

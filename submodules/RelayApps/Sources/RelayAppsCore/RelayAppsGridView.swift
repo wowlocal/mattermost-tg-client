@@ -97,8 +97,8 @@ public final class RelayAppsGridView: UIView {
         manager.widgets.onOpen = { [weak self] key, path in
             self?.openWidget(app: key.app, widget: key.widget, path: path)
         }
-        manager.widgets.onLink = { [weak self] url in
-            self?.host?.relayAppsOpenLink(url, open: nil)
+        manager.widgets.onLink = { [weak self] key, url in
+            RelayAppsLinks.open(url, app: key.app, manager: self?.manager, host: self?.host)
         }
         // The agent's app_open on an app whose card is up: the card goes full screen (one view of the app).
         manager.promoteCard = { [weak self] appId in
@@ -1462,6 +1462,14 @@ extension RelayAppsGridView: RelayAppCardOwner {
 
     func cardSetTileHidden(_ item: RelayAppsGridItem, _ hidden: Bool) {
         self.setMorphHidden(item, hidden)
+    }
+
+    var cardUIHost: RelayAppsUIHost? {
+        return self.host
+    }
+
+    func cardWillOpenLink() {
+        // The browser goes over the whole tab; the card stays in it.
     }
 
     func cardDidFinish(_ card: RelayAppCardView) {

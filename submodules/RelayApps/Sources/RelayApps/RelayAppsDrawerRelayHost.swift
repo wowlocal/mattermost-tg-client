@@ -45,6 +45,14 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
     private var theme: RelayAppsTheme
     /// A push the drawer made itself (an app, the browser): the screen watch lets it be.
     private var ownPush = false
+    /// The drawer waits inside the screen under a link's (`goUnderTheNextScreen`): what the stack was, and the screen that
+    /// came over it.
+    private struct Under {
+        var base: ScreenState
+        var since: CFTimeInterval
+        var cover: ObjectIdentifier?
+    }
+    private var under: Under?
 
     private init(context: AccountContext, rootController: NavigationController) {
         self.context = context
@@ -125,9 +133,48 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
         root.pushViewController(browser)
     }
 
-    public func relayAppsDrawerOpenLink(_ url: String) {
+    // MARK: RelayAppsUIHost (the drawer's live widgets and the cards over it)
+
+    public func relayAppsAskBot(_ app: RelayAppSummary) {
         guard let context = self.context, let root = self.rootController else { return }
-        RelayLinkOpener.open(context: context, url: url, navigationController: root)
+        // The chat's push closes the drawer (`checkScreen`).
+        RelayAppsNavigation.openChat(context: context, app: app, navigationController: root)
+    }
+
+    public func relayAppsConfirm(title: String, message: String, action: String, perform: @escaping () -> Void) {
+        guard let context = self.context else { return }
+        RelayAppsNavigation.confirm(context: context, on: nil, title: title, message: message, action: action, perform: perform)
+    }
+
+    /// A link the person tapped in a live widget or in the app of a card: the browser slides over the drawer, and the
+    /// drawer (with its card) is there again when it closes.
+    public func relayAppsOpenLink(_ url: String, open: RelayLinkOpen?) {
+        guard let context = self.context, let root = self.rootController else { return }
+        switch RelayLinkOpen.action(for: url, explicit: open) {
+        case .inAppBrowser, .universalLink, .relay:
+            self.goUnderTheNextScreen()
+        case .systemBrowser, .system, .refuse:
+            // Nothing is pushed: the drawer stays as it is.
+            break
+        }
+        RelayLinkOpener.open(context: context, url: url, open: open, navigationController: root)
+    }
+
+    /// The drawer lies over the root's view, so a pushed screen would open behind it (rc-4: HUB-030). It moves into the
+    /// view of the screen on top: the push and the swipe back then carry it as part of that screen.
+    private func goUnderTheNextScreen() {
+        guard self.under == nil, let drawerView = self.controller?.view, let top = self.rootController?.viewControllers.last, top.isViewLoaded else { return }
+        drawerView.frame = top.view.bounds
+        top.view.addSubview(drawerView)
+        self.under = Under(base: self.screenState(), since: CACurrentMediaTime(), cover: nil)
+    }
+
+    /// Back over the root's view, where the drawer lives.
+    private func comeBackOnTop() {
+        self.under = nil
+        guard let drawerView = self.controller?.view, let root = self.rootController else { return }
+        drawerView.frame = root.view.bounds
+        root.view.addSubview(drawerView)
     }
 
     public func relayAppsDrawerDidClose(_ drawer: RelayAppsDrawerView) {
@@ -137,6 +184,7 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
         self.controller = nil
         self.stopWatching()
         self.ownPush = false
+        self.under = nil
     }
 
     // MARK: Closing with the screen
@@ -181,6 +229,10 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
             return
         }
         let now = self.screenState()
+        if let under = self.under {
+            self.checkUnder(under, now: now, drawer: drawer)
+            return
+        }
         guard now != watched else { return }
         if self.ownPush {
             // The drawer's own app or browser: it goes when that covers it (the morph's end), not because of it. Seen
@@ -190,6 +242,28 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
             return
         }
         drawer.removeNow()
+    }
+
+    private func checkUnder(_ under: Under, now: ScreenState, drawer: RelayAppsDrawerView) {
+        if now == under.base {
+            // The link's screen closed, or none came (another app took the link).
+            if under.cover != nil || CACurrentMediaTime() - under.since > 5.0 {
+                self.comeBackOnTop()
+            }
+            return
+        }
+        let count = under.base.stack.count
+        guard now.tab == under.base.tab, now.stack.count > count, Array(now.stack.prefix(count)) == under.base.stack else {
+            drawer.removeNow()
+            return
+        }
+        let cover = now.stack[count]
+        if under.cover == nil {
+            self.under?.cover = cover
+        } else if under.cover != cover {
+            // Someone else's screen took the link's place.
+            drawer.removeNow()
+        }
     }
 
     #if DEBUG

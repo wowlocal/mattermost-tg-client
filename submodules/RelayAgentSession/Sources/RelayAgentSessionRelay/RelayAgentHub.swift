@@ -14,6 +14,10 @@ extension RelayAgentBrowserCoordinator {
             return
         }
         RelayHubRelayHost.install(context: context, rootController: root)
+        RelayAppsLinks.fallback = { [weak context, weak root] url, open in
+            guard let context else { return }
+            RelayLinkOpener.open(context: context, url: url, open: open, navigationController: root)
+        }
         // A chat widget's links open as the Hub's and the apps' do (docs/relay-inline-widgets.md, "Links").
         ChatMessageWidgetBubbleContentNode.relayOpenLink = { context, url, navigationController in
             MainActor.assumeIsolated {
