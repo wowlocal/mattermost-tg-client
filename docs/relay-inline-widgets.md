@@ -610,7 +610,8 @@ chat cards), on both platforms:
   `RelayLinkTapWitness` / `RelayLinkTapRule`, Android `LinkTapRule`. A finger that moved over 10 pt (dp), a second
   finger, a touch the scroll took and a hold of 0.4 s or more (the tile's menu) are not taps.
 - **2 seconds** (`RelayLinkTapRule.window`, `LinkTapRule.WINDOW_MS`) from the finger's lift to the call: room for a
-  short fetch before `relay.openLink`, short enough that the page cannot save a tap for later. **One tap opens one
+  short fetch before `relay.openLink`, short enough that the page cannot save a tap for later. The keyboard's Return is
+  no tap: a search form that submits to an outside site needs a button. **One tap opens one
   link**: asking uses the tap up, whatever the answer.
 - **Off screen, nothing opens**, tap or not. A Hub card is a native tile: its tap is the open.
 - A chat card or a Telegram-renderer tile also has Telegram's own rule before this one: the runtime lets `openLink` out

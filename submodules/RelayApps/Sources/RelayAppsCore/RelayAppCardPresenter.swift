@@ -20,6 +20,8 @@ public final class RelayAppCardPresenter {
     private let uiHost: @MainActor () -> RelayAppsUIHost?
     /// When a link of the app opened: the browser then takes the card's screen out of the window, and it comes back.
     private var linkOpenedAt: CFTimeInterval?
+    /// Runs while the link's screen covers the card, and a little after: a swipe back that is cancelled puts the card in
+    /// the window and takes it out again.
     private var awayTimer: Foundation.Timer?
     private var card: RelayAppCardView?
     /// Keeps the presenter alive while its card is up (the card holds its owner weakly).
@@ -102,7 +104,9 @@ public final class RelayAppCardPresenter {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self, self.host.window == nil else { return }
-                    if let openedAt = self.linkOpenedAt, CACurrentMediaTime() - openedAt < 10.0 {
+                    if self.awayTimer != nil {
+                        // Still under the link's screen: the swipe back was cancelled.
+                    } else if let openedAt = self.linkOpenedAt, CACurrentMediaTime() - openedAt < 15.0 {
                         self.waitUnderTheLink()
                     } else {
                         self.collapseNow()
@@ -152,14 +156,19 @@ public final class RelayAppCardPresenter {
     private func waitUnderTheLink() {
         self.linkOpenedAt = nil
         self.awayTimer?.invalidate()
-        let timer = Foundation.Timer(timeInterval: 1.0, repeats: true) { [weak self] timer in
+        var secondsBack = 0
+        let timer = Foundation.Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.card != nil, self.host.window == nil else {
-                    timer.invalidate()
+                guard let self else { return }
+                if self.host.window != nil {
+                    secondsBack += 1
+                    if secondsBack >= 5 {
+                        self.stopWaiting()
+                    }
                     return
                 }
+                secondsBack = 0
                 if self.host.superview?.superview == nil && self.host.superview?.next == nil {
-                    timer.invalidate()
                     self.collapseNow()
                 }
             }
@@ -168,9 +177,13 @@ public final class RelayAppCardPresenter {
         self.awayTimer = timer
     }
 
-    private func finished() {
+    private func stopWaiting() {
         self.awayTimer?.invalidate()
         self.awayTimer = nil
+    }
+
+    private func finished() {
+        self.stopWaiting()
         self.card = nil
         self.host.onLayout = nil
         self.host.onLeftWindow = nil

@@ -93,6 +93,7 @@ public enum RelayLinkOpener {
     private static func openInApp(context: AccountContext, url: String, navigationController: NavigationController?, how: String = "in_app") {
         guard let navigationController else {
             self.note(url, "in_app (no navigation)")
+            Logger.shared.log("RelayLinks", "no navigation to open a link in: \(RelayAppActivityLog.redact(url))")
             return
         }
         self.note(url, how)

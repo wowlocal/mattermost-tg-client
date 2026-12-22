@@ -51,6 +51,9 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
         var base: ScreenState
         var since: CFTimeInterval
         var cover: ObjectIdentifier?
+        weak var coverController: UIViewController?
+        /// The stack is the old one again; the cover may still be sliding away.
+        var backAt: CFTimeInterval?
     }
     private var under: Under?
 
@@ -149,7 +152,10 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
     /// A link the person tapped in a live widget or in the app of a card: the browser slides over the drawer, and the
     /// drawer (with its card) is there again when it closes.
     public func relayAppsOpenLink(_ url: String, open: RelayLinkOpen?) {
-        guard let context = self.context, let root = self.rootController else { return }
+        guard let context = self.context, let root = self.rootController else {
+            RelayAppsLinks.fallback?(url, open)
+            return
+        }
         switch RelayLinkOpen.action(for: url, explicit: open) {
         case .inAppBrowser, .universalLink, .relay:
             self.goUnderTheNextScreen()
@@ -163,10 +169,14 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
     /// The drawer lies over the root's view, so a pushed screen would open behind it (rc-4: HUB-030). It moves into the
     /// view of the screen on top: the push and the swipe back then carry it as part of that screen.
     private func goUnderTheNextScreen() {
-        guard self.under == nil, let drawerView = self.controller?.view, let top = self.rootController?.viewControllers.last, top.isViewLoaded else { return }
+        if self.under != nil {
+            self.under?.since = CACurrentMediaTime()
+            return
+        }
+        guard let drawerView = self.controller?.view, let top = self.rootController?.viewControllers.last, top.isViewLoaded else { return }
         drawerView.frame = top.view.bounds
         top.view.addSubview(drawerView)
-        self.under = Under(base: self.screenState(), since: CACurrentMediaTime(), cover: nil)
+        self.under = Under(base: self.screenState(), since: CACurrentMediaTime(), cover: nil, coverController: nil, backAt: nil)
     }
 
     /// Back over the root's view, where the drawer lives.
@@ -247,11 +257,24 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
     private func checkUnder(_ under: Under, now: ScreenState, drawer: RelayAppsDrawerView) {
         if now == under.base {
             // The link's screen closed, or none came (another app took the link).
-            if under.cover != nil || CACurrentMediaTime() - under.since > 5.0 {
-                self.comeBackOnTop()
+            let time = CACurrentMediaTime()
+            guard under.cover != nil else {
+                if time - under.since > 15.0 {
+                    self.comeBackOnTop()
+                }
+                return
             }
+            if under.backAt == nil {
+                self.under?.backAt = time
+            }
+            // Not over the browser's own closing animation: once its view is gone (at most 2 s).
+            if let cover = under.coverController, cover.isViewLoaded, cover.view.window != nil, time - (under.backAt ?? time) < 2.0 {
+                return
+            }
+            self.comeBackOnTop()
             return
         }
+        self.under?.backAt = nil
         let count = under.base.stack.count
         guard now.tab == under.base.tab, now.stack.count > count, Array(now.stack.prefix(count)) == under.base.stack else {
             drawer.removeNow()
@@ -260,6 +283,7 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
         let cover = now.stack[count]
         if under.cover == nil {
             self.under?.cover = cover
+            self.under?.coverController = self.rootController.flatMap { $0.viewControllers.count > count ? $0.viewControllers[count] : nil }
         } else if under.cover != cover {
             // Someone else's screen took the link's place.
             drawer.removeNow()
