@@ -6,10 +6,10 @@ import XCTest
 final class LinkTapTests: XCTestCase {
     func testATapOpensOneLink() {
         var rule = RelayLinkTapRule()
-        rule.tapped(now: 100.0)
+        rule.lifted(now: 100.0, downAt: 99.9)
         XCTAssertEqual(rule.take(now: 100.1, onScreen: true), .open)
         XCTAssertEqual(rule.take(now: 100.2, onScreen: true), .noTap)
-        rule.tapped(now: 101.0)
+        rule.lifted(now: 101.0, downAt: 100.9)
         XCTAssertEqual(rule.take(now: 101.0, onScreen: true), .open)
     }
 
@@ -20,17 +20,25 @@ final class LinkTapTests: XCTestCase {
 
     func testAShortFetchBetweenTheTapAndTheLink() {
         var rule = RelayLinkTapRule()
-        rule.tapped(now: 10.0)
+        rule.lifted(now: 10.0, downAt: 9.9)
         XCTAssertEqual(rule.take(now: 10.0 + RelayLinkTapRule.window, onScreen: true), .open)
-        rule.tapped(now: 20.0)
+        rule.lifted(now: 20.0, downAt: 19.9)
         XCTAssertEqual(rule.take(now: 20.1 + RelayLinkTapRule.window, onScreen: true), .lateTap)
         XCTAssertEqual(rule.take(now: 20.2, onScreen: true), .noTap)
         XCTAssertEqual(RelayLinkTapRule.window, 2.0)
     }
 
+    func testAHoldIsNoTap() {
+        var rule = RelayLinkTapRule()
+        rule.lifted(now: 10.0, downAt: 9.6)
+        XCTAssertEqual(rule.take(now: 10.1, onScreen: true), .noTap, "the tile's menu came up")
+        rule.lifted(now: 11.0, downAt: 10.7)
+        XCTAssertEqual(rule.take(now: 11.1, onScreen: true), .open)
+    }
+
     func testAWidgetOffScreenOpensNothingAndLosesItsTap() {
         var rule = RelayLinkTapRule()
-        rule.tapped(now: 1.0)
+        rule.lifted(now: 1.0, downAt: 0.9)
         XCTAssertEqual(rule.take(now: 1.1, onScreen: false), .offScreen)
         XCTAssertEqual(rule.take(now: 1.2, onScreen: true), .noTap)
     }

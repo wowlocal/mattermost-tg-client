@@ -1,7 +1,6 @@
 """iOS: Vladimir's new chat cards (rc-4) as the real model posted them — a live calculator, photo cards, a carousel —
 on a QA lane whose person is signed in already (widgets/rc4-new-templates does the same on rc-fresh, logging its person
-in and out). The steps are _rc4_templates.run_cards: the slider dragged (or its track tapped), the carousel swiped (or
-its › tapped)."""
+in and out). The steps are _rc4_templates.run_cards: the slider dragged, the carousel swiped."""
 import os
 import sys
 

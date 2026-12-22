@@ -427,11 +427,21 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
 /// The «Модель агента» row's label on the Агент page: the agent's default model, read once.
 @MainActor
 func relayAgentModelLabel(context: AccountContext, bot: RelayAgentBotChat) async -> String? {
-    guard case let .success(answer) = await RelayAgentSettingsClient.call(context: context, bot: bot, op: "get", args: [:]),
-          let setting = RelayAgentModelSetting(answer: answer) else {
-        return nil
+    return try? await relayAgentModelLabelResult(context: context, bot: bot).get()
+}
+
+/// The same, with why there is none: refused for good (`forbidden`, `oldServer`) or not answered this time.
+@MainActor
+func relayAgentModelLabelResult(context: AccountContext, bot: RelayAgentBotChat) async -> Result<String, RelayAgentSettingsClient.Failure> {
+    switch await RelayAgentSettingsClient.call(context: context, bot: bot, op: "get", args: [:]) {
+    case let .success(answer):
+        guard let setting = RelayAgentModelSetting(answer: answer) else {
+            return .failure(.failed("no setting"))
+        }
+        return .success(setting.label(setting.defaultRoute))
+    case let .failure(failure):
+        return .failure(failure)
     }
-    return setting.label(setting.defaultRoute)
 }
 
 /// The agent sheet's ⋯ «Модель агента»: the page for the sheet's bot, scoped to the topic it shows (nil when the peer is

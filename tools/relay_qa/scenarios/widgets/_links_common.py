@@ -31,14 +31,10 @@ def post_details(q, label, open_mode=None, url=URL):
 
 
 def tap_link(q, label):
-    """The person taps the card's link button and confirms Relay's «Open this link?» (sdk-v1 §5.2)."""
+    """The person taps the card's link button: it opens at once, with no «Open link?» (rc-4.1)."""
     q.step("Tap the card's «%s» button" % label)
     q.tap(label, ocr="only", index=-1, timeout=20)
-    q.see(CONFIRM, ocr="only", timeout=8)
-    q.shot("confirm")
-    q.check(not q.find("relay-open", ocr="only"), "the confirmation shows the address without the open marker")
-    q.step("Tap Open")
-    q.tap_text(OPEN, exact=True, timeout=6)  # Telegram's alert: not in the accessibility tree, by its text
+    q.check(not q.find(CONFIRM + ("Open link?", "Открыть ссылку?"), ocr="only"), "no question before the link")
 
 
 def last_link(q):

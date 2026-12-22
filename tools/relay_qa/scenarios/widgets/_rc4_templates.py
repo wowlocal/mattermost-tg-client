@@ -41,49 +41,8 @@ def money(q):
 
 def left_dm(q):
     """The chat took a horizontal drag: Telegram's swipe to reply opened the thread, or the swipe back left the chat."""
-    return bool(q.find(("Replies", "No replies yet", "Ответы", "Чаты"), exact=True, ocr="only")) or \
-        bool(q.find(("Chats",), exact=True, ocr="only"))
-
-
-# WIDG-001 (open major, accepted by the release lead for rc-4 only): the chat may take a sideways drag that starts on the
-# calculator's slider or the carousel, and swipe to reply opens an empty «Ответы» thread. Until this date, and only while
-# the bug is open in the registry, that exact outcome is recorded as the known defect; after it the scenario fails on it.
-WIDG001_UNTIL = "2026-12-29"
-BUGS = os.path.join(os.path.expanduser(os.environ.get("RELAY_QA_HOME", "~/relay-builds/qa")), "bugs.json")
-
-
-def widg001_accepted(today=None):
-    """WIDG-001 is still open in the registry and its acceptance has not run out (no registry, no entry: not accepted)."""
-    if (today or time.strftime("%Y-%m-%d")) > WIDG001_UNTIL:
-        return False
-    try:
-        with open(BUGS, encoding="utf-8") as f:
-            return any(b.get("id") == "WIDG-001" and b.get("status") == "open" for b in json.load(f)["bugs"])
-    except (OSError, ValueError, KeyError):
-        return False
-
-
-def empty_replies_thread(q):
-    """Exactly WIDG-001's screen: the thread's title and its «no replies yet», both."""
-    texts = [t.label.strip() for t in q.d.texts()]
-    return any(t in ("Ответы", "Replies") for t in texts) and \
-        any("Ответов пока нет" in t or "No replies yet" in t for t in texts)
-
-
-def lost_drag(q, what, state):
-    """iOS: the drag did not move `what`. WIDG-001's exact screen is evidence of the known defect, not a state to approve
-    (while accepted; a failure afterwards). Anything else fails: with the chat still open the tree looks the same whether
-    the value moved or not (UX review, 2026-12-22), so nobody would see it."""
-    if not empty_replies_thread(q):
-        q.shot(state)
-        q.fail("the %s did nothing, and the screen is not WIDG-001's empty «Ответы» thread" % what)
-    if not widg001_accepted():
-        q.shot(state)
-        q.fail("WIDG-001: the chat took the %s and opened an empty «Ответы» thread (accepted until %s, while the bug is "
-               "open)" % (what, WIDG001_UNTIL))
-    path = q._save("known-WIDG-001-" + state)
-    q.log("KNOWN DEFECT WIDG-001: the chat took the %s and opened an empty «Ответы» thread (accepted for rc-4 until %s; "
-          "evidence %s)" % (what, WIDG001_UNTIL, os.path.basename(str(path))))
+    chats = () if q.screen_w > 700 else ("Чаты", "Chats")   # the iPad's chat list is always beside the chat
+    return bool(q.find(("Replies", "No replies yet", "Ответы", "Ответов пока нет") + chats, exact=True, ocr="only"))
 
 
 def back_to_dm(q, anchor):
@@ -101,10 +60,8 @@ def back_to_dm(q, anchor):
 
 
 def run_cards(q):
-    """The three cards, each checked on screen; the slider and the carousel used by touch: a drag first (Android's
-    widget host claims a horizontal drag on touch-action: pan-y; the iOS host does not have that hook yet, so there the
-    chat takes the drag), then a tap (the slider's track and the carousel's › button work on both)."""
-    ios = getattr(q.d, "platform", "ios") == "ios"
+    """The three cards, each checked on screen; the slider and the carousel used by a drag, which is the card's on both
+    platforms: a lost one fails (WIDG-001, fixed in rc-4.1)."""
     q.flow_begin("VLAD-W1", "a live calculator: the rate slider moves the totals (drag, then a tap on its track)")
     calc = post(q, "calculator")
     title = calc["data"]["title"]
@@ -118,22 +75,8 @@ def run_cards(q):
     q.drag(q.screen_w * 0.53, y, q.screen_w * 0.2, y, "the rate slider's thumb, to the left", duration=1.0, settle=1.5)
     after = money(q)
     dragged = before != after and bool(after) and not left_dm(q)
-    if dragged or not ios:
-        q.shot("calculator-dragged")
-    else:
-        lost_drag(q, "slider drag", "calculator-dragged")
-    q.log("NOTE the slider drag %s" % ("moved the totals" if dragged else "was taken by the chat (no widget drag claim)"))
-    if not ios:
-        q.check(dragged, "Android: the drag moved the totals: %s → %s" % (before[:3], after[:3]))
-    if not dragged:
-        back_to_dm(q, title)
-        label = middle(q, calc["data"]["inputs"][1]["label"])
-        before = money(q)
-        q.tap_xy(q.screen_w * 0.25, label.cy + 22, "the rate slider's track at a quarter")
-        time.sleep(1.5)
-        after = money(q)
-        q.shot("calculator-tapped")
-        q.check(before != after, "a tap on the track moved the totals: %s → %s" % (before[:3], after[:3]))
+    q.shot("calculator-dragged")
+    q.check(dragged, "the drag moved the totals, the chat did not take it (WIDG-001): %s → %s" % (before[:3], after[:3]))
 
     q.flow_begin("VLAD-W2", "photo cards: the item with its photo, title and price")
     cards = post(q, "photo_cards")
@@ -157,36 +100,11 @@ def run_cards(q):
     e = middle(q, c1[:14])
     q.shot("carousel")
     q.drag(q.screen_w * 0.8, e.cy, q.screen_w * 0.2, e.cy, "the carousel, sideways", duration=0.6, settle=1.5)
-    swiped = second_in_front() and not left_dm(q)
-    if swiped or not ios:
-        q.shot("carousel-swiped")
-    else:
-        lost_drag(q, "carousel swipe", "carousel-swiped")
-    q.log("NOTE the carousel swipe %s" % ("showed the next card" if swiped else "was taken by the chat"))
-    if not ios:
-        q.check(swiped, "Android: the swipe shows «%s»" % c2)
-    if not swiped:
-        back_to_dm(q, c1[:14])
-        e = middle(q, c1[:14])
-        # the › under this carousel (the photo cards above have their own): the nearest one below its first title
-        nxt = sorted([x for x in q.find(("›", "»", ">"), exact=True, ocr="only") if x.cy > e.cy], key=lambda x: x.cy)
-        if not nxt and ios:
-            # OCR of the whole screen drops the small ›: the pager row alone, cropped (points; ~100 under the card's title).
-            nxt = [x for x in q.d.texts_in(q.screen_w * 0.5, e.cy + 78, q.screen_w * 0.2, 50)
-                   if x.label.strip() in ("›", "»", ">")]
-        if nxt:
-            q.tap_xy(nxt[0].cx, nxt[0].cy, "the carousel's › button")
-        elif ios:
-            q.tap_xy(q.screen_w * 0.57, e.cy + 102, "the carousel's › button (its place in the pager; not read on screen)")
-        else:
-            q.fail("no › button under the carousel")
-        time.sleep(1.5)
-        q.shot("carousel-next")
-        q.check(second_in_front(), "the › button shows «%s»" % c2)
+    q.shot("carousel-swiped")
+    q.check(second_in_front() and not left_dm(q), "the swipe shows «%s», the chat did not take it (WIDG-001)" % c2)
 
 
 OPEN_PROMPT = ("Open this link?", "Открыть эту ссылку?", "Open link", "Открыть ссылку", "Виджет хочет открыть")
-CANCEL = ("Cancel", "Отмена", "ОТМЕНА")
 
 
 def run_row_links(q):
@@ -209,9 +127,7 @@ def run_row_links(q):
         time.sleep(1.5)
         q.shot("stamps-page-2")
         q.check(not q.find(first, ocr="only"), "the next page replaced the first one inside the card")
-    q.flow_begin("ROWS-2", "a row opens its route: Relay asks «Open this link?» first")
-    rows = [e for e in q.find("›", exact=True, ocr="only") if 120 < e.cy < q.screen_h - 200] or \
-        [e for e in q.find("↗", exact=True, ocr="only") if 120 < e.cy < q.screen_h - 200]
+    q.flow_begin("ROWS-2", "a row opens its route at once, with no question")
     title = None
     for it in items:
         hit = [e for e in q.find(it["title"][:14], ocr="only") if 120 < e.cy < q.screen_h - 200]
@@ -219,12 +135,8 @@ def run_row_links(q):
             title = hit[0]
             break
     q.check(title is not None, "a row of the page is on screen")
-    if title is not None:
-        q.tap_xy(title.cx, title.cy, "a place's row")
-        time.sleep(2.0)
-        asked = bool(q.find(OPEN_PROMPT, ocr="only"))
-        q.shot("stamps-row-tapped")
-        q.check(asked, "the row's tap asks «Open this link?» (the route)")
-        if asked:
-            q.tap_text(CANCEL, timeout=6)
-            time.sleep(1.0)
+    q.tap_xy(title.cx, title.cy, "a place's row")
+    time.sleep(3.0)
+    q.check(not q.find(OPEN_PROMPT, ocr="only"), "the row's tap asks nothing")
+    q.check(not q.find(it["title"][:14], ocr="only"), "the route's page covers the chat")
+    q.shot("stamps-row-opened")

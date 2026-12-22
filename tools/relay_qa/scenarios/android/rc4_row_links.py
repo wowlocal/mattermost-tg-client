@@ -17,7 +17,7 @@ META = {
     "flows": ["ROWS-1", "ROWS-2"],
     "tags": ["android", "widgets", "rc4"],
     "platforms": ["android"],
-    "run_on": {"device": ["hw-android"]},
+    "run_on": {"device": ["hw-android", "rc2-android"]},
 }
 
 

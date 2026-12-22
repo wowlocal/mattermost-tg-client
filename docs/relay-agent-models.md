@@ -84,6 +84,9 @@ it; another topic still on the default; «Как по умолчанию» clear
 **AM-F4.** «какая у тебя модель?» → the agent answers its real provider and model (`relay_agent_model status`);
 «переключись на <model>» → it switches this chat (tool `set`), says so, and the next reply runs on it.
 **AM-F5.** The agent's Hermes off → the page says the agent is unreachable; nothing changes.
+**AM-F6.** Tap the bot's chat title → its profile has «Модель агента» with the current model → the same page; Settings
+search «провайдер» or «GigaChat» → the same page; the agent's `relay_navigate` to `relay.agent.model` → the same page.
+Scenario `agent-models/shortcuts`.
 
 ## Cloud.ru Foundation Models
 

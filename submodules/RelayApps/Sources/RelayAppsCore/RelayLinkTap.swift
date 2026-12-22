@@ -12,6 +12,9 @@ public struct RelayLinkTapRule: Equatable {
     public static let window: TimeInterval = 2.0
     /// A finger that moved further than this scrolled or dragged: no tap.
     public static let slop: CGFloat = 10.0
+    /// A finger held this long is a hold, not a tap: the tile's menu comes up then (`RelayMenuTrigger`), and lifting the
+    /// finger over it must not open a link. Android's `LinkTapRule.HOLD_MS` is the same.
+    public static let hold: TimeInterval = 0.4
 
     public enum Verdict: String, Equatable {
         case open
@@ -41,9 +44,11 @@ public struct RelayLinkTapRule: Equatable {
     public init() {
     }
 
-    /// The person tapped the widget (`now`: any monotonic clock, the same for `take`).
-    public mutating func tapped(now: TimeInterval) {
-        self.tapAt = now
+    /// A finger that stayed in place lifted (any monotonic clock, the same for `take`): a tap unless it was held.
+    public mutating func lifted(now: TimeInterval, downAt: TimeInterval) {
+        if now - downAt < RelayLinkTapRule.hold {
+            self.tapAt = now
+        }
     }
 
     /// The widget asks to open a link: the answer uses the tap up, whatever it is.
@@ -64,7 +69,7 @@ public struct RelayLinkTapRule: Equatable {
 /// prevented (the widget's own recognizer and the bubble's end on the same touch).
 public final class RelayLinkTapWitness: UIGestureRecognizer {
     private var rule = RelayLinkTapRule()
-    private var finger: (touch: UITouch, start: CGPoint)?
+    private var finger: (touch: UITouch, start: CGPoint, at: TimeInterval)?
     private var notATap = false
 
     public init() {
@@ -107,7 +112,7 @@ public final class RelayLinkTapWitness: UIGestureRecognizer {
     override public func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         super.touchesBegan(touches, with: event)
         if self.finger == nil && !self.notATap && touches.count == 1, let touch = touches.first {
-            self.finger = (touch, touch.location(in: nil))
+            self.finger = (touch, touch.location(in: nil), touch.timestamp)
         } else {
             self.finger = nil
             self.notATap = true
@@ -123,7 +128,7 @@ public final class RelayLinkTapWitness: UIGestureRecognizer {
         super.touchesEnded(touches, with: event)
         self.dropIfMoved(touches)
         if let finger = self.finger, touches.contains(finger.touch) {
-            self.rule.tapped(now: CACurrentMediaTime())
+            self.rule.lifted(now: finger.touch.timestamp, downAt: finger.at)
         }
         if self.numberOfTouches <= touches.count {
             self.state = .failed

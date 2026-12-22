@@ -17,7 +17,7 @@ META = {
     "flows": ["VLAD-W1", "VLAD-W2", "VLAD-W3"],
     "tags": ["android", "widgets", "rc4"],
     "platforms": ["android"],
-    "run_on": {"device": ["hw-android"]},
+    "run_on": {"device": ["hw-android", "rc2-android"]},
 }
 
 

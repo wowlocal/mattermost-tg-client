@@ -8,7 +8,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "chat"))
 from _chat_common import focus_composer  # noqa: E402
-from _links_common import dismiss_open_prompt, back_to_relay, CONFIRM, OPEN, PAGE, close_browser, frontmost_is_relay, last_link, open_bot_dm  # noqa: E402
+from _links_common import dismiss_open_prompt, back_to_relay, CONFIRM, PAGE, close_browser, frontmost_is_relay, last_link, open_bot_dm  # noqa: E402
 
 META = {
     "id": "widgets/real-bot-link",
@@ -28,7 +28,7 @@ def ask(q, text):
 
 def open_card_link(q, before=0, timeout=150):
     """The bot's newest card with a link (more «example.com» lines on screen than `before`): tap its button, the
-    lowest such line, and confirm."""
+    lowest such line."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         if len(q.find("example.com", ocr="only")) > before:
@@ -46,8 +46,7 @@ def open_card_link(q, before=0, timeout=150):
     q.check(bool(hits), "the bot's card has a link button")
     hit = max(hits, key=lambda e: e.cy)
     q.tap_xy(hit.cx, hit.cy, "the card's link button «%s»" % hit.label)
-    q.see(CONFIRM, ocr="only", timeout=10)
-    q.tap_text(OPEN, exact=True, timeout=6)  # Telegram's alert: not in the accessibility tree, by its text
+    q.check(not q.find(CONFIRM, ocr="only"), "no question before the link")
 
 
 def run(q):

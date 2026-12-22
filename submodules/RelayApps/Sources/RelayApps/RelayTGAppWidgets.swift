@@ -65,6 +65,7 @@ final class RelayTGAppWidgetView: UIView, RelayNativeWidgetView, RelayTGWidgetHo
     private let request: RelayNativeWidgetRequest
     private var toast: UILabel?
     private let linkTaps = RelayLinkTapWitness()
+    private var diagnosticsRead = 0
     private let created: CFTimeInterval
     /// When the runtime first answered a size. `RelayTGWidgetTile.firstReportMs` misses a boot that finishes within
     /// `layout(width:)`'s wait (the runtime answers it there and calls `onLayoutChange` only for later changes), which
@@ -127,6 +128,15 @@ final class RelayTGAppWidgetView: UIView, RelayNativeWidgetView, RelayTGWidgetHo
 
     var problem: String? {
         return self.tile.problem
+    }
+
+    func takeRefusedLinks() -> [String] {
+        guard let diagnostics = self.tile.instance?.diagnostics, diagnostics.count > self.diagnosticsRead else {
+            return []
+        }
+        let new = diagnostics[self.diagnosticsRead...]
+        self.diagnosticsRead = diagnostics.count
+        return new.filter { $0.kind == "activation-blocked" && $0.detail.hasPrefix("open") }.map { $0.detail }
     }
 
     var firstFrameMs: Double? {

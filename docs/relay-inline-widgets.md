@@ -608,13 +608,15 @@ chat cards), on both platforms:
   `no_tap`, `late_tap` or `off_screen`). A chat card has no app log; Relay's own log has the line.
 - **Decided natively** from the touches the system delivered to that widget's view, never from what the page says: iOS
   `RelayLinkTapWitness` / `RelayLinkTapRule`, Android `LinkTapRule`. A finger that moved over 10 pt (dp), a second
-  finger and a touch the scroll took are not taps.
+  finger, a touch the scroll took and a hold of 0.4 s or more (the tile's menu) are not taps.
 - **2 seconds** (`RelayLinkTapRule.window`, `LinkTapRule.WINDOW_MS`) from the finger's lift to the call: room for a
   short fetch before `relay.openLink`, short enough that the page cannot save a tap for later. **One tap opens one
   link**: asking uses the tap up, whatever the answer.
 - **Off screen, nothing opens**, tap or not. A Hub card is a native tile: its tap is the open.
 - A chat card or a Telegram-renderer tile also has Telegram's own rule before this one: the runtime lets `openLink` out
-  only while it handles a press.
+  only in the tap's own handler, so there is no async step there (no `await`, `TW.request` or timer before it). On iOS
+  a tile's refusals reach `app_log` too, with the runtime's reason; a chat card's stay in Relay's own log or, when the
+  runtime refused them, its diagnostics.
 
 An app's own full page is not a widget: its links open as before. Telegram's dialogs outside bot widgets (a message
 link whose label hides the address) stay.
@@ -849,12 +851,22 @@ the card claims it). Same scenarios.
 «Ещё N»; tapping «Ещё N» shows the next page inside the card → still true: no rows hidden, the card stays one message.
 Scenarios `widgets/rc4-row-links` (lane rc-fresh), `widgets/rc4-rows-lane`.
 
-**IW-F5.** the person taps a row of that list → Relay asks «Открыть эту ссылку?» with the route; Cancel → nothing
-opens and the chat is as it was. Same scenarios.
+**IW-F5.** the person taps a row of that list → its route opens at once, with no question (§9). Same scenarios.
 
-**LINK-F1.** a widget's link with no `open` (§9) → the person taps it and confirms → the page opens in Relay's in-app
+**IW-F6.** the person drags the calculator's slider and the carousel sideways, ten times each → every drag is the card's →
+still true: swipe to reply works from the card's title, a vertical drag from the slider scrolls the chat. Scenario
+`widgets/card-drags`.
+
+**LINK-F1.** a widget's link with no `open` (§9) → the person taps it → the page opens at once in Relay's in-app
 browser, Relay stays in front → still true: closing the browser returns to the same chat. Scenario
 `widgets/link-opens-in-app`.
 
-**LINK-F2.** a widget's link with `open: external` → the person taps it and confirms → the system browser opens →
+**LINK-F2.** a widget's link with `open: external` → the person taps it → the system browser opens at once →
 still true: back in Relay the chat is as it was. Scenario `widgets/link-open-external`.
+
+**LINK-F4.** the person taps a link in a bot's web tile (Apps drawer, Apps tab), also one the page opens after a short
+fetch → Relay's in-app browser at once, no question. Scenario `widgets/tile-link-tap`.
+
+**LINK-F5.** a tile's code opens links on load, or 3 s after a tap → nothing opens, nothing is asked → still true: the
+app's log says why (`no_tap`, `late_tap`). Same scenario.
+

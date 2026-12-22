@@ -65,6 +65,9 @@ public final class RelayAppActivityLog {
 
     public nonisolated static let limit = 50
 
+    /// Before an app's log is read: whoever keeps lines elsewhere adds them (the Telegram runtime's refused links).
+    var willRead: ((_ app: String) -> Void)?
+
     /// Where the files go (`<directory>/<app>/native-log.json`); nil keeps the log in memory only.
     public var directory: URL?
     private var entries: [String: [Entry]] = [:]
@@ -115,11 +118,13 @@ public final class RelayAppActivityLog {
 
     /// The last `last` entries, oldest first.
     public func entries(app: String, last: Int = RelayAppActivityLog.limit) -> [Entry] {
+        self.willRead?(app)
         return Array(self.load(app).suffix(max(0, last)))
     }
 
     /// The entries made at or after `since` (ms since 1970), oldest first.
     public func entries(app: String, since: Int64) -> [Entry] {
+        self.willRead?(app)
         return self.load(app).filter { $0.at >= since }
     }
 

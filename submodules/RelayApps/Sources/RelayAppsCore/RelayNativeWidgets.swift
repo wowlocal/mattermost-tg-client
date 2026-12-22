@@ -18,6 +18,14 @@ public protocol RelayNativeWidgetView: UIView {
     var problem: String? { get }
     /// Milliseconds from creation to its first laid-out frame (the runtime's first height report).
     var firstFrameMs: Double? { get }
+    /// The links the runtime refused since the last call (no tap behind them), as it says why, for the app's log.
+    func takeRefusedLinks() -> [String]
+}
+
+public extension RelayNativeWidgetView {
+    func takeRefusedLinks() -> [String] {
+        return []
+    }
 }
 
 public enum RelayNativeWidgetError: Error, Equatable {
@@ -337,7 +345,22 @@ public final class RelayNativeWidgetHost {
         entry.lastUsed = Date()
     }
 
+    /// The runtime lets a link out only in a tap's handler and keeps its refusals to itself: they go to the app's log when
+    /// it is read, one line per reason.
+    func logRefusedLinks(app: String) {
+        for entry in self.entries.values where entry.key.app == app {
+            self.logRefusedLinks(entry)
+        }
+    }
+
+    private func logRefusedLinks(_ entry: Entry) {
+        for reason in Set(entry.view.takeRefusedLinks()).sorted() {
+            self.manager?.native.activity.append(RelayAppActivityLog.Entry(kind: "link", origin: "widget", code: RelayLinkTapRule.Verdict.noTap.rawValue, message: reason), app: entry.key.app)
+        }
+    }
+
     private func drop(_ entry: Entry) {
+        self.logRefusedLinks(entry)
         self.release(entry)
         self.entries[entry.key] = nil
     }

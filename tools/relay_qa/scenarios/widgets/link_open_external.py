@@ -23,7 +23,7 @@ def run(q):
     q.step("The bot posts a details card with an external link (SEED, open: external)")
     title = post_details(q, "In Safari", open_mode="external")
     q.see(title, ocr="only", timeout=25)
-    q.flow_begin("LINK-F2", "tap the link, confirm: the system browser")
+    q.flow_begin("LINK-F2", "tap the link: the system browser")
     tap_link(q, "In Safari")
     time.sleep(4.0)
     q.check(not frontmost_is_relay(q), "Relay is no longer in front (the system browser took the link)")

@@ -105,6 +105,9 @@ public final class RelayAppsManager {
         self.loadCache()
         self.loadLayout()
         self.native.activity.directory = self.directory
+        self.native.activity.willRead = { [weak self] app in
+            self?.nativeWidgets.logRefusedLinks(app: app)
+        }
         self.native.appName = { [weak self] id in
             return self?.app(id)?.name ?? id
         }

@@ -20,7 +20,9 @@ private final class RelayAgentModelProfileRows {
 
     private struct Row {
         var label: String?
-        var asking = false
+        /// Reads under way, and the latest one's number: an earlier answer that comes later is dropped.
+        var asking = 0
+        var readId = 0
         var askedAt = Date.distantPast
         var changed: (() -> Void)?
     }
@@ -37,7 +39,7 @@ private final class RelayAgentModelProfileRows {
         var row = self.rows[key] ?? Row()
         row.changed = changed
         self.rows[key] = row
-        if !row.asking && Date().timeIntervalSince(row.askedAt) > RelayAgentModelProfileRows.freshSeconds {
+        if row.asking == 0 && Date().timeIntervalSince(row.askedAt) > RelayAgentModelProfileRows.freshSeconds {
             self.read(context: context, bot: bot, key: key)
         }
         guard let label = row.label else {
@@ -57,18 +59,34 @@ private final class RelayAgentModelProfileRows {
     }
 
     private func read(context: AccountContext, bot: RelayAgentBotChat, key: String) {
-        self.rows[key]?.asking = true
+        guard var asked = self.rows[key] else {
+            return
+        }
+        asked.asking += 1
+        asked.readId += 1
+        self.rows[key] = asked
+        let id = asked.readId
         Task { @MainActor in
-            let label = await relayAgentModelLabel(context: context, bot: bot)
+            let result = await relayAgentModelLabelResult(context: context, bot: bot)
             guard var row = self.rows[key] else {
                 return
             }
-            let isNew = row.label != label
-            row.label = label
-            row.asking = false
-            row.askedAt = Date()
+            row.asking -= 1
+            let before = row.label
+            if id == row.readId {
+                row.askedAt = Date()
+                switch result {
+                case let .success(label):
+                    row.label = label
+                case .failure(.forbidden), .failure(.oldServer):
+                    row.label = nil
+                case .failure:
+                    // The agent is away for now: a row the person already sees stays as it was.
+                    break
+                }
+            }
             self.rows[key] = row
-            if isNew {
+            if row.label != before {
                 row.changed?()
             }
         }

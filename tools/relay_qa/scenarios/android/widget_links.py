@@ -1,11 +1,11 @@
 """Android: a bot's widget links open by their open mode (docs/relay-inline-widgets.md "Links"; LINK-A1…A4).
 
-LINK-A1: a template card's link with no open mode → «Open link?» shows the URL without any marker → Relay's in-app
+LINK-A1: a template card's link with no open mode → Relay's in-app
 browser (Telegram's web sheet) shows the page, even for www.youtube.com, which the installed YouTube app claims.
 LINK-A2: the same link with open: external → the system browser (Chrome) takes it, Relay leaves the screen.
 LINK-A3: a Hub card whose link is {url} → the inline Hub's tile opens the page in-app.
 LINK-A4: an Apps-tab web widget whose code navigates out of the app on load → nothing opens, no dialog; a tapped link
-in it → «Open link?» with the whole address → Open → Relay's in-app browser.
+in it → Relay's in-app browser.
 
 The person's side is real taps; the bot's side is SEED (widget_template, hub_post). The lane: links-android (dave on
 mmdev, an emulator with YouTube and Chrome). Whether Relay is still on screen comes from `dumpsys`-free evidence: the
@@ -19,7 +19,7 @@ META = {
     "flows": ["LINK-A1", "LINK-A2", "LINK-A3", "LINK-A4"],
     "tags": ["android", "widgets", "links"],
     "platforms": ["android"],
-    "run_on": {"device": ["links-android"]},
+    "run_on": {"device": ["links-android", "rc2-android"]},
 }
 
 URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
@@ -76,12 +76,10 @@ def tap_card_link(q, label):
     q.fail("no «%s» button on screen" % label)
 
 
-def confirm(q):
-    # The widget engine answers the tap in 1-3 s.
-    q.see(("Open link", "Открыть ссылку"), timeout=12)
-    q.check(not q.find("relay-open", ocr="only"), "the confirmation shows the URL without the relay-open marker")
-    q.shot("confirm")
-    q.tap(("Open", "Открыть"), exact=True, type="Button")
+def opened(q):
+    """The tap opens the link at once: no «Open link?» (rc-4.1). The widget engine answers a card's tap in 1-3 s."""
+    time.sleep(2)
+    q.check(not q.find(("Open link", "Открыть ссылку")), "no question before the link")
     time.sleep(6)
 
 
@@ -100,14 +98,7 @@ def run(q):
     card(q, "Open YouTube")
     open_bot_chat(q)
     tap_card_link(q, "Open YouTube")
-    # Two in a row: a cancelled confirmation does not stop the next link from asking (the dialog's dismiss resets it).
-    q.see(("Open link", "Открыть ссылку"), timeout=12)
-    q.shot("confirm-first")
-    q.tap(("Cancel", "Отмена"), exact=True, type="Button")
-    time.sleep(2)
-    q.check(not q.find(("Open link", "Открыть ссылку")), "the first confirmation is gone after Cancel")
-    tap_card_link(q, "Open YouTube")
-    confirm(q)
+    opened(q)
     q.check(in_app_browser(q), "Relay's in-app browser shows the page (not the YouTube app)")
     q.check(not q.find(id="url_bar"), "not Chrome")
     q.shot("in-app")
@@ -116,7 +107,7 @@ def run(q):
     card(q, "Open in browser", "external")
     open_bot_chat(q)
     tap_card_link(q, "Open in browser")
-    confirm(q)
+    opened(q)
     for skip in ("Use without an account", "No thanks"):
         if q.find(skip):
             q.tap(skip)
@@ -140,7 +131,7 @@ def run(q):
     q.shot("hub-in-app")
     q.seed("hub_remove", slug="wl-hub-default")
 
-    q.flow_begin("LINK-A4", "an Apps-tab web widget: code on load opens nothing; a tapped link asks, then opens in-app")
+    q.flow_begin("LINK-A4", "an Apps-tab web widget: code on load opens nothing; a tapped link opens in-app at once")
     q.seed("app_push", slug=APP_SLUG, name=APP_NAME, files=APP_FILES)
     q.seed("wait", seconds=3.0)
     q.launch()
@@ -155,7 +146,7 @@ def run(q):
     q.check(in_relay(q) and not q.find("youtube.com", ocr="only"), "the widget's code on load opened nothing")
     q.shot("apps-widget-on-load")
     q.tap_text("Open WL site", timeout=10)
-    confirm(q)
+    opened(q)
     q.check(in_app_browser(q), "the widget's tapped link opened in Relay's in-app browser")
     q.shot("apps-widget-in-app")
 

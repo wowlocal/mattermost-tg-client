@@ -1,5 +1,5 @@
 """A widget's link opens in Relay's in-app browser by default (the owner: widget links preferred the external browser).
-The bot posts a `details` card with a link and no `open`; the person taps it and confirms: the page shows in Relay's
+The bot posts a `details` card with a link and no `open`; the person taps it: the page shows in Relay's
 browser, Relay stays in front."""
 import os
 import sys
@@ -30,7 +30,7 @@ def run(q):
             break
         q.swipe("up", at=(0.5, 0.55), distance=0.5, settle=0.8)
     q.see(title, ocr="only", timeout=25)
-    q.flow_begin("LINK-F1", "tap the link, confirm: Relay's browser")
+    q.flow_begin("LINK-F1", "tap the link: Relay's browser")
     tap_link(q, "Open example")
     q.see(id="relay-browser-address", timeout=12)
     q.see(PAGE, ocr="only", timeout=20)
