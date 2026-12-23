@@ -184,33 +184,28 @@ New:
 
 ## Return to the cloud (the take-back)
 
-The phone returns a task's page — **a return commit** — on:
-- «Готово» / «Не могу» on a hand-over card (the person's part is over either way; Не могу's note still tells the
-  agent);
-- «Вернуть» / «Готово» after «Взять управление» (Give back);
-- the `done_url` match;
-- the agent's `take_back` (below);
-- the result of the first command after the person allowed a `cloud_first` bot (the consent case above).
+With browser plugin 0.27.5, «Продолжить в облаке» means the person keeps control until the worker
+verifies this task in the cloud. The same rule applies to an agent request, a voluntary Take Over and an
+agreed completion URL. Stop and a local-only site keep their usual behavior.
 
-It does not return on Stop, «Закрыть», `browser_closed`, `app_lost`, or when the site is kept on the phone or refused.
-
-**Order** (so the bot's next command can never run on the phone): (1) the card goes and the toast shows; (2) the
-page is fenced (the rule list) and its final delta (cookies and storage) is sent; (3) `POST /v2/cloud/commit` with
-`immediate: true` and, per task, the hand-over's note («The person had the page for 42s and tapped Done…»); (4) only
-then `POST /v2/handovers/{id}/end`. The bot learns of the end after the route is `committed`, so its next command is
-held and forwarded to the cloud.
-
-The plugin's commit handler with `immediate`: `hide_at = now − 10 s`, `cloud_first: true`, `reason: "return"`,
-`/v1/committed {need: true}`. The service takes over at once from the shadow (warm-synced while the page was on the
-phone; the merge base is the mirror as today). The first cloud result carries the move note, with the person's note
-before it: "The person had the page for 42s and tapped Done. The page moved to the cloud and was reopened at <url>;
-read it again before acting." Then `runs_on: "cloud"`.
-
-A return that fails (no answer, 4xx, `cloud_full`, `refused`, unreachable): the page stays on the phone, un-fenced,
-with the row note; the hand-over is ended anyway (after the failure is known) and the agent's next command runs on
-the phone. A failed **takeover** of a cloud-first route publishes its held commands to the phone (`cloud_fallback`
-in the event) instead of answering them `cloud_full`/`refused`/`unavailable` (the person is there; their phone runs
-it). `refused` sets `route.refused_at` (24 h).
+1. The phone retains its original WebView and the person wait while it blocks new requests and sends the
+   final changes. A successful previous sync alone cannot confirm the last edit.
+2. The device sends POST /v2/cloud/commit with immediate, require_cloud and return_wait. The server
+   protects that wait before checking worker health or removing the moving pages from the phone report.
+   All of the site's offered tasks must have consent. A different device cannot settle this wait.
+3. The worker reopens the page in Linux WebKit. It checks the device snapshot and sign-in signals.
+   When a late account menu is the only missing sign, it checks the same document again. It never submits
+   the login form a second time. A new WebView creates a new document and observable engine differences.
+4. Only a cloud route with the matching wait and task confirms the return. The client closes its local
+   copy after verification. A successful return clears the site's recent refusal. When an answer is
+   missing, the device waits for a valid routes response before releasing its local fence.
+5. On rejection the person keeps the page. Retry sends the current state again. «Разрешить здесь»
+   permits the agent to resume on this device for that task. Leaving the question open keeps the agent
+   paused, including when a device stops reporting its pages. A declined action stays declined.
+6. Initial opens, permission setup, ordinary background moves and older clients retain their original
+   routing behavior. A cloud-first start that never reaches a worker releases its reservation.
+   The plugin can repeat a missed delivery of an unclaimed website command at 2 and 5 seconds with
+   the same ID and unchanged expiry. A device must still win the original claim before acting.
 
 **`take_back` (the agent):** `POST /v2/cloud/takeback {user_id, channel_id, task}` (the bot). The plugin publishes
 `cloud_take_back {bot, task}` to the person's devices and waits up to 20 s for the task's route to leave `phone`. The

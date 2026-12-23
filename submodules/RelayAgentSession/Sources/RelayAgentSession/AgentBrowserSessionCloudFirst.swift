@@ -329,6 +329,7 @@ extension AgentSessionCloud {
                     defer { background.end() }
                     for item in tasks { item.task.returningToCloud = false }
                     if verified {
+                        self.refusedAt[site] = nil
                         for item in tasks { item.task.cloudFallback = nil }
                     } else {
                         task.cloudFallback = self.lastCommitRefused[site] ?? "cloud_unavailable"

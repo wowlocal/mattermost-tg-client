@@ -68,7 +68,9 @@ final class CloudWireTests: XCTestCase {
     }
 
     func testReturnOwnerRequiresAnAuthoritativeResponse() throws {
-        for raw in ["{}", #"{"routes":null}"#, #"{"routes":"not a list"}"#] {
+        for raw in ["{}", #"{"routes":null}"#, #"{"routes":"not a list"}"#,
+                    #"{"routes":[{}]}"#, #"{"routes":[{"site":"a.com","state":"cloud","epoch":null}]}"#,
+                    #"{"routes":[{"site":"a.com","state":"invalid","epoch":1}]}"#] {
             XCTAssertThrowsError(try JSONDecoder().decode(CloudRoutesResponse.self, from: Data(raw.utf8)))
         }
         let raw = #"{"routes":[{"site":"example.org","state":"cloud","epoch":6,"return_wait":"pc-person-1"}]}"#

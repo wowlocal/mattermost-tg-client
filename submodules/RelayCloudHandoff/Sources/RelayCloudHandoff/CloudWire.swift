@@ -527,6 +527,15 @@ public struct CloudRoutesResponse: Codable, Equatable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // An invalid envelope is not evidence that the site returned to this device.
+        struct Identity: Decodable {
+            let site: String
+            let state: CloudRouteState
+            let epoch: Int64
+        }
+        let identities = try c.decode([Identity].self, forKey: .routes)
+        guard identities.allSatisfy({ !$0.site.isEmpty && $0.epoch >= 0 }) else {
+            throw DecodingError.dataCorruptedError(forKey: .routes, in: c, debugDescription: "Invalid cloud route")
+        }
         self.routes = try c.decode([CloudRoute].self, forKey: .routes)
     }
 }

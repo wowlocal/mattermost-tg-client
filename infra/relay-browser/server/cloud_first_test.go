@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/mattermost/mattermost/server/public/model"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -742,6 +745,9 @@ func TestProtectedCloudReturnNeverPublishesHeldActionsOnFailure(t *testing.T) {
 			}
 			p.cloud.wg.Wait()
 			r := routeOf(t, p, site)
+			if anyHandOver(r.Tasks) {
+				t.Fatal("the old request would pull the page back")
+			}
 			if !r.RequireCloud || r.State != routeCommitted {
 				t.Fatalf("missing guard %+v", r)
 			}
@@ -872,10 +878,58 @@ func TestFailedTakeOverKeepsThePersonUntilTheirOwnDecision(t *testing.T) {
 			t.Fatalf("takeover guard bypassed %s", resp.raw)
 		}
 	}
-	if v := decode(do(p, personID, "POST", "/v2/handovers/"+wait+"/end", `{"state":"done"}`)); v.code != 200 {
+	for _, device := range []string{"", "another-device"} {
+		b, _ := json.Marshal(map[string]any{"device_id": device, "state": "browser_closed"})
+		if v := decode(do(p, personID, "POST", "/v2/handovers/"+wait+"/end", string(b))); v.code != 409 {
+			t.Fatalf("another phone ended a protected return: %s", v.raw)
+		}
+	}
+	body, _ := json.Marshal(map[string]any{"device_id": deviceA, "state": "done"})
+	if v := decode(do(p, personID, "POST", "/v2/handovers/"+wait+"/end", string(body))); v.code != 200 {
 		t.Fatal(v.raw)
 	}
 	if p.activeTaskHandOver(personID, botID, "t1") != nil {
 		t.Fatal("explicit choice did not release this wait")
+	}
+}
+
+func TestProtectedCloudReturnBlocksTakeBackDuringHealthProbe(t *testing.T) {
+	api, p, _ := cloudFirstSetup(t)
+	site := "example.com"
+	epoch, ho := cloudHandOver(t, p, site)
+	svcRoute(p, site, epoch, routePhone, "", tierStandard, "")
+	p.cloud.wg.Wait()
+	pageReport(t, p, deviceA, []reportedPage{{Bot: botID, Task: "t1", Site: site}}, nil)
+	started, release := make(chan struct{}), make(chan struct{})
+	var seen, done sync.Once
+	probe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen.Do(func() { close(started) })
+		<-release
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer probe.Close()
+	defer done.Do(func() { close(release) })
+	api.config.CloudStandardURL = probe.URL
+	body, _ := json.Marshal(map[string]any{"device_id": deviceA, "immediate": true, "require_cloud": true, "return_wait": ho, "pages": []reportedPage{},
+		"sites": []map[string]any{{"site": site, "tasks": []map[string]any{{"bot": botID, "task": "t1", "url": "https://www.example.com/account", "note": "Answer"}}}}})
+	finished := make(chan struct{})
+	go func() { defer close(finished); decode(do(p, personID, "POST", "/v2/cloud/commit", string(body))) }()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("probe did not start")
+	}
+	if !p.pageOnPhone(personID, botID, "t1") {
+		t.Fatal("the page report was cleared before admission")
+	}
+	cloudCmd(p, cid(18), "take_back", "t1", nil, 5000)
+	res, _ := get(p, botID, cid(18), "0").body["result"].(map[string]any)
+	if res["error"] != "person_in_control" {
+		t.Fatalf("take_back crossed a pending probe: %v", res)
+	}
+	done.Do(func() { close(release) })
+	<-finished
+	if !p.pageOnPhone(personID, botID, "t1") || p.activeTaskHandOver(personID, botID, "t1") == nil {
+		t.Fatal("a rejected commit lost its page report or wait")
 	}
 }

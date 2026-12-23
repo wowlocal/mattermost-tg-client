@@ -2306,7 +2306,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// `POST /v2/handovers/{id}/end`, again while the network fails (for up to ten minutes).
     func endPersonWait(_ wait: RelayAgentBrowserStore.PersonWait, state: String, auto: String? = nil) {
         let plugin = self.plugin
-        var fields: [String: Any] = ["state": state, "kind": wait.kind, "bot_user_id": wait.bot, "channel_id": wait.channel]
+        var fields: [String: Any] = ["state": state, "kind": wait.kind, "bot_user_id": wait.bot, "channel_id": wait.channel, "device_id": self.store.deviceId]
         if let auto {
             // cloud-first: ended without the person's tap (done_url, the agent's take_back)
             fields["auto"] = auto

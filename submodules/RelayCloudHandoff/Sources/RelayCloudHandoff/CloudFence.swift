@@ -266,7 +266,7 @@ public enum CloudFence {
             if personAsked {
                 return .bringBack(.person)
             }
-            if route.tasks.contains(where: { $0.handover != nil }) {
+            if route.tasks.contains(where: { $0.handover != nil && $0.handover?.id != route.returnWait }) {
                 return .bringBack(.handover)
             }
             if route.tasks.isEmpty {

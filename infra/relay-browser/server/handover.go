@@ -208,6 +208,7 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 	var in struct {
 		State     string `json:"state"`
 		Kind      string `json:"kind"`
+		DeviceID  string `json:"device_id"`
 		BotUserID string `json:"bot_user_id"`
 		ChannelID string `json:"channel_id"`
 		Auto      string `json:"auto"`
@@ -248,6 +249,10 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 			writeJSON(w, http.StatusOK, h)
 			return
 		}
+		if h.ReturnDevice != "" && h.ReturnDevice != in.DeviceID {
+			fail(w, http.StatusConflict, "wrong_device", "only the device that began the return may settle this wait")
+			return
+		}
 		if h.ChoiceSite != "" && (in.Auto != "" || (in.State == "done" && !p.choiceCurrent(h))) {
 			fail(w, http.StatusConflict, "choice_expired", "the cloud page no longer holds this choice")
 			return
@@ -266,7 +271,9 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 			continue
 		}
 		if h.ReturnDevice != "" && (h.State == "stopped" || h.State == "browser_closed") {
-			p.endCloudTask(h.User, h.Bot, h.Task, "stopped")
+			if rt, _, _ := p.readRoute(h.User, h.ReturnSite); rt != nil && rt.ReturnWait == h.ID && rt.taskIndex(h.Bot, h.Task) >= 0 {
+				p.endCloudTask(h.User, h.Bot, h.Task, "stopped")
+			}
 		}
 		note := p.personName(actor)
 		if _, err := p.createNote(h.Bot, h.Channel, h.RootID, sprintf(endNotice(h), note)+taskNote(h.TaskTitle)); err != nil {

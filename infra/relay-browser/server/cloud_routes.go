@@ -659,10 +659,14 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 		// cloud) are settled and they must not trigger the consent card again until stopped anew.
 		p.clearAskNext(actor, cleanAllowedBots(*in.AllowedBots))
 	}
-	p.storePhoneReport(actor, in.DeviceID, in.Pages, in.VisibleSites, in.Features)
+	if !in.RequireCloud {
+		p.storePhoneReport(actor, in.DeviceID, in.Pages, in.VisibleSites, in.Features)
+	}
 	consent := p.consent(actor)
 	grants := map[string]routeEval{}
-	reachable := p.cloudReachable(cp.tier) // an unreachable tier takes no site: they stay on the phone
+	// A protected request's report intentionally omits its moving pages. Do
+	// not publish that omission before the wait is protected and accepted.
+	reachable := !in.RequireCloud && p.cloudReachable(cp.tier)
 	now := p.clock().UnixMilli()
 	hideAt := in.HideAt
 	if hideAt <= 0 || hideAt > now+time.Minute.Milliseconds() || hideAt < now-10*time.Minute.Milliseconds() {
@@ -741,6 +745,9 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			}
 			continue
 		}
+		if in.RequireCloud {
+			reachable = p.cloudReachable(cp.tier)
+		}
 		if !reachable {
 			if cur, _, _ := p.readRoute(actor, site); cur != nil {
 				cur.Refused = "cloud_unavailable"
@@ -795,6 +802,11 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 				if i := rt.taskIndex(t.Bot, t.Task); i >= 0 {
 					t.LastCommandAt, t.Handover = rt.Tasks[i].LastCommandAt, rt.Tasks[i].Handover
 				}
+				// This is the request being answered. Re-publishing its card on the
+				// new cloud route would immediately pull the page back to iOS.
+				if rt.RequireCloud && t.Handover != nil && t.Handover.ID == rt.ReturnWait {
+					t.Handover = nil
+				}
 				next = append(next, t)
 			}
 			rt.Tasks = next
@@ -817,6 +829,7 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			body := p.committedBody(cur, in.Immediate)
 			start := *cur
 			if cur.RequireCloud {
+				p.storePhoneReport(actor, in.DeviceID, in.Pages, in.VisibleSites, in.Features)
 				h, _, _ := p.readHandOver(cur.ReturnWait)
 				if h == nil || h.State != handOverActive || h.ReturnDevice != in.DeviceID {
 					released := p.releaseIncompleteRoute(&start, "stopped")
@@ -1227,6 +1240,9 @@ func (p *Plugin) handleSvcRoute(w http.ResponseWriter, r *http.Request) {
 			if rt.State != routeMoving && rt.State != routeCommitted {
 				conflict = "bad_transition"
 				return false
+			}
+			if rt.RequireCloud {
+				rt.RefusedAt, rt.FullAt = 0, 0
 			}
 			rt.setState(routeCloud, cloudDevicePrefix+in.Tier, now)
 			rt.Tier = in.Tier
