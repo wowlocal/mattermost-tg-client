@@ -424,6 +424,15 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(out["replaced"], "o" * 26)
         self.assertEqual(len(deleted), 1)
 
+    def test_a_rating_cannot_be_deleted_by_replace(self):
+        for state in ({"_relay_rating":1}, {"_relay_rating":1,"score":7}):
+            mine = {"id":"o"*26,"user_id":"b"*26,"channel_id":"c"*26,
+                    "props":{"relay_widget":{"v":1,"chat_data":json.dumps(state)}}}
+            out, deleted = self._post_replacing(mine)
+            self.assertTrue(out["ok"],out)
+            self.assertIsNone(out["replaced"])
+            self.assertFalse(deleted)
+
     def test_replace_leaves_other_posts_alone(self):
         for other in ({"id": "o" * 26, "user_id": "u" * 26, "channel_id": "c" * 26, "props": {"relay_widget": {}}},
                       {"id": "o" * 26, "user_id": "b" * 26, "channel_id": "x" * 26, "props": {"relay_widget": {}}},
@@ -593,7 +602,7 @@ class ToolTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(widgets.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.37.1", text)
+        self.assertIn("version: 0.37.2", text)
         self.assertIn("  - relay_widget_post\n", text)
         self.assertIn("  - relay_widget_update\n", text)
 

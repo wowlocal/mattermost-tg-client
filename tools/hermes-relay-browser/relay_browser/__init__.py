@@ -1201,6 +1201,9 @@ def register(ctx) -> None:
     # Topic sessions (topic_sessions.py): a topic's first post keys its own session, so topics don't redirect each
     # other's runs.
     from . import topic_sessions
+    from . import chat_delivery
+    if callable(getattr(ctx, "on_unload", None)):
+        chat_delivery.register(ctx)
     topic_sessions.register(ctx)
     # Agent progress (docs/relay-agent-progress.md): the progress post carries the turn's steps in plain words
     # (props.relay_progress), which Relay shows as one collapsible line.

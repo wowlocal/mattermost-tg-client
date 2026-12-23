@@ -2033,6 +2033,8 @@ def _relay_widget_template(args: dict, **kw):
         return json.dumps({"ok": False, "error": "bad_args", "detail": "data is required",
                            **(describe(tpl) if tpl else {})}, ensure_ascii=False)
     post_id = str(args.get("post_id") or "").strip()
+    if args.get("markdown") is not None and (post_id or name == "screen_offer"):
+        return json.dumps({"ok": False, "error": "bad_args", "detail": "Use markdown when creating a new chat card."})
     if post_id:
         if not re.fullmatch(r"[A-Za-z0-9]{26}", post_id):
             return json.dumps({"ok": False, "error": "bad_args", "detail": "post_id is the widget's post id"})
@@ -2057,6 +2059,10 @@ def _relay_widget_template(args: dict, **kw):
                            "note": "This exact card is already in the chat (posted a moment ago): nothing was posted "
                                    "again. Your reply is the answer in a sentence."}, ensure_ascii=False)
     post_args = {"html": built["html"], "caption": built["caption"]}
+    if args.get("markdown") is not None:
+        post_args["markdown"] = args["markdown"]
+        if not args.get("caption"):
+            post_args.pop("caption")
     for key in ("public_data", "chat_data", "allow_queries", "queries"):
         if key in built:
             post_args[key] = built[key]
@@ -2109,7 +2115,7 @@ def _card_key(name, built, args):
         person, topic = screen_offers._where()
     except Exception:
         person, topic = "", ""
-    digest = hashlib.sha256((name + "\0" + built["html"] + "\0" + str(built.get("caption") or "")).encode("utf-8")).hexdigest()
+    digest = hashlib.sha256((name + "\0" + built["html"] + "\0" + str(built.get("caption") or "") + "\0" + str(args.get("markdown") or "")).encode("utf-8")).hexdigest()
     return (person, topic, str(args.get("root_id") or ""), str(args.get("thread")), digest)
 
 
@@ -2344,6 +2350,7 @@ def _tool_texts() -> None:
              "name": {"type": "string", "enum": list(TEMPLATES), "description": "The template (instead of intent)"},
              "data": {"type": "object", "description": "The template's data (relay_widget_templates(name) shows its "
                                                        "schema and an example)"},
+             "markdown": {"type": "string", "description": "Fixed Markdown above this card in the same post. For long application text pass the full text here."},
              "caption": {"type": "string", "description": "Your answer or conclusion in one sentence, shown under the card "
                                                           "and in clients without widgets (required for explanation "
                                                           "templates; action cards make one from their data)"},

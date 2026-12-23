@@ -47,6 +47,11 @@ NO_REPORT_ERRORS = frozenset({"unknown_action", "client_unavailable", "plugin_mi
                               "unsupported_action", "expired", "timeout", "unknown", "interrupted"})
 
 TG_WIDGET_GUIDANCE = (
+    "For full Markdown plus interactive controls in ONE post, pass the whole document in markdown (up to 16383 "
+    "characters). It appears above the widget, scrolls with the chat and stays unchanged on votes. Keep only the "
+    "interactive values in public_data/chat_data. Do not truncate or paginate an abstract to fit state. For a "
+    "1–10 rating use markdown plus rating={id,suggested,lang}, without HTML or queries. "
+
     "Telegram widgets: a widget is ONE self-contained HTML file (inline <style> and <script>, nothing external) "
     "that Relay draws natively inside a message bubble in this chat; the same file works in real Telegram (Bot API "
     "10.4: sendWidget with allow_queries, editMessageWidgetData for the state, answerWidgetQuery for widget_query "
@@ -152,7 +157,8 @@ def encode_state(value, name: str) -> tuple[str | None, str | None]:
         return None, f"{name} contains a NUL character"
     size = utf8_len(value)
     if size > MAX_STATE_BYTES:
-        return None, f"{name} is {size} bytes of UTF-8; at most {MAX_STATE_BYTES}"
+        return None, (f"{name} is {size} bytes of UTF-8; at most {MAX_STATE_BYTES}. "
+                      "Put the full fixed text in relay_widget_post(markdown=...) above the controls in one post.")
     return value, None
 
 
@@ -273,7 +279,7 @@ def build_post_payload(channel_id: str, caption: str, html: str, fields: dict, r
     body = {"channel_id": channel_id, "message": caption.strip(), "html": html}
     if root_id:
         body["root_id"] = root_id
-    for key in ("width", "height", "public_data", "chat_data", "allow_queries", "queries"):
+    for key in ("width", "height", "public_data", "chat_data", "allow_queries", "queries", "caption_above"):
         if key in fields:
             body[key] = fields[key]
     return body
@@ -472,6 +478,27 @@ def relay_widget_post(args: dict, **_kw):
         return json.dumps(error)
     base, token, user, channel = ctx
     args = dict(args or {})
+    markdown = args.get("markdown")
+    if markdown is not None:
+        if not isinstance(markdown, str) or not markdown.strip() or "\x00" in markdown:
+            return json.dumps({"ok": False, "error": "bad_args", "detail": "markdown must be nonempty text without NUL"})
+        heading = args.get("caption")
+        if heading is not None and not isinstance(heading, str):
+            return json.dumps({"ok": False, "error": "bad_args", "detail": "caption must be text"})
+        heading = (heading or "").strip()
+        args["caption"] = (heading + "\n\n" if heading and heading != markdown.strip() else "") + markdown
+        if len(args["caption"]) > 16383:
+            return json.dumps({"ok": False, "error": "bad_args", "detail": "The Markdown post exceeds 16383 characters. Nothing was posted."})
+    if args.get("rating") is not None:
+        if markdown is None or any(k in args for k in ("path", "html", "public_data", "chat_data", "allow_queries", "queries")):
+            return json.dumps({"ok": False, "error": "bad_args", "detail": "Use rating with markdown. Relay supplies the controls, state and handler."})
+        from . import ratings
+        try:
+            args.update(ratings.prepare(args["rating"], user))
+        except ValueError as exc:
+            return json.dumps({"ok": False, "error": "bad_args", "detail": str(exc)})
+        args["_report"] = False
+        args.setdefault("snapshot", False)
     html = args.get("html")
     source = None
     if args.get("path"):
@@ -493,7 +520,11 @@ def relay_widget_post(args: dict, **_kw):
         return json.dumps({"ok": False, "error": "bad_widget", "detail": "; ".join(checked["errors"]),
                            "html_bytes": checked["html_bytes"], "zlib_bytes": checked["zlib_bytes"],
                            "warnings": checked["warnings"]}, ensure_ascii=False)
+    if markdown is not None:
+        checked["fields"]["caption_above"] = True
     body = build_post_payload(channel, args["caption"], html, checked["fields"])
+    if markdown is not None:
+        body["message"] = args["caption"]  # leading spaces can be a Markdown code block
     root_id, problem = _thread_root(base, token, args)
     if problem:
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
@@ -557,6 +588,11 @@ def _replace_old(base: str, token: str, channel: str, old: str, new: str) -> dic
     if (status_me != 200 or post.get("user_id") != me.get("id") or post.get("channel_id") != channel
             or not any(k in props for k in ("relay_widget", "tg_widget"))):
         return {"replaced": None, "replace_note": f"{old} is not your widget in this chat: left as is"}
+    from . import ratings
+    for key in ("relay_widget", "tg_widget"):
+        card = props.get(key)
+        if isinstance(card, dict) and ratings.state_of(card) is not None:
+            return {"replaced": None, "replace_note": "Rating posts keep the item's original answer. Post the next item separately."}
     if not post.get("root_id") and int(post.get("reply_count") or 0) > 0:
         # deleting a root deletes its thread: the replies of the person (or of others in a group) would go with it
         return {"replaced": None, "replace_note": f"{old} has replies in its thread: left as is"}
@@ -684,7 +720,13 @@ SCHEMAS = {
                                                    "directly; no terminal or file needed)"},
          "path": {"type": "string", "description": "Rarely needed: an existing widget file to post instead of html "
                                                    "(relative to $HERMES_HOME/relay_widgets/)"},
-         "caption": {"type": "string", "description": "The message text under the widget (required: the chat list's "
+         "markdown": {"type": "string", "description": "Full fixed Markdown body ABOVE the widget in the same post. Up to 16383 characters, outside the 1024-byte state. Use instead of caption for long documents."},
+         "rating": {"type": "object", "description": "Built-in single-recipient 1–10 rating. Use with markdown instead of html. Saves the actual score in chat_data on the post before acknowledging it.",
+                    "properties": {"id": {"type": "string", "description": "Stable item id"},
+                                   "suggested": {"type": "integer", "minimum": 1, "maximum": 10},
+                                   "lang": {"type": "string", "enum": ["ru", "en"]}},
+                    "required": ["id", "suggested"]},
+         "caption": {"type": "string", "description": "The message text under the widget or an optional heading before markdown (the chat list's "
                                                       "preview, search, and what other clients show). It cannot change "
                                                       "later: name the widget and how to use it (\"Lunch poll: tap to "
                                                       "vote\"), never its options, items or counts, which change"},
@@ -713,7 +755,7 @@ SCHEMAS = {
                          "accept": {"description": "The exact request data you expect: a list of strings, or one "
                                                    "anchored regex string ^...$"}},
                      "required": ["mode"]}},
-        ["caption"]),
+        []),
     "relay_widget_update": _schema(
         "relay_widget_update",
         "Change a widget you posted (relay_widget_post) in place: every viewer's widget redraws from the new state "

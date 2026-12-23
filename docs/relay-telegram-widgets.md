@@ -138,9 +138,27 @@ the text under the widget, the chat list's preview, search, and what other Matte
   "width": 0, "height": 0,               // anchors in CSS px, 0 = auto (Telegram's semantics)
   "public_data": "{\"q\":…}",            // ≤ 1024 bytes of UTF-8, no NUL; absent = null
   "chat_data": "{…}",                    // same
+  "caption_above": true,                 // optional, default false
   "allow_queries": true                  // TelegramWidget.request() may reach the bot
 }}}
 ```
+
+### Long messages with controls
+
+Pass markdown to relay_widget_post for a fixed Markdown body above the controls. Both clients use the
+normal chat text layout and scrolling. A caption on its own still appears below the widget. With both
+fields the caption becomes a heading above the Markdown. The post body is independent of the two
+1024-byte state fields. Changing the score leaves the original text in the same post.
+
+A rating can use the built-in 1–10 control. For example, pass markdown containing the full application
+and rating with id "application-42", suggested 7, and lang "ru". The widget uses chat_data for its
+record. The suggested value does not count as a submission. A tap first writes the score using the
+post version, then acknowledges the choice. A repeated tap cannot replace an existing vote. Read the
+post and use a versioned state update for a subsequent explicit correction. Each item keeps its own post.
+Existing custom HTML cards keep their declared handlers.
+
+Widget and app diagnostics do not run in cloud task tabs. A widget_report may request an offscreen
+device report without opening the bot's last site or changing the browser activity indicator.
 
 - Raw HTML, not compressed: props are JSON; Telegram's 4 KB is its server's compressed bound. The plugin refuses
   over 32 KB and **warns** over 4,096 bytes of zlib level 9 ("Telegram would refuse this widget"), so a bot keeps

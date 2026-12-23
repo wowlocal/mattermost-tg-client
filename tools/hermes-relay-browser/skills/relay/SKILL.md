@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.37.1) gives you four toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.37.2) gives you four toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect. The fourth toolset, `client_phone_*` (toolset
@@ -237,6 +237,16 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
   shows on its widget: do not also post a chat `progress` card or a Hub tile for the same task unless they ask.
 
 ### Telegram-format chat widgets
+
+- For a full Markdown document with a widget underneath use one relay_widget_post call with markdown and html.
+  Keep the entire fixed text in markdown. Only changing values belong in public_data and chat_data. The ordinary
+  chat scrolls the complete post, including more than 1024 bytes. Do not truncate, paginate, or post a second message.
+- For a 1–10 rating, use relay_widget_post with markdown and rating={id, suggested, lang} instead of html.
+  Give each application a stable id. Relay saves the submitted score to that post's chat_data before answering the tap.
+  A suggested score is not a vote. On a correction read relay_widget_state and update that same item's score using
+  if_update_at. Keep its other fields. Do not claim a sheet was changed without an actual verified sheet write.
+- During a handoff, wait for the person to decide. A rejected cloud return keeps the person in control. Do not retry
+  through a different task, ask for a password, or assume the phone is closed when a command timed out.
 
 - **One `relay_widget_post` call**, HTML written inline in `html`, initial state inline in `public_data`/`chat_data`.
   Never the terminal, a script or a file to write, measure or post one; never the Mattermost API to read or patch

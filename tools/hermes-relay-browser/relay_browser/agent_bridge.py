@@ -755,8 +755,17 @@ class Bridge:
         and goes to the chat's session through the tell batches; the bot changes the state with
         relay_widget_update."""
         try:
-            self._post_widget_result(call, None, call["_deadline"])
-            if call.get("post_id"):
+            from . import ratings
+            rating = ratings.state_of(call.get("widget") or {}) if call.get("post_id") else None
+            if rating:
+                result, error, notify = ratings.save(self, call, rating)
+                self._post_widget_result(call, result, call["_deadline"], error=error)
+                if not notify:
+                    self.stats["failed" if error else "done"] += 1
+                    return
+            else:
+                self._post_widget_result(call, None, call["_deadline"])
+            if call.get("post_id") and not rating:
                 # A template's choice or button: marked chosen on the card before the tap comes into the chat.
                 widget = call.get("widget") or {}
                 self._template_tap(call, {"public_data": widget.get("public_data"), "chat_data": widget.get("chat_data"),
@@ -850,7 +859,7 @@ class Bridge:
             changes = dict(changes)
             message = changes.pop("message", None)  # the caption settles with the card (GENU-102)
             written = self._write_widget_state(call, changes, state, deadline)
-            if written == "ok" and message and call.get("post_id"):
+            if written == "ok" and message and call.get("post_id") and not (call.get("widget") or {}).get("caption_above"):
                 status, _ = self._request("PUT", f"{self.base}/api/v4/posts/{call['post_id']}/patch", self.token,
                                           {"message": str(message)[:300]}, timeout_s=max(0.5, self._http_left(deadline)))
                 if status != 200:
@@ -1173,6 +1182,10 @@ class Bridge:
         text = (f"[relay_widget] {who} tapped {what}{times}: request data\n<relay_widget_taps {attr}>\n"
                 + "\n".join(lines) + "\n</relay_widget_taps>\nCurrent state:\n<relay_widget_state " + attr + ">\n"
                 + _fenced_json(state, WIDGET_STATE_CHARS) + "\n</relay_widget_state>\n"
+                + ("The rating was saved on this post before the tap was acknowledged. The score is in chat_data. "
+                   "Use the saved score for this item. Continue with the next item if requested. "
+                   "Never repeat the tap or overwrite the score with the suggested one. "
+                   if widget_key[0] == "post" and '"_relay_rating":1' in str(widget.get("chat_data") or "") else "")
                 + WIDGET_TAP_GUIDANCE.format(update=update)
                 + (CARD_TAP_GUIDANCE if _card_state(widget.get("public_data")) else ""))
         # Taps on a widget in a thread continue that thread's conversation (where the widget was posted).

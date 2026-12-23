@@ -161,6 +161,8 @@ def entry_for(profile: str, uses_relay: Callable[[str], bool] | None = None) -> 
     def entry(adapter: Any, event: Any) -> bool:
         if not _is_mattermost(adapter) or adapter_profile(adapter) != profile:
             return False
+        from . import chat_delivery
+        chat_delivery.attach(adapter)
         return rewrite(adapter, event, uses_relay)
     return entry
 
