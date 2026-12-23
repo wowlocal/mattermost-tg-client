@@ -87,20 +87,21 @@ extension AgentSessionCloud {
 
     // MARK: The seed
 
-    /// A slow or suspended WebKit process must not consume the entire cookie-seed window.
-    private func startProfile() async -> CloudJSON? {
-        if let cached = self.lastStartProfile, Date().timeIntervalSince(cached.at) < 60 {
-            return cached.value
-        }
+    /// One offscreen settings read per burst of task opens. This runs alongside the cookie and ticket
+    /// reads, so a cold WebKit process does not delay a seed that was already waiting on the network.
+    private func prepareStartProfile() -> Task<Void, Never>? {
+        if let cached = self.lastStartProfile, Date().timeIntervalSince(cached.at) < 60 { return nil }
+        if let current = self.startProfileTask { return current }
         guard UIApplication.shared.applicationState == .active else { return nil }
         let name = self.session?.screens?.applicationNameForUserAgent ?? ""
-        _ = await CloudSync.bounded(0.65) { [weak self] in
-            guard let profile = await CloudTransfer.startProfile(applicationName: name) else { return false }
-            self?.lastStartProfile = (Date(), profile)
-            return true
+        let read = Task { @MainActor [weak self] in
+            let profile = await CloudTransfer.startProfile(applicationName: name)
+            guard let self, !Task.isCancelled else { return }
+            self.startProfileTask = nil
+            if self.isCloudFirst, let profile { self.lastStartProfile = (Date(), profile) }
         }
-        guard let cached = self.lastStartProfile, Date().timeIntervalSince(cached.at) < 60 else { return nil }
-        return cached.value
+        self.startProfileTask = read
+        return read
     }
 
     /// A start the plugin committed while this device is here (`seed`): the site's cookies from the agent pages' store,
@@ -119,14 +120,22 @@ extension AgentSessionCloud {
         let applied = self.appliedGen(site: site)
         Task { @MainActor in
             let started = Date()
+            let displayRead = self.prepareStartProfile()
+            let ticketRead = Task { @MainActor in await self.sync.validTicket() }
             let all = await store.httpCookieStore.allCookies()
             let filter = CloudImportFilter(sites: [site])
             let cookies = all.filter { filter.allows(cookieDomain: $0.domain) }.map { CloudJSON(any: CloudCookieCodec.encode($0)) }
-            guard let ticket = await self.sync.validTicket() else {
+            guard let ticket = await ticketRead.value else {
+                self.seeded.remove(mark)
                 self.note("seed \(site): no ticket")
                 return
             }
-            let profile = Date().timeIntervalSince(started) < 1.3 ? await self.startProfile() : nil
+            let remaining = 1.8 - Date().timeIntervalSince(started)
+            if let displayRead, remaining > 0 {
+                _ = await CloudSync.bounded(remaining) { await displayRead.value; return true }
+            }
+            guard self.isCloudFirst else { return }
+            let profile = self.lastStartProfile.flatMap { Date().timeIntervalSince($0.at) < 60 ? $0.value : nil }
             let request = CloudSeedRequest(epoch: epoch, cookies: cookies, appliedGen: applied, deviceProfile: profile)
             // The service may not know the commit yet (it buffers a seed of a later epoch, but a 409 can still come):
             // tried again within the start's wait; marked sent only once taken (review 2, #9).

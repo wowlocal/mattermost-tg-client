@@ -132,6 +132,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// Seeds sent, per "site e<epoch>" (one per start).
     var seeded = Set<String>()
     var lastStartProfile: (at: Date, value: CloudJSON)?
+    var startProfileTask: Task<Void, Never>?
     /// Sites whose commit got no answer (a timeout, a 5xx): their pages stay fenced and their queued commands aside
     /// until the routes say whether the plugin committed them.
     var unresolvedCommits: [String: UnresolvedCommit] = [:]
@@ -302,6 +303,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     }
 
     private func turnOff() {
+        self.startProfileTask?.cancel()
+        self.startProfileTask = nil
+        self.lastStartProfile = nil
         self.dismissChoice()
         for key in Array(self.fenced.keys) {
             self.unfence(key)
