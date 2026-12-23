@@ -48,6 +48,10 @@ async def exercise(cloud, origin, limit):
     async def route(user, site, epoch, to, device, tier, reason, failed=None):
         await asyncio.sleep(.005)
         assert owners.get(user, (1, "committed"))[0] == epoch
+        if to == "cloud":
+            # The plugin can tell the phone to release its WebView the moment the route changes.
+            saved = cloud.store.get("ckpt", user, site)
+            assert saved and KEY in saved["pages"] and saved["epoch"] == epoch + 1
         owners[user] = epoch + 1, to, failed
         return 200, {"route": {"state": to, "epoch": epoch + 1}}
 
@@ -75,6 +79,14 @@ async def exercise(cloud, origin, limit):
     opened = await asyncio.gather(*(open_tab(i) for i in range(limit + 4)))
     live = [h for h in opened if h is not None]
     assert cloud.live_pages() == cloud.occupied() == len(live) == limit
+    # Neither a redirect nor a field whose purpose changed may receive an unsaved value.
+    tab = live[0].pages[KEY]["es"]
+    field = {"sel": "#note", "kind": "input", "value": "draft"}
+    wrong = await tab.restore_state({"url": origin + "/different", "fields": [field]})
+    assert wrong["fields"] == 0
+    await tab.eval('document.querySelector("#note").type = "password";')
+    protected = await tab.restore_state({"url": origin + "/" + live[0].user, "fields": [field]})
+    assert protected["fields"] == 0
     start = time.monotonic()
     await asyncio.gather(*(cloud.give_back(h, "person") for h in live))
     assert cloud.occupied() == cloud.live_pages() == 0
@@ -85,7 +97,7 @@ async def exercise(cloud, origin, limit):
         assert mail["origins"][origin]["localStorage"]["user"] == h.user
         assert mail["pages"][0]["url"] == origin + "/" + h.user
     metrics = {"attempts": len(opened), "accepted": len(live), "back_to_phone_full": opened.count(None),
-               "isolated_returns": len(live), "open_and_snapshot_p50_ms": percentile(elapsed, 50),
+               "isolated_returns": len(live), "protected_fields": True, "open_and_snapshot_p50_ms": percentile(elapsed, 50),
                "open_and_snapshot_p95_ms": percentile(elapsed, 95), "open_and_snapshot_max_ms": percentile(elapsed, 100),
                "all_givebacks_ms": round((time.monotonic() - start) * 1000)}
     peak = Path("/sys/fs/cgroup/memory.peak")

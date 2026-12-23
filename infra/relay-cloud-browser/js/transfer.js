@@ -234,10 +234,13 @@
 
   T.restoreState = async function (ps) {
     if (!ps) return {fields: 0};
+    // A redirect or a changed login screen must never receive the previous document's saved input.
+    if (ps.url && ps.url !== location.href) return {fields: 0, changedDocument: true};
     let filled = 0, missing = 0;
     for (const f of (ps.fields || [])) {
       const el = document.querySelector(f.sel);
-      if (!el) { missing++; continue; }
+      if (!el || el.disabled || isSecret(el) || !['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) ||
+          ['submit', 'button', 'reset', 'file', 'image'].includes(el.type)) { missing++; continue; }
       if (f.kind === 'checkbox' || f.kind === 'radio') el.checked = f.checked;
       else {
         const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;

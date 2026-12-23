@@ -247,7 +247,7 @@ task moved; its next command runs in the cloud; the strip shows the cloud glyph 
 | Passkey / WebAuthn | In the cloud: `needs_person` with a passkey hand-over (existing); the page goes to the phone; after «Готово» it returns. |
 | Downloads / uploads | The cloud cannot reach the person's files: the agent hands over for an upload ("choose the file"); a download the person needs is a hand-over too. Skill text says so. |
 | Mattermost WebSocket drops | `hello` refreshes the routes (existing); a missed `cloud_take_back` is not replayed: take_back answers `not_moved` and the agent may ask the person to tap «Готово». |
-| Cloud service restart | Existing give-back from checkpoints (`cloud_restarted`). For a cloud-first route the plugin empties the tasks (state only, no page reopens on the phone) unless a task carries a hand-over; the next command restarts the task in the cloud. Hermes says so. |
+| Cloud service restart | The plugin returns checkpointed state to the phone (`cloud_restarted`). Only a pending hand-over reopens a page there. Otherwise the next command reopens the task in the cloud. A matching task can restore its draft for up to 15 minutes on the very next commit, provided the exact URL and site cookies match. A fresh open, redirect, different task or changed login skips the draft. |
 | Agent step running at «Готово» | During a hand-over the bot's commands are refused, so none runs; after Take over a command that ran on is interrupted (existing `taken_over`). The return takes the queue (released in the commit, re-targeted to the cloud) and gives a running one the commit's grace (existing). |
 
 ## Wire additions (all additive)

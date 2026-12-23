@@ -4,6 +4,7 @@ cloud_server.py, ~/Developer/relay-cloud-handoff). Never logs cookie, storage or
 import asyncio
 import hashlib
 import ipaddress
+import json
 import time
 from urllib.parse import urlparse
 
@@ -222,8 +223,9 @@ async def export_state(es, site, partitions=None, play_hosts=()):
 
 
 def fingerprint(state):
-    """A hash of a state's cookies and storage, to tell whether a command changed anything worth a checkpoint."""
+    """Include navigation and unsaved form edits even when the site wrote no cookies or storage."""
     h = hashlib.sha256()
+    h.update(json.dumps([state.get("url"), state.get("pageState")], sort_keys=True, separators=(",", ":")).encode())
     for c in sorted(state.get("cookies") or [], key=lambda c: cookie_wire_key(c)):
         h.update(cookie_wire_key(c).encode())
         h.update((c.get("value") or "").encode())

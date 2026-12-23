@@ -480,6 +480,7 @@ class Cloud:
             self.note("takeover_refused", user=h.user, site=h.site, why="cloud_full")
             return False
         h.takeover_slots = len(tasks)
+        commit_epoch = h.epoch
         t0 = now()
         st, r = await self.plugin.route(h.user, h.site, h.epoch, "moving", self.device_name, self.tier, reason)
         if st != 200:
@@ -489,7 +490,8 @@ class Cloud:
         h.epoch = (r.get("route") or {}).get("epoch", h.epoch + 1)
         h.state = "moving"
         sh = self.shadows.get((h.user, h.site))
-        bundle = sh.bundle() if sh and (sh.cookies or sh.origins) else (h.jar or self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
+        jar = h.jar or self.store.get("jar", h.user, h.site) or {}
+        bundle = sh.bundle() if sh and (sh.cookies or sh.origins) else jar
         failed, why = None, None
         opened = []
         es = None
@@ -524,7 +526,10 @@ class Cloud:
                 es = await self.engine.open(None, pg.get("viewport") or {"width": 402, "height": 874}, self.page_events(h, key),
                                             site=h.site, profile=pg.get("deviceProfile"))
                 h.opening.append(es)
-                imp = await H.import_state(es, bundle, url, pg.get("pageState"), site=h.site, play_hosts=bundle.get("play_hosts") or ())
+                page_state = pg.get("pageState")
+                if h.cloud_first and not pg:
+                    page_state = self.restart_page(jar, bundle, commit_epoch, key, url, h.site)
+                imp = await H.import_state(es, bundle, url, page_state, site=h.site, play_hosts=bundle.get("play_hosts") or ())
                 if imp.get("blocked"):
                     # the site's address is not one a cloud page may load: it will not continue here
                     failed, why = "refused", imp["blocked"]
@@ -558,8 +563,17 @@ class Cloud:
             h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": imp["partitions"], "fp": None, "last": now()}
         h.takeover_slots = 0
         h.opening = []   # now owned by h.pages, including timeout cleanup
+        # A device may close the local tab as soon as the plugin announces cloud. Stage every tab
+        # in one record before that CAS. setState advances the route exactly one epoch.
+        initial = {"site": h.site, "user": h.user, "pages": {}, "cookies": {}, "origins": {}}
+        for key in h.pages:
+            await self.checkpoint(h, key, initial)
+        initial["epoch"] = h.epoch + 1
+        self.store.put_indexed("ckpt", h.user, h.site, initial)
         st, r = await self.plugin.route(h.user, h.site, h.epoch, "cloud", self.device_name, self.tier, reason)
         if st != 200:
+            if 400 <= st < 500:
+                self.store.drop_indexed("ckpt", h.user, h.site)
             for key in list(h.pages):
                 await self.close_page(h, key)
             h.state = "idle"
@@ -568,8 +582,6 @@ class Cloud:
         h.epoch = (r.get("route") or {}).get("epoch", h.epoch + 1)
         h.state = "cloud"
         h.last_command = now()
-        for key in h.pages:
-            await self.checkpoint(h, key)
         self.note("takeover", user=h.user, site=h.site, reason=reason, pages=len(h.pages), ms=int((now() - t0) * 1000),
                   since_hide_ms=int((now() - h.hide_at) * 1000) if h.hide_at else None,
                   timings=[imp["timings"] for _, _, imp in opened],
@@ -728,6 +740,24 @@ class Cloud:
                 "hosts": ck.get("hosts") or sorted({urlparse(p.get("url") or "").hostname for p in pages
                                                     if urlparse(p.get("url") or "").hostname})}
 
+    @staticmethod
+    def restart_page(jar, bundle, commit_epoch, key, url, site):
+        """A cloud-first restart can return state without a tab. Only resume a matching live task on
+        the very next commit (cloud → phone → committed) and only for the same document and session."""
+        restart = jar.get("restart") or {}
+        if restart.get("epoch") != commit_epoch - 2 or now() >= restart.get("until", 0):
+            return None
+        ps = (restart.get("pages") or {}).get(key)
+        if not isinstance(ps, dict) or ps.get("url") != url or not H.page_url_in_site(url, site):
+            return None
+
+        def site_cookies(data):
+            return {H.cookie_wire_key(c): c.get("value") for c in data.get("cookies", []) if H.in_site(c, site)}
+
+        if site_cookies(jar) != site_cookies(bundle):
+            return None  # a device seeded a different login
+        return ps
+
     def ckpt_of(self, h, final):
         return {"site": h.site, "user": h.user, "device": h.device, "epoch": h.epoch,
                 "pages": {f"{p['bot']}/{p['task']}": p for p in final["pages"]},
@@ -769,29 +799,36 @@ class Cloud:
         except Exception:
             pass
 
-    async def checkpoint(self, h, key):
-        """After a command that changed cookies or storage: the site's state on disk (a crash loses nothing)."""
+    async def checkpoint(self, h, key, initial=None):
+        """Build a takeover batch or persist one tab's changed URL, form, cookies or storage."""
         p = h.pages.get(key)
         if not p:
             return
         try:
             st = await H.export_state(p["es"], h.site, p.get("partitions"), getattr(h, "play_hosts", ()))
         except Exception:
+            if initial is not None:
+                raise
             return
         fp = H.fingerprint(st)
-        if fp == p.get("fp"):
+        if fp == p.get("fp") or h.pages.get(key) is not p:
             return
-        p["fp"] = fp
-        ck = self.store.get("ckpt", h.user, h.site) or {"site": h.site, "user": h.user, "device": h.device, "epoch": h.epoch,
-                                                         "pages": {}, "cookies": {}, "origins": {}}
+        ck = initial if initial is not None else self.store.get("ckpt", h.user, h.site)
+        if ck is None:
+            ck = {"site": h.site, "user": h.user, "pages": {}, "cookies": {}, "origins": {}}
         bot, task = key.split("/", 1)
         ck["pages"][key] = {"bot": bot, "task": task, "url": st["url"], "pageState": st["pageState"]}
-        for c in st["cookies"]:
-            ck["cookies"][H.cookie_wire_key(c)] = c
+        cookies = {H.cookie_wire_key(c): c for c in st["cookies"]}
+        for gone in p.get("ck_keys", set()) - cookies.keys():
+            ck["cookies"].pop(gone, None)
+        ck["cookies"].update(cookies)
         ck["origins"].update(st["origins"])
         ck["epoch"], ck["device"] = h.epoch, h.device
         ck["imported"] = sorted(h.imported)
-        self.store.put_indexed("ckpt", h.user, h.site, ck)
+        ck["saved_at"] = now()
+        if initial is None:
+            self.store.put_indexed("ckpt", h.user, h.site, ck)
+        p["fp"], p["ck_keys"] = fp, set(cookies)
 
     async def give_back_checkpoint(self, user, site, ck, epoch=None, device=None, failed="cloud_restarted"):
         """A site held without a live page (a restart, the engine gone): its checkpoint into the mailbox, the route →
@@ -801,8 +838,15 @@ class Cloud:
         # written: the next cloud-first start must not replay spent ones, review 2, #8)
         final["gen"] = int(now() * 1000)
         self.store.put_indexed("mail", user, site, final)
-        self.store.put("jar", user, site, {"cookies": final["cookies"], "origins": final["origins"], "t": now(),
-                                           "gen": final["gen"]})
+        jar = {"cookies": final["cookies"], "origins": final["origins"], "t": now(), "gen": final["gen"]}
+        if failed == "cloud_restarted" and ck.get("saved_at"):
+            # The next command supplies the URL. Never initiate navigation from the checkpoint or
+            # seed a fresh task with another task's fields. A normal give-back replaces this record.
+            jar["restart"] = {"epoch": final["epoch"], "until": ck["saved_at"] + CLOUD_FIRST_IDLE_S,
+                              "pages": {k: p["pageState"] for k, p in ck["pages"].items()
+                                        if not p.get("ended") and isinstance(p.get("pageState"), dict) and
+                                        p["pageState"].get("url") == p.get("url") and H.page_url_in_site(p.get("url"), site)}}
+        self.store.put("jar", user, site, jar)
         st, r = await self.route_until_answered(user, site, epoch if epoch is not None else (ck.get("epoch") or 0), "phone",
                                                 device or ck.get("device") or "", failed, failed=failed)
         back = self.back_on_phone(st, r)
@@ -1202,10 +1246,15 @@ class Cloud:
                     and H.page_url_in_site(res.get("url") or "", h.site)):
                 res["cloud_choice"] = True
                 res["outcome"] = "the person can confirm this choice on the phone; wait for their answer before acting"
+            # A second step or an immediate service restart can follow the result. Take the snapshot
+            # under the page lock first. An unresponsive page must not suppress a completed result.
+            try:
+                await asyncio.wait_for(self.checkpoint(h, key), 2)
+            except Exception as e:
+                self.note("checkpoint_error", user=h.user, site=h.site, error=type(e).__name__)
         st, _ = await self.plugin.result(cid, res)
         self.note("command", user=h.user, site=h.site, action=cmd.get("action"), ok=res.get("ok"), error=res.get("error"),
                   ms=int((now() - t0) * 1000), delivered=st)
-        await self.checkpoint(h, key)
         if res.get("handover_id") and not res.get("cloud_choice"):
             # the bot needs the person: the page goes back to the phone, where the request card shows on open
             asyncio.create_task(self.give_back(h, "handover"))

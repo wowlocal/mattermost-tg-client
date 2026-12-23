@@ -36,6 +36,8 @@ class FakeSession:
         self.interrupted = False
         self.ls = {}
         self.fail_export = False
+        self.page_state = {"scrollY": 0}
+        self.restored = None
 
     async def set_cookies(self, cookies):
         for c in cookies:
@@ -56,6 +58,7 @@ class FakeSession:
         return {"url": url, "status": 200}
 
     async def restore_state(self, ps):
+        self.restored = ps
         return {}
 
     async def url(self):
@@ -64,7 +67,7 @@ class FakeSession:
         return {"url": self.cur, "title": "t"}
 
     async def dump(self, opts=None):
-        return {"localStorage": dict(self.ls), "sessionStorage": {}, "pageState": {"scrollY": 0}}
+        return {"localStorage": dict(self.ls), "sessionStorage": {}, "pageState": self.page_state}
 
     async def eval(self, code, args=None, page=None):
         return {"signedIn": True}
@@ -258,9 +261,70 @@ async def concurrent_capacity(t):
     t.check("full capacity available after failure", c.live_pages() == RC.CAP_PER_PERSON)
 
 
+async def restart_draft(t):
+    c = make_cloud()
+    sid = {"name": "sid", "value": "test", "domain": "www.example.com", "path": "/"}
+    h = await in_cloud(c, cookies=[sid])
+    h.cloud_first = True
+    key = "bot1/t1"
+    es = h.pages[key]["es"]
+    field = {"sel": "#memo", "kind": "input", "value": "unsent"}
+    es.page_state = {"url": es.cur, "fields": [field]}
+    original_result = c.plugin.result
+    async def verify_before_answer(cid, result):
+        on_disk = c.store.get("ckpt", h.user, SITE)
+        t.check("the draft is durable before the plugin receives the result",
+                on_disk["pages"][key]["pageState"] == es.page_state)
+        return await original_result(cid, result)
+
+    c.plugin.result = verify_before_answer
+    await c.run_command(h, cmd("edit", "type"), h.epoch)
+    c.plugin.result = original_result
+    ck = c.store.get("ckpt", h.user, SITE)
+    t.check("editing a field without storage changes updates the checkpoint",
+            ck["pages"][key]["pageState"] == es.page_state)
+    before = es.cur
+    es.cur += "?step=2"
+    await c.checkpoint(h, key)
+    t.check("URL change alone updates the checkpoint", c.store.get("ckpt", h.user, SITE)["pages"][key]["url"] == es.cur)
+    es.cur = before
+    await c.checkpoint(h, key)
+    ck = c.store.get("ckpt", h.user, SITE)
+
+    reboot = make_cloud()
+    reboot.store, reboot.plugin = c.store, c.plugin
+    back, _ = await reboot.give_back_checkpoint(h.user, SITE, ck)
+    jar = c.store.get("jar", h.user, SITE)
+    commit = ck["epoch"] + 2
+    def resume(tab=key, url=es.cur, epoch=commit, seed=jar):
+        return reboot.restart_page(jar, seed, epoch, tab, url, SITE)
+    t.check("after a restart the unchanged task can recover its draft", back and resume() == es.page_state)
+    t.check("another user's encrypted store cannot supply that task", c.store.get("jar", "u2", SITE) is None)
+    t.check("another task, bot, URL, or epoch cannot inherit a draft",
+            all(s is None for s in (resume(tab="bot2/t1"), resume(tab="bot1/t2"), resume(url=es.cur + "/other"),
+                                   resume(epoch=commit + 1))))
+    t.check("another login cannot inherit the draft", resume(seed={"cookies": [dict(sid, value="other")]}) is None)
+    if jar.get("restart"):
+        jar["restart"]["until"] = RC.now() - 1
+        t.check("a draft expires", resume() is None)
+
+    h2 = reboot.hold(h.user, SITE)
+    reboot.plugin.routes[SITE] = {"epoch": commit, "state": "committed"}
+    reboot.adopt(h2, {"epoch": commit, "cloud_first": True, "tasks": [{"bot": "bot1", "task": "t1", "url": es.cur}]})
+    await reboot.takeover(h2, "need")
+    t.check("the first read resumes the matching tab only", h2.pages[key]["es"].restored == es.page_state)
+    await reboot.run_command(h2, cmd("sign-out", "logout"), h2.epoch)
+    # The next checkpoint must not resurrect the cookie that sign-out removed.
+    ck = c.store.get("ckpt", h.user, SITE)
+    t.check("sign-out clears a previous checkpoint's cookie", not ck["cookies"])
+    await reboot.give_back(h2, "person")
+    t.check("normal give-back discards restart state", "restart" not in c.store.get("jar", h.user, SITE))
+
+
 async def main():
     t = T()
     RC.STEP_WAIT_S = 1.0
+    await restart_draft(t)
     await concurrent_capacity(t)
     sid = {"name": "sid", "value": "good", "domain": "www.example.com", "path": "/"}
 
