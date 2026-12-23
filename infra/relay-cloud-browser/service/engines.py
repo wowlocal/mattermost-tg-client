@@ -152,6 +152,28 @@ def known_timezone(tz):
         return False
 
 
+def languages_for(profile):
+    """Preferred content languages, validated before they are used for HTTP negotiation."""
+    langs = profile.get("languages")
+    if not isinstance(langs, list) or not langs:
+        langs = [profile.get("language")]
+    out = []
+    for lang in langs[:4]:
+        if (isinstance(lang, str) and lang.isascii() and 1 < len(lang) <= 35
+                and all(part.isalnum() and len(part) <= 8 for part in lang.split("-")) and lang not in out):
+            out.append(lang)
+    return out
+
+
+def accept_language(languages):
+    preferred = list(languages)
+    for lang in languages:
+        base = lang.split("-")[0]
+        if base not in preferred:
+            preferred.append(base)
+    return ",".join(lang if i == 0 else f"{lang};q={1 - i / 10:.1f}" for i, lang in enumerate(preferred))
+
+
 def device_context(profile):
     """Playwright context options from the device profile the phone reported for its page (Android:
     cloud-profile.js), only ordinary device emulation: user_agent, locale, timezone_id, screen, device_scale_factor.
@@ -162,10 +184,9 @@ def device_context(profile):
     ua = profile.get("ua")
     if isinstance(ua, str) and 0 < len(ua) < 400 and ua.isprintable():
         kw["user_agent"] = ua
-    langs = profile.get("languages")
-    lang = langs[0] if isinstance(langs, list) and langs and isinstance(langs[0], str) else profile.get("language")
-    if isinstance(lang, str) and 1 < len(lang) <= 35 and all(c.isalnum() or c == "-" for c in lang):
-        kw["locale"] = lang
+    langs = languages_for(profile)
+    if langs:
+        kw["locale"] = langs[0]
     tz = profile.get("tz")
     if isinstance(tz, str) and 0 < len(tz) < 64 and all(c.isalnum() or c in "/_+-" for c in tz) and known_timezone(tz):
         kw["timezone_id"] = tz
@@ -180,12 +201,33 @@ def device_context(profile):
     return kw
 
 
+def start_profile(raw):
+    """Only keep validated display options for this hold. Older clients seed just their cookies."""
+    fields = device_context(raw)
+    if not fields.get("user_agent"):
+        return None
+    profile = {"ua": fields["user_agent"]}
+    if "locale" in fields:
+        profile["languages"] = languages_for(raw)
+    for option, field in (("timezone_id", "tz"), ("screen", "screen"), ("device_scale_factor", "dpr")):
+        if option in fields:
+            profile[field] = fields[option]
+    return profile
+
+
 def device_viewport(viewport):
     """A hidden or detaching view may momentarily report zero size. Its page is still usable."""
     if isinstance(viewport, dict) and all(type(viewport.get(k)) in (int, float) and 1 <= viewport[k] <= 8000
                                           for k in ("width", "height")):
         return {k: int(viewport[k]) for k in ("width", "height")}
     return {"width": 402, "height": 874}
+
+
+async def replace_bootstrap(page, url, *, wait_until, timeout):
+    """Replace a newly created blank or our own storage document. Never retry a link on timeout."""
+    async with page.expect_navigation(wait_until=wait_until, timeout=timeout) as pending:
+        await page.evaluate("dest => { location.replace(dest); }", url)
+    return await pending.value
 
 
 class PlaywrightEngine:
@@ -235,6 +277,8 @@ class PlaywrightEngine:
         for k in ("locale", "timezone_id", "screen"):
             if k in dev:
                 kw[k] = dev[k]
+        if "locale" in dev:
+            kw["extra_http_headers"] = {"Accept-Language": accept_language(languages_for(profile))}
         # A certificate WebKit cannot verify is accepted only in a session of a configured lab site (WebKit has no
         # SPKI pin switch, and the switch is per context, so it covers that session's other hosts too: the lab's pages
         # load their SDKs from public CDNs, which must keep working). Production has no lab hosts.
@@ -329,6 +373,7 @@ class PWSession(EngineSession):
         self.kind = engine.kind
         self.pages, self.page, self.cdp = [], None, None
         self.visited = []
+        self.bootstrap_url = None
         self.blocked = []           # why requests were refused (netpolicy), the last 20
 
     def watch(self, p):
@@ -363,7 +408,11 @@ class PWSession(EngineSession):
         if not ok:
             return {"url": self.page.url, "status": f"blocked: {why}", "blocked": why, "ms": 0}
         try:
-            r = await self.page.goto(url, wait_until="load", timeout=timeout * 1000)
+            if self.page.url == self.bootstrap_url or (self.page.url == "about:blank" and not self.visited):
+                self.bootstrap_url = None
+                r = await replace_bootstrap(self.page, url, wait_until="load", timeout=timeout * 1000)
+            else:
+                r = await self.page.goto(url, wait_until="load", timeout=timeout * 1000)
             status = r.status if r else None
         except Exception as e:
             status = f"error {type(e).__name__}"
@@ -402,10 +451,15 @@ class PWSession(EngineSession):
         seed_url = origin + "/__relay_seed__"
 
         async def fulfil(route):
-            await route.fulfill(status=200, content_type="text/html", body="<!doctype html><title>seed</title>")
+            await route.fulfill(status=200, content_type="text/html", headers={"Referrer-Policy": "no-referrer"},
+                                body="<!doctype html><title>seed</title>")
         await p.route(seed_url, fulfil)
         try:
-            await p.goto(seed_url)
+            if p.url == "about:blank" or p.url == self.bootstrap_url:
+                await replace_bootstrap(p, seed_url, wait_until="load", timeout=15000)
+            else:
+                await p.goto(seed_url)
+            self.bootstrap_url = seed_url
             r = await p.evaluate(body_fn(TRANSFER_JS + "\nreturn await __relayT.seed(data, opts);", {"data": 1, "opts": 1}),
                                  {"data": data, "opts": {"replace": replace}})
         finally:

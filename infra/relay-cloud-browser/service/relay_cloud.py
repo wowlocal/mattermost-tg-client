@@ -201,6 +201,7 @@ class Shadow:
         self.hosts = set()
         self.play_hosts = set()     # hosts in play outside the site (an identity provider): their cookies are carried
         self.last_sync = 0.0
+        self.display = None       # (expires, settings, last measured mobile viewport), memory only
         self.bytes_window = {}     # origin -> [(t, bytes)]
         self.over_budget = {}      # origin -> detail (only while the origin is over a budget)
 
@@ -246,6 +247,27 @@ class Shadow:
             if H.host_in_site(h, self.site):
                 self.hosts.add(h)
         self.last_sync = now()
+
+    def remember_display(self, profile, viewport=None):
+        if not profile:
+            return
+        prior, measured = self.recent_display()
+        if prior != profile:
+            measured = None
+        screen = profile.get("screen")
+        if screen and isinstance(viewport, dict):
+            css = E.device_viewport(viewport)
+            # A desktop-layout page, keyboard or rotation must not resize every subsequent mobile tab.
+            if (viewport == css and abs(css["width"] - screen["width"]) <= 1
+                    and screen["height"] * 0.6 <= css["height"] <= screen["height"]):
+                measured = css
+        self.display = (now() + CLOUD_FIRST_IDLE_S, profile, measured)
+
+    def recent_display(self):
+        if self.display and now() < self.display[0]:
+            return self.display[1:]
+        self.display = None
+        return None, None
 
     def bundle(self):
         return {"cookies": list(self.cookies.values()), "origins": self.origins, "hosts": sorted(self.hosts),
@@ -306,6 +328,7 @@ class Hold:
         self.fresh = set()             # page keys opened for the first time: about:blank + cookies, the command navigates
         self.seed_until = 0.0          # a present device's cookies are awaited until then (a start)
         self.seeded = False            # its seed arrived (the first one per epoch counts)
+        self.presentation = None       # validated phone display settings, only for this hold
 
     def summary(self):
         return {"site": self.site, "state": self.state, "epoch": self.epoch, "pages": sorted(self.pages),
@@ -357,13 +380,24 @@ class Cloud:
         self.engine.on_exit = self.engine_lost
         log(f"relay-cloud {self.tier} ({self.args.engine}) on :{self.args.port}; engine up in {self.engine.start_ms} ms")
         app["watch"] = asyncio.create_task(self.watchdog())
-        asyncio.create_task(self.give_back_checkpoints())
+        app["recovery"] = asyncio.create_task(self.give_back_checkpoints())
 
     async def stop(self, app):
-        for h in list(self.holds.values()):
-            for key in list(h.pages):
-                await self.checkpoint(h, key)
-                await self.close_page(h, key)          # an engine session (and its profile) never outlives the service
+        jobs = [app[k] for k in ("watch", "recovery") if app.get(k) is not None]
+        for job in jobs:
+            job.cancel()
+        await asyncio.gather(*jobs, return_exceptions=True)
+        try:
+            for h in list(self.holds.values()):
+                for key in list(h.pages):
+                    await self.checkpoint(h, key)
+                    await self.close_page(h, key)
+        finally:
+            if getattr(self.plugin, "http", None) is not None:
+                await self.plugin.http.close()
+            if getattr(self, "pw", None) is not None:
+                await self.engine.egress.close()
+                await self.pw.stop()
 
     def note(self, kind, user=None, **kw):
         """An event for /v1/status (the person's id with it, so two people's runs can be told apart; the route is
@@ -467,6 +501,7 @@ class Cloud:
             h.opening = []
             if not ok:
                 h.pending_giveback, h.pending_stops = None, set()
+                h.presentation = None
         if ok:
             await self.after_takeover(h)
 
@@ -492,6 +527,10 @@ class Cloud:
         sh = self.shadows.get((h.user, h.site))
         jar = h.jar or self.store.get("jar", h.user, h.site) or {}
         bundle = sh.bundle() if sh and (sh.cookies or sh.origins) else jar
+        # A late/absent seed may reuse recent display settings for this person and site only.
+        recent, measured = sh.recent_display() if sh and h.cloud_first else (None, None)
+        if not h.presentation:
+            h.presentation = recent
         failed, why = None, None
         opened = []
         es = None
@@ -510,7 +549,8 @@ class Cloud:
                 # cloud-first, a page opened for the first time: the cookies only, and the held open navigates (loading
                 # the address here too would spend a one-time link: a magic link, an OAuth code).
                 try:
-                    es = await self.engine.open(None, {"width": 402, "height": 874}, self.page_events(h, key), site=h.site)
+                    viewport = measured or E.device_viewport((h.presentation or {}).get("screen"))
+                    es = await self.engine.open(None, viewport, self.page_events(h, key), site=h.site, profile=h.presentation)
                     h.opening.append(es)
                     t_ck = now()
                     cookies = [c for c in bundle.get("cookies", []) if H.cookie_in_play(c, h.site, bundle.get("play_hosts") or ())]
@@ -523,8 +563,13 @@ class Cloud:
                 es = None
                 continue
             try:
-                es = await self.engine.open(None, pg.get("viewport") or {"width": 402, "height": 874}, self.page_events(h, key),
-                                            site=h.site, profile=pg.get("deviceProfile"))
+                mobile = E.start_profile(pg.get("deviceProfile"))
+                if mobile and sh:
+                    h.presentation = mobile
+                    sh.remember_display(mobile, pg.get("viewport"))
+                profile = mobile or h.presentation
+                viewport = pg.get("viewport") or measured or E.device_viewport((profile or {}).get("screen"))
+                es = await self.engine.open(None, viewport, self.page_events(h, key), site=h.site, profile=profile)
                 h.opening.append(es)
                 page_state = pg.get("pageState")
                 if h.cloud_first and not pg:
@@ -658,14 +703,18 @@ class Cloud:
             # else: the checkpoint stays; a later command, giveback or restart gives the site back from it
             h.state = "idle"
             h.need = False
+            h.presentation = None
             h.imported = set()
             h.passkey = {}
             h.closed = {}
             # the shadow starts over from the final state the phone takes back (the cloud's latest cookies and storage):
             # a cloud start before the phone syncs again must not use what the phone had before the commit (a refresh
             # token the cloud has spent since). No page has a base: the phone's next delta is asked for a full sync.
-            self.shadows.pop((h.user, h.site), None)
-            self.shadow(h.user, h.site).seed(final)
+            prior = self.shadows.pop((h.user, h.site), None)
+            shadow = self.shadow(h.user, h.site)
+            shadow.seed(final)
+            if prior:
+                shadow.display = prior.display
             self.note("given_back", user=h.user, site=h.site, reason=reason, ms=int((now() - t0) * 1000), pages=len(final["pages"]),
                       route_status=st)
 
@@ -928,6 +977,7 @@ class Cloud:
         h.seed_from = now()
         h.seed_until = now() + min(wait, 5000) / 1000.0 if wait > 0 else 0.0
         h.seeded = False
+        h.presentation = None
         early = self.early_seeds.pop((h.user, h.site), None)
         if early and early[0] == h.epoch and now() - early[2] < 30:
             self.apply_seed(h.user, h.site, early[1])
@@ -959,6 +1009,7 @@ class Cloud:
         h = self.hold(b["user_id"], b["site"])
         if h.state == "committed":
             h.state, h.need = "idle", False
+            h.presentation = None
             h.pending_giveback, h.pending_stops = None, set()
             self.note("unfenced", user=h.user, site=h.site, after_ms=int((now() - h.hide_at) * 1000))
         return web.json_response({"ok": True, "state": h.state})
@@ -1167,8 +1218,10 @@ class Cloud:
             try:
                 sh = self.shadows.get((h.user, h.site))
                 sp = (sh.pages.get(key) if sh else None) or {}
-                es = await self.engine.open(None, sp.get("viewport") or {"width": 402, "height": 874}, self.page_events(h, key),
-                                            site=h.site, profile=sp.get("deviceProfile"))
+                _, measured = sh.recent_display() if sh else (None, None)
+                viewport = sp.get("viewport") or measured or E.device_viewport((h.presentation or {}).get("screen"))
+                es = await self.engine.open(None, viewport, self.page_events(h, key),
+                                            site=h.site, profile=sp.get("deviceProfile") or h.presentation)
                 bundle = sh.bundle() if sh and (sh.cookies or sh.origins) else (self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
                 cookies = await self.cookies_for_new_page(h, key, bundle)
                 await es.set_cookies(cookies)
@@ -1354,8 +1407,11 @@ class Cloud:
         if not sh.origins and jar.get("origins"):
             sh.origins = {o: d for o, d in jar["origins"].items() if H.origin_in_site(o, site) and d and not d.get("error")}
         sh.last_sync = now()
+        h.presentation = E.start_profile(b.get("deviceProfile"))
+        sh.remember_display(h.presentation)
         h.seeded = True
         self.note("seeded", user=user, site=site, phone=len(phone), cloud=len(cloud), merged=len(merged), phone_newer=phone_newer,
+                  display_settings=h.presentation is not None,
                   waited_ms=int((now() - getattr(h, "seed_from", now())) * 1000))
         return 200, {"ok": True, "cookies": len(merged)}
 

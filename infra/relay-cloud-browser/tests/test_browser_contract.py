@@ -13,6 +13,16 @@ import executor_py as executor  # noqa: E402
 
 
 class BrowserContractTest(unittest.IsolatedAsyncioTestCase):
+    def test_seed_languages_and_untrusted_options(self):
+        raw = {"ua": "webview", "languages": ["ru", "ru-RU", "en-US", "ru\r\nX: bad"],
+               "tz": "invalid/zone", "dpr": True, "extra_http_headers": {"X": "bad"}}
+        clean = engines.start_profile(raw)
+        self.assertEqual(clean, {"ua": "webview", "languages": ["ru", "ru-RU", "en-US"]})
+        self.assertEqual(engines.accept_language(clean["languages"]), "ru,ru-RU;q=0.9,en-US;q=0.8,en;q=0.7")
+        self.assertEqual(engines.accept_language(["en-US"]), "en-US,en;q=0.9")
+        self.assertIsNone(engines.start_profile({"ua": "a\nb"}))
+        self.assertIsNone(engines.start_profile(None))
+
     async def test_eval_invalidates_receipt_even_if_the_page_mark_does_not_change(self):
         browser = executor.PyExecutor()
         browser.last_seen = executor.Snapshot()

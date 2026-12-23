@@ -120,18 +120,25 @@ starts), the task as its only route task (with the bot's stored eval grant, as t
 reaches `cloud` (unchanged machinery). `seed_wait_ms` is 2500 when a device of the person is present
 (`cloudPresence`), else 0.
 
-**Sign-ins the person has on the phone (the seed).** A device that receives `cloud_route` for a committed
-`cloud_first` route with `seed: true` sends the site's cookies from the agent pages' data store to the service:
-`POST {service}/v1/seed/{site}` with its ticket, body `{epoch, cookies, applied_epoch}` (cookies only: localStorage
-needs a document; the shadow already carries storage for sites the phone synced). The service merges it into the
-shadow under the jar rule below and starts the takeover as soon as the seed lands or `seed_wait_ms` passes. No device
-present: the takeover uses the cloud jar (as today's "new task while away").
+**Initial state from the phone.** A device receiving a committed `cloud_first` route with `seed: true` sends the site's
+cookies from the agent pages' store to `POST {service}/v1/seed/{site}`. The ticketed request contains
+`{epoch, cookies, applied_gen, deviceProfile?}`. A foreground phone can obtain the usual presentation settings
+from an empty WebView without touching the task URL. Android limits this read to 650 ms. iOS starts the read
+in parallel with the cookies and ticket, allowing it up to 1.8 seconds from the start of the seed operation.
+Clients reuse the result for at most 60 seconds. A slow or older client can still send just the cookies.
 
-**The jar rule (rotation safety).** The service's jar for a site records the epoch of the give-back that wrote it.
-The phone keeps, per site, the epoch of the last mailbox it applied (`applied_epoch`, on disk beside the mirrors).
-- `applied_epoch ≥ jar.epoch` (the phone has the cloud's latest, and anything newer is the person's): the phone's
+The first seed for an epoch supplies the browser language preferences, timezone, screen size, scale and Relay
+browser user agent. The service validates these settings before creating the first context. A phone page's actual
+CSS viewport takes precedence on subsequent transfers. A late or absent seed can reuse the same person's recent
+settings on that site for up to 15 minutes. This cache is kept in memory only. An offline start can still use the cloud jar. The native
+browser keeps its own engine, page history, security indicators and HTTP stack. Returning a real page to WebView
+creates a document. Storage bootstrap documents are replaced during navigation so that Back does not visit them.
+
+**The jar rule (rotation safety).** The service's jar records the generation of the give-back that wrote it.
+The phone keeps the generation of the last mailbox it applied for each site (`applied_gen`).
+- `applied_gen ≥ jar.gen` (the phone has the cloud's latest, and anything newer is the person's): the phone's
   cookies win, the jar fills only what the phone lacks.
-- `applied_epoch < jar.epoch` (the phone never applied the last give-back): the jar wins; the phone fills only
+- `applied_gen < jar.gen` (the phone never applied the last give-back): the jar wins; the phone fills only
   cookies the jar lacks. A Keycloak refresh token the cloud rotated is never replaced by the phone's spent one.
 
 ## While the agent works in the cloud

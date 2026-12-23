@@ -81,6 +81,12 @@ async def exercise(cloud, origin, limit):
     assert cloud.live_pages() == cloud.occupied() == len(live) == limit
     # Neither a redirect nor a field whose purpose changed may receive an unsaved value.
     tab = live[0].pages[KEY]["es"]
+    assert await tab.eval("return history.length;") == 1
+    await tab.seed_origin(origin, {"sessionStorage": {"marker": "one"}}, replace=True)
+    await tab.seed_origin(origin, {"sessionStorage": {"marker": "two"}}, replace=True)
+    assert (await tab.goto(origin + "/" + live[0].user))["status"] == 200
+    history = await tab.eval("return [history.length, document.referrer, sessionStorage.marker];")
+    assert history == [2, "", "two"], history  # one real navigation after the initial page
     field = {"sel": "#note", "kind": "input", "value": "draft"}
     wrong = await tab.restore_state({"url": origin + "/different", "fields": [field]})
     assert wrong["fields"] == 0

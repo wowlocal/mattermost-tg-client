@@ -777,7 +777,12 @@ class AgentPage:
         return asyncio.ensure_future(run())
 
     async def load(self, url, timeout=25.0):
-        self._navigate(self.page.goto(url, wait_until="commit", timeout=timeout * 1000))
+        if self.url is None and self.page.url == "about:blank" and urlsplit(url).scheme in ("http", "https"):
+            from engines import replace_bootstrap
+            navigation = replace_bootstrap(self.page, url, wait_until="commit", timeout=timeout * 1000)
+        else:
+            navigation = self.page.goto(url, wait_until="commit", timeout=timeout * 1000)
+        self._navigate(navigation)
         await self.wait_for_load(timeout)
 
     # -- actions by index

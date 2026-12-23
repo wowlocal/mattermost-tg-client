@@ -112,6 +112,7 @@ class FakeEngine:
         s = FakeSession(self)
         s.notify = notify
         s.profile = profile
+        s.viewport = viewport
         self.sessions.append(s)
         return s
 
@@ -615,7 +616,10 @@ async def main():
     c.adopt(h, {"epoch": 1, "device": "", "hide_at": (RC.now() - 10) * 1000, "need": True, "cloud_first": True,
                 "fresh": ["bot1/t1"], "seed_wait_ms": 2500, "tasks": [{"bot": "bot1", "task": "t1", "url": "https://www.example.com/app"}]})
     t.check("a start waits for the seed", h.seed_until > RC.now() and not h.seeded and h.cloud_first, h.summary())
-    st, ans = c.apply_seed("u1", SITE, {"epoch": 1, "applied_gen": 50, "cookies": [dict(sid, value="phone-old"),
+    display = {"ua": "test WebView", "languages": ["ru", "ru-RU", "en-US"], "tz": "Europe/Amsterdam",
+               "screen": {"width": 412, "height": 915}, "dpr": 2.625}
+    st, ans = c.apply_seed("u1", SITE, {"epoch": 1, "applied_gen": 50, "deviceProfile": dict(display, arbitrary="ignore"),
+                                        "cookies": [dict(sid, value="phone-old"),
                                                                                   {"name": "theme", "value": "dark", "domain": "www.example.com", "path": "/"},
                                                                                   {"name": "x", "value": "1", "domain": "other.example", "path": "/"}]})
     sh = c.shadows.get(("u1", SITE))
@@ -629,6 +633,34 @@ async def main():
     t.check("the fresh page got the cookies and no address", es is not None and not getattr(es, "gotos", []) and
             any(k[0] == "sid" and v["value"] == "cloud-rotated" for k, v in es.jar.items()), es and (getattr(es, "gotos", None), es.jar))
     t.check("and it is the cloud's", h.state == "cloud" and c.plugin.routes[SITE]["state"] == "cloud", h.summary())
+    t.check("a fresh seed supplies only validated display settings before the first navigation",
+            es.profile == display and es.viewport == display["screen"])
+    await c.run_command(h, cmd("next-tab", task="other"), h.epoch)
+    other = h.pages["bot1/other"]["es"]
+    t.check("another task on the held site uses the same display settings",
+            other.profile == display and other.viewport == display["screen"])
+    await c.give_back(h, "person")
+    t.check("the hold releases display settings with the page", h.presentation is None)
+    # A phone may be offline or miss the seed window on the next task. The settings are local
+    # to this user's site. A newer profile wins and resets the measured viewport.
+    sh = c.shadow("u1", SITE)
+    phone_size = {"width": 412, "height": 720}
+    sh.remember_display(display, phone_size)
+    committed = c.plugin.routes[SITE]
+    committed["state"] = "committed"
+    c.adopt(h, {"epoch": committed["epoch"], "cloud_first": True, "fresh": ["bot1/t3"],
+                "tasks": [{"bot": "bot1", "task": "t3"}]})
+    await c.takeover(h, "need")
+    resumed = h.pages["bot1/t3"]["es"]
+    t.check("a missed seed can reuse the last display and measured viewport for this site",
+            resumed.profile == display and resumed.viewport == phone_size)
+    t.check("no display crosses users or sites", c.shadow("u2", SITE).recent_display() == (None, None)
+            and c.shadow("u1", "other.example").recent_display() == (None, None))
+    sh.remember_display(dict(display, dpr=3))
+    t.check("changed display settings drop the old viewport", sh.recent_display()[1] is None)
+    sh.display = (RC.now() - 1, display, phone_size)
+    t.check("display fallback expires", sh.recent_display() == (None, None))
+    t.check("display settings stay out of site storage", "deviceProfile" not in c.store.get("jar", "u1", SITE))
 
     # 20. a phone that applied the jar's generation: its cookies win
     c = make_cloud()
@@ -643,11 +675,13 @@ async def main():
             sh and sh.cookies)
     st, _ = c.apply_seed("u1", SITE, {"epoch": 2, "cookies": []})
     t.check("a seed of another epoch is refused", st == 409)
-    st, ans = c.apply_seed("u9", SITE, {"epoch": 4, "cookies": [{"name": "sid", "value": "early", "domain": "www.example.com", "path": "/"}]})
+    st, ans = c.apply_seed("u9", SITE, {"epoch": 4, "deviceProfile": display,
+                                        "cookies": [{"name": "sid", "value": "early", "domain": "www.example.com", "path": "/"}]})
     t.check("a seed before its commit is kept", st == 202 and ans.get("buffered"), (st, ans))
     h9 = c.hold("u9", SITE)
     c.adopt(h9, {"epoch": 4, "site": SITE, "user_id": "u9", "tasks": [], "cloud_first": True, "seed_wait_ms": 2500})
     sh9 = c.shadows.get(("u9", SITE))
+    t.check("a pre-commit seed stays with its own account", h9.presentation == display and h.presentation is None)
     t.check("the kept seed is merged when the commit arrives", h9.seeded and sh9 and any(v["value"] == "early" for v in sh9.cookies.values()),
             sh9 and sh9.cookies)
     # a reopen (not fresh) loads the task's address

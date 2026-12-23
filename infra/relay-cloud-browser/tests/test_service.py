@@ -339,6 +339,7 @@ async def main():
             t.check("a cloud-first start waits for the seed", plugin.routes[fsite]["state"] == "committed", plugin.routes[fsite])
             seed = {"epoch": fep, "applied_gen": 0, "cookies": [{"name": "sid", "value": "good", "domain": "127.0.0.1", "path": "/",
                                                                "secure": False, "httpOnly": True, "session": True, "hostOnly": True}]}
+            seed["deviceProfile"] = dict(d["deviceProfile"], ua="RelaySeedTest/1.0", languages=["fr-FR", "fr"], dpr=2)
             async with http.post(f"{base}/v1/seed/{fsite}?ticket={ticket()}", json=seed) as r:
                 ans = await r.json()
             t.check("the seed is taken", r.status == 200 and ans.get("cookies", 0) >= 1, (r.status, ans))
@@ -357,6 +358,10 @@ async def main():
             res = plugin.results.get(e["id"]) or {}
             t.check("the open ran in the cloud, signed in with the phone's cookie", res.get("runs_on") == "cloud" and
                     "Welcome back" in json.dumps(res), json.dumps(res)[:300])
+            if a.engine != "macwk":
+                obs = res.get("observation") or ""
+                t.check("fresh start used the seeding device before opening the site",
+                        "RelaySeedTest" in obs and "| fr" in obs and "dpr 2" in obs, obs[-160:])
             async with http.post(f"{base}/v1/seed/{fsite}?ticket={ticket()}", json=seed) as r:
                 t.check("a seed after the takeover is refused", r.status == 409, r.status)
             await http.post(f"{base}/v1/giveback", json={"user_id": USER, "site": fsite, "epoch": plugin.routes[fsite]["epoch"],
