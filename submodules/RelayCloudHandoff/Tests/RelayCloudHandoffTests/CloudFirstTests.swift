@@ -102,6 +102,12 @@ final class CloudFirstTests: XCTestCase {
         XCTAssertEqual(task?["note"] as? String, "The person had the page for 4s and tapped Done.")
         let seed = try XCTUnwrap(JSONEncoder.cloud(CloudSeedRequest(epoch: 3, cookies: [], appliedGen: 9)))
         XCTAssertEqual((try JSONSerialization.jsonObject(with: seed) as? [String: Any])?["applied_gen"] as? Int, 9)
+        XCTAssertNil((try JSONSerialization.jsonObject(with: seed) as? [String: Any])?["deviceProfile"])
+        let mobile = CloudSeedRequest(epoch: 3, cookies: [], appliedGen: 9, deviceProfile: .object(["tz": .string("Europe/Amsterdam")]))
+        let data = try XCTUnwrap(JSONEncoder.cloud(mobile))
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual((fields["deviceProfile"] as? [String: String])?["tz"], "Europe/Amsterdam")
+        XCTAssertEqual(try JSONDecoder().decode(CloudSeedRequest.self, from: data), mobile)
     }
 
     func testDoneURL() {

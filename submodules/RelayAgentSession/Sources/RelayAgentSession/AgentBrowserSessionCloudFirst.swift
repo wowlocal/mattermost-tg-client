@@ -87,6 +87,22 @@ extension AgentSessionCloud {
 
     // MARK: The seed
 
+    /// A slow or suspended WebKit process must not consume the entire cookie-seed window.
+    private func startProfile() async -> CloudJSON? {
+        if let cached = self.lastStartProfile, Date().timeIntervalSince(cached.at) < 60 {
+            return cached.value
+        }
+        guard UIApplication.shared.applicationState == .active else { return nil }
+        let name = self.session?.screens?.applicationNameForUserAgent ?? ""
+        _ = await CloudSync.bounded(0.65) { [weak self] in
+            guard let profile = await CloudTransfer.startProfile(applicationName: name) else { return false }
+            self?.lastStartProfile = (Date(), profile)
+            return true
+        }
+        guard let cached = self.lastStartProfile, Date().timeIntervalSince(cached.at) < 60 else { return nil }
+        return cached.value
+    }
+
     /// A start the plugin committed while this device is here (`seed`): the site's cookies from the agent pages' store,
     /// once per start, with the jar generation this device last applied for the site (the service's jar rule).
     func seed(_ route: CloudRoute) {
@@ -110,6 +126,8 @@ extension AgentSessionCloud {
                 self.note("seed \(site): no ticket")
                 return
             }
+            let profile = Date().timeIntervalSince(started) < 1.3 ? await self.startProfile() : nil
+            let request = CloudSeedRequest(epoch: epoch, cookies: cookies, appliedGen: applied, deviceProfile: profile)
             // The service may not know the commit yet (it buffers a seed of a later epoch, but a 409 can still come):
             // tried again within the start's wait; marked sent only once taken (review 2, #9).
             var ok = false
@@ -117,7 +135,7 @@ extension AgentSessionCloud {
                 if attempt > 0 {
                     try? await Task.sleep(nanoseconds: 400_000_000)
                 }
-                ok = await CloudServiceClient(ticket: ticket).seed(site: site, CloudSeedRequest(epoch: epoch, cookies: cookies, appliedGen: applied))
+                ok = await CloudServiceClient(ticket: ticket).seed(site: site, request)
                 if ok || Date().timeIntervalSince(started) > 2.4 {
                     break
                 }

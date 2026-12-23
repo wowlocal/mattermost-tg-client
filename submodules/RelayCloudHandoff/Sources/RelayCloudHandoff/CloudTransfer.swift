@@ -8,6 +8,18 @@ import WebKit
 /// logs one; results carry names and counts.
 @MainActor
 public enum CloudTransfer {
+    /// Read only the existing page-profile allowlist, without opening the task URL or using a site store.
+    public static func startProfile(applicationName: String) async -> CloudJSON? {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        if !applicationName.isEmpty {
+            config.applicationNameForUserAgent = applicationName
+        }
+        let blank = WKWebView(frame: .zero, configuration: config)
+        let data = try? await blank.evaluateJavaScript(CloudScripts.deviceProfileExpression)
+        return CloudDeviceProfile.collect(data)
+    }
+
     static func js(_ webView: WKWebView, _ body: String, _ arguments: [String: Any] = [:]) async throws -> Any? {
         return try await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: .page)
     }
@@ -223,7 +235,7 @@ public enum CloudTransfer {
             return applied
         }
         await CloudNavigationWaiter.load(webView, until: blank, cancelled: cancelled) {
-            webView.loadHTMLString("<!doctype html><title>restore</title>", baseURL: blank)
+            webView.loadHTMLString("<!doctype html><meta name=referrer content=no-referrer><title>restore</title>", baseURL: blank)
         }
         guard !cancelled(), let url = webView.url, CloudSite.origin(of: url) == origin else {
             applied.failed.append(origin)
@@ -355,7 +367,13 @@ public enum CloudTransfer {
         }
         if let url = finalURL, filter.allows(url: url.absoluteString), !cancelled() {
             await CloudNavigationWaiter.load(webView, until: url, cancelled: cancelled) {
-                webView.load(URLRequest(url: url))
+                // Only replace the temporary document we just made. Back must never land on it.
+                if webView.url?.path == "/__relay_restore__", applied.origins > 0 {
+                    webView.callAsyncJavaScript("location.replace(destination)", arguments: ["destination": url.absoluteString],
+                                                in: nil, in: .defaultClient, completionHandler: nil)
+                } else {
+                    webView.load(URLRequest(url: url))
+                }
             }
             guard !cancelled() else { return applied }
             applied.url = url.absoluteString

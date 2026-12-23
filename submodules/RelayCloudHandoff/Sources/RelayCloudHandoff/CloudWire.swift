@@ -723,16 +723,19 @@ public struct CloudSeedRequest: Codable, Equatable {
     public var epoch: Int64
     public var cookies: [CloudJSON]
     public var appliedGen: Int64
+    /// The same optional presentation settings as a phone page's first sync, before any site is opened.
+    public var deviceProfile: CloudJSON?
 
     enum CodingKeys: String, CodingKey {
-        case epoch, cookies
+        case epoch, cookies, deviceProfile
         case appliedGen = "applied_gen"
     }
 
-    public init(epoch: Int64, cookies: [CloudJSON], appliedGen: Int64) {
+    public init(epoch: Int64, cookies: [CloudJSON], appliedGen: Int64, deviceProfile: CloudJSON? = nil) {
         self.epoch = epoch
         self.cookies = cookies
         self.appliedGen = appliedGen
+        self.deviceProfile = deviceProfile
     }
 }
 

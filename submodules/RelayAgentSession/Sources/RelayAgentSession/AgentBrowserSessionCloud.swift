@@ -131,6 +131,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     var reportSentAt: Date?
     /// Seeds sent, per "site e<epoch>" (one per start).
     var seeded = Set<String>()
+    var lastStartProfile: (at: Date, value: CloudJSON)?
     /// Sites whose commit got no answer (a timeout, a 5xx): their pages stay fenced and their queued commands aside
     /// until the routes say whether the plugin committed them.
     var unresolvedCommits: [String: UnresolvedCommit] = [:]
