@@ -693,8 +693,11 @@ func (p *Plugin) startCommit(rec *commandRecord) bool {
 	if online {
 		body["seed_wait_ms"] = seedWaitMS
 	}
-	p.cloudSend(cur.Tier, "/v1/committed", body)
+	start := *cur
 	p.afterRouteChange(old, cur, "")
+	p.cloudSendOr(start.Tier, "/v1/committed", body, func() {
+		p.releaseIncompleteRoute(&start, "cloud_unavailable")
+	})
 	return true
 }
 

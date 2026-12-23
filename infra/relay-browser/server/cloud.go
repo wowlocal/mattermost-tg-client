@@ -21,6 +21,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -134,9 +135,8 @@ func (p *Plugin) cloudServiceURL(c cloudConfig, tier string) string {
 	return c.cloudTierURL(tier)
 }
 
-// cloudReachable: whether the tier's service answered its health route lately (any HTTP answer counts; cached 15 s,
-// 2 s to answer). An unreachable tier takes no site: commits are refused (the pages stay on the phone) and the
-// settings say so.
+// A healthy worker can be full. Its existing tabs must remain reachable for give-back.
+// Cache the readiness answer for 15 s. A proxy error or login page cannot accept a site.
 func (p *Plugin) cloudReachable(tier string) bool {
 	cfg := p.config()
 	base := cfg.cloudTierURL(tier)
@@ -153,10 +153,20 @@ func (p *Plugin) cloudReachable(tier string) bool {
 	ok := false
 	if req, err := http.NewRequest(http.MethodGet, base+"/health", nil); err == nil {
 		// /health needs no secret, and gets none
-		client := &http.Client{Timeout: 2 * time.Second}
+		client := &http.Client{
+			Timeout:       2 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 		if res, err := client.Do(req); err == nil {
+			if res.StatusCode == http.StatusOK {
+				const maxHealthSize = 4096
+				raw, readErr := io.ReadAll(io.LimitReader(res.Body, maxHealthSize+1))
+				var health struct {
+					OK bool `json:"ok"`
+				}
+				ok = readErr == nil && len(raw) <= maxHealthSize && json.Unmarshal(raw, &health) == nil && health.OK
+			}
 			_ = res.Body.Close()
-			ok = true
 		}
 	}
 	p.cloud.healthMu.Lock()
@@ -619,6 +629,10 @@ func (p *Plugin) cloudCall(tier, method, path string, body any) int {
 // cloudSend: a call to the service in a goroutine, tried again while the service cannot be reached or fails (5xx),
 // cloudSendTries times in all; a 4xx answer is final.
 func (p *Plugin) cloudSend(tier, path string, body any) {
+	p.cloudSendOr(tier, path, body, nil)
+}
+
+func (p *Plugin) cloudSendOr(tier, path string, body any, onFailure func()) {
 	if tier == "" {
 		return
 	}
@@ -627,11 +641,18 @@ func (p *Plugin) cloudSend(tier, path string, body any) {
 			if try > 0 {
 				time.Sleep(p.cloudRetryBase() << (try - 1))
 			}
-			if status := p.cloudCall(tier, http.MethodPost, path, body); status != 0 && status < 500 {
+			status := p.cloudCall(tier, http.MethodPost, path, body)
+			if callOK(status) {
 				return
+			}
+			if status != 0 && status < 500 {
+				break
 			}
 		}
 		p.API.LogWarn("relay browser: the cloud service did not take a call", "tier", tier, "path", path)
+		if onFailure != nil {
+			onFailure()
+		}
 	})
 }
 

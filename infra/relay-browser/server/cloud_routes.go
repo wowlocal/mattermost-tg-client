@@ -500,20 +500,34 @@ func (p *Plugin) committedBody(r *cloudRoute, need bool) map[string]any {
 // cloudPersonsKey: every person who has routes (the periodic sweep's list).
 const cloudPersonsKey = "cloudpersons"
 
-// sweepRoute: a route moving for longer than the takeover may take went with a service that died or lost it mid-move;
-// it goes back to the phone that committed it with failed cloud_restarted (its held commands answer that code).
+// A cloud-first start is requested immediately. It can stall before the service even reads
+// the commit (including an outage after a cached healthy answer). A background hide without a
+// waiting command is different: those commits deliberately wait up to a minute.
 func (p *Plugin) sweepRoute(r *cloudRoute) *cloudRoute {
 	now := p.clock().UnixMilli()
-	if r == nil || r.State != routeMoving || now-r.Since < p.cloudMovingLimit().Milliseconds() {
+	if r == nil || now-r.Since < p.cloudMovingLimit().Milliseconds() {
 		return r
 	}
+	failure := "cloud_restarted"
+	if r.State == routeCommitted && r.CloudFirst && r.Origin == reasonStart {
+		failure = "cloud_unavailable"
+	} else if r.State != routeMoving {
+		return r
+	}
+	return p.releaseIncompleteRoute(r, failure)
+}
+
+// Only the exact attempt can be released. A service that claimed the site in the meantime owns
+// a later epoch. It must keep its page, even if the response to the original POST was lost.
+func (p *Plugin) releaseIncompleteRoute(r *cloudRoute, failure string) *cloudRoute {
+	now := p.clock().UnixMilli()
 	epoch := r.Epoch
 	old, cur, changed, err := p.updateRoute(r.User, r.Site, func(rt *cloudRoute) bool {
-		if rt.State != routeMoving || rt.Epoch != epoch {
+		if rt.State != r.State || rt.Epoch != epoch || rt.Since != r.Since {
 			return false
 		}
 		rt.setState(routePhone, rt.PhoneDevice, now)
-		rt.Away, rt.HideAt, rt.Reason, rt.Failed = false, 0, "cloud_restarted", "cloud_restarted"
+		rt.Away, rt.HideAt, rt.Reason, rt.Failed = false, 0, failure, failure
 		// A takeover that never finished: the phone's pages never left it, nothing to take back.
 		rt.Tasks = []routeTask{}
 		return true
@@ -523,7 +537,7 @@ func (p *Plugin) sweepRoute(r *cloudRoute) *cloudRoute {
 	}
 	if changed {
 		p.API.LogWarn("relay browser: a cloud takeover did not finish; the site went back to the phone", "site", r.Site)
-		p.afterRouteChange(old, cur, "cloud_restarted")
+		p.afterRouteChange(old, cur, failure)
 	}
 	return cur
 }

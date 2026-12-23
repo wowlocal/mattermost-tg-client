@@ -621,3 +621,85 @@ func TestCloudFirstStartPostsNoCloudNote(t *testing.T) {
 		}
 	}
 }
+
+func TestCloudFirstStalledStartReturnsOnce(t *testing.T) {
+	api, p, _ := cloudFirstSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "open", "t1", nav(site), 30000)
+	p.cloud.wg.Wait()
+	waiting := routeOf(t, p, site)
+	if waiting.State != routeCommitted || waiting.Origin != reasonStart {
+		t.Fatalf("no start: %+v", waiting)
+	}
+	if p.sweepRoute(waiting).State != routeCommitted {
+		t.Fatal("gave up before the start deadline")
+	}
+	p.cloud.movingLimit = time.Millisecond
+	time.Sleep(5 * time.Millisecond)
+	p.sweepPerson(personID)
+	p.sweepRoute(waiting)
+	p.cloud.wg.Wait()
+	after := routeOf(t, p, site)
+	if after.State != routePhone || after.Failed != "cloud_unavailable" || len(after.Tasks) != 0 || after.PendingTakeback {
+		t.Fatalf("stuck: %+v", after)
+	}
+	if api.commandEvents(cid(1)) != 1 || lastEvent(api, cid(1))["cloud_fallback"] != "cloud_unavailable" {
+		t.Fatal("failed to publish exactly one local fallback")
+	}
+	if v := svcRoute(p, site, waiting.Epoch, routeMoving, "cloud:standard", tierStandard, ""); v.code != 409 {
+		t.Fatalf("late worker status %d", v.code)
+	}
+}
+func TestCloudSweepSkipsHideAndStaleStart(t *testing.T) {
+	_, p, _ := cloudFirstSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "open", "t1", nav(site), 30000)
+	p.cloud.wg.Wait()
+	waiting := routeOf(t, p, site)
+	if !waiting.CloudFirst {
+		t.Fatal("expected cloud-first")
+	}
+	p.cloud.movingLimit = time.Millisecond
+	time.Sleep(5 * time.Millisecond)
+	hide := *waiting
+	hide.Origin = "hide"
+	if p.sweepRoute(&hide).State != routeCommitted {
+		t.Fatal("normal hide must keep its grace period")
+	}
+	if v := svcRoute(p, site, waiting.Epoch, routeMoving, "cloud:standard", tierStandard, ""); v.code != 200 {
+		t.Fatalf("move %d", v.code)
+	}
+	if p.sweepRoute(waiting).State != routeMoving {
+		t.Fatal("a stale sweep overwrote the new owner")
+	}
+	p.cloud.wg.Wait()
+}
+
+func TestCloudFirstCommitFailureDoesNotWaitForSweep(t *testing.T) {
+	api, p, svc := cloudFirstSetup(t)
+	site := "example.com"
+	svc.setFail(true)
+	cloudCmd(p, cid(1), "open", "t1", nav(site), 30000)
+	p.cloud.wg.Wait()
+	r := routeOf(t, p, site)
+	if r.State != routePhone || r.Failed != "cloud_unavailable" || r.PendingTakeback || len(r.Tasks) > 0 {
+		t.Fatalf("did not release: %+v", r)
+	}
+	if api.commandEvents(cid(1)) != 1 || lastEvent(api, cid(1))["cloud_fallback"] != "cloud_unavailable" {
+		t.Fatal("expected exactly one local fallback")
+	}
+}
+func TestCloudFirstLostResponseDoesNotReclaimLiveTab(t *testing.T) {
+	api, p, _ := cloudFirstSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "open", "t1", nav(site), 30000)
+	p.cloud.wg.Wait()
+	waiting := routeOf(t, p, site)
+	epoch := takeover(t, p, site)
+	p.releaseIncompleteRoute(waiting, "cloud_unavailable")
+	p.cloud.wg.Wait()
+	r := routeOf(t, p, site)
+	if r.State != routeCloud || r.Epoch != epoch || api.commandEvents(cid(1)) != 0 {
+		t.Fatalf("late failure moved an active page %+v", r)
+	}
+}

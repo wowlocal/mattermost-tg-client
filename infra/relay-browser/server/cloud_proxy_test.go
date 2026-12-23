@@ -365,3 +365,49 @@ func TestCloudProxyRealService(t *testing.T) {
 	}
 	t.Logf("synced through the proxy: %s", data)
 }
+
+func TestCloudProbeRequiresAHealthyResponse(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		status  int
+		body    string
+		healthy bool
+	}{
+		{"healthy", 200, `{"ok":true,"engine":"webkit","tier":"standard"}`, true},
+		{"busy", 200, `{"ok":true,"occupied":24,"capacity":24}`, true},
+		{"bad-gateway", 502, `{"ok":true}`, false},
+		{"unavailable", 503, `{"ok":false}`, false},
+		{"not-ready", 200, `{"ok":false}`, false},
+		{"empty", 200, "", false},
+		{"login", 200, "<html>Sign in</html>", false},
+		{"redirect", 302, "", false},
+		{"oversized", 200, `{"ok":true,"info":"` + strings.Repeat("x", 13000) + `"}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api, p, _ := cloudSetup(t)
+			probe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get(cloudSecretHeader) != "" {
+					t.Error("health probe sent the service key")
+				}
+				if r.URL.Path == "/redirected" {
+					_, _ = w.Write([]byte(`{"ok":true}`))
+					return
+				}
+				if tc.status == 302 {
+					w.Header().Set("Location", "/redirected")
+				}
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer probe.Close()
+			api.config.CloudStandardURL = probe.URL
+			if have := p.cloudReachable(tierStandard); have != tc.healthy {
+				t.Fatalf("reachable=%v, want %v", have, tc.healthy)
+			}
+			resp := decode(do(p, personID, "POST", "/v2/cloud/ticket", `{"device_id":"`+deviceA+`"}`))
+			if tc.healthy && resp.code != 200 || !tc.healthy && (resp.code != 503 || resp.str("error") != "cloud_unavailable") {
+				t.Fatalf("ticket status=%d", resp.code)
+			}
+		})
+	}
+}
