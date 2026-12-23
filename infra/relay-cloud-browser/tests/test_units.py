@@ -190,9 +190,78 @@ class T:
             print(f"  FAIL {name} {detail}")
 
 
+async def concurrent_capacity(t):
+    # Simulate the scheduler gap between a successful cap check and a usable engine page.
+    def slow_engine(c):
+        original = c.engine.open
+
+        async def open_later(*args, **kwargs):
+            await asyncio.sleep(.02)
+            return await original(*args, **kwargs)
+        c.engine.open = open_later
+
+    def commit(c, user, i, count=1):
+        site = f"s{i}.example.com"
+        h = c.hold(user, site)
+        tasks = [{"bot": "bot1", "task": f"t{n}"} for n in range(count)]
+        c.adopt(h, {"epoch": 1, "cloud_first": True, "tasks": tasks, "fresh": [f"bot1/t{n}" for n in range(count)]})
+        c.plugin.routes[site] = {"epoch": 1, "state": "committed"}
+        return h
+
+    c = make_cloud()
+    slow_engine(c)
+    group = [commit(c, "person", i, 2) for i in range(5)]
+    await asyncio.gather(*(c.takeover(h, "need") for h in group))
+    t.check("parallel multi-tab takeovers respect the person's limit",
+            c.live_pages() == RC.CAP_PER_PERSON and len(c.engine.sessions) == RC.CAP_PER_PERSON, c.live_pages())
+    t.check("over-cap sites go back to the phone without half-opening a site",
+            sum(r.get("failed") == "cloud_full" and r["state"] == "phone" for r in c.plugin.routes.values()) == 2)
+
+    c = make_cloud()
+    slow_engine(c)
+    group = [commit(c, str(i), i) for i in range(RC.CAP_PER_SERVICE + 4)]
+    await asyncio.gather(*(c.takeover(h, "need") for h in group))
+    t.check("parallel people respect the service limit",
+            c.live_pages() == RC.CAP_PER_SERVICE and len(c.engine.sessions) == RC.CAP_PER_SERVICE, c.live_pages())
+
+    c = make_cloud()
+    h = await in_cloud(c)
+    slow_engine(c)
+    await asyncio.gather(*(c.run_command(h, cmd(str(i), task=f"extra{i}"), h.epoch) for i in range(8)))
+    t.check("concurrent extra tabs of a live site respect the same limit",
+            c.live_pages() == RC.CAP_PER_PERSON and sum(r.get("error") == "cloud_full" for r in c.plugin.results.values()) == 3,
+            c.live_pages())
+    closing, release = asyncio.Event(), asyncio.Event()
+    session = h.pages["bot1/t1"]["es"]
+
+    async def close_later():
+        closing.set()
+        await release.wait()
+        session.closed = True
+
+    session.close = close_later
+    close = asyncio.create_task(c.close_page(h, "bot1/t1"))
+    await asyncio.wait_for(closing.wait(), 2)
+    t.check("exporting or closing a tab does not release its browser slot early",
+            c.over_cap("u1", 1) and c.live_pages() == RC.CAP_PER_PERSON - 1)
+    release.set()
+    await close
+    await c.run_command(h, cmd("next", task="replacement"), h.epoch)
+    t.check("the next tab takes a freed slot", c.plugin.results["next"].get("ok") and c.live_pages() == RC.CAP_PER_PERSON)
+
+    c = make_cloud()
+    c.engine.fail_open = True
+    await c.takeover(commit(c, "person", 1, RC.CAP_PER_PERSON), "need")
+    t.check("engine failure frees all slots", not c.over_cap("person", RC.CAP_PER_PERSON))
+    c.engine.fail_open = False
+    await c.takeover(commit(c, "person", 2, RC.CAP_PER_PERSON), "need")
+    t.check("full capacity available after failure", c.live_pages() == RC.CAP_PER_PERSON)
+
+
 async def main():
     t = T()
     RC.STEP_WAIT_S = 1.0
+    await concurrent_capacity(t)
     sid = {"name": "sid", "value": "good", "domain": "www.example.com", "path": "/"}
 
     # 1. a give-back waits for the running command, then releases the queued one (never run on a closed page)
@@ -606,4 +675,5 @@ async def main():
     sys.exit(1 if t.fail else 0)
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -295,6 +295,8 @@ class Hold:
         self.pending_giveback = None   # (reason, device): a Bring back asked while committed or moving
         self.pending_stops = set()     # page keys stopped while moving
         self.opening = []              # engine sessions a running takeover opened (closed if it is cut short)
+        self.takeover_slots = 0        # one takeover at a time under busy, before its pages are published
+        self.transient_slots = 0       # extra tabs opening or pages still exporting/closing outside pages
         self.passkey = {}              # page key -> origin: the page asked for a passkey (WebAuthn), which is on the phone
         self.play_hosts = set()        # hosts in play outside the site, from the bundle the takeover imported
         self.closed = {}               # page key -> {"state": export_state(...), "last"}: a task's page that ended in the
@@ -393,8 +395,12 @@ class Cloud:
     def live_pages(self, user=None):
         return sum(len(h.pages) for (u, _), h in self.holds.items() if user is None or u == user)
 
+    def occupied(self, user=None):
+        return sum(len(h.pages) + h.takeover_slots + h.transient_slots
+                   for h in self.holds.values() if user is None or h.user == user)
+
     def over_cap(self, user, more):
-        return self.live_pages() + more > CAP_PER_SERVICE or self.live_pages(user) + more > CAP_PER_PERSON
+        return self.occupied() + more > CAP_PER_SERVICE or self.occupied(user) + more > CAP_PER_PERSON
 
     async def route_until_answered(self, user, site, from_epoch, to, device, reason, failed=None):
         """A route call tried again while the plugin cannot be reached or fails (5xx): 1 s, doubling, ROUTE_TRIES in
@@ -456,6 +462,8 @@ class Cloud:
                 if h.state in ("moving", "cloud"):
                     await self.route_until_answered(h.user, h.site, h.epoch, "phone", h.device, "unavailable", failed="unavailable")
                 h.state = "idle"
+            finally:
+                h.takeover_slots = 0
             h.opening = []
             if not ok:
                 h.pending_giveback, h.pending_stops = None, set()
@@ -463,11 +471,15 @@ class Cloud:
             await self.after_takeover(h)
 
     async def _takeover(self, h, reason):
-        if self.over_cap(h.user, len(h.tasks)):
+        # Reserve the whole site before the first await. Concurrent commits, even for one person, have
+        # distinct locks. A second delivery of the commit must not grow the batch after admission.
+        tasks = tuple(h.tasks)
+        if self.over_cap(h.user, len(tasks)):
             await self.route_until_answered(h.user, h.site, h.epoch, "phone", h.device, "cloud_full", failed="cloud_full")
             h.state = "idle"
             self.note("takeover_refused", user=h.user, site=h.site, why="cloud_full")
             return False
+        h.takeover_slots = len(tasks)
         t0 = now()
         st, r = await self.plugin.route(h.user, h.site, h.epoch, "moving", self.device_name, self.tier, reason)
         if st != 200:
@@ -481,7 +493,7 @@ class Cloud:
         failed, why = None, None
         opened = []
         es = None
-        for task in h.tasks:
+        for task in tasks:
             key = f"{task['bot']}/{task['task']}"
             if key in h.pending_stops:
                 continue
@@ -544,6 +556,8 @@ class Cloud:
                       cookies=sum(1 for c in bundle.get("cookies", []) if not H.in_site(c, h.site)))
         for key, es, imp in opened:
             h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": imp["partitions"], "fp": None, "last": now()}
+        h.takeover_slots = 0
+        h.opening = []   # now owned by h.pages, including timeout cleanup
         st, r = await self.plugin.route(h.user, h.site, h.epoch, "cloud", self.device_name, self.tier, reason)
         if st != 200:
             for key in list(h.pages):
@@ -734,13 +748,19 @@ class Cloud:
         carries what the cloud changed (a rotated refresh token) instead of nothing."""
         p = h.pages.pop(key, None)
         if p:
-            if keep:
+            h.transient_slots += 1
+            try:
+                if keep:
+                    try:
+                        st = await asyncio.wait_for(H.export_state(p["es"], h.site, p.get("partitions"), getattr(h, "play_hosts", ())), 15)
+                        h.closed[key] = {"state": st, "last": p.get("last") or now()}
+                    except (Exception, asyncio.TimeoutError) as e:
+                        self.note("export_failed", user=h.user, site=h.site, page=key, error=type(e).__name__)
+            finally:
                 try:
-                    st = await asyncio.wait_for(H.export_state(p["es"], h.site, p.get("partitions"), getattr(h, "play_hosts", ())), 15)
-                    h.closed[key] = {"state": st, "last": p.get("last") or now()}
-                except (Exception, asyncio.TimeoutError) as e:
-                    self.note("export_failed", user=h.user, site=h.site, page=key, error=type(e).__name__)
-            await self.safe_close(p["es"])
+                    await self.safe_close(p["es"])
+                finally:
+                    h.transient_slots -= 1
 
     @staticmethod
     async def safe_close(es):
@@ -1099,6 +1119,7 @@ class Cloud:
                                                "runs_on": "cloud", "cloud_tier": self.tier})
                 return
             es = None
+            h.transient_slots += 1
             try:
                 sh = self.shadows.get((h.user, h.site))
                 sp = (sh.pages.get(key) if sh else None) or {}
@@ -1107,18 +1128,21 @@ class Cloud:
                 bundle = sh.bundle() if sh and (sh.cookies or sh.origins) else (self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
                 cookies = await self.cookies_for_new_page(h, key, bundle)
                 await es.set_cookies(cookies)
+                if h.state == "cloud" and h.epoch == epoch and key not in h.pages:
+                    h.imported |= {H.cookie_wire_key(c) for c in cookies}
+                    partitions = {H.cookie_key(c): c["partition"] for c in cookies if c.get("partition")}
+                    h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": partitions, "fp": None, "last": now()}
+                    es = None     # owned by h.pages
             except Exception as e:
-                if es is not None:
-                    await self.safe_close(es)
                 await self.plugin.result(cid, {"ok": False, "error": "unavailable", "outcome": f"the cloud page could not open: {type(e).__name__}",
                                                "runs_on": "cloud", "cloud_tier": self.tier})
                 return
-            if h.state != "cloud" or h.epoch != epoch or key in h.pages:
-                await self.safe_close(es)               # the site went meanwhile, or another command opened the page
-            else:
-                h.imported |= {H.cookie_wire_key(c) for c in cookies}
-                partitions = {H.cookie_key(c): c["partition"] for c in cookies if c.get("partition")}
-                h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": partitions, "fp": None, "last": now()}
+            finally:
+                try:
+                    if es is not None:  # lost the site, another command opened the page, or cancelled
+                        await self.safe_close(es)
+                finally:
+                    h.transient_slots -= 1
         p = h.pages.get(key)
         if not p or h.state != "cloud" or h.epoch != epoch:
             if h.state == "returning":
@@ -1317,7 +1341,7 @@ class Cloud:
 
     async def h_health(self, req):
         return web.json_response({"ok": True, "tier": self.tier, "engine": self.args.engine, "pages": self.live_pages(),
-                                  "holds": len(self.holds)})
+                                  "holds": len(self.holds), "occupied": self.occupied(), "capacity": CAP_PER_SERVICE})
 
 
 def main():

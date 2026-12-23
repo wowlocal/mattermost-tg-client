@@ -1,8 +1,7 @@
 # Deploying the cloud browser (`relay-cloud-browser`)
 
-The service of `docs/relay-cloud-handoff.md`: one process per tier, each with its own endpoint, configured in the
-`org.relaychat.browser` plugin (System Console › Plugins › Relay Agent Browser). This note says how to run each tier;
-the owner's production (chat.my-max.ru, both tiers on the Mac mini) is the last section.
+The `org.relaychat.browser` plugin controls routing. Configure it under System Console › Plugins › Relay Agent
+Browser. Start with **Standard on Linux** for production. See `docs/relay-cloud-first.md` for the device contract.
 
 ## What the plugin needs
 
@@ -18,17 +17,66 @@ the owner's production (chat.my-max.ru, both tiers on the Mac mini) is the last 
 The services need the plugin's address (`--plugin-url`, `RELAY_CLOUD_PLUGIN_URL`): they call the plugin's
 `/v2/cloud/svc/…` routes with the secret.
 
-## Standard tier: Linux (any host with Docker)
+## Standard on Linux
+
+The production browser is Playwright WebKit inside a Linux container. The host needs Docker Engine and Compose.
+The image includes WebKit. It runs without a graphical login, Xcode or a native macOS helper. Provision the service
+key separately. Only its path belongs in the environment. Configure a private route from Mattermost to the
+host's loopback port and allow the worker to call the Mattermost origin over public HTTPS.
 
 ```sh
-docker build -t relay-cloud-browser:0.1 -f infra/relay-cloud-browser/linux/Dockerfile infra/relay-cloud-browser
-docker run -d --name relay-cloud-browser --restart unless-stopped \
-  -p 127.0.0.1:8975:8975 \
-  -e RELAY_CLOUD_PLUGIN_URL=https://chat.example.com \
-  -e RELAY_CLOUD_SECRET_FILE=/run/secret -e RELAY_CLOUD_STATE=/state \
-  -v /etc/relay-cloud-browser/secret:/run/secret:ro -v relay-cloud-state:/state \
-  relay-cloud-browser:0.1
+cd infra/relay-cloud-browser
+export RELAY_STANDARD_IMAGE="relay-cloud-browser:$(git rev-parse --short=12 HEAD)"
+export RELAY_CLOUD_PLUGIN_URL=https://chat.example.com
+export RELAY_STANDARD_SECRET_PATH=/etc/relay-cloud-browser/secret
+export RELAY_STANDARD_VOLUME=relay-cloud-prod-state
+docker build -t "$RELAY_STANDARD_IMAGE" -f linux/Dockerfile .
+docker volume create "$RELAY_STANDARD_VOLUME"
+docker compose -f linux/compose.yaml config -q
+docker compose -f linux/compose.yaml up -d --wait --wait-timeout 90
+curl -fsS http://127.0.0.1:8975/health
 ```
+
+The port binds to the host loopback only. The entrypoint installs outbound filtering, disables lab forwards and
+drops process capabilities. The 8 GiB container limit, 1 GiB shared memory and process cap bound resource use.
+Allow headroom for the kernel and page cache. Size against representative sites before raising capacity.
+
+### Routing and rollout
+
+- For Standard only, set `CloudStandardURL` to the private endpoint. Leave `CloudReliableURL` and both
+  `CloudPublic*URL` entries empty. Existing Reliable preferences resolve to Standard. Check the actual
+  `resolved_tier` and `reachable` via `/v2/cloud/settings`.
+- On the production rollout of 2026-12-23, `CloudHandoffEnabled` and `CloudStandardRunsCommands` are true.
+  `CloudOffByDefault` and `CloudPhoneFirst` are false. An **empty allowlist admits all accounts**.
+  The user can disable cloud execution or keep selected sites on the phone. A compatible client must report
+  `cloud_first`. Bot permissions and per-site leases still apply.
+- Check both tiers for active pages, pending work, checkpoints and unclaimed mail before retiring an endpoint.
+  Preserve the service key and state volume. When both tiers share the same key and storage format, a stopped
+  service can import missing sealed jars. Do not overwrite colliding state or merge unrelated tenants.
+- A release must have a verified previous image and recovery volume. Drain active work first. Stop the old
+  writer, start the verified image with the same volume, then verify both directions through the plugin.
+  If a release fails, restore routing and the previous writer after stopping the replacement. Avoid reverting a
+  volume after new activity, as that can resurrect rotated credentials or a signed-out session.
+- The production ingress currently reaches a Linux container on the mini. Mojo is the independent Linux
+  build and load-test host. This deployment has one active writer. The old two-tier setup below is historical.
+
+### Admission, testing and scaling
+
+`/health` includes the live page count, occupied slots and capacity. Admission counts a complete batch before
+its first network wait, extra tabs during creation, and pages that are still exporting or closing. The service
+accepts up to 24 pages, with at most six per person. A refused start goes back to the phone with `cloud_full`.
+Health stays available during saturation so that existing pages can finish and return. Use
+`tests/test_capacity_webkit.py` inside a disposable Linux test container. It uses a loopback fixture, synthetic
+users and the real browser to exercise the limit, separate session stores and simultaneous give-backs.
+
+A route owner holds browser processes, in-memory shadows, device WebSockets and durable state. An ordinary
+round-robin load balancer would split them. Before adding writers, pin each user to one worker for **all**
+plugin and device calls. Drain or fence the old owner before reassignment and attach that user's state.
+A replacement can restore a checkpoint. A running document and its JavaScript heap cannot migrate.
+Verify a worker loss, a socket reconnect and an explicit phone takeover on both mobile platforms. Check actions
+at the test site to detect duplicate submissions. Never retry a command with an unknown outcome automatically.
+
+### Network and state
 
 - **TLS in front.** Phones need `wss://` and `https://` (iOS App Transport Security; Android's cleartext rules). Put a
   reverse proxy in front of `127.0.0.1:8975` (Caddy, nginx) with a certificate. It must pass WebSocket upgrades on
@@ -79,10 +127,10 @@ docker run -d --name relay-cloud-browser --restart unless-stopped \
 - `infra/relay-cloud-browser/tests/test_service.py --engine macwk|webkit` runs the service end to end against a fake
   plugin.
 
-## Production on the Mac mini (chat.my-max.ru)
+## Historical two-tier deployment on the Mac mini (chat.my-max.ru)
 
-For the owner's own testing: one person (`misha`) uses it. Both tiers run on the Mac mini; nothing on the mini is
-exposed to the internet.
+The original pilot was restricted to the owner. Retain the following instructions for understanding the old
+tunnel and rollback. For new traffic use the Linux Standard configuration above. Keep native Reliable private.
 
 ```
  phone ──https/wss──▶ nginx ─▶ Mattermost 127.0.0.1:8065 ─▶ plugin /v2/cloud/device/<tier>/v1/… (ticket checked)

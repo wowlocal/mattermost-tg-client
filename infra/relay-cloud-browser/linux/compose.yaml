@@ -1,0 +1,57 @@
+# One Linux Standard service, reached through the plugin's private transport.
+# See docs/relay-cloud-browser-deploy.md. Each state volume has exactly one writer.
+name: relay-standard
+services:
+  browser:
+    image: ${RELAY_STANDARD_IMAGE:?select a verified release image}
+    container_name: ${RELAY_STANDARD_CONTAINER:-relay-cloud-browser-prod}
+    network_mode: bridge
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    ports:
+      - "127.0.0.1:${RELAY_STANDARD_PORT:-8975}:8975"
+    cap_add: [NET_ADMIN]  # entrypoint installs egress rules and drops all capabilities
+    security_opt: [no-new-privileges:true]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+    environment:
+      RELAY_CLOUD_PLUGIN_URL: ${RELAY_CLOUD_PLUGIN_URL:?set the Mattermost origin}
+      RELAY_CLOUD_SECRET_FILE: /run/secret
+      RELAY_CLOUD_STATE: /state
+      RELAY_CLOUD_EGRESS_FIREWALL: "1"
+      RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS: ""
+      RELAY_CLOUD_DEV_FORWARDS: "0"
+    volumes:
+      - type: bind
+        source: ${RELAY_STANDARD_SECRET_PATH:?set the absolute path of the provisioned service key}
+        target: /run/secret
+        read_only: true
+        bind:
+          create_host_path: false
+      - state:/state
+    shm_size: 1gb
+    mem_limit: ${RELAY_STANDARD_MEMORY:-8g}
+    pids_limit: 4096
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import json, urllib.request;
+          h=json.load(urllib.request.urlopen('http://127.0.0.1:8975/health',timeout=3));
+          assert h.get('ok') and (h['tier'], h['engine'])==('standard', 'webkit')
+      start_period: 20s
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+volumes:
+  state:
+    external: true
+    name: ${RELAY_STANDARD_VOLUME:-relay-cloud-prod-state}
