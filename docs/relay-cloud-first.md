@@ -130,7 +130,9 @@ Clients reuse the result for at most 60 seconds. A slow or older client can stil
 The first seed for an epoch supplies the browser language preferences, timezone, screen size, scale and Relay
 browser user agent. The service validates these settings before creating the first context. A phone page's actual
 CSS viewport takes precedence on subsequent transfers. A late or absent seed can reuse the same person's recent
-settings on that site for up to 15 minutes. This cache is kept in memory only. An offline start can still use the cloud jar. The native
+settings on that site for up to 15 minutes. An active tab's encrypted checkpoint also carries its display settings
+with their original expiry. The service removes the checkpoint after a successful recovery. The persistent site
+jar and phone mailbox omit the display settings. An offline start can still use the cloud jar. The native
 browser keeps its own engine, page history, security indicators and HTTP stack. Returning a real page to WebView
 creates a document. Storage bootstrap documents are replaced during navigation so that Back does not visit them.
 

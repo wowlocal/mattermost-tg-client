@@ -201,7 +201,7 @@ class Shadow:
         self.hosts = set()
         self.play_hosts = set()     # hosts in play outside the site (an identity provider): their cookies are carried
         self.last_sync = 0.0
-        self.display = None       # (expires, settings, last measured mobile viewport), memory only
+        self.display = None       # (expires, settings, last measured mobile viewport)
         self.bytes_window = {}     # origin -> [(t, bytes)]
         self.over_budget = {}      # origin -> detail (only while the origin is over a budget)
 
@@ -248,7 +248,7 @@ class Shadow:
                 self.hosts.add(h)
         self.last_sync = now()
 
-    def remember_display(self, profile, viewport=None):
+    def remember_display(self, profile, viewport=None, expires=None):
         if not profile:
             return
         prior, measured = self.recent_display()
@@ -261,7 +261,8 @@ class Shadow:
             if (viewport == css and abs(css["width"] - screen["width"]) <= 1
                     and screen["height"] * 0.6 <= css["height"] <= screen["height"]):
                 measured = css
-        self.display = (now() + CLOUD_FIRST_IDLE_S, profile, measured)
+        limit = now() + CLOUD_FIRST_IDLE_S
+        self.display = (min(limit, expires) if expires is not None else limit, profile, measured)
 
     def recent_display(self):
         if self.display and now() < self.display[0]:
@@ -875,6 +876,13 @@ class Cloud:
         ck["epoch"], ck["device"] = h.epoch, h.device
         ck["imported"] = sorted(h.imported)
         ck["saved_at"] = now()
+        # A restarted worker may receive the next command before the phone reconnects. Carry the
+        # same expiry inside the sealed active checkpoint, never in the mailbox or persistent site jar.
+        shadow = self.shadows.get((h.user, h.site))
+        if h.cloud_first and shadow and shadow.recent_display()[0]:
+            ck["display"] = shadow.display
+        else:
+            ck.pop("display", None)
         if initial is None:
             self.store.put_indexed("ckpt", h.user, h.site, ck)
         p["fp"], p["ck_keys"] = fp, set(cookies)
@@ -905,6 +913,12 @@ class Cloud:
             st, r = await self.route_until_answered(user, site, ep, "phone", device or ck.get("device") or "", failed, failed=failed)
             back = self.back_on_phone(st, r)
         if back:
+            saved = ck.get("display")
+            if st == 200 and failed == "cloud_restarted" and saved and saved[0] > now():
+                expires, settings, viewport = saved
+                shadow = self.shadow(user, site)
+                if not shadow.recent_display()[0]:
+                    shadow.remember_display(E.start_profile(settings), viewport, expires=expires)
             self.store.drop_indexed("ckpt", user, site)
         return back, st
 

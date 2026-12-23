@@ -654,6 +654,16 @@ async def main():
     resumed = h.pages["bot1/t3"]["es"]
     t.check("a missed seed can reuse the last display and measured viewport for this site",
             resumed.profile == display and resumed.viewport == phone_size)
+    reboot = make_cloud()
+    reboot.store, reboot.plugin = c.store, c.plugin
+    ck = c.store.get("ckpt", "u1", SITE)
+    await reboot.give_back_checkpoint("u1", SITE, ck)
+    restored = reboot.shadow("u1", SITE)
+    t.check("restart before a new seed keeps the active display and its original deadline",
+            restored.recent_display() == (display, phone_size) and restored.display[0] == sh.display[0])
+    t.check("display data stays out of persistent site state and the phone's mailbox",
+            all("display" not in reboot.store.get(kind, "u1", SITE) for kind in ("jar", "mail")))
+    t.check("a recovered display does not leave a checkpoint behind", reboot.store.get("ckpt", "u1", SITE) is None)
     t.check("no display crosses users or sites", c.shadow("u2", SITE).recent_display() == (None, None)
             and c.shadow("u1", "other.example").recent_display() == (None, None))
     sh.remember_display(dict(display, dpr=3))
