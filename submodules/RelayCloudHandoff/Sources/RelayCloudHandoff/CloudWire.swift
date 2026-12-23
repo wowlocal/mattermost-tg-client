@@ -610,6 +610,8 @@ public struct CloudCommitRequest: Codable, Equatable {
     public var continueTasks: [String]
     /// Cloud-first: the person's part is over and the page returns now (no 10 s wait).
     public var immediate: Bool
+    /// A failed return must not publish the waiting commands to a phone.
+    public var requireCloud: Bool?
     /// The device's page report (CloudPageReport), with the commit.
     public var pages: [CloudReportedPage]?
     public var visibleSites: [String]?
@@ -617,6 +619,7 @@ public struct CloudCommitRequest: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case sites, interrupted, released, immediate, pages, features
+        case requireCloud = "require_cloud"
         case deviceId = "device_id"
         case hideAt = "hide_at"
         case allowedBots = "allowed_bots"
@@ -648,6 +651,7 @@ public struct CloudCommitRequest: Codable, Equatable {
         self.allowedBots = c.value(.allowedBots, [])
         self.continueTasks = c.value(.continueTasks, [])
         self.immediate = c.value(.immediate, false)
+        self.requireCloud = c.optional(.requireCloud)
         self.pages = c.optional(.pages)
         self.visibleSites = c.optional(.visibleSites)
         self.features = c.optional(.features)

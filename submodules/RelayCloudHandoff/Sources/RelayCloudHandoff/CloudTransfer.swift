@@ -9,13 +9,19 @@ import WebKit
 @MainActor
 public enum CloudTransfer {
     /// Read only the existing page-profile allowlist, without opening the task URL or using a site store.
-    public static func startProfile(applicationName: String) async -> CloudJSON? {
+    public static func startProfile(applicationName: String, viewport: CGSize = .zero) async -> CloudJSON? {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         if !applicationName.isEmpty {
             config.applicationNameForUserAgent = applicationName
         }
-        let blank = WKWebView(frame: .zero, configuration: config)
+        let blank = WKWebView(frame: CGRect(origin: .zero, size: viewport), configuration: config)
+        if viewport.width >= 640 {
+            // Let WebKit select its normal tablet content mode on a non-network document.
+            await CloudNavigationWaiter.load(blank, until: URL(string: "about:blank"), timeout: 0.6) {
+                blank.loadHTMLString("<!doctype html><title>Relay</title>", baseURL: nil)
+            }
+        }
         let data = try? await blank.evaluateJavaScript(CloudScripts.deviceProfileExpression)
         return CloudDeviceProfile.collect(data)
     }
@@ -234,8 +240,16 @@ public enum CloudTransfer {
             applied.failed.append(origin)
             return applied
         }
-        await CloudNavigationWaiter.load(webView, until: blank, cancelled: cancelled) {
-            webView.loadHTMLString("<!doctype html><meta name=referrer content=no-referrer><title>restore</title>", baseURL: blank)
+        // A newly staged WebView can finish its initial about:blank after the first bootstrap
+        // request. Only retry our local HTML document. Never replay a real navigation.
+        for attempt in 0 ..< 2 {
+            guard !cancelled() else { return applied }
+            await CloudNavigationWaiter.load(webView, until: blank, cancelled: cancelled) {
+                webView.loadHTMLString("<!doctype html><meta name=referrer content=no-referrer><title>restore</title>", baseURL: blank)
+            }
+            if attempt != 0 || (webView.url != nil && webView.url?.absoluteString != "about:blank") {
+                break
+            }
         }
         guard !cancelled(), let url = webView.url, CloudSite.origin(of: url) == origin else {
             applied.failed.append(origin)

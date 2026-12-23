@@ -237,7 +237,7 @@ func (p *Plugin) unindexCommand(rec *commandRecord) {
 // MARK: which site a command belongs to
 
 // cloudPhoneOnly: actions that never route (the person's own browser, bot apps, widgets, the Hub, relevance).
-var cloudPhoneOnly = map[string]bool{"app_open": true, "widget_snapshot": true, "chat_widget_snapshot": true,
+var cloudPhoneOnly = map[string]bool{"app_open": true, "app_report": true, "widget_report": true, "widget_snapshot": true, "chat_widget_snapshot": true,
 	"app_snapshot": true, "hub_snapshot": true, "relevance_explain": true, "relevance_snapshot": true, "status": true,
 	// a hidden tab on the person's phone, with their session: never the cloud browser's
 	"app_browse_debug": true, "app_log": true,
@@ -319,6 +319,11 @@ func (p *Plugin) cloudSkipsOfflineCheck(in commandInput, actor string) bool {
 // whose page is on no phone, starts the task in the cloud (a start commit); when it cannot, its event says why
 // (cloud_fallback) or that the phone returns the page after the person allows the bot (cloud_first).
 func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[string]any) {
+	// Rendering telemetry isn't a browser task. In particular its empty task key must
+	// never wake the last website used by this bot's default task.
+	if rec.Action == "widget_report" || rec.Action == "app_report" {
+		return
+	}
 	cp := p.cloudPersonFor(rec.User)
 	if !cp.active() {
 		return
@@ -345,6 +350,10 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 		h := p.activeTaskHandOver(rec.User, rec.Bot, rec.Task)
 		if rt, _, _ := p.readRoute(rec.User, taskSite); rt != nil && rt.held() && rt.taskIndex(rec.Bot, rec.Task) >= 0 &&
 			(h == nil || (rt.Origin == reasonReturn && rt.Since >= h.Started)) {
+			if rt.RequireCloud && rt.State != routeCloud {
+				rec.cloudOK = map[string]any{"ok": false, "error": "person_in_control", "outcome": "The person is returning this page. Wait for confirmation before reading it."}
+				return
+			}
 			rec.cloudOK = map[string]any{"ok": true, "runs_on": routeCloud, "moved": rt.State != routeCloud,
 				"outcome": "the page already runs in the person's cloud browser (or is on its way there): read it before acting"}
 			return
@@ -927,6 +936,20 @@ func (p *Plugin) reconcileStep(rec *commandRecord, rt *cloudRoute, f failedAt) (
 	case routePhone:
 		failed := f.code != "" && f.epoch == rt.Epoch
 		switch {
+		case rt.RequireCloud && rt.Failed != "" && (rec.State == stateHeld || (rec.State == stateSent && rec.Target != "")):
+			// A rejected return never grants the agent permission to use a phone.
+			// Check the stored route too, since another reconciler can see it before the event.
+			state, target := rec.State, rec.Target
+			return nil, p.cloudAnswer(rec.ID, func(r *commandRecord) bool {
+				return r.State == state && r.Target == target && r.RouteEpoch == rec.RouteEpoch
+			}, func(r *commandRecord) map[string]any {
+				res := cloudErrorResult(r, "person_in_control", "queued")
+				res["outcome"] = "The cloud did not accept the page. Nothing ran. Wait for the person to retry or choose this device."
+				if h := p.activeTaskHandOver(r.User, r.Bot, r.Task); h != nil {
+					res["handover_id"], res["handover_kind"] = h.ID, h.Kind
+				}
+				return res
+			})
 		case rec.ConsentDevice != "" && (rec.State == stateHeld || (rec.State == stateSent && rec.Target != "")):
 			// The phone has already handled this id. Never republish it or navigate a one-time URL twice.
 			return nil, p.failConsentStart(rec)

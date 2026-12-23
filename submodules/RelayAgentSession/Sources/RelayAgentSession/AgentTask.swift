@@ -113,6 +113,8 @@ final class AgentTask {
     var doneURLStart: String?
     /// The page is going back to the cloud: no command runs here meanwhile (they go as released in the commit).
     var returningToCloud = false
+    var cloudReturnFailed = false
+    var cloudReturnAttempt = 0
     /// The ends of the person's time with the page wait for the return's commit (so the bot's next command is held for
     /// the cloud, never run here).
     var deferPersonWaits = false

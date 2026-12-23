@@ -58,6 +58,10 @@ public final class RelayAgentBrowserCover: UIView {
 /// page) it floats over the page as before.
 public final class RelayAgentBrowserBar: UIView {
     public var onStop: ((_ forget: Bool) -> Void)?
+    enum ReturnState { case local, offered, sending, failed, unverified }
+    var returnState: (() -> ReturnState)?
+    var onReturnDecision: ((Bool) -> Void)?
+    private var showingReturnChoice = false
     public var onDone: (() -> Void)?
     public var onCant: (() -> Void)?
     public var onTakeOver: (() -> Void)?
@@ -226,10 +230,12 @@ public final class RelayAgentBrowserBar: UIView {
 
         self.doneButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
+            if self.showingReturnChoice { self.onReturnDecision?(false); return }
             if self.mode == .done { self.onOpenChat?() } else { self.onDone?() }
         }, for: .touchUpInside)
         self.cantButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
+            if self.showingReturnChoice { self.onReturnDecision?(true); return }
             if self.mode == .done { self.onClosePage?() } else { self.onCant?() }
         }, for: .touchUpInside)
         self.addSubview(self.doneButton)
@@ -461,7 +467,16 @@ public final class RelayAgentBrowserBar: UIView {
         self.update(forgettable: self.forgettable)
     }
 
+    func refreshCloudReturn() { self.refresh() }
+
     private func refresh() {
+        let state: ReturnState = (self.mode == .personHasPage || self.mode == .handedOver) ? (self.returnState?() ?? .local) : .local
+        self.showingReturnChoice = state == .failed || state == .unverified
+        if self.showingReturnChoice || state == .sending {
+            self.mode = .handedOver
+            self.confirm = nil
+            self.messageLabel.text = self.showingReturnChoice ? self.strings.returnCloudWhy(state == .unverified) : ""
+        }
         switch self.mode {
         case .driving:
             self.titleLabel.text = self.activity.isEmpty ? self.strings.thinking : self.activity
@@ -518,9 +533,25 @@ public final class RelayAgentBrowserBar: UIView {
         self.cantButton.isHidden = (self.mode != .handedOver || !self.canDecline) && !done
         // The confirm form: «Разрешить один раз» in the agent's purple, «Отклонить» beside it.
         self.doneButton.configuration?.title = confirming ? self.strings.allowOnce : self.strings.done
+        self.resumeButton.configuration?.title = state == .offered ? self.strings.continueCloud : self.strings.resume
+        self.doneButton.isEnabled = state != .sending
+        self.doneButton.accessibilityIdentifier = self.showingReturnChoice ? "relay-agent-browser-cloud-retry" : "relay-agent-browser-done"
+        self.cantButton.accessibilityIdentifier = self.showingReturnChoice ? "relay-agent-browser-allow-here" : "relay-agent-browser-cant"
         self.doneButton.configuration?.baseBackgroundColor = confirming ? RelayAgentBrowserBar.accent : RelayAgentBrowserBar.attention
         self.doneButton.configuration?.baseForegroundColor = confirming ? .white : .black
         self.cantButton.configuration?.title = confirming ? self.strings.decline : self.strings.cant
+        if self.showingReturnChoice {
+            self.titleLabel.text = self.strings.returnCloudFailed
+            self.doneButton.configuration?.title = self.strings.retryCloud
+            self.cantButton.configuration?.title = self.strings.allowHere
+            self.cantButton.isHidden = false
+        } else if state == .sending {
+            self.titleLabel.text = self.strings.returnCloudPending
+            self.doneButton.configuration?.title = self.strings.returnCloudPending
+            self.cantButton.isHidden = true
+        } else if state == .offered && !confirming {
+            self.doneButton.configuration?.title = self.strings.continueCloud
+        }
         if done {
             self.doneButton.configuration?.title = self.strings.toChat
             self.doneButton.configuration?.baseBackgroundColor = .systemBlue

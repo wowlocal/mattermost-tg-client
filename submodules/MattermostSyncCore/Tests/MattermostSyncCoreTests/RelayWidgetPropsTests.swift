@@ -10,7 +10,17 @@ final class RelayWidgetPropsTests: XCTestCase {
         XCTAssertEqual(widget.publicData, "{\"n\":1}")
         XCTAssertEqual(widget.chatData, "x")
         XCTAssertTrue(widget.allowQueries)
+        XCTAssertFalse(widget.captionAbove)
 
+        let json = String(data: try JSONSerialization.data(withJSONObject: object), encoding: .utf8)!
+        XCTAssertEqual(RelayWidgetProps(propsValue: json), widget)
+    }
+
+    func testMarkdownAboveDoesNotConsumeWidgetState() throws {
+        let object: [String: Any] = ["html": "<b>Vote</b>", "caption_above": true, "public_data": String(repeating: "я", count: 512)]
+        let widget = try XCTUnwrap(RelayWidgetProps(propsValue: object))
+        XCTAssertTrue(widget.captionAbove)
+        XCTAssertEqual(widget.publicData?.utf8.count, 1024)
         let json = String(data: try JSONSerialization.data(withJSONObject: object), encoding: .utf8)!
         XCTAssertEqual(RelayWidgetProps(propsValue: json), widget)
     }

@@ -703,3 +703,79 @@ func TestCloudFirstLostResponseDoesNotReclaimLiveTab(t *testing.T) {
 		t.Fatalf("late failure moved an active page %+v", r)
 	}
 }
+
+func TestDeviceReportsNeverWakeAnEarlierTaskSite(t *testing.T) {
+	api, p, svc := cloudFirstSetup(t)
+	for i, action := range []string{"widget_report", "app_report"} {
+		for j, task := range []string{"", "earlier"} {
+			site := "shop.example"
+			p.setTaskSite(personID, botID, task, site, nil)
+			if got, _ := cloudCommandSite(action, nil, site); got != "" {
+				t.Fatalf("%s inherited %s", action, got)
+			}
+			id := cid(10 + i*2 + j)
+			v := cloudCmd(p, id, action, task, map[string]any{"post_id": channelID}, 5000)
+			p.cloud.wg.Wait()
+			if api.commandEvents(id) != 1 || svc.forwarded(id) != 0 || svc.last("/v1/committed") != nil {
+				t.Fatalf("%s did not remain on the device: %s", action, v.raw)
+			}
+			if ct := p.readCloudTask(personID, botID, task); ct == nil || ct.Site != site {
+				t.Fatal("diagnostics modified the original website")
+			}
+		}
+	}
+}
+
+func TestProtectedCloudReturnNeverPublishesHeldActionsOnFailure(t *testing.T) {
+	for _, failure := range []string{"refused", "cloud_full", "unavailable", "cloud_restarted"} {
+		t.Run(failure, func(t *testing.T) {
+			api, p, svc := cloudFirstSetup(t)
+			site := "example.com"
+			epoch, ho := cloudHandOver(t, p, site)
+			svcRoute(p, site, epoch, routePhone, "", tierStandard, "")
+			p.cloud.wg.Wait()
+			pageReport(t, p, deviceA, []reportedPage{{Bot: botID, Task: "t1", Site: site}}, nil)
+			body, _ := json.Marshal(map[string]any{"device_id": deviceA, "immediate": true, "require_cloud": true,
+				"sites": []map[string]any{{"site": site, "tasks": []map[string]any{{"bot": botID, "task": "t1", "url": "https://www.example.com/account", "note": "Done."}}}}})
+			if v := decode(do(p, personID, "POST", "/v2/cloud/commit", string(body))); v.code != 200 {
+				t.Fatal(v.raw)
+			}
+			p.cloud.wg.Wait()
+			r := routeOf(t, p, site)
+			if !r.RequireCloud || r.State != routeCommitted {
+				t.Fatalf("missing guard %+v", r)
+			}
+			cloudCmd(p, cid(3), "snapshot", "t1", nil, 5000)
+			if api.commandEvents(cid(3)) != 0 {
+				t.Fatal("published while committed")
+			}
+			if v := svcRoute(p, site, r.Epoch, routeMoving, "", tierStandard, ""); v.code != 200 {
+				t.Fatal(v.raw)
+			}
+			cloudCmd(p, cid(4), "click", "t1", map[string]any{"index": 1}, 5000)
+			if v := svcRoute(p, site, r.Epoch+1, routePhone, deviceA, tierStandard, failure); v.code != 200 {
+				t.Fatal(v.raw)
+			}
+			p.cloud.wg.Wait()
+			for _, id := range []string{cid(3), cid(4)} {
+				view := get(p, botID, id, "0")
+				res, _ := view.body["result"].(map[string]any)
+				if api.commandEvents(id) != 0 || svc.forwarded(id) != 0 || res["error"] != "person_in_control" || res["handover_id"] != ho {
+					t.Fatalf("unsafe fallback %s", view.raw)
+				}
+			}
+			if h := p.activeTaskHandOver(personID, botID, "t1"); h == nil || h.ID != ho {
+				t.Fatal("released a failed hand-over")
+			}
+			if v := decode(do(p, personID, "POST", "/v2/cloud/commit", string(body))); v.code != 200 {
+				t.Fatal(v.raw)
+			}
+			p.cloud.wg.Wait()
+			cloudCmd(p, cid(5), "snapshot", "t1", nil, 5000)
+			retry := takeover(t, p, site)
+			if svc.forwarded(cid(5)) != retry || api.commandEvents(cid(5)) != 0 || routeOf(t, p, site).RequireCloud {
+				t.Fatal("failed to resume in cloud")
+			}
+		})
+	}
+}

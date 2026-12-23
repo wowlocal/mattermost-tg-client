@@ -63,6 +63,19 @@ public struct AgentStrings: Hashable, Sendable {
     public var hidePage: String { t("Скрыть страницу; агент продолжит", "Hide the page; the agent goes on") }
     public var yourTurn: String { t("Ваш ход", "Your turn") }
     public var done: String { t("Готово", "Done") }
+    public var continueCloud: String { t("Продолжить в облаке", "Continue in cloud") }
+    public var returnCloudPending: String { t("Возвращаем в облако…", "Returning to cloud…") }
+    public var returnCloudFailed: String { t("Агент ждёт", "Agent paused") }
+    public var retryCloud: String { t("Повторить", "Retry") }
+    public var allowHere: String { t("Разрешить здесь", "Allow here") }
+    public func returnCloudWhy(_ auth: Bool) -> String {
+        if auth {
+            return t("Не удалось подтвердить вход в облаке. Повторите перенос или разрешите агенту работать на этом устройстве.",
+                     "Couldn’t verify sign-in in the cloud. Retry or allow the agent to use this device.")
+        }
+        return t("Не удалось вернуть вкладку в облако. Повторите перенос или разрешите агенту работать на этом устройстве.",
+                 "Couldn’t return the tab to the cloud. Retry or allow the agent to use this device.")
+    }
     public var cant: String { t("Не могу", "I can't") }
     public var youHaveThePage: String { t("Страница у вас", "You have the page") }
     public var resume: String { t("Продолжить", "Resume") }

@@ -24,6 +24,8 @@ public struct RelayWidgetProps: Hashable, Sendable {
     public var chatData: String?
     /// The author allows `TelegramWidget.request` to reach it (honoured only for a bot's post: `flags`).
     public var allowQueries: Bool
+    /// The post body is ordinary chat Markdown. Only its position changes.
+    public var captionAbove: Bool = false
 
     public init(version: Int = 1, html: String, width: Int32 = 0, height: Int32 = 0, publicData: String? = nil, chatData: String? = nil, allowQueries: Bool = false) {
         self.version = version
@@ -72,6 +74,7 @@ public struct RelayWidgetProps: Hashable, Sendable {
         self.publicData = Self.state(object["public_data"])
         self.chatData = Self.state(object["chat_data"])
         self.allowQueries = bool("allow_queries")
+        self.captionAbove = bool("caption_above")
     }
 
     /// A state value as the widget gets it: text of 1–1024 bytes without a NUL; "" and anything else are `null`.

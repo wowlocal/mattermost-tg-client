@@ -306,6 +306,7 @@ func anchorValue(name string, raw json.RawMessage) (int, string) {
 func (p *Plugin) handleCreateWidget(w http.ResponseWriter, r *http.Request, actor string) {
 	var in struct {
 		ChannelID    string          `json:"channel_id"`
+		CaptionAbove bool            `json:"caption_above"`
 		Message      string          `json:"message"`
 		RootID       string          `json:"root_id"`
 		HTML         string          `json:"html"`
@@ -372,6 +373,9 @@ func (p *Plugin) handleCreateWidget(w http.ResponseWriter, r *http.Request, acto
 		return
 	}
 	prop := map[string]any{"v": 1, "html": in.HTML, "width": width, "height": height, "allow_queries": in.AllowQueries}
+	if in.CaptionAbove {
+		prop["caption_above"] = true
+	}
 	for _, st := range []struct {
 		key string
 		v   *string

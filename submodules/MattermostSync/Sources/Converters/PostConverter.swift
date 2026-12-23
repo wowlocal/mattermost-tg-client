@@ -294,6 +294,9 @@ enum PostConverter {
                     widget = existing
                 }
                 textAttributes.append(widget)
+                if props.captionAbove && !text.isEmpty {
+                    textAttributes.append(InvertMediaMessageAttribute())
+                }
                 hasWidget = true
             }
             if layout.parts[0].file == nil, let image = attachments.image {

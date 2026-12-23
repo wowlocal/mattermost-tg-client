@@ -93,9 +93,10 @@ extension AgentSessionCloud {
         if let cached = self.lastStartProfile, Date().timeIntervalSince(cached.at) < 60 { return nil }
         if let current = self.startProfileTask { return current }
         guard UIApplication.shared.applicationState == .active else { return nil }
+        let viewport = self.session?.screens?.windowContainerView?.bounds.size ?? UIScreen.main.bounds.size
         let name = self.session?.screens?.applicationNameForUserAgent ?? ""
         let read = Task { @MainActor [weak self] in
-            let profile = await CloudTransfer.startProfile(applicationName: name)
+            let profile = await CloudTransfer.startProfile(applicationName: name, viewport: viewport)
             guard let self, !Task.isCancelled else { return }
             self.startProfileTask = nil
             if self.isCloudFirst, let profile { self.lastStartProfile = (Date(), profile) }
@@ -238,14 +239,20 @@ extension AgentSessionCloud {
 
     /// Whether the task's page goes back to the cloud now that the person's part is over: cloud-first, a website page
     /// of a site that is neither kept on the phone nor refused lately, and not already on its way.
-    func shouldReturn(_ task: AgentTask) -> Bool {
+    func offersReturn(_ task: AgentTask) -> Bool {
+        guard self.isCloudFirst, let page = task.browser, page.agentPageApp == nil,
+              let url = page.agentPageWebView?.url, let site = CloudSite.site(of: url) else { return false }
+        return !self.cache.settings.keptOnPhone.contains(site)
+    }
+
+    func shouldReturn(_ task: AgentTask, explicit: Bool = false) -> Bool {
         guard self.isCloudFirst, !task.returningToCloud, let page = task.browser, page.agentPageApp == nil, let url = page.agentPageWebView?.url, let site = CloudSite.site(of: url) else {
             return false
         }
         if self.cache.settings.keptOnPhone.contains(site) {
             return false
         }
-        if let refused = self.refusedAt[site], Date().timeIntervalSince(refused) < CloudFence.refusalMemory {
+        if !explicit, let refused = self.refusedAt[site], Date().timeIntervalSince(refused) < CloudFence.refusalMemory {
             return false
         }
         if let session = self.session, session.liveTasks().contains(where: { other in
@@ -256,9 +263,30 @@ extension AgentSessionCloud {
         return self.committing.isEmpty
     }
 
-    /// The person's part is over: the page's site is committed to the cloud now (`immediate`), with `note` for the
-    /// agent's first cloud result; `then` runs once the plugin answered (true: committed) — the hand-over ends there,
-    /// so the bot's next command is held for the cloud. The page stays fenced until the cloud has it, then closes.
+    /// The commit only reserves the site. Wait for the worker to authenticate and accept this task.
+    /// Socket events normally settle it. An unanswered refresh never authorizes local execution.
+    private func verifiedOwner(site: String, key: String) async -> Bool {
+        var next = Date().addingTimeInterval(3)
+        while !Task.isCancelled, self.session != nil {
+            guard let route = self.routes.route(site: site) else { return false }
+            switch route.state {
+            case .phone:
+                return false
+            case .cloud:
+                return route.tasks.contains { $0.key == key }
+            case .committed, .moving:
+                if Date() >= next {
+                    _ = await self.refreshRoutes(evaluate: false)
+                    next = Date().addingTimeInterval(4)
+                } else {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                }
+            }
+        }
+        return false
+    }
+
+    /// Keep the source fenced and its hand-over open through the site's sign-in check.
     func returnToCloud(_ task: AgentTask, note: String?, then: @escaping @MainActor (Bool) -> Void) {
         guard let session = self.session, let url = task.browser?.agentPageWebView?.url, let site = CloudSite.site(of: url) else {
             then(false)
@@ -286,29 +314,29 @@ extension AgentSessionCloud {
         Task { @MainActor in
             // The page stays followed (warm sync) until it closes: the shadow has what the person did.
             self.followPages()
-            await self.commit(tasks, hideAt: hideAt, debugForce: false, returning: notes) { [self] landed in
-                background.end()
-                for item in tasks {
-                    item.task.returningToCloud = false
+            await self.commit(tasks, hideAt: hideAt, debugForce: false, returning: notes) { [self] acknowledged in
+                Task { @MainActor in
+                    let verified = acknowledged ? await self.verifiedOwner(site: site, key: task.key.id) : false
+                    defer { background.end() }
+                    for item in tasks { item.task.returningToCloud = false }
+                    if verified {
+                        for item in tasks { item.task.cloudFallback = nil }
+                    } else {
+                        task.cloudFallback = self.lastCommitRefused[site] ?? "cloud_unavailable"
+                        for item in tasks where self.unresolvedCommits[site] == nil && self.routes.isPhones(site: site, deviceId: self.deviceId) {
+                            self.unfence(item.task.key.id)
+                        }
+                    }
+                    then(verified)
+                    if verified {
+                        let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
+                        self.session?.presenceOverlay().showToast(strings.continuesInCloud(task.botName), seconds: 3.0)
+                    } else {
+                        for item in tasks { self.session?.runNext(item.task) }
+                    }
+                    self.evaluate(site: site)
+                    self.session?.updatePresence()
                 }
-                if landed {
-                    for item in tasks {
-                        item.task.cloudFallback = nil
-                    }
-                    let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
-                    self.session?.presenceOverlay().showToast(strings.continuesInCloud(task.botName), seconds: 3.0)
-                } else {
-                    // Not committed (refused, the cloud unreachable): the page stays here and goes on.
-                    task.cloudFallback = self.lastCommitRefused[site] ?? "cloud_unavailable"
-                    for item in tasks where self.unresolvedCommits[site] == nil {
-                        self.unfence(item.task.key.id)
-                    }
-                    for item in tasks {
-                        self.session?.runNext(item.task)
-                    }
-                }
-                self.session?.updatePresence()
-                then(landed)
             }
         }
     }
@@ -355,7 +383,7 @@ extension AgentSessionCloud {
     /// The page of a hand-over reached its `done_url`: once the load finishes, the hand-over ends for the person
     /// (`auto: done_url`) and the page returns.
     func checkDoneURL(key: String, webView: WKWebView) {
-        guard self.isCloudFirst, let session = self.session, let task = session.task(id: key), task.handOver != nil, let pattern = task.doneURL else {
+        guard self.isCloudFirst, let session = self.session, let task = session.task(id: key), !task.returningToCloud, !task.cloudReturnFailed, task.handOver != nil, let pattern = task.doneURL else {
             return
         }
         guard CloudDoneURL.matches(pattern, url: webView.url), webView.url?.path != "/__relay_restore__",
@@ -367,7 +395,7 @@ extension AgentSessionCloud {
             while let webView, webView.isLoading, Date() < end {
                 try? await Task.sleep(nanoseconds: 250_000_000)
             }
-            guard let webView, task.handOver != nil, CloudDoneURL.matches(pattern, url: webView.url) else {
+            guard let webView, !task.returningToCloud, !task.cloudReturnFailed, task.handOver != nil, CloudDoneURL.matches(pattern, url: webView.url) else {
                 return
             }
             self.note("done_url reached on \(key)")
@@ -397,7 +425,7 @@ extension AgentSessionCloud {
         guard self.isCloudFirst else {
             return .failure("not_moved", "the person's cloud browser is off: the page stays on their phone")
         }
-        if task.takenOverSince != nil, task.handOver == nil {
+        if task.cloudReturnFailed || task.returningToCloud || (task.takenOverSince != nil && task.handOver == nil) {
             return .failure("person_in_control", "the person took the page over themselves; wait for them to give it back")
         }
         guard self.shouldReturn(task) else {

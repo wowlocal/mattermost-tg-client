@@ -91,6 +91,8 @@ type cloudRoute struct {
 	// failed move publishes its held commands to the phone instead of answering them, and a give-back for any reason
 	// but a hand-over or the person's Bring back returns the state without reopening pages on the phone.
 	CloudFirst bool `json:"cloud_first,omitempty"`
+	// A client that keeps the person in control until a verified cloud owner.
+	RequireCloud bool `json:"require_cloud,omitempty"`
 	// RefusedAt: when the site last refused the cloud (a failed move with "refused"): new tasks on it start on the
 	// phone for 24 hours.
 	RefusedAt int64 `json:"refused_at,omitempty"`
@@ -224,6 +226,9 @@ func (r *cloudRoute) setState(state, device string, now int64) {
 	for i := range r.Tasks {
 		r.Tasks[i].Choice = nil
 	}
+	if state == routeCommitted || state == routeCloud {
+		r.RequireCloud = false
+	}
 	r.State, r.Device, r.Epoch, r.Since = state, device, r.Epoch+1, now
 	r.PendingTakeback, r.BringBackBy, r.Seed = false, "", false
 	r.Arriving, r.ArrivingAt = nil, 0
@@ -318,7 +323,7 @@ func (p *Plugin) afterRouteChange(old, cur *cloudRoute, failed string) {
 	}
 	seen := map[string]bool{}
 	f := failedAt{epoch: cur.Epoch, code: failed}
-	if failed != "" && old.CloudFirst && (old.State == routeCommitted || old.State == routeMoving) {
+	if failed != "" && old.CloudFirst && !old.RequireCloud && (old.State == routeCommitted || old.State == routeMoving) {
 		// Cloud-first, a move that failed: the person is there; their phone runs what the cloud could not (the event
 		// says why). A give-back from the cloud with a failure (a restart) keeps the code for the command it cut, and
 		// its held ones start the task in the cloud again (reconcileStep).
@@ -509,7 +514,7 @@ func (p *Plugin) sweepRoute(r *cloudRoute) *cloudRoute {
 		return r
 	}
 	failure := "cloud_restarted"
-	if r.State == routeCommitted && r.CloudFirst && r.Origin == reasonStart {
+	if r.State == routeCommitted && r.CloudFirst && (r.Origin == reasonStart || r.Origin == reasonReturn) {
 		failure = "cloud_unavailable"
 	} else if r.State != routeMoving {
 		return r
@@ -610,8 +615,9 @@ type commitInput struct {
 	} `json:"sites"`
 	// Immediate (cloud-first, docs/relay-cloud-first.md): the phone returns the sites to the cloud while Relay is
 	// open (the person's part is over): no 10 s wait, the service takes them over at once.
-	Immediate   bool `json:"immediate"`
-	Interrupted []struct {
+	Immediate    bool `json:"immediate"`
+	RequireCloud bool `json:"require_cloud"`
+	Interrupted  []struct {
 		ID    string `json:"id"`
 		Phase string `json:"phase"`
 	} `json:"interrupted"`
@@ -736,6 +742,7 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			rt.CloudFirst, rt.Origin, rt.Fresh = cp.cloudFirst(), origin, nil
 			if in.Immediate {
 				rt.Reason = reasonReturn
+				rt.RequireCloud = in.RequireCloud
 			}
 			// The committed tasks are the route's tasks: older ones (closed or gone since an earlier move) leave it.
 			next := make([]routeTask, 0, len(tasks))
@@ -763,8 +770,15 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 				}
 			}
 			body := p.committedBody(cur, in.Immediate)
-			p.cloudSend(cur.Tier, "/v1/committed", body)
+			start := *cur
 			p.afterRouteChange(old, cur, "")
+			if in.Immediate {
+				p.cloudSendOr(start.Tier, "/v1/committed", body, func() {
+					p.releaseIncompleteRoute(&start, "cloud_unavailable")
+				})
+			} else {
+				p.cloudSend(start.Tier, "/v1/committed", body)
+			}
 		}
 		view := cur.clone()
 		view.Refused = refused

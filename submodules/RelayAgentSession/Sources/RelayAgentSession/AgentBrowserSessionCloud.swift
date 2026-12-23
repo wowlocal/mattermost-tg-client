@@ -615,7 +615,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         // The report goes with the commit, without the pages that move (they are the cloud's from now on).
         let movingKeys = Set(tasks.map { $0.task.key.id })
         let report = self.pageReport(excluding: movingKeys)
-        let request = CloudCommitRequest(deviceId: self.deviceId, hideAt: hideAt, sites: sites.keys.sorted().map { CloudCommitSite(site: $0, tasks: sites[$0] ?? []) }, interrupted: interrupted, released: released, allowedBots: consent.bots, continueTasks: consent.tasks, immediate: returning != nil, report: self.cache.isOn ? report : nil)
+        var request = CloudCommitRequest(deviceId: self.deviceId, hideAt: hideAt, sites: sites.keys.sorted().map { CloudCommitSite(site: $0, tasks: sites[$0] ?? []) }, interrupted: interrupted, released: released, allowedBots: consent.bots, continueTasks: consent.tasks, immediate: returning != nil, report: self.cache.isOn ? report : nil)
+        if returning?.isEmpty == false { request.requireCloud = true }
         let started = Date()
         phases["toRequest"] = Int(started.timeIntervalSince(budget.hide) * 1000)
         let response = await self.plugin.request(method: "POST", path: CloudPaths.commit, body: JSONEncoder.cloud(request), timeout: 4.0)
@@ -1113,6 +1114,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             guard let task = session.task(id: key) else {
                 continue
             }
+            // The button still owns its wait. Finish it before disposing of the source page.
+            if task.personHas && task.returningToCloud { continue }
             if let mirror = self.sync.mirror(page: key) {
                 self.mirrors[key] = mirror
             }
@@ -1646,6 +1649,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             let applied = self.routes.apply(route)
             // Only the change that refused counts: the plugin keeps `failed` on the route until its next state change
             // and publishes the same epoch again on every task-list change, which re-recorded the refusal each time.
+            if applied, route.state == .phone, let failed = route.failed {
+                self.lastCommitRefused[route.site] = failed
+            }
             if applied, route.siteRefusedCloud, epochBefore.map({ route.epoch > $0 }) ?? true {
                 // The site would not continue in the cloud: it stays on the phone for 24 hours.
                 self.refusedAt[route.site] = Date()

@@ -965,3 +965,22 @@ func TestWidgetQueryCarriesTheThread(t *testing.T) {
 		postCallResult(p, c.id, "worker-aaaaaaaa", map[string]any{"result": nil})
 	}
 }
+
+func TestWidgetFullTextAboveSurvivesScoreAndEdits(t *testing.T) {
+	p, api := widgetPlugin(t)
+	full := "Заявка\n\n" + strings.Repeat("Часть полного текста. ", 183) + "Последняя строка."
+	id := mustPostWidget(t, p, map[string]any{"caption_above": true, "message": full})
+	if p0 := storedPost(t, api, id); p0.Message != full || storedProp(t, api, id)["caption_above"] != true {
+		t.Fatal("text or placement was lost")
+	}
+	if v := widgetData(p, botID, id, map[string]any{"public_data": "{\"score\":7}"}); v.code != 200 {
+		t.Fatal(v.raw)
+	}
+	if storedPost(t, api, id).Message != full || storedProp(t, api, id)["caption_above"] != true {
+		t.Fatal("a score edit changed the caption")
+	}
+	plain := mustPostWidget(t, p, nil)
+	if _, set := storedProp(t, api, plain)["caption_above"]; set {
+		t.Fatal("legacy widget position changed")
+	}
+}
