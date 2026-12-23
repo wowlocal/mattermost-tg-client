@@ -100,13 +100,25 @@ extension MattermostFeatures {
 func relaySettingsSearchableItems(context: AccountContext, strings: PresentationStrings) -> [SettingsSearchableItem] {
     var items: [SettingsSearchableItem] = []
     let russian = strings.baseLanguageCode.lowercased().hasPrefix("ru")
+    if let make = relayAgentDestinationPage {
+        let routes: [(String, String, [String], RelayAgentDestination)] = [
+            ("agent", russian ? "Мой агент" : "My Agent", ["выдра", "агент", "agent", "otter"], .agent),
+            ("memory", russian ? "Память" : "Memory", ["память", "записи", "обо мне", "memory", "notes"], .memory),
+            ("skills", russian ? "Навыки" : "Skills", ["навыки", "скиллы", "skills", "skill"], .skills)
+        ]
+        for (key, title, words, route) in routes {
+            items.append(SettingsSearchableItem(id: "relay/" + key, title: title, alternate: words,
+                icon: .myProfile, breadcrumbs: [russian ? "Мой агент" : "My Agent"],
+                present: { context, _, present in present(.push, make(context, route, nil)) }))
+        }
+    }
     if let page = relayAgentModelPage, page.isAvailable(context) {
         items.append(SettingsSearchableItem(
             id: "relay/agent-model",
             title: russian ? "Модель агента" : "Agent Model",
             alternate: ["модель", "model", "провайдер", "provider", "GigaChat", "Cloud.ru", "агент", "agent"],
             icon: .myProfile,
-            breadcrumbs: russian ? ["Ход работы агентов", "Агент"] : ["Agent Progress", "Agent"],
+            breadcrumbs: [russian ? "Мой агент" : "My Agent"],
             present: { context, _, present in
                 present(.push, page.make(context))
             }

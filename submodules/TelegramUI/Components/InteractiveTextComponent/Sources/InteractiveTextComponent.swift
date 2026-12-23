@@ -1931,6 +1931,13 @@ open class InteractiveTextNode: ASDisplayNode, TextNodeProtocol, UIGestureRecogn
                 
                 if i != 0 {
                     segmentHeight += line.frame.height * lineSpacingFactor
+                    // A timeline entry has a small gap above it. A wrapped or detail
+                    // line belongs to the same entry and keeps the normal leading.
+                    if collapsedLineCount == 1, let range = line.range, range.location < attributedString.length,
+                       attributedString.attribute(NSAttributedString.Key("RelayProgressTime"), at: range.location, effectiveRange: nil) != nil {
+                        segmentHeight += 7.0
+                        if !isCollapsed { effectiveSegmentHeight += 7.0 }
+                    }
                 }
                 if isCollapsed && lineCount > collapsedLineCount {
                 } else {
@@ -2028,7 +2035,7 @@ open class InteractiveTextNode: ASDisplayNode, TextNodeProtocol, UIGestureRecogn
                 }
             }
             
-            if !isCollapsed, let blockQuote = segment.blockQuote, blockQuote.isCollapsible, !segment.lines.isEmpty {
+            if !isCollapsed, let blockQuote = segment.blockQuote, blockQuote.isCollapsible, collapsedLineCount != 1, !segment.lines.isEmpty {
                 let lastLine = segment.lines[segment.lines.count - 1]
                 if lastLine.frame.maxX + 16.0 <= constrainedSize.width {
                     lastLine.frame.size.width += 16.0
@@ -2827,6 +2834,7 @@ final class TextContentItemLayer: SimpleLayer {
     private var spoilerEffectNode: InvisibleInkDustNode?
     
     private var blockBackgroundView: MessageInlineBlockBackgroundView?
+    private var progressBackdrop: SimpleLayer?
     private var quoteTypeIconNode: ASImageNode?
     private var blockExpandArrow: SimpleLayer?
     
@@ -3209,6 +3217,25 @@ final class TextContentItemLayer: SimpleLayer {
             } else {
                 blockBackgroundView.layer.frame = blockBackgroundFrame
             }
+            let progress = blockQuote.data.isCollapsible && blockQuote.data.collapsedLineCount == 1
+            blockBackgroundView.layer.isHidden = progress
+            if progress {
+                let layer: SimpleLayer
+                if let current = self.progressBackdrop {
+                    layer = current
+                } else {
+                    layer = SimpleLayer()
+                    layer.cornerCurve = .continuous
+                    layer.cornerRadius = 9
+                    self.progressBackdrop = layer
+                    self.insertSublayer(layer, at: 0)
+                }
+                layer.backgroundColor = blockQuote.data.backgroundColor.cgColor
+                animation.animator.updateFrame(layer: layer, frame: blockBackgroundFrame.insetBy(dx: 0, dy: -2), completion: nil)
+            } else {
+                self.progressBackdrop?.removeFromSuperlayer()
+                self.progressBackdrop = nil
+            }
             blockBackgroundView.update(
                 size: blockBackgroundFrame.size,
                 isTransparent: false,
@@ -3252,7 +3279,8 @@ final class TextContentItemLayer: SimpleLayer {
             }
             
             if let isCollapsed = blockQuote.isCollapsed {
-                let expandArrowFrame = CGRect(origin: CGPoint(x: blockBackgroundFrame.maxX - 6.0 - expandArrowIcon.size.width, y: blockBackgroundFrame.maxY - 3.0 - expandArrowIcon.size.height), size: expandArrowIcon.size)
+                let arrowY = progress ? blockBackgroundFrame.minY + 4.0 : blockBackgroundFrame.maxY - 3.0 - expandArrowIcon.size.height
+                let expandArrowFrame = CGRect(origin: CGPoint(x: blockBackgroundFrame.maxX - 6.0 - expandArrowIcon.size.width, y: arrowY), size: expandArrowIcon.size)
                 animation.animator.updatePosition(layer: blockExpandArrow, position: expandArrowFrame.center, completion: nil)
                 animation.animator.updateBounds(layer: blockExpandArrow, bounds: CGRect(origin: CGPoint(), size: expandArrowFrame.size), completion: nil)
                 animation.animator.updateTransform(layer: blockExpandArrow, transform: CATransform3DMakeRotation(isCollapsed ? 0.0 : CGFloat.pi, 0.0, 0.0, 1.0), completion: nil)
@@ -3277,6 +3305,8 @@ final class TextContentItemLayer: SimpleLayer {
                 }
             }
         } else {
+            self.progressBackdrop?.removeFromSuperlayer()
+            self.progressBackdrop = nil
             if let blockBackgroundView = self.blockBackgroundView {
                 self.blockBackgroundView = nil
                 blockBackgroundView.removeFromSuperview()

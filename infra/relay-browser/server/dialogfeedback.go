@@ -25,12 +25,14 @@ type dialogFeedback struct {
 	ChannelID  string `json:"channel_id"`
 	RootID     string `json:"root_id,omitempty"`
 	Comment    string `json:"comment,omitempty"`
+	Voice      string `json:"voice_m4a,omitempty"`
+	VoiceMS    int64  `json:"voice_duration_ms,omitempty"`
 	ReportedAt int64  `json:"reported_at"` // server time, milliseconds
 }
 
 func readDialogFeedback(w http.ResponseWriter, r *http.Request) (string, dialogFeedback, bool) {
 	var report dialogFeedback
-	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 720<<10))
 	if err != nil || !utf8.Valid(b) {
 		return "", report, false
 	}
@@ -46,7 +48,7 @@ func readDialogFeedback(w http.ResponseWriter, r *http.Request) (string, dialogF
 			return "", report, false
 		}
 		key, ok := name.(string)
-		if !ok || (key != "id" && key != "channel_id" && key != "root_id" && key != "comment" && key != "kind") {
+		if !ok || (key != "id" && key != "channel_id" && key != "root_id" && key != "comment" && key != "voice_m4a" && key != "kind") {
 			return "", report, false
 		}
 		if _, duplicate := fields[key]; duplicate {
@@ -69,6 +71,15 @@ func readDialogFeedback(w http.ResponseWriter, r *http.Request) (string, dialogF
 	report.ChannelID = fields["channel_id"]
 	report.RootID = fields["root_id"]
 	report.Comment = strings.TrimSpace(fields["comment"])
+	if audio, present := fields["voice_m4a"]; present {
+		report.Voice = audio
+		report.VoiceMS = feedbackVoiceDuration(audio)
+		if report.VoiceMS == 0 || report.Comment != "" {
+			return "", report, false
+		}
+	} else if len(b) > 16<<10 {
+		return "", report, false
+	}
 	_, hasRoot := fields["root_id"]
 	ok := (report.Kind == "problem" || report.Kind == "positive") && validID(fields["id"]) && model.IsValidId(report.ChannelID) && (!hasRoot || model.IsValidId(report.RootID)) &&
 		cleanText(report.Comment) == "" && utf8.RuneCountInString(report.Comment) <= maxFeedbackComment
@@ -117,7 +128,7 @@ func (p *Plugin) reportableDialog(actor string, report dialogFeedback) bool {
 func (p *Plugin) handleDialogFeedback(w http.ResponseWriter, r *http.Request, actor string) {
 	id, report, ok := readDialogFeedback(w, r)
 	if !ok {
-		fail(w, http.StatusBadRequest, "bad_feedback", "a request ID, kind (problem or positive), a direct channel, an optional root and up to 1000 characters of comment are accepted")
+		fail(w, http.StatusBadRequest, "bad_feedback", "a request ID, kind (problem or positive), a direct channel, an optional root and either up to 1000 characters or a short M4A voice comment are accepted")
 		return
 	}
 	if !p.reportableDialog(actor, report) {
@@ -148,7 +159,7 @@ func (p *Plugin) handleDialogFeedback(w http.ResponseWriter, r *http.Request, ac
 		fail(w, http.StatusServiceUnavailable, "store_failed", "report storage unavailable")
 		return
 	}
-	if previous.Kind != report.Kind || previous.ChannelID != report.ChannelID || previous.RootID != report.RootID || previous.Comment != report.Comment {
+	if previous.Kind != report.Kind || previous.ChannelID != report.ChannelID || previous.RootID != report.RootID || previous.Comment != report.Comment || previous.Voice != report.Voice {
 		fail(w, http.StatusConflict, "id_in_use", "different report already exists")
 		return
 	}

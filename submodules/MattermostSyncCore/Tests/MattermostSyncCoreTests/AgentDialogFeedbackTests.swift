@@ -5,6 +5,20 @@ import XCTest
 final class AgentDialogFeedbackTests: XCTestCase {
     private let id = UUID()
 
+    func testVoiceIsExplicitAndExclusive() throws {
+        let bytes = Data([0, 1, 2, 255])
+        let report = try XCTUnwrap(AgentDialogFeedback(id: id, channelId: "dm", threadId: 7, kind: .positive, comment: "", voice: bytes) { _ in "root" })
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(report)) as? [String: String]
+        XCTAssertEqual(json?["voice_m4a"], bytes.base64EncodedString())
+        XCTAssertEqual(json?["root_id"], "root")
+        XCTAssertEqual(json?["kind"], "positive")
+        XCTAssertNil(json?["comment"])
+        XCTAssertNil(AgentDialogFeedback(id: id, channelId: "dm", threadId: nil, comment: "both", voice: bytes) { _ in nil })
+        XCTAssertNil(AgentDialogFeedback(id: id, channelId: "dm", threadId: nil, comment: "", voice: Data()) { _ in nil })
+        XCTAssertNil(AgentDialogFeedback(id: id, channelId: "dm", threadId: nil, comment: "", voice: Data(count: 512 * 1024 + 1)) { _ in nil })
+        XCTAssertNil(AgentDialogFeedback(id: id, channelId: "dm", threadId: 8, comment: "", voice: bytes) { _ in nil })
+    }
+
     func testBlankCommentAndPlainDMDoNotIncludeExtraFields() throws {
         let report = try XCTUnwrap(AgentDialogFeedback(id: id, channelId: "dm", threadId: nil, comment: "  \n ") { _ in
             XCTFail("No message lookup in a flat conversation")

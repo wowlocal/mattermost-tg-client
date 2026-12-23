@@ -284,10 +284,10 @@ public enum AgentProgressBlock {
             let n10 = steps % 10, n100 = steps % 100
             let word = (n10 == 1 && n100 != 11) ? "шаг" : ((2 ... 4).contains(n10) && !(12 ... 14).contains(n100)) ? "шага" : "шагов"
             count = "\(steps) \(word)"
-            mark = state == .failed ? "⚠️ Ошибка" : state == .stopped ? "■ Остановлено" : "✓"
+            mark = state == .failed ? "!  Ошибка ·" : state == .stopped ? "■  Остановлено ·" : "✓"
         } else {
             count = "\(steps) step" + (steps == 1 ? "" : "s")
-            mark = state == .failed ? "⚠️ Failed" : state == .stopped ? "■ Stopped" : "✓"
+            mark = state == .failed ? "!  Failed ·" : state == .stopped ? "■  Stopped ·" : "✓"
         }
         return "\(mark) \(count) · \(duration)"
     }
@@ -297,19 +297,21 @@ public enum AgentProgressBlock {
         if props.isFinished {
             return summary(props)
         }
-        var line: String
-        if let current = props.current {
-            line = "\(current.icon) \(current.text)…"
-        } else if let last = props.steps.last(where: { !$0.isQuiet }) ?? props.steps.last {
-            line = "\(last.icon) \(last.text)…"
-        } else {
-            line = props.lang == "ru" ? "⏳ Работаю…" : "⏳ Working…"
-        }
+        let active = props.current?.text ?? props.steps.last(where: { !$0.isQuiet })?.text ?? props.steps.last?.text
+            ?? (props.lang == "ru" ? "Работаю" : "Working")
+        var line = "●  " + active
+        if !line.hasSuffix("…") && !line.hasSuffix("...") { line += "…" }
         if let updated = props.updated, props.started > 0, updated - props.started >= 60_000 {
             let minutes = Int((Double(updated - props.started) / 60_000.0).rounded(.down))
             line += props.lang == "ru" ? " · \(minutes) мин" : " · \(minutes) min"
         }
         return line
+    }
+
+    /// Relative to the start of the turn, including across progress segments.
+    private static func timed(_ seconds: Double, _ value: String) -> String {
+        let t = Int(min(1e7, max(0, seconds.isFinite ? seconds : 0)))
+        return String(format: "%d:%02d  ", t / 60, t % 60) + value
     }
 
     public static func render(_ props: RelayProgressProps, settings: AgentProgressSettings = AgentProgressSettings()) -> Rendered {
@@ -335,10 +337,10 @@ public enum AgentProgressBlock {
         // Steps, reasoning and live summaries in time order (reasoning and summaries come before the step after them).
         var notes: [(t: Double, line: String)] = []
         if settings.showReasoning {
-            notes += props.reasoning.map { (t: $0.t, line: "🧠 " + $0.text) }
+            notes += props.reasoning.map { (t: $0.t, line: timed($0.t, $0.text)) }
         }
         if settings.showSummaries {
-            notes += props.summaries.map { (t: $0.t, line: "\($0.icon) \($0.text)") }
+            notes += props.summaries.map { (t: $0.t, line: timed($0.t, $0.text)) }
         }
         var pending = notes.enumerated().sorted { ($0.element.t, $0.offset) < ($1.element.t, $1.offset) }.map { $0.element }[...]
         for step in props.steps {
@@ -346,7 +348,8 @@ public enum AgentProgressBlock {
                 appendLine(next.line, secondary: true)
                 pending = pending.dropFirst()
             }
-            appendLine("\(step.icon) \(step.text)" + (step.count > 1 ? " ×\(step.count)" : "") + (step.isError ? " ⚠︎" : ""), secondary: false)
+            let title = step.text + (step.count > 1 ? " ×\(step.count)" : "") + (step.isError ? (props.lang == "ru" ? " · Ошибка" : " · Failed") : "")
+            appendLine(timed(step.t, title), secondary: false)
             if settings.showDetails, let detail = step.detail {
                 appendLine(detail, secondary: true)
             }

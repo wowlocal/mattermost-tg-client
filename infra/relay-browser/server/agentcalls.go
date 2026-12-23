@@ -161,6 +161,11 @@ func (p *Plugin) readCall(id string) (*appCallRecord, []byte, error) {
 }
 
 func (p *Plugin) callTTL(r *appCallRecord) time.Duration {
+	// The device reads its private notes within the request deadline. Retain
+	// them only for the short re-poll interval after a disconnected request.
+	if r.Kind == kindAgentSettings && r.Name == "memory" {
+		return max(time.Minute, time.Until(time.UnixMilli(r.Deadline))+time.Minute)
+	}
 	return max(time.Minute, time.Until(time.UnixMilli(r.Deadline))+callGrace)
 }
 
@@ -552,13 +557,17 @@ func (p *Plugin) handleCreateAppCall(w http.ResponseWriter, r *http.Request, act
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the call store could not be read")
 		return
 	} else if existing != nil {
-		if existing.User != actor {
+		if existing.User != actor || existing.Kind == kindAgentSettings || existing.Kind != in.Kind || existing.App != strings.ToLower(in.AppID) {
 			fail(w, http.StatusConflict, "id_in_use", "another caller sent a call with this id")
 			return
 		}
 		rec, result := p.awaitCall(r.Context(), in.ID, p.waitParam(r, p.longestWait()))
 		if rec == nil {
 			fail(w, http.StatusNotFound, "not_found", "call unknown or expired")
+			return
+		}
+		if !sameCallScope(existing, rec) {
+			fail(w, http.StatusConflict, "id_in_use", "different call with this id")
 			return
 		}
 		p.callView(w, rec, result, true)
@@ -683,6 +692,10 @@ func (p *Plugin) handleCreateAppCall(w http.ResponseWriter, r *http.Request, act
 		fail(w, http.StatusNotFound, "not_found", "call unknown or expired")
 		return
 	}
+	if !sameCallScope(rec, got) {
+		fail(w, http.StatusConflict, "id_in_use", "different call with this id")
+		return
+	}
 	p.callView(w, got, result, duplicate)
 }
 
@@ -694,11 +707,20 @@ func (p *Plugin) claimWindow() time.Duration {
 	return callClaimWindow
 }
 
+// Compare immutable routing fields again after waiting: a shared request ID
+// alone is never permission to read an answer from another call.
+func sameCallScope(expected, got *appCallRecord) bool {
+	return expected != nil && got != nil && expected.ID == got.ID && expected.User == got.User &&
+		expected.Bot == got.Bot && expected.Channel == got.Channel && expected.Kind == got.Kind &&
+		expected.App == got.App && expected.Name == got.Name && expected.Post == got.Post && expected.Widget == got.Widget
+}
+
 // enqueueCall stores a new call (its request first, then the record) and lists it in its bot's pending index;
 // false when another request stored a call with this id first.
 func (p *Plugin) enqueueCall(rec *appCallRecord, payload map[string]any) (bool, error) {
 	request, _ := json.Marshal(payload)
-	if _, err := p.kvSet(callRequestKey(rec.ID), nil, request, p.callTTL(rec)); err != nil {
+	if reserved, err := p.kvSet(callRequestKey(rec.ID), nil, request, p.callTTL(rec)); err != nil || !reserved {
+		// Only the request-body winner may publish its routing metadata.
 		return false, err
 	}
 	value, _ := json.Marshal(rec)
@@ -722,12 +744,12 @@ func (p *Plugin) handleGetAppCall(w http.ResponseWriter, r *http.Request, actor,
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the call store could not be read")
 		return
 	}
-	if rec == nil || (rec.User != actor && rec.Bot != actor) {
+	if rec == nil || rec.Kind == kindAgentSettings || (rec.User != actor && rec.Bot != actor) {
 		fail(w, http.StatusNotFound, "not_found", "call unknown or expired")
 		return
 	}
 	got, result := p.awaitCall(r.Context(), id, p.waitParam(r, 0))
-	if got == nil {
+	if !sameCallScope(rec, got) {
 		fail(w, http.StatusNotFound, "not_found", "call unknown or expired")
 		return
 	}
@@ -866,12 +888,12 @@ func (p *Plugin) claimCalls(bot, worker string, limit int) []map[string]any {
 		if err != nil {
 			continue
 		}
-		if rec == nil || rec.State != callPending {
+		if rec == nil || rec.Bot != bot || rec.State != callPending {
 			drop[id] = true
 			continue
 		}
 		claimed, changed, err := p.updateCall(id, func(r *appCallRecord) bool {
-			if r.State != callPending || now >= r.ClaimBy || now >= r.Deadline {
+			if r.Bot != bot || !sameCallScope(rec, r) || r.State != callPending || now >= r.ClaimBy || now >= r.Deadline {
 				return false
 			}
 			r.State, r.Worker, r.Claimed = callClaimed, worker, now
@@ -883,6 +905,10 @@ func (p *Plugin) claimCalls(bot, worker string, limit int) []map[string]any {
 		drop[id] = true
 		p.wake(callKey(id))
 		request, _ := p.kvGet(callRequestKey(id))
+		if claimed.Kind == kindAgentSettings && !validSettingsPayload(claimed, request) {
+			// Fail closed on a stale or damaged pending entry, before a worker can act.
+			continue
+		}
 		if request == nil {
 			request = []byte("{}")
 		}
@@ -968,7 +994,11 @@ func (p *Plugin) handleAppCallResult(w http.ResponseWriter, r *http.Request, act
 		fail(w, http.StatusConflict, rec.State, "the call is not claimed (it ended or was never claimed)")
 		return
 	}
-	wrote, err := p.kvSet(callResultKey(id), nil, body, resultTTL+time.Until(time.UnixMilli(rec.Deadline)))
+	ttl := resultTTL + time.Until(time.UnixMilli(rec.Deadline))
+	if rec.Kind == kindAgentSettings && rec.Name == "memory" {
+		ttl = p.callTTL(rec)
+	}
+	wrote, err := p.kvSet(callResultKey(id), nil, body, ttl)
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the result could not be stored")
 		return

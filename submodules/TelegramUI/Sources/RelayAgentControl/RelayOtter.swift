@@ -14,6 +14,7 @@ import MattermostSyncCore
 import RelayBrowserKit
 import RelayAgentSessionRelay
 import BrowserUI
+import RelayApps
 
 // The floating otter (docs/relay-otter.md): the agent's face in a window like Telegram's in-app video PiP, on every
 // screen. It is a top-level overlay of the main window (as `OverlayMediaControllerImpl`), snaps, flings and tucks as
@@ -783,6 +784,14 @@ final class RelayOtter {
         // rc-4: inside an agent's chat (its DM, a thread or topic of it; on the iPad the chat in the detail column) the
         // chat shows what the agent does: the otter fades out where it is and fades back in when the person leaves. A
         // browser or the agent's sheet opened from there follow their own rules (the chat is no longer on top).
+        // The last switch or checkmark must stay reachable while editing this agent.
+        if let page = app.rootController.viewControllers.last?.viewIfLoaded?.accessibilityIdentifier,
+           ["relay-agent-memory", "relay-agent-skills", "relay-agent-models"].contains(page) {
+            return "agent-settings"
+        }
+        if RelayAppsDrawerRelayHost.open != nil {
+            return "apps-drawer"
+        }
         if self.isInAgentChat(app) {
             return "agent-chat"
         }

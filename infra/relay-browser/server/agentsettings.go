@@ -66,6 +66,19 @@ type agentSettingsInput struct {
 	Args      json.RawMessage `json:"args"`
 }
 
+func validSettingsPayload(rec *appCallRecord, data []byte) bool {
+	var payload struct {
+		Kind    string `json:"kind"`
+		Op      string `json:"op"`
+		Channel string `json:"channel_id"`
+		From    struct {
+			ID string `json:"id"`
+		} `json:"from"`
+	}
+	return json.Unmarshal(data, &payload) == nil && payload.Kind == kindAgentSettings &&
+		payload.Op == rec.Name && payload.Channel == rec.Channel && payload.From.ID == rec.User
+}
+
 func validSettingsOp(op string) bool {
 	if op == "" || len(op) > maxAgentSettingsOp {
 		return false
@@ -94,16 +107,17 @@ func (p *Plugin) handleCreateAgentSettings(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
+	expected := &appCallRecord{ID: in.ID, User: actor, Bot: in.BotID, Channel: in.ChannelID, Kind: kindAgentSettings, Name: in.Op}
 	if existing, err := p.settleCall(in.ID); err != nil {
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the request store could not be read")
 		return
 	} else if existing != nil {
-		if existing.User != actor || existing.Kind != kindAgentSettings {
+		if !sameCallScope(expected, existing) {
 			fail(w, http.StatusConflict, "id_in_use", "another request has this id")
 			return
 		}
 		rec, result := p.awaitCall(r.Context(), in.ID, p.waitParam(r, p.longestWait()))
-		if rec == nil {
+		if !sameCallScope(expected, rec) {
 			fail(w, http.StatusNotFound, "not_found", "request unknown or expired")
 			return
 		}
@@ -118,7 +132,7 @@ func (p *Plugin) handleCreateAgentSettings(w http.ResponseWriter, r *http.Reques
 	// Only the person in the bot's DM: the person who talks to the agent (its owner on Relay) changes it.
 	channel, appErr := p.API.GetChannel(in.ChannelID)
 	if appErr != nil || channel == nil || channel.DeleteAt != 0 || channel.Type != model.ChannelTypeDirect ||
-		(channel.Name != "" && !strings.Contains(channel.Name, in.BotID)) || !p.membersOf(in.ChannelID, actor, in.BotID) {
+		(channel.Name != "" && channel.Name != actor+"__"+in.BotID && channel.Name != in.BotID+"__"+actor) || !p.membersOf(in.ChannelID, actor, in.BotID) {
 		notAllowed(w, "forbidden", "agent settings are changed only from your direct message with the bot")
 		return
 	}
@@ -157,6 +171,10 @@ func (p *Plugin) handleCreateAgentSettings(w http.ResponseWriter, r *http.Reques
 		fail(w, http.StatusNotFound, "not_found", "request unknown or expired")
 		return
 	}
+	if !sameCallScope(expected, got) {
+		fail(w, http.StatusConflict, "id_in_use", "another request has this id")
+		return
+	}
 	p.callView(w, got, result, !stored)
 }
 
@@ -172,7 +190,7 @@ func (p *Plugin) handleGetAgentSettings(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	got, result := p.awaitCall(r.Context(), id, p.waitParam(r, 0))
-	if got == nil {
+	if !sameCallScope(rec, got) {
 		fail(w, http.StatusNotFound, "not_found", "request unknown or expired")
 		return
 	}

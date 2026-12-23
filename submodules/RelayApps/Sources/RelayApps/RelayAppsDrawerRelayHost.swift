@@ -138,6 +138,11 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
 
     // MARK: RelayAppsUIHost (the drawer's live widgets and the cards over it)
 
+    public func relayAppsDrawerMenu(_ drawer: RelayAppsDrawerView, visible: Bool) {
+        guard drawer === self.drawer else { return }
+        self.controller?.view.accessibilityViewIsModal = !visible
+    }
+
     public func relayAppsAskBot(_ app: RelayAppSummary) {
         guard let context = self.context, let root = self.rootController else { return }
         // The chat's push closes the drawer (`checkScreen`).

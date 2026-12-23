@@ -5,6 +5,13 @@ Status: **plan, draft 2** (after the Fable design review: "Review and decisions"
 `~/Developer/relay-android-wt/progress`, from `bf7cdd074`). Versions: Hermes plugin 0.25.1 → **0.25.2**, skill 0.9.1 →
 **0.9.2**; the server plugin (0.16.6) is not touched.
 
+## Current mobile presentation
+
+Relay renders the existing progress post as a compact, expandable timeline. The header shows the run state,
+step count and duration. Expand it to see elapsed timestamps, step names and optional secondary detail.
+Failure markers remain visible in text as well as color. The change is local to Relay progress messages.
+Ordinary quotes, existing visibility preferences and the server payload keep their previous behavior.
+
 ## The ask
 
 Owner: "we want to show current reasoning/tool step that is human readable without technical background. only current

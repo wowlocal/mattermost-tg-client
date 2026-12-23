@@ -11,6 +11,11 @@ public protocol RelayAppsDrawerHost: RelayAppsUIHost {
     func relayAppsDrawerOpenBrowser()
     /// The drawer is gone (closed, or removed under an app that went full screen).
     func relayAppsDrawerDidClose(_ drawer: RelayAppsDrawerView)
+    func relayAppsDrawerMenu(_ drawer: RelayAppsDrawerView, visible: Bool)
+}
+
+public extension RelayAppsDrawerHost {
+    func relayAppsDrawerMenu(_ drawer: RelayAppsDrawerView, visible: Bool) {}
 }
 
 /// The Apps drawer (docs/relay-apps-drawer.md): a sheet over the current screen, opened by a tap on the round Apps
@@ -47,11 +52,13 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
 
     public weak var host: RelayAppsDrawerHost?
     public let manager: RelayAppsManager
-    private let relevance: RelayAppsRelevance
+    let relevance: RelayAppsRelevance
+    private var widgetMenuVisible = false
+    private var pendingWidgetLayout = false
     public let pictures: RelayAppsDrawerPictures
     private var theme: RelayAppsTheme
     /// The tab's list when the drawer opened (frozen).
-    public let items: [RelayAppsDrawerItem]
+    public private(set) var items: [RelayAppsDrawerItem]
     public private(set) var sections: RelayAppsDrawerSections
     /// The search field shows at full height (more than 16 visible apps).
     public let searchable: Bool
@@ -1003,6 +1010,23 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         if picture == nil, case let .widget(app, _, _) = item.gridItem, let summary = self.manager.app(app) {
             placeholder = RelayAppIcon.image(summary, size: 44.0)
         }
+        cell.menuProvider = { [weak self, weak cell] in
+            guard let self, let cell, self.phase == .open, self.card == nil, !self.widgetMenuVisible,
+                  let key = cell.key, let app = self.manager.app(key.app),
+                  let spec = self.manager.layout.widget(key.app, key.widget) else { return nil }
+            return self.widgetMenu(app: app, spec: spec, size: cell.widgetSize)
+        }
+        cell.onMenu = { [weak self] shown in
+            guard let self else { return }
+            self.widgetMenuVisible = shown
+            self.accessibilityViewIsModal = !shown
+            self.host?.relayAppsDrawerMenu(self, visible: shown)
+            if shown {
+                self.searchField.resignFirstResponder()
+            } else if self.pendingWidgetLayout {
+                self.widgetMenuChanged()
+            }
+        }
         cell.widgetSize = item.widgetSize
         cell.set(picture: picture, placeholder: placeholder, label: RelayAppsStrings.current.widgetLabel(item.name, app: item.app.flatMap { self.manager.app($0)?.name } ?? item.app ?? ""), caption: item.name, captionColor: self.textColor, isDark: self.theme.isDark)
         cell.accessibilityIdentifier = "relay-apps-drawer-\(item.key)"
@@ -1116,13 +1140,13 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     /// A live widget asked to open its app (a tap outside its controls, a link, `relay.widget.open`): its card, as a
     /// tap on its picture opens it (the page itself declines for a widget that opens nothing).
     private func liveAskedToOpen(_ key: RelayWidgetHost.Key, path: String) {
-        guard self.card == nil, self.phase == .open, self.manager.hasPage(key.app), self.manager.layout.widget(key.app, key.widget)?.opensApp != false else {
+        guard !self.widgetMenuVisible, self.card == nil, self.phase == .open, self.manager.hasPage(key.app), self.manager.layout.widget(key.app, key.widget)?.opensApp != false else {
             return
         }
         let cell = self.collectionView.visibleCells.first { ($0 as? RelayAppsDrawerWidgetCell)?.key == key } as? RelayAppsDrawerWidgetCell
         RelayAppsRecents.recents(for: self.manager).noteWidget(app: key.app, widget: key.widget)
         self.searchField.resignFirstResponder()
-        self.openCard(appId: key.app, path: path, source: cell, radius: RelayAppsGridMetrics.cornerRadius(cell?.widgetSize ?? key.size))
+        self.openWidgetDestination(appId: key.app, path: path, source: cell, radius: RelayAppsGridMetrics.cornerRadius(cell?.widgetSize ?? key.size))
     }
 
     /// A tile whose live page takes the touches (an interactive widget's): its taps are the page's (the cell neither
@@ -1135,11 +1159,11 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     }
 
     public func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
-        return !self.isLiveShown(indexPath)
+        return !self.widgetMenuVisible && !self.isLiveShown(indexPath)
     }
 
     public func collectionView(_ collectionView: UICollectionView, shouldHighlightItemAt indexPath: IndexPath) -> Bool {
-        return !self.isLiveShown(indexPath)
+        return !self.widgetMenuVisible && !self.isLiveShown(indexPath)
     }
 
     public func collectionView(_ collectionView: UICollectionView, didHighlightItemAt indexPath: IndexPath) {
@@ -1168,6 +1192,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     // MARK: Taps
 
     public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        guard !self.widgetMenuVisible, self.itemsIn(indexPath.section).indices.contains(indexPath.item) else { return }
         let item = self.itemsIn(indexPath.section)[indexPath.item]
         self.open(item, from: collectionView.cellForItem(at: indexPath))
     }
@@ -1203,7 +1228,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
                 return
             }
             RelayAppsRecents.recents(for: self.manager).noteWidget(app: app, widget: widget)
-            self.openCard(appId: app, path: spec?.open, source: cell, radius: RelayAppsGridMetrics.cornerRadius((cell as? RelayAppsDrawerWidgetCell)?.widgetSize ?? .s))
+            self.openWidgetDestination(appId: app, path: spec?.open, source: cell, radius: RelayAppsGridMetrics.cornerRadius((cell as? RelayAppsDrawerWidgetCell)?.widgetSize ?? .s))
         case nil:
             break
         }
@@ -1680,6 +1705,10 @@ final class RelayAppsDrawerIconCell: UICollectionViewCell {
 }
 
 final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
+    var menuProvider: (() -> UIMenu?)?
+    var onMenu: ((Bool) -> Void)?
+    private var menuTrigger: RelayMenuTrigger?
+
     var key: RelayWidgetHost.Key?
     /// The tile's size class (its corner radius; the tile's frame comes from the layout).
     var widgetSize: RelayWidgetSize = .s {
@@ -1732,6 +1761,16 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
         self.contentView.addSubview(self.captionLabel)
         self.isAccessibilityElement = true
         self.accessibilityTraits = .button
+        // A single recognizer on the cell covers its snapshot and any live web content.
+        self.menuTrigger = RelayMenuTrigger(view: self, interactiveWidget: true, preview: { [weak self] in
+            guard let self else { return nil }
+            return (self.contentView, RelayAppsGridMetrics.cornerRadius(self.widgetSize))
+        }, menu: { [weak self] in self?.menuProvider?() },
+           shown: { [weak self] visible in
+               guard let self else { return }
+               self.liveContainer.isUserInteractionEnabled = !visible && self.liveTakesTouches
+               self.onMenu?(visible)
+           })
     }
 
     required init?(coder: NSCoder) {
@@ -1741,6 +1780,7 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         self.key = nil
+        self.menuProvider = nil
     }
 
     func set(picture: UIImage?, placeholder: UIImage?, label: String, caption: String?, captionColor: UIColor, isDark: Bool) {
@@ -1853,5 +1893,59 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
             view.addSubview(icon)
         }
         return view
+    }
+}
+
+extension RelayAppsDrawerView: RelayWidgetMenuSource {
+    var widgetMenuHost: RelayAppsUIHost? { self.host }
+    func relevanceTitle(_ target: RelevanceTarget) -> String? { nil }
+    func applyRelevanceNow() { self.widgetMenuChanged() }
+
+    // Incoming updates keep the drawer order frozen. An explicit menu choice is the exception.
+    func widgetMenuChanged() {
+        self.pendingWidgetLayout = true
+        guard !self.widgetMenuVisible, self.phase == .open, self.card == nil else { return }
+        self.pendingWidgetLayout = false
+        let offset = self.collectionView.contentOffset.y
+        self.items = RelayAppsDrawerModel.items(manager: self.manager, relevance: self.relevance)
+        self.setQuery(self.query)
+        self.validSize = nil
+        self.setNeedsLayout()
+        self.layoutIfNeeded()
+        self.collectionView.layoutIfNeeded()
+        let bottom = self.collectionView.contentSize.height - self.collectionView.bounds.height + self.collectionView.adjustedContentInset.bottom
+        self.collectionView.contentOffset.y = max(self.listTop, min(offset, bottom))
+        self.updateLivePages()
+        self.refreshPictures()
+    }
+
+    func opens(_ item: RelayAppsGridItem) -> Bool {
+        guard case let .widget(app, widget, _) = item else { return false }
+        return self.manager.hasPage(app) && self.manager.layout.widget(app, widget)?.opensApp != false
+    }
+
+    func openApp(_ app: String, from item: RelayAppsGridItem) {
+        guard case let .widget(_, widget, _) = item else { return }
+        self.openMenuCard(app, widget, path: nil)
+    }
+
+    func openWidget(app: String, widget: String, path: String) {
+        self.openMenuCard(app, widget, path: path)
+    }
+
+    private func openWidgetDestination(appId: String, path: String?, source: UIView?, radius: CGFloat) {
+        if self.manager.openMode(appId, icon: false) == .expand {
+            self.openCard(appId: appId, path: path, source: source, radius: radius)
+        } else {
+            self.openFullScreen(appId: appId, path: path, source: source, radius: radius)
+        }
+    }
+
+    private func openMenuCard(_ app: String, _ widget: String, path: String?) {
+        guard self.phase == .open, self.card == nil, self.manager.hasPage(app) else { return }
+        let cell = self.collectionView.visibleCells.compactMap { $0 as? RelayAppsDrawerWidgetCell }
+            .first { $0.key?.app == app && $0.key?.widget == widget }
+        RelayAppsRecents.recents(for: self.manager).noteWidget(app: app, widget: widget)
+        self.openWidgetDestination(appId: app, path: path, source: cell, radius: RelayAppsGridMetrics.cornerRadius(cell?.widgetSize ?? .s))
     }
 }

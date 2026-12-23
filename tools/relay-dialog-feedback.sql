@@ -33,7 +33,9 @@ SELECT jsonb_strip_nulls(jsonb_build_object(
     'kind', report->>'kind',
     'channel_id', report->>'channel_id',
     'root_id', report->>'root_id',
-    'comment', report->>'comment'
+    'comment', report->>'comment',
+    'voice_id', CASE WHEN report ? 'voice_m4a' THEN split_part(pkey, ':', 4) END,
+    'voice_duration_ms', (report->>'voice_duration_ms')::bigint
 ))
 FROM scoped
 WHERE stamped >= :'since'::timestamptz AND stamped < :'until'::timestamptz

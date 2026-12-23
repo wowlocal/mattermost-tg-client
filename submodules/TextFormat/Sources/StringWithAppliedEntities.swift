@@ -530,8 +530,8 @@ public func stringWithAppliedEntities(_ text: String, entities: [MessageTextEnti
     // MATTERMOST: attachment colours on block quotes (4F, `MattermostHeadings.swift`).
     mattermostApplyQuoteColors(string, entities: entities, adjustedRanges: adjustedRanges)
     // MATTERMOST: agent progress, a quote collapsed to one line and secondary detail lines (`MattermostHeadings.swift`).
-    mattermostApplyQuoteCollapse(string, entities: entities, adjustedRanges: adjustedRanges)
     mattermostApplySecondary(string, entities: entities, adjustedRanges: adjustedRanges)
+    mattermostApplyQuoteCollapse(string, entities: entities, adjustedRanges: adjustedRanges)
 
     string.enumerateAttribute(NSAttributedString.Key("Attribute__Blockquote"), in: NSRange(location: 0, length: string.length), using: { value, range, _ in
         guard let value = value as? TextNodeBlockQuoteData, case let .code(language) = value.kind, let language, !language.isEmpty else {

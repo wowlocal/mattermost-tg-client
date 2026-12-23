@@ -150,6 +150,18 @@ public enum RelayMenus {
     }
 }
 
+/// WebKit begins its own touch recognizers before a menu hold. Keep the
+/// tile's hold eligible, but still let a scroll or sheet drag cancel it.
+private final class RelayWidgetHold: UILongPressGestureRecognizer {
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool {
+        if let container = self.view, let child = other.view, child !== container,
+           child.isDescendant(of: container), !(other is UIPanGestureRecognizer) {
+            return false
+        }
+        return super.canBePrevented(by: other)
+    }
+}
+
 /// A view's long press for its menu: Telegram's context menu while Relay presents menus (`RelayMenus.present`), else
 /// UIKit's context menu interaction (the Relay Lab). Keep one per view.
 @MainActor
@@ -164,12 +176,12 @@ public final class RelayMenuTrigger: NSObject, UIContextMenuInteractionDelegate,
     private let longPress: UILongPressGestureRecognizer
     private var isShowing = false
 
-    public init(view: UIView, preview: @escaping () -> (UIView, CGFloat)? = { nil }, menu: @escaping () -> UIMenu?, shown: @escaping (Bool) -> Void = { _ in }) {
+    public init(view: UIView, interactiveWidget: Bool = false, preview: @escaping () -> (UIView, CGFloat)? = { nil }, menu: @escaping () -> UIMenu?, shown: @escaping (Bool) -> Void = { _ in }) {
         self.view = view
         self.menu = menu
         self.preview = preview
         self.shown = shown
-        self.longPress = UILongPressGestureRecognizer()
+        self.longPress = interactiveWidget ? RelayWidgetHold() : UILongPressGestureRecognizer()
         super.init()
         // About Telegram's own long-press delay on a list row.
         self.longPress.minimumPressDuration = 0.4
@@ -221,6 +233,12 @@ public final class RelayMenuTrigger: NSObject, UIContextMenuInteractionDelegate,
 
     public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         return self.usesTelegram && !self.isShowing
+    }
+
+    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        guard gestureRecognizer is RelayWidgetHold, let view = self.view,
+              let child = other.view, child !== view, child.isDescendant(of: view) else { return false }
+        return !(other is UIPanGestureRecognizer)
     }
 
     /// Telegram's menu while Relay presents menus and no UIKit modal is up (there UIKit's menu, which shows above it).

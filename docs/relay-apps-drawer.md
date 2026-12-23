@@ -31,8 +31,10 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
   moves the sheet (half, then closed).
 - **Taps:** an app icon opens by its open mode: **card** → the expand-in-place card over the drawer (the drawer stays
   underneath; closing the card returns to it); **full screen** → the drawer closes and `RelayAppScreen` is pushed
-  (as from the Apps tab). A widget opens its expand-in-place card over the drawer. Browser opens the browser (drawer
-  closes).
+  (as from the Apps tab). Widget taps respect the configured opening mode. Browser opens the browser and closes the drawer.
+- **Hold a widget** in the Apps drawer to open the same action menu as on the Apps tab. This works for static and
+  interactive tiles. A drag cancels the hold. A completed hold consumes the release so it cannot activate the tile
+  underneath. After changing size, opening mode or removing a widget, check both surfaces.
 - **Rendering:** widget tiles use the Apps grid's pictures (the saved snapshot for that size and theme; native
   `renderer: telegram` widgets via the native host's picture); a missing picture shows the app icon on glass and
   asks the offscreen snapshot pipeline for one. No live web views in the drawer (it opens instantly and doesn't steal
@@ -139,6 +141,6 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
 - Search: no autofocus; keyboard height as the list's bottom inset; leaving full resigns and clears; resign before a
   card. Search also finds hidden icons and relevance-hidden apps.
 - Android back: card, then drawer closed (no half step), then Hub; predictive-back probe reports handled without
-  closing. Tile menus: none in v1. Reduce motion: crossfade detent changes too. Lighter card dim over the drawer.
+  closing. Reduce motion: crossfade detent changes too. Lighter card dim over the drawer.
 - Fixture: `relevance/vectors/apps-drawer.json` with `sections` and `snaps` (pt = dp, pt/s), synced to Android by
   `Tools/relay-relevance-sync.sh` (hash in SOURCE).

@@ -728,7 +728,10 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
     case botHeader(String)
     case bot(Int, String, String, Bool)
     case botInfo(String)
-    case model(String, String)
+    case selected(String)
+    case model(String, String, String)
+    case memory(String, String)
+    case skills(String, String, String)
     case strip(String, Bool)
     case liveActivity(String, Bool)
     case lockDetails(String, Bool)
@@ -738,20 +741,25 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .botHeader, .bot, .botInfo, .model:
+        case .selected, .model, .memory, .skills:
             return 0
-        case .otter, .otterInfo:
+        case .botHeader, .bot, .botInfo:
             return 1
-        default:
+        case .otter, .otterInfo:
             return 2
+        default:
+            return 3
         }
     }
 
     var stableId: Int {
         switch self {
-        case .botHeader: return 0
-        case let .bot(index, _, _, _): return 1 + index
-        case .model: return 800
+        case .selected: return 0
+        case .model: return 1
+        case .memory: return 2
+        case .skills: return 3
+        case .botHeader: return 10
+        case let .bot(index, _, _, _): return 11 + index
         case .botInfo: return 900
         case .strip: return 1000
         case .liveActivity: return 1001
@@ -770,8 +778,12 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
         switch (lhs, rhs) {
         case let (.botHeader(a), .botHeader(b)), let (.botInfo(a), .botInfo(b)), let (.otterInfo(a), .otterInfo(b)):
             return a == b
-        case let (.model(a1, a2), .model(b1, b2)):
+        case let (.selected(a), .selected(b)):
+            return a == b
+        case let (.memory(a1, a2), .memory(b1, b2)):
             return a1 == b1 && a2 == b2
+        case let (.skills(a1, a2, a3), .skills(b1, b2, b3)), let (.model(a1, a2, a3), .model(b1, b2, b3)):
+            return a1 == b1 && a2 == b2 && a3 == b3
         case let (.bot(a1, a2, a3, a4), .bot(b1, b2, b3, b4)):
             return a1 == b1 && a2 == b2 && a3 == b3 && a4 == b4
         case let (.strip(a, x), .strip(b, y)), let (.liveActivity(a, x), .liveActivity(b, y)), let (.lockDetails(a, x), .lockDetails(b, y)), let (.hubTop(a, x), .hubTop(b, y)), let (.otter(a, x), .otter(b, y)):
@@ -784,7 +796,7 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! RelayAgentSettingsArguments
         switch self {
-        case let .botHeader(text):
+        case let .botHeader(text), let .selected(text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .bot(_, userId, title, selected):
             return ItemListCheckboxItem(presentationData: presentationData, title: title, style: .left, checked: selected, zeroSeparatorInsets: false, sectionId: self.section, action: {
@@ -792,10 +804,14 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
             })
         case let .botInfo(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
-        case let .model(title, label):
+        case let .memory(title, bot):
+            return ItemListDisclosureItem(presentationData: presentationData, title: title, label: "", sectionId: self.section, style: .blocks, action: { arguments.openProfile(bot, true) })
+        case let .skills(title, label, bot):
+            return ItemListDisclosureItem(presentationData: presentationData, title: title, label: label, sectionId: self.section, style: .blocks, action: { arguments.openProfile(bot, false) })
+        case let .model(title, label, bot):
             // The agent's own model (docs/relay-agent-models.md): its provider and model, from its Hermes.
             return ItemListDisclosureItem(presentationData: presentationData, title: title, label: label, sectionId: self.section, style: .blocks, action: {
-                arguments.openModel()
+                arguments.openModel(bot)
             })
         case let .strip(title, value):
             return ItemListSwitchItem(presentationData: presentationData, title: title, value: value, sectionId: self.section, style: .blocks, updated: { arguments.toggle("relay.status_strip", $0) })
@@ -816,12 +832,14 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
 private final class RelayAgentSettingsArguments {
     let selectBot: (String) -> Void
     let toggle: (String, Bool) -> Void
-    let openModel: () -> Void
+    let openModel: (String) -> Void
+    let openProfile: (String, Bool) -> Void
 
-    init(selectBot: @escaping (String) -> Void, toggle: @escaping (String, Bool) -> Void, openModel: @escaping () -> Void) {
+    init(selectBot: @escaping (String) -> Void, toggle: @escaping (String, Bool) -> Void, openModel: @escaping (String) -> Void, openProfile: @escaping (String, Bool) -> Void) {
         self.selectBot = selectBot
         self.toggle = toggle
         self.openModel = openModel
+        self.openProfile = openProfile
     }
 }
 
@@ -834,9 +852,14 @@ func relayAgentSettingsController(context: AccountContext) -> ViewController {
     var pushImpl: ((ViewController) -> Void)?
     // The chosen agent's model («Модель агента»'s label), read from its Hermes once per bot.
     var modelLabels: [String: String] = [:]
+    var profileInfo: [String: RelayAgentProfile] = [:]
     var modelLabelAsked: Set<String> = []
     let arguments = RelayAgentSettingsArguments(selectBot: { userId in
-        UserDefaults.standard.set(userId, forKey: RelayAgentSheetHost.botKey(context))
+        if userId.isEmpty {
+            UserDefaults.standard.removeObject(forKey: RelayAgentSheetHost.botKey(context))
+        } else {
+            UserDefaults.standard.set(userId, forKey: RelayAgentSheetHost.botKey(context))
+        }
         RelayAgentSheetHost.shared.refreshTabBarButton(context: context)
         generation += 1
         refresh.set(generation)
@@ -848,37 +871,58 @@ func relayAgentSettingsController(context: AccountContext) -> ViewController {
             generation += 1
             refresh.set(generation)
         }
-    }, openModel: {
-        guard let bot = RelayAgentSheetHost.agentBot(context: context) else {
+    }, openModel: { id in
+        guard let bot = MattermostSync.agentBotChats(accountId: context.account.id).first(where: { $0.botUserId == id }) else {
             return
         }
         modelLabelAsked.remove(bot.botUserId)  // read again when the person comes back
         pushImpl?(relayAgentModelController(context: context, bot: bot, chatRoot: nil))
+    }, openProfile: { id, memory in
+        guard let bot = MattermostSync.agentBotChats(accountId: context.account.id).first(where: { $0.botUserId == id }) else { return }
+        if !memory { modelLabelAsked.remove(bot.botUserId) }
+        pushImpl?(relayAgentProfileController(context: context, bot: bot, memory: memory))
     })
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, refresh.get())
     |> mapToSignal { presentationData, _ -> Signal<(ItemListControllerState, (ItemListNodeState, Any)), NoError> in
         return Signal { subscriber in
             let task = Task { @MainActor in
                 let ru = presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru")
-                var entries: [RelayAgentSettingsEntry] = [.botHeader(ru ? "АГЕНТ" : "AGENT")]
+                var entries: [RelayAgentSettingsEntry] = []
                 let current = RelayAgentSheetHost.agentBot(context: context)
-                for (index, bot) in MattermostSync.agentBotChats(accountId: context.account.id).enumerated() {
-                    entries.append(.bot(index, bot.botUserId, bot.title, bot.botUserId == current?.botUserId))
-                }
+                let bots = MattermostSync.agentBotChats(accountId: context.account.id)
                 if let current {
-                    entries.append(.model(ru ? "Модель агента" : "Agent Model", modelLabels[current.botUserId] ?? ""))
-                    if !modelLabelAsked.contains(current.botUserId) {
-                        modelLabelAsked.insert(current.botUserId)
+                    let info = profileInfo[current.botUserId]
+                    let skills = info.map { ru ? "\($0.enabled) из \($0.total)" : "\($0.enabled) of \($0.total)" } ?? ""
+                    entries.append(.selected(current.title.uppercased()))
+                    entries.append(.model(ru ? "Модель агента" : "Agent Model", modelLabels[current.botUserId] ?? "", current.botUserId))
+                    entries.append(.memory(ru ? "Память" : "Memory", current.botUserId))
+                    entries.append(.skills(ru ? "Навыки" : "Skills", skills, current.botUserId))
+                    if modelLabelAsked.insert(current.botUserId).inserted {
                         Task { @MainActor in
-                            if let label = await relayAgentModelLabel(context: context, bot: current) {
+                            let result = await RelayAgentSettingsClient.call(context: context, bot: current, op: "profile", args: [:])
+                            if case let .success(data) = result, let profile = RelayAgentProfile(data) {
+                                profileInfo[current.botUserId] = profile
+                                modelLabels[current.botUserId] = profile.model?.model
+                            } else if let label = await relayAgentModelLabel(context: context, bot: current) {
                                 modelLabels[current.botUserId] = label
-                                generation += 1
-                                refresh.set(generation)
                             }
+                            generation += 1
+                            refresh.set(generation)
                         }
                     }
                 }
-                entries.append(.botInfo(ru ? "С ним вы говорите из шторки на любом экране; он может менять настройки Relay и открывать нужные экраны." : "The agent you talk to from the sheet on any screen; it can change Relay's settings and take you to screens."))
+                entries.append(.botHeader(ru ? "ВЫБОР АГЕНТА" : "CHOOSE AN AGENT"))
+                if !bots.isEmpty {
+                    let saved = UserDefaults.standard.string(forKey: RelayAgentSheetHost.botKey(context))
+                    let automatic = !bots.contains(where: { $0.botUserId == saved })
+                    entries.append(.bot(0, "", ru ? "Автоматически" : "Automatic", automatic))
+                    for (index, bot) in bots.enumerated() {
+                        entries.append(.bot(index + 1, bot.botUserId, bot.title, bot.botUserId == saved))
+                    }
+                    entries.append(.botInfo(ru ? "Выбранный агент открывается в шторке. В автоматическом режиме используется последний активный агент." : "This agent opens in the sheet. Automatic uses the most recently active agent."))
+                } else {
+                    entries.append(.botInfo(ru ? "Начните диалог с агентом, чтобы настроить его здесь." : "Start a conversation with an agent to see its settings here."))
+                }
                 func value(_ id: String) async -> Bool {
                     return await RelaySettingsRegistry.entry(id)?.read(context, nil) as? Bool ?? false
                 }
@@ -890,7 +934,7 @@ func relayAgentSettingsController(context: AccountContext) -> ViewController {
                 entries.append(.liveActivity("Live Activity", await value("relay.live_activity")))
                 entries.append(.lockDetails(ru ? "Подробности на экране блокировки" : "Details on Lock Screen", await value("relay.live_activity.lock_details")))
                 entries.append(.hubTop(ru ? "Подсказки хаба сверху" : "Hub Suggestions on Top", await value("relay.hub.suggestions_on_top")))
-                let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(ru ? "Агент" : "Agent"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+                let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(ru ? "Мой агент" : "My Agent"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
                 let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: false)
                 subscriber.putNext((controllerState, (listState, arguments)))
             }

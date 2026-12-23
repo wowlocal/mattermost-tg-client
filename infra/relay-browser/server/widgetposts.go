@@ -746,7 +746,7 @@ func (p *Plugin) startWidgetQuery(w http.ResponseWriter, r *http.Request, actor,
 		p.logWidgetQuery(t.post, t.app, t.which, actor, t.bot, len(data), "queued")
 	}
 	got, result := p.awaitCall(r.Context(), id, p.waitParam(r, p.longestWait()))
-	if got == nil {
+	if !sameCallScope(rec, got) {
 		fail(w, http.StatusNotFound, "not_found", "request unknown or expired")
 		return
 	}
@@ -840,7 +840,7 @@ func (p *Plugin) answerExistingQuery(w http.ResponseWriter, r *http.Request, act
 		return true
 	}
 	rec, result := p.awaitCall(r.Context(), id, p.waitParam(r, p.longestWait()))
-	if rec == nil {
+	if !sameCallScope(existing, rec) {
 		fail(w, http.StatusNotFound, "not_found", "request unknown or expired")
 		return true
 	}
@@ -860,7 +860,7 @@ func (p *Plugin) handleGetWidgetQuery(w http.ResponseWriter, r *http.Request, ac
 		return
 	}
 	got, result := p.awaitCall(r.Context(), id, p.waitParam(r, 0))
-	if got == nil {
+	if !sameCallScope(rec, got) {
 		fail(w, http.StatusNotFound, "not_found", "request unknown or expired")
 		return
 	}

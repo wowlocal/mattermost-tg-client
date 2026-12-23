@@ -23,6 +23,14 @@ final class AgentProgressBlockTests: XCTestCase {
         return object
     }
 
+    func testTimelineMinutesAndUnicode() throws {
+        let props = RelayProgressProps(lang: "ru", current: ("🔎", "Проверяю…"),
+            steps: [.init(icon: "🤖", text: "Запрос №2", detail: "тест", t: 65.8, count: 2)])
+        let block = AgentProgressBlock.render(props)
+        XCTAssertEqual(block.text.components(separatedBy: "\n"), ["●  Проверяю…", "1:05  Запрос №2 ×2", "тест"])
+        XCTAssertEqual(block.entities.first?.range.upperBound, block.text.utf16.count)
+    }
+
     func testParsesObjectAndJSONString() throws {
         let props = try XCTUnwrap(RelayProgressProps(propsValue: sample()))
         XCTAssertEqual(props.state, .running)
@@ -46,11 +54,11 @@ final class AgentProgressBlockTests: XCTestCase {
         let props = try XCTUnwrap(RelayProgressProps(propsValue: sample()))
         let rendered = AgentProgressBlock.render(props)
         let lines = rendered.text.components(separatedBy: "\n")
-        XCTAssertEqual(lines[0], "👆 Нажимаю «В корзину»…")
-        XCTAssertEqual(lines[1], "🌐 Открываю dns-shop.ru")
+        XCTAssertEqual(lines[0], "●  Нажимаю «В корзину»…")
+        XCTAssertEqual(lines[1], "0:00  Открываю dns-shop.ru")
         XCTAssertEqual(lines[2], "client_browser_open: dns-shop.ru")
-        XCTAssertEqual(lines[3], "💬 Ищу iPhone 18 Pro в каталоге DNS")
-        XCTAssertEqual(lines[4], "👀 Смотрю на страницу ⚠︎")
+        XCTAssertEqual(lines[3], "0:05  Ищу iPhone 18 Pro в каталоге DNS")
+        XCTAssertEqual(lines[4], "0:06  Смотрю на страницу · Ошибка")
         XCTAssertFalse(rendered.hidden)
         let quote = rendered.entities[0]
         XCTAssertEqual(quote.type, .collapsedQuote(lines: 1))
@@ -66,7 +74,7 @@ final class AgentProgressBlockTests: XCTestCase {
         var noSummary = sample(state: "failed")
         noSummary["summary"] = nil
         let failed = try XCTUnwrap(RelayProgressProps(propsValue: noSummary))
-        XCTAssertEqual(AgentProgressBlock.header(failed), "⚠️ Ошибка 3 шага · 2 мин")
+        XCTAssertEqual(AgentProgressBlock.header(failed), "!  Ошибка · 3 шага · 2 мин")
     }
 
     func testTheSummaryFollowsTelegramsLanguage() throws {
@@ -87,16 +95,16 @@ final class AgentProgressBlockTests: XCTestCase {
         XCTAssertEqual(AgentProgressBlock.summaryText(steps: 1, seconds: 30, lang: "ru", state: .done), "✓ 1 шаг · 30 с")
         XCTAssertEqual(AgentProgressBlock.summaryText(steps: 14, seconds: 125, lang: "ru", state: .done), "✓ 14 шагов · 2 мин")
         XCTAssertEqual(AgentProgressBlock.summaryText(steps: 22, seconds: 125, lang: "ru", state: .done), "✓ 22 шага · 2 мин")
-        XCTAssertEqual(AgentProgressBlock.summaryText(steps: 1, seconds: 5, lang: "en", state: .stopped), "■ Stopped 1 step · 5 s")
+        XCTAssertEqual(AgentProgressBlock.summaryText(steps: 1, seconds: 5, lang: "en", state: .stopped), "■  Stopped · 1 step · 5 s")
     }
 
     func testReasoningOnlyWhenWanted() throws {
         let props = try XCTUnwrap(RelayProgressProps(propsValue: sample(reasoning: true)))
-        XCTAssertFalse(AgentProgressBlock.render(props).text.contains("🧠"))
+        XCTAssertFalse(AgentProgressBlock.render(props).text.contains("The results list has two models"))
         let shown = AgentProgressBlock.render(props, settings: AgentProgressSettings(showReasoning: true)).text.components(separatedBy: "\n")
         // Between the note (t 5.0)'s predecessor and the note: reasoning at t 4.8 precedes it.
-        XCTAssertEqual(shown[3], "🧠 The results list has two models")
-        XCTAssertEqual(shown[4], "💬 Ищу iPhone 18 Pro в каталоге DNS")
+        XCTAssertEqual(shown[3], "0:04  The results list has two models")
+        XCTAssertEqual(shown[4], "0:05  Ищу iPhone 18 Pro в каталоге DNS")
     }
 
     func testSummariesAndDetailsFollowTheSettings() throws {
@@ -106,7 +114,7 @@ final class AgentProgressBlockTests: XCTestCase {
         XCTAssertEqual(props.summaries.count, 1)
         XCTAssertFalse(AgentProgressBlock.render(props).text.contains("Сравниваю варианты"))
         let shown = AgentProgressBlock.render(props, settings: AgentProgressSettings(showSummaries: true)).text
-        XCTAssertTrue(shown.contains("💭 Сравниваю варианты"))
+        XCTAssertTrue(shown.contains("0:04  Сравниваю варианты"))
         let withDetails = AgentProgressBlock.render(props).text
         let noDetails = AgentProgressBlock.render(props, settings: AgentProgressSettings(showDetails: false)).text
         XCTAssertLessThan(noDetails.count, withDetails.count)
@@ -132,8 +140,8 @@ final class AgentProgressBlockTests: XCTestCase {
         object["steps"] = steps
         let props = try XCTUnwrap(RelayProgressProps(propsValue: object))
         let lines = AgentProgressBlock.render(props).text.components(separatedBy: "\n")
-        XCTAssertEqual(lines[0], "👆 Нажимаю «В корзину»… · 3 мин")
-        XCTAssertEqual(lines[1], "🌐 Открываю dns-shop.ru ×3")
+        XCTAssertEqual(lines[0], "●  Нажимаю «В корзину»… · 3 мин")
+        XCTAssertEqual(lines[1], "0:00  Открываю dns-shop.ru ×3")
         var done = sample(state: "done")
         done["summary"] = nil
         done["steps"] = steps

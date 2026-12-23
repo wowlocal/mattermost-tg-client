@@ -2984,6 +2984,13 @@ public class BrowserScreen: ViewController, MinimizableController {
     }
     
     public func makeContentSnapshotView() -> UIView? {
+        // The New Tab UI is native. The hidden WebKit page below it is about:blank.
+        // Its asynchronous snapshot used to land on top of the start page while the
+        // tab sat in the tray, covering it with a white frame during restoration.
+        if self.relayWantsStartPage,
+           self.node.relayShowsStartPage || self.node.relayStartTyping || (self.node.content.last as? BrowserWebContent)?.webView.isHidden == true {
+            return self.view.snapshotView(afterScreenUpdates: false)
+        }
         if let contentSnapshot = self.node.content.last?.makeContentSnapshotView(), let layout = self.validLayout {
             if let wrapperView = self.view.snapshotView(afterScreenUpdates: false) {
                 // Relay's bottom chrome: the page starts under the status bar, not under a header.

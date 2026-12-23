@@ -8,20 +8,23 @@ public struct AgentDialogFeedback: Encodable, Equatable, Sendable {
     }
 
     public static let maxCommentLength = 1000
+    public static let maxVoiceBytes = 512 * 1024
 
     public let kind: Kind
     public let id: String
     public let channelId: String
     public let rootId: String?
     public let comment: String?
+    public let voice: Data?
 
     private enum CodingKeys: String, CodingKey {
         case id, comment, kind
+        case voice = "voice_m4a"
         case channelId = "channel_id"
         case rootId = "root_id"
     }
 
-    public init?(id: UUID, channelId: String, threadId: Int64?, kind: Kind = .problem, comment: String, postId: (Int32) -> String?) {
+    public init?(id: UUID, channelId: String, threadId: Int64?, kind: Kind = .problem, comment: String, voice: Data? = nil, postId: (Int32) -> String?) {
         self.kind = kind
         self.id = id.uuidString.lowercased()
         self.channelId = channelId
@@ -34,6 +37,8 @@ public struct AgentDialogFeedback: Encodable, Equatable, Sendable {
             self.rootId = nil
         }
         let trimmed = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let voice, !trimmed.isEmpty || voice.isEmpty || voice.count > Self.maxVoiceBytes { return nil }
+        self.voice = voice
         self.comment = trimmed.isEmpty ? nil : trimmed
     }
 

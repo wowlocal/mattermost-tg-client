@@ -43,7 +43,8 @@ SETTING = "agent.model"
 CATALOG_TTL_S = 600
 BACKUP_KEEP = 10
 SWITCH_TIMEOUT_S = 40
-MAX_MODELS_PER_PROVIDER = 30
+DETAILED_MODELS_PER_PROVIDER = 250
+MAX_CATALOG_BYTES = 1_000_000
 # Undo records of «for all chats» picks (id → what was written, what was there), newest last, in memory.
 UNDO_KEEP = 20
 
@@ -345,17 +346,30 @@ def catalog(cfg: dict, home: Path, refresh: bool = False) -> list[dict]:
     rows = hermes.providers(cfg, refresh)
     current = _default_route(cfg)
     out = []
+    remaining = MAX_CATALOG_BYTES
     for row in rows or []:
         slug = str(row.get("slug") or "")
         if not slug:
             continue
-        models = [str(m) for m in (row.get("models") or []) if isinstance(m, str) and m.strip()]
-        if slug == current["provider"] and current["model"] and current["model"] not in models:
+        models = list(dict.fromkeys(m for m in (row.get("models") or []) if isinstance(m, str) and m.strip()))
+        if slug == current["provider"] and current["model"]:
+            if current["model"] in models:
+                models.remove(current["model"])
             models.insert(0, current["model"])
+        # Keep names searchable past the rich-metadata limit. Reserve space
+        # for the envelope under the worker's bounded result transport.
+        visible = []
+        for i, name in enumerate(models):
+            if remaining <= 0:
+                break
+            entry = _model_entry(cfg, slug, name) if i < DETAILED_MODELS_PER_PROVIDER else {"id": name}
+            remaining -= len(json.dumps(entry, ensure_ascii=False).encode()) + 2
+            if remaining >= 0:
+                visible.append(entry)
         out.append({"id": slug, "name": _clean(row.get("name") or slug, 60), "current": bool(row.get("is_current")),
                     "own": bool(row.get("is_user_defined")),
                     "total": int(row.get("total_models") or len(models)),
-                    "models": [_model_entry(cfg, slug, m) for m in models[:MAX_MODELS_PER_PROVIDER]]})
+                    "models": visible})
     # The current provider, then the profile's own (``providers:``, e.g. Cloud.ru), then Hermes's built-in ones.
     out.sort(key=lambda p: (not p["current"], not p["own"]))
     with _lock:
@@ -619,6 +633,9 @@ def handle_call(bridge, call: dict) -> dict:
         runner = hermes.runner()
         if not _admits(runner, home, channel, person, username):
             raise Refused("forbidden", "only a person this agent works for may change its settings")
+        from . import agent_profile
+        if op in agent_profile.OPERATIONS:
+            return agent_profile.handle(hermes, home, person, request, op, args, deadline)
         cfg = hermes.config()
         root = str((args.get("chat") or {}).get("root_id") or "") if isinstance(args.get("chat"), dict) else ""
         chat_asked = isinstance(args.get("chat"), dict)

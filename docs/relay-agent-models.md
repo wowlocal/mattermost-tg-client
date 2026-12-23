@@ -7,6 +7,8 @@ Tier T2 (new surface). Branches: `relay/agent-models` (iOS, server plugin, Herme
 `relay-agent-models` (Android; from `relay-rc-4-int`). Versions: server plugin `org.relaychat.browser` **0.27.0**,
 Hermes `relay_browser` **0.37.1**, skill `relay` **0.20.1** (0.20.2 with rc-4.1).
 
+See [My Agent](relay-agent-settings.md) for current deployment versions, model search, memory, skills and access rules.
+
 ## What it is
 
 A platform capability, not a Cloud.ru switch:
@@ -59,7 +61,7 @@ tool changes the model only in the bot's DM. Keys and secrets are never read or 
 
 | Surface | Telegram screen | Component |
 |---|---|---|
-| Settings › Ход работы агентов › Агент › «Модель агента» row | a Settings disclosure row with its value | `ItemListDisclosureItem` (iOS), `TextSettingsCell` value (Android) |
+| Settings › My Agent › Models or the direct Models shortcut | a Settings disclosure row with its value | `ItemListDisclosureItem` (iOS), `TextSettingsCell` value (Android) |
 | «Модель агента» page | Language / Auto-Night lists: sections with checkmark rows | `ItemListController` + `ItemListCheckboxItem` with subtitle (iOS), `UniversalRecyclerView` checks (Android) |
 | Scope «По умолчанию» / «Для этого чата» | the same list's first section | checkmark rows; shown only when opened from a chat |
 | Change toast «Модель агента: GigaChat-4-708B-A41 · Cloud.ru · Отменить» | «Chat muted · Undo» | `UndoOverlayController` (iOS), `BulletinFactory.createUndoBulletin` (Android) |

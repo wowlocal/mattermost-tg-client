@@ -221,6 +221,10 @@ extension PeerInfoScreenNode {
             push(relayCloudBrowserController(context: self.context, request: { method, path, body in
                 return await MattermostSync.agentBrowserRequest(accountId: accountId, method: method, path: path, body: body, timeout: 10.0)
             }))
+        case let .relayAgentPage(destination, displayedBot):
+            if let controller = relayAgentDestinationPage?(self.context, destination, displayedBot) {
+                push(controller)
+            }
         case .relayAgentProgress:
             // MATTERMOST: Settings › Agent progress (SettingsUI's RelayAgentProgressController).
             push(relayAgentProgressController(context: self.context))

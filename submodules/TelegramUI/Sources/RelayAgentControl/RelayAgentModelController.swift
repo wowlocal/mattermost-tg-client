@@ -79,6 +79,7 @@ private struct RelayAgentModelState: Equatable {
     var scope: RelayAgentModelSetting.Scope
     var loading = true
     var applying = false
+    var query = ""
     var error: RelayAgentSettingsClient.Failure?
 }
 
@@ -86,6 +87,7 @@ private final class RelayAgentModelArguments {
     let selectScope: (RelayAgentModelSetting.Scope) -> Void
     let pick: (String, String) -> Void
     let resetChat: () -> Void
+    var search: (String) -> Void = { _ in }
 
     init(selectScope: @escaping (RelayAgentModelSetting.Scope) -> Void, pick: @escaping (String, String) -> Void, resetChat: @escaping () -> Void) {
         self.selectScope = selectScope
@@ -100,6 +102,8 @@ private enum RelayAgentModelEntry: ItemListNodeEntry {
     case resetChat(String)
     case scopeInfo(String)
     case status(String)
+    case filter(String, String)
+    case current(String, String)
     case providerHeader(Int, String)
     case model(Int, Int, String, String, Bool, String, String)  // provider index, row, title, subtitle, checked, provider id, model id
     case providerInfo(Int, String)
@@ -109,7 +113,7 @@ private enum RelayAgentModelEntry: ItemListNodeEntry {
         switch self {
         case .scopeHeader, .scope, .resetChat, .scopeInfo:
             return 0
-        case .status:
+        case .status, .filter, .current:
             return 1
         case let .providerHeader(index, _), let .model(index, _, _, _, _, _, _), let .providerInfo(index, _):
             return ItemListSectionId(2 + index)
@@ -124,10 +128,12 @@ private enum RelayAgentModelEntry: ItemListNodeEntry {
         case let .scope(index, _, _, _, _, _): return 1 + index
         case .resetChat: return 10
         case .scopeInfo: return 11
+        case .filter: return 15
+        case .current: return 16
         case .status: return 20
-        case let .providerHeader(index, _): return 1000 + index * 1000
-        case let .model(index, row, _, _, _, _, _): return 1001 + index * 1000 + row
-        case let .providerInfo(index, _): return 1999 + index * 1000
+        case let .providerHeader(index, _): return 1000 + index * 100000
+        case let .model(index, row, _, _, _, _, _): return 1001 + index * 100000 + row
+        case let .providerInfo(index, _): return 100999 + index * 100000
         case .footer: return Int.max
         }
     }
@@ -138,6 +144,8 @@ private enum RelayAgentModelEntry: ItemListNodeEntry {
 
     static func == (lhs: RelayAgentModelEntry, rhs: RelayAgentModelEntry) -> Bool {
         switch (lhs, rhs) {
+        case let (.filter(a, b), .filter(c, d)), let (.current(a, b), .current(c, d)):
+            return a == c && b == d
         case let (.scopeHeader(a), .scopeHeader(b)), let (.resetChat(a), .resetChat(b)), let (.scopeInfo(a), .scopeInfo(b)), let (.status(a), .status(b)):
             return a == b
         case let (.scope(a1, a2, a3, a4, a5, a6), .scope(b1, b2, b3, b4, b5, b6)):
@@ -166,6 +174,14 @@ private enum RelayAgentModelEntry: ItemListNodeEntry {
             }, tag: RelayAgentModelTag.resetChat)
         case let .scopeInfo(text), let .providerInfo(_, text), let .footer(_, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+        case let .filter(query, placeholder):
+            return ItemListSingleLineInputItem(presentationData: presentationData, title: NSAttributedString(string: ""),
+                text: query, placeholder: placeholder, type: .regular(capitalization: false, autocorrection: false),
+                returnKeyType: .search, clearType: .onFocus, sectionId: self.section, textUpdated: arguments.search,
+                action: { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) })
+        case let .current(label, text):
+            return ItemListTextWithLabelItem(presentationData: presentationData, label: label, text: text,
+                style: .blocks, enabledEntityTypes: [], multiline: true, sectionId: self.section, action: nil)
         case let .status(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         case let .model(_, _, title, subtitle, checked, provider, model):
@@ -223,17 +239,35 @@ private func relayAgentModelEntries(state: RelayAgentModelState, russian: Bool, 
         }
     }
     let checked = setting.checked(scope: state.scope)
+    entries.append(.filter(state.query, russian ? "Поиск модели или провайдера" : "Find a model or provider"))
+    let current = setting.label(checked)
+    if !current.isEmpty {
+        entries.append(.current(russian ? "Сейчас у агента «\(botTitle)»" : "Current model for \(botTitle)", current))
+    }
+    var matches = 0
     for (index, provider) in setting.providers.enumerated() {
-        entries.append(.providerHeader(index, provider.name.uppercased()))
-        for (row, model) in provider.models.enumerated() {
+        let models = provider.models.enumerated().filter { _, model in
+            RelayAgentProfile.matches(state.query, provider.id, provider.name, model.id, model.displayTitle, model.subtitle(russian: russian))
+        }
+        guard !models.isEmpty else { continue }
+        matches += models.count
+        entries.append(.providerHeader(index, provider.name.uppercased() + "  ·  \(models.count)"))
+        for (row, model) in models {
             let isChecked = checked.map { $0.model == model.id && ($0.provider.isEmpty || $0.provider == provider.id) } ?? false
             entries.append(.model(index, row, model.displayTitle, model.subtitle(russian: russian), isChecked, provider.id, model.id))
         }
-        if provider.total > provider.models.count {
+        if state.query.isEmpty && provider.total > provider.models.count {
             entries.append(.providerInfo(index, RelayAgentModelTexts.more(russian: russian, count: provider.total - provider.models.count)))
         }
     }
-    entries.append(.footer(setting.providers.count, RelayAgentModelTexts.footer(russian: russian)))
+    let missing = setting.providers.reduce(0) { $0 + max(0, $1.total - $1.models.count) }
+    if missing > 0 && !state.query.isEmpty {
+        entries.append(.footer(setting.providers.count, russian ? "Поиск по загруженным моделям. Не загружено \(missing)." : "Searching loaded models only. \(missing) not loaded."))
+    } else if matches == 0 {
+        entries.append(.status(russian ? "Модели не найдены." : "No matching models."))
+    } else {
+        entries.append(.footer(setting.providers.count, RelayAgentModelTexts.footer(russian: russian)))
+    }
     return entries
 }
 
@@ -412,14 +446,22 @@ func relayAgentModelController(context: AccountContext, bot: RelayAgentBotChat, 
         apply(scope: .chat, value: nil, undoId: nil, isUndo: false)
     })
 
+    arguments.search = { query in
+        updateState { state in
+            var state = state
+            state.query = query
+            return state
+        }
+    }
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, statePromise.get())
     |> map { presentationData, state -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let right: ItemListNavigationButton? = (state.loading || state.applying) ? ItemListNavigationButton(content: .none, style: .activity, enabled: true, action: {}) : nil
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(RelayAgentModelTexts.title(russian: russian)), leftNavigationButton: nil, rightNavigationButton: right, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: relayAgentModelEntries(state: state, russian: russian, botTitle: bot.title), style: .blocks, animateChanges: true)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: relayAgentModelEntries(state: state, russian: russian, botTitle: bot.title), style: .blocks, animateChanges: false)
         return (controllerState, (listState, arguments))
     }
     let controller = ItemListController(context: context, state: signal)
+    controller.view.accessibilityIdentifier = "relay-agent-models"
     load(refresh: false)
     return controller
 }

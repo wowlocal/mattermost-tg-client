@@ -378,13 +378,19 @@ class Bridge:
             with self._scope():
                 result = self._execute(call)
         except Exception as e:  # never leave a call without an answer
-            logger.warning("relay_browser: app call %s failed: %s", call.get("id", "")[:12], e, exc_info=True)
-            result = {"ok": False, "error": "worker_failed", "detail": str(e)[:300]}
+            if call.get("kind") == "agent_settings":
+                # Parsing errors can contain private config or memory values.
+                logger.warning("relay_browser: settings request failed (%s)", type(e).__name__)
+                result = {"ok": False, "error": "worker_failed"}
+            else:
+                logger.warning("relay_browser: app call %s failed: %s", call.get("id", "")[:12], e, exc_info=True)
+                result = {"ok": False, "error": "worker_failed", "detail": str(e)[:300]}
         finally:
             with self.lock:
                 self.busy -= 1
         result.setdefault("ms", int((time.monotonic() - started) * 1000))
-        result["profile"] = self.home.name if self.home is not None else ""
+        if call.get("kind") != "agent_settings":
+            result["profile"] = self.home.name if self.home is not None else ""
         self.stats["done" if result.get("ok") else "failed"] += 1
         self._post_result(call, result)
 

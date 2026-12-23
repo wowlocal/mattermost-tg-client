@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import Display
 import AccountContext
+import SettingsUI
 import TelegramPresentationData
 import TelegramCore
 import PhoneNumberFormat
@@ -22,6 +23,7 @@ enum SettingsSection: Int, CaseIterable {
     case wallet
     case proxy
     case apps
+    case relayAgent
     case shortcuts
     case advanced
     case payment
@@ -238,6 +240,23 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
         // Relay's own rows follow Telegram's language (Relay's rule: "ru", "ru-…", "ru_…" are Russian).
         let relayLanguage = presentationData.strings.baseLanguageCode.lowercased()
         let relayRussian = relayLanguage == "ru" || relayLanguage.hasPrefix("ru-") || relayLanguage.hasPrefix("ru_")
+        if relayAgentDestinationPage != nil {
+            let selected = relaySelectedAgent?(context)
+            items[.relayAgent]!.append(PeerInfoScreenDisclosureItem(id: 106, label: .text(selected?.title ?? ""), text: relayRussian ? "Мой агент" : "My Agent", icon: MattermostSettingsIcons.agent, action: {
+                interaction.openSettings(.relayAgentPage(.agent, nil))
+            }))
+            if let selected {
+                items[.relayAgent]!.append(PeerInfoScreenDisclosureItem(id: 107, text: relayRussian ? "Модели" : "Models", icon: MattermostSettingsIcons.models, action: {
+                    interaction.openSettings(.relayAgentPage(.models, selected.id))
+                }))
+                items[.relayAgent]!.append(PeerInfoScreenDisclosureItem(id: 108, text: relayRussian ? "Память" : "Memory", icon: MattermostSettingsIcons.memory, action: {
+                    interaction.openSettings(.relayAgentPage(.memory, selected.id))
+                }))
+                items[.relayAgent]!.append(PeerInfoScreenDisclosureItem(id: 109, text: relayRussian ? "Навыки" : "Skills", icon: MattermostSettingsIcons.skills, action: {
+                    interaction.openSettings(.relayAgentPage(.skills, selected.id))
+                }))
+            }
+        }
         items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 102, text: presentationData.strings.Relay_Saved_Title, icon: MattermostSettingsIcons.savedPosts, action: {
             interaction.openSettings(.mattermostSavedPosts)
         }))

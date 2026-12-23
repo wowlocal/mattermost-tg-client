@@ -75,11 +75,64 @@ func mattermostApplyQuoteCollapse(_ string: NSMutableAttributedString, entities:
             guard let value = value as? TextNodeBlockQuoteData, case .quote = value.kind, value.isCollapsible else {
                 return
             }
-            replacements.append((subrange, TextNodeBlockQuoteData(kind: value.kind, title: value.title, color: value.color, secondaryColor: value.secondaryColor, tertiaryColor: value.tertiaryColor, backgroundColor: value.backgroundColor, isCollapsible: true, collapsedLineCount: lines)))
+            let foreground = string.attribute(.foregroundColor, at: subrange.location, effectiveRange: nil) as? UIColor
+            let ink = lines == 1 ? foreground : nil
+            replacements.append((subrange, TextNodeBlockQuoteData(kind: value.kind, title: value.title,
+                color: ink?.withAlphaComponent(0.55) ?? value.color,
+                secondaryColor: lines == 1 ? nil : value.secondaryColor,
+                tertiaryColor: lines == 1 ? nil : value.tertiaryColor,
+                backgroundColor: ink?.withAlphaComponent(0.065) ?? value.backgroundColor,
+                isCollapsible: true, collapsedLineCount: lines)))
         })
         for (subrange, data) in replacements {
             string.addAttribute(key, value: data, range: subrange)
         }
+        if lines == 1, !replacements.isEmpty {
+            relayStyleProgress(string, range: range)
+        }
+    }
+}
+
+// Style only the one-line Relay progress entity. The original UTF-16 text and
+// selection ranges stay intact, including on messages from previous versions.
+private func relayStyleProgress(_ text: NSMutableAttributedString, range: NSRange) {
+    guard range.length > 0, let font = text.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont,
+          let ink = text.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? UIColor else { return }
+    let raw = text.string as NSString
+    var offset = range.location
+    while offset < NSMaxRange(range) {
+        let line = raw.lineRange(for: NSRange(location: offset, length: 0))
+        let part = NSIntersectionRange(line, range)
+        guard part.length > 0 else { break }
+        let value = raw.substring(with: part)
+        if offset == range.location {
+            let size = max(12, floor(font.pointSize * 0.96))
+            text.addAttributes([.font: UIFont.systemFont(ofSize: size, weight: .semibold),
+                                .foregroundColor: ink.withAlphaComponent(0.88)], range: part)
+            let accent: UIColor?
+            switch value.first {
+            case "✓": accent = UIColor(rgb: 0x28a372)
+            case "●": accent = UIColor(rgb: 0x3096ed)
+            case "!": accent = UIColor(rgb: 0xe75d54)
+            case "■": accent = ink.withAlphaComponent(0.6)
+            default: accent = nil
+            }
+            if let accent {
+                text.addAttributes([.font: UIFont.systemFont(ofSize: size + 1, weight: .bold), .foregroundColor: accent],
+                                   range: NSRange(location: offset, length: 1))
+            }
+        } else if let end = value.range(of: "  "), end.lowerBound > value.startIndex {
+            let stamp = value[..<end.lowerBound]
+            let parts = stamp.split(separator: ":")
+            if parts.count == 2, parts[1].count == 2, parts.allSatisfy({ $0.allSatisfy(\.isNumber) }) {
+                let failed = value.trimmingCharacters(in: .newlines).hasSuffix(" · Ошибка") || value.trimmingCharacters(in: .newlines).hasSuffix(" · Failed")
+                let color = failed ? UIColor(rgb: 0xe75d54) : ink.withAlphaComponent(0.65)
+                let stampRange = NSRange(location: offset, length: stamp.utf16.count)
+                text.addAttributes([.font: UIFont.monospacedDigitSystemFont(ofSize: max(11, floor(font.pointSize * 0.82)), weight: .medium),
+                                    .foregroundColor: color, NSAttributedString.Key("RelayProgressTime"): true], range: stampRange)
+            }
+        }
+        offset = NSMaxRange(part)
     }
 }
 

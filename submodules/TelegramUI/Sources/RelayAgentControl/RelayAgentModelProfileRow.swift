@@ -96,6 +96,31 @@ private final class RelayAgentModelProfileRows {
 /// Installs both (called with Relay's other hooks, `RelayAgentControl.install`).
 @MainActor
 func relayInstallAgentModelShortcuts() {
+    relaySelectedAgent = { context in
+        guard Thread.isMainThread else { return nil }
+        return MainActor.assumeIsolated {
+            RelayAgentSheetHost.agentBot(context: context).map { (id: $0.botUserId, title: $0.title) }
+        }
+    }
+    relayAgentDestinationPage = { context, destination, displayedBot in
+        return MainActor.assumeIsolated {
+            let target: RelayAgentBotChat?
+            if let displayedBot {
+                target = MattermostSync.agentBotChats(accountId: context.account.id).first { $0.botUserId == displayedBot }
+            } else {
+                target = RelayAgentSheetHost.agentBot(context: context)
+            }
+            guard let bot = target else {
+                return relayAgentSettingsController(context: context)
+            }
+            switch destination {
+            case .agent: return relayAgentSettingsController(context: context)
+            case .models: return relayAgentModelController(context: context, bot: bot, chatRoot: nil)
+            case .memory: return relayAgentProfileController(context: context, bot: bot, memory: true)
+            case .skills: return relayAgentProfileController(context: context, bot: bot, memory: false)
+            }
+        }
+    }
     relayAgentModelProfileRow = { context, peerId, changed in
         return MainActor.assumeIsolated {
             return RelayAgentModelProfileRows.shared.row(context: context, peerId: peerId, changed: changed)

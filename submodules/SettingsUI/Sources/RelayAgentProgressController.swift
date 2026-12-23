@@ -29,6 +29,15 @@ private final class RelayAgentProgressArguments {
 /// `relayAgentSettingsController`), set by TelegramUI: SettingsUI cannot reach it directly (docs/relay-otter.md).
 public var relayAgentSettingsPageFactory: ((AccountContext) -> ViewController?)?
 
+/// The settings home and search use the same selected agent as the floating sheet.
+public enum RelayAgentDestination {
+    case agent, models, memory, skills
+}
+
+public var relaySelectedAgent: ((AccountContext) -> (id: String, title: String)?)?
+public var relayAgentDestinationPage: ((AccountContext, RelayAgentDestination, String?) -> ViewController?)?
+
+
 /// «Модель агента» (TelegramUI's `relayAgentModelController`), for Settings search; set by TelegramUI as above.
 public struct RelayAgentModelPage {
     let isAvailable: (AccountContext) -> Bool
