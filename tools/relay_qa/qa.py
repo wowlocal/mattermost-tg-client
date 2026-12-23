@@ -226,6 +226,9 @@ def cmd_sims(args):
                                          ("commit %s" % inst["commit"][:10]) if inst else "-"))
 
 
+MOJO_BUILDS = 10
+
+
 def archive_ipa(ipa, commit):
     """~/relay-builds/qa/ipa/<commit>.ipa, or .apk for an Android build (adb install refuses another extension)."""
     os.makedirs(IPAS, exist_ok=True)
@@ -255,6 +258,10 @@ def cmd_install(args):
         r = rex("cp", "-s", m["session"], ipa, ":" + remote, timeout=1800)
         if r.returncode:
             sys.exit("rex cp failed: %s" % r.stderr)
+    # Mojo holds the last few builds only (an iOS one is 700 MB; 211 of them filled its disk on 2026-12-22). The mini
+    # keeps every build under ~/relay-builds/qa/ipa, so an older one is copied again when a lane needs it.
+    mojo_sh("touch %s; cd %s/ipa && ls -t | grep -E '^[0-9a-z-]+[.](ipa|apk)$' | tail -n +%d | while read f; do rm -f -- \"$f\"; done"
+            % (remote, m["root"], MOJO_BUILDS + 1))
     for name in args.device:
         d = dev(name)
         d.op("boot", timeout=400, avd=device_cfg(name).get("avd", ""))
