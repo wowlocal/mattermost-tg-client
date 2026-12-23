@@ -128,6 +128,14 @@ func rightNavigationButtonForChatInterfaceState(context: AccountContext, present
         }
     }
     
+    // Relay bots without topic tabs also need the conversation menu. Profile and search
+    // are both available there, just as in an agent's topic.
+    if MattermostBackend.isEnabled, presentationInterfaceState.subject == nil,
+       let user = presentationInterfaceState.renderedPeer?.peer as? TelegramUser, user.botInfo != nil,
+       let moreInfoNavigationButton {
+        return moreInfoNavigationButton
+    }
+
     if let user = presentationInterfaceState.renderedPeer?.peer as? TelegramUser, user.isForum, case .peer = presentationInterfaceState.chatLocation {
         let displaySearch = hasMessages
         

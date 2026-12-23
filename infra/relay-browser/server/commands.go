@@ -264,7 +264,7 @@ var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widg
 	// Home Screen lists the phone binds (plugin 0.26.0, docs/relay-location-widgets.md): rows with ids, details,
 	// coordinates and links; bind (sort by distance, filter by row state, show distance/walk); a row action (toggle,
 	// counter) whose ops write fields.row_state
-	"home_list_rows"}
+	"home_list_rows", featureDialogFeedback}
 
 // featureFor names the device feature an action needs (docs/relay-widget-snapshot.md): a device whose ack does not
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's

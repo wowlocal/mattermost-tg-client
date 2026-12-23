@@ -465,6 +465,10 @@ extension ChatControllerImpl {
             }
         }
 
+        if let report = self.relayDialogFeedbackItem() {
+            items.append(report)
+        }
+
         let presentationData = self.presentationData
         
         let contextController = makeContextController(presentationData: presentationData, source: .reference(HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
@@ -524,6 +528,9 @@ extension ChatControllerImpl {
                 }
                 self.push(MainActor.assumeIsolated { open() })
             })))
+        }
+        if let report = self.relayDialogFeedbackItem() {
+            items.append(report)
         }
         items.append(.action(ContextMenuActionItem(text: ru ? "Очистить контекст" : "Clear Context", icon: { theme in
             return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Delete"), color: theme.contextMenu.primaryColor)

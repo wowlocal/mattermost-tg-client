@@ -354,6 +354,8 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.serveWidgetPosts(w, r, actor, path)
 	case path == "/v2/widget-queries" || strings.HasPrefix(path, "/v2/widget-queries/"):
 		p.serveWidgetQueries(w, r, actor, path)
+	case path == "/v2/dialog-feedback" && r.Method == http.MethodPost:
+		p.handleDialogFeedback(w, r, actor)
 	case path == "/v2/topics" || strings.HasPrefix(path, "/v2/topics/"):
 		p.serveTopics(w, r, actor, path)
 	case path == "/v2/app-tasks" || strings.HasPrefix(path, "/v2/app-tasks/"):

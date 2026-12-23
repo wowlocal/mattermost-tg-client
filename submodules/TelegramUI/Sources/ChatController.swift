@@ -246,6 +246,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     // Telegram's minimized bar like a mini app (RelayAgentSheet.swift).
     var relayAgentSheet = false
     var relayAgentSheetMinimized = false
+    weak var relayFeedbackAlert: AlertController?
+    var relayLastFeedbackScreenshot: TimeInterval = 0
     /// The agent's name for the sheet's header.
     var relayAgentSheetTitle: String?
 
@@ -7899,6 +7901,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     override public func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         self.relayStartThreadFollow()
+        self.relayObserveFeedbackScreenshots()
         if !self.receiptHistoryVisible, let peerId = self.chatLocation.peerId {
             self.receiptHistoryVisible = true
             mattermostChatHistoryFocused(accountPeerId: self.context.account.peerId, peerId: peerId)
@@ -8332,6 +8335,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     }
     
     override public func viewWillDisappear(_ animated: Bool) {
+        self.relayStopFeedbackScreenshots()
         super.viewWillDisappear(animated)
         if self.receiptHistoryVisible, let peerId = self.chatLocation.peerId {
             self.receiptHistoryVisible = false

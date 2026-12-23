@@ -92,7 +92,7 @@ var callTimeouts = map[string][2]time.Duration{
 }
 
 // appCallLimits: calls per minute per app (call and tools share one budget).
-var appCallLimits = map[string]int{kindCall: 60, kindAsk: 20, kindTell: 120}
+var appCallLimits = map[string]int{kindCall: 60, kindAsk: 20, kindTell: 120, featureDialogFeedback: 10}
 
 type appCallRecord struct {
 	ID      string `json:"id"`
