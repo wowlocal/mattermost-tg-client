@@ -411,7 +411,7 @@ relay.background.on(e => { if (e.name === NAME && e.kind === 'message') show(e.d
   `relay_app_log(app, live: true)` answers what their Apps tab holds (`tiles`: on screen, `shows` live or a picture
   and how old, the live page's `text`, `errors`; `picture: true` adds a picture of that tile). A snapshot, your Mac
   harness or the app page are not the tile. If the tile shows an error, an old picture or nothing, say that, fix it,
-  look again; if their Relay is closed (`client_unavailable`), say it is not checked yet rather than done (vitalik
+  look again; on `client_unavailable`, report the check as pending and wait for reconnection (vitalik
   review 2026-12-21: «Виджет «Прогресс» создан» while the tile showed «нет связи» for both pages).
 - Pushed data: `relay_app_list(app)` shows the data keys and when they changed; the snapshot shows them drawn.
 - `rendered_on: mac, approximate: true`: the phone was away (Relay closed, offline, or an older Relay) and your Mac

@@ -540,7 +540,7 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
         result["waiting_for_person"] = _watch_hand_over(handover_id, base, token,
                                                         result.get("error") == "person_in_control" or bool(result.get("taken_over")))
     if result.get("error") == "client_unavailable" and action not in ("app_report", "page_text") + SNAPSHOT_ACTIONS:
-        # Relay is not open on their phone: wake this session when it is (the next launch, foreground or reconnect).
+        # Missing acknowledgement is not proof the app closed. Watch for the next foreground or reconnect.
         result["wake_registered"] = _register_wake(user, channel, base, token)
     return result
 
@@ -639,10 +639,13 @@ def _format(action: str, result: dict):
             result["guidance"] = ("The page could not go back to the cloud just now; it stays with the person. Ask them "
                                   "to tap Done (Готово) when they are finished, and end your turn.")
     if result.get("error") == "client_unavailable":
-        result["guidance"] = ("The person's Relay app is not open on their phone (or not connected). " + (
-            "A wake is registered: when they open Relay (within 24 h) a message comes in this chat and you continue "
-            "then. End your turn now; tell them briefly that you will carry on once Relay is open."
-            if result.get("wake_registered") else "Ask them in the chat to open Relay, then try again."))
+        result["guidance"] = (
+            "Relay did not confirm completion of this command. The app can already be open. Do not claim it is "
+            "closed, that sign-in was lost or that a transfer to the cloud succeeded. Tell the person the exact "
+            "step still pending. Never switch tasks or devices to bypass consent. " + (
+                "A reconnect wake is registered. End your turn and wait. On wake read the page before continuing."
+                if result.get("wake_registered") else
+                "Ask the person to check the connection and return to Relay if needed. Read the page before continuing."))
     if not result.get("note"):
         result.pop("note", None)
     text = json.dumps(result, ensure_ascii=False)

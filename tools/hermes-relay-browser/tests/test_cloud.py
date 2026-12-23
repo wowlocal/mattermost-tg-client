@@ -45,6 +45,13 @@ class CloudResults(unittest.TestCase):
             self.assertIn("read the page again", out["guidance"])
             self.assertNotIn("end your turn", out["guidance"])
 
+    def test_no_ack_does_not_assume_the_person_closed_relay(self):
+        for wake in [True, False]:
+            out = json.loads(rb._format("snapshot", {"ok":False, "error":"client_unavailable", "wake_registered":wake}))
+            self.assertIn("already be open", out["guidance"])
+            self.assertNotIn("is not open", out["guidance"])
+            self.assertEqual("wake is registered" in out["guidance"], wake)
+
     def test_move_note_kept(self):
         note = "The page moved to the cloud and was reopened at https://x/; read it again before acting."
         out = json.loads(rb._format("snapshot", {"ok": True, "observation": "URL: x", "note": note, "runs_on": "cloud"}))
@@ -68,7 +75,7 @@ class CloudResults(unittest.TestCase):
 
     def test_versions(self):
         here = os.path.join(os.path.dirname(__file__), "..")
-        self.assertIn("version: 0.37.2", open(os.path.join(here, "relay_browser", "plugin.yaml")).read())
+        self.assertIn("version: 0.37.3", open(os.path.join(here, "relay_browser", "plugin.yaml")).read())
         skill = open(os.path.join(here, "skills", "relay", "SKILL.md")).read()
         self.assertIn("version: 0.20.2", skill)
         self.assertIn("cloud browser", skill)

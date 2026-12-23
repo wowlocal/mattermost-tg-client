@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.37.2) gives you four toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.37.3) gives you four toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect. The fourth toolset, `client_phone_*` (toolset
@@ -355,7 +355,7 @@ wrote from), not on a web page: `relay_settings_list`, `relay_settings_get`, `re
   `relay_settings_set("appearance.text_size", "larger")`; «перейди в настройки прокси» → `relay_settings_list(query=
   "прокси")` is empty → «В Relay нет настроек прокси.»; «что это за экран?» → `relay_screen_current`.
 - Errors: `unsupported` = their Relay is older (tell them where the setting is, or to update); `client_unavailable`
-  = Relay is closed (say it, offer a `link_only` link); `forbidden` = not in your DM.
+  = completion is unconfirmed (offer a `link_only` link if useful); `forbidden` = not in your DM.
 
 - **Your own model** (`relay_agent_model`; Relay › Настройки › Агент › Модель агента is the same setting): «какая у
   тебя модель?» → `relay_agent_model(action="status")` and answer from it (provider and model), never from memory;
@@ -368,7 +368,7 @@ wrote from), not on a web page: `relay_settings_list`, `relay_settings_get`, `re
 
 | Result | What to do |
 |---|---|
-| `client_unavailable` + `wake_registered` | Relay is closed on their phone. Tell them you continue once it is open; end the turn. Do not retry. |
+| `client_unavailable` + `wake_registered` | The app can already be open. State which step is pending. Wait for reconnection and read the page before continuing. Do not retry a write. |
 | `[relay_browser] The person's Relay app is open again` | Continue a pending browser/app task (snapshot first, the page may already be open); otherwise answer exactly `[SILENT]`. |
 | `person_in_control` / `taken_over` | They have the page: wait for the Give back message (above). |
 | `no element for N` | The page changed: snapshot, then use the new index. |

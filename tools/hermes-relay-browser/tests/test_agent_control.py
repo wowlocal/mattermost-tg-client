@@ -64,7 +64,7 @@ class AgentControlTests(unittest.TestCase):
         manifest = (Path(agent_control.__file__).parent / "plugin.yaml").read_text()
         for name in ctx.tools:
             self.assertIn("  - " + name + "\n", manifest)
-        self.assertIn("version: 0.37.2", manifest)
+        self.assertIn("version: 0.37.3", manifest)
 
     def test_commands_carry_no_task_or_thread(self):
         self.answer = {"state": "done", "result": {"ok": True, "id": "appearance.night_mode", "value": True,
@@ -117,6 +117,7 @@ class AgentControlTests(unittest.TestCase):
         self.answer = {"ok": False, "error": "client_unavailable", "detail": "offline"}
         out = self.call("relay_navigate", {"to": "settings", "page": "appearance"})
         self.assertIn("relay://", out["guidance"])
+        self.assertIn("already be open", out["guidance"])
         self.assertEqual(out["link"], "relay://go?to=settings&page=appearance")
 
     def test_old_plugin(self):

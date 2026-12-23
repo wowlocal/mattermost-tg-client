@@ -110,8 +110,8 @@ def _format(action: str, result: dict):
     elif err in ("unsupported", "unknown_action") or result.get("runs_on") == "unknown":
         result["guidance"] = _OLDER_APP
     elif err == "client_unavailable":
-        result["guidance"] = ("The person's Relay app is not open or not connected right now. Ask them to open Relay "
-                              "and try again; nothing was done.")
+        result["guidance"] = ("Relay did not confirm this step. The app may already be open. Check the connection "
+                              "and inspect the screen before continuing. Do not retry an unconfirmed action.")
     elif err in ("expired", "no_ack", "timeout", "unknown"):
         result["guidance"] = ("No Relay device answered in time (the app may be in the background or offline). Nothing "
                               "is known to have happened; ask the person to open Relay and try again.")

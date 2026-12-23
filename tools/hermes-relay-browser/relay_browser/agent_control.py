@@ -44,7 +44,7 @@ ROUTE_FIELDS = ("channel", "post", "user", "page", "setting", "app", "url", "que
 _OLD_APP = ("This person's Relay app is older and cannot be controlled by you (no agent control): nothing changed. "
             "Tell them what to change and where (for example «Настройки › Оформление › Ночная тема»), or ask them to "
             "update Relay.")
-_CLOSED = ("Relay is not open on any of the person's devices right now: nothing changed. Say in your reply what you "
+_CLOSED = ("Relay did not confirm the requested action. The app may already be open. Explain what you "
            "would do; for a place in the app, give them a relay:// link they can tap later (relay_navigate with "
            "link_only: true).")
 

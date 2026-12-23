@@ -692,7 +692,7 @@ class GuidanceTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(hub.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.37.2", text)
+        self.assertIn("version: 0.37.3", text)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(f"  - {name}\n", text)
 
@@ -989,7 +989,7 @@ class LiveTests(Base):
         self.assertIn("do not poll the site yourself", checks)
         main = (skill / "SKILL.md").read_text()
         self.assertIn("`references/hub.md`, \"Live cards\"", main)
-        self.assertIn("plugin (0.37.2)", main)
+        self.assertIn("plugin (0.37.3)", main)
 
 
 # MARK: the smoke bot (tools/relay-hub-bot.py)
