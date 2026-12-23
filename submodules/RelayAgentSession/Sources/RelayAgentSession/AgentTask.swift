@@ -115,6 +115,13 @@ final class AgentTask {
     var returningToCloud = false
     var cloudReturnFailed = false
     var cloudReturnAttempt = 0
+    var cloudReturnExpected = false
+    var cloudReturnDeclined = false
+    var personReturnWait: String? {
+        if let id = self.handOver?.id { return id }
+        guard let id = self.takeOverId else { return nil }
+        return "pc-\(id.prefix(36))-\(self.bot.botUserId.prefix(8))"
+    }
     /// The ends of the person's time with the page wait for the return's commit (so the bot's next command is held for
     /// the cloud, never run here).
     var deferPersonWaits = false

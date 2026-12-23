@@ -1653,6 +1653,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         self.showBar(task, on: browser)
         task.handOver = (id: command.id, bot: command.botUserId, since: Date())
+        task.cloudReturnExpected = self.cloud?.offersReturn(task) == true
         task.refusedWhilePersonHasPage = 0
         self.store.addPersonWait(RelayAgentBrowserStore.PersonWait(id: command.id, kind: "hand_over", bot: command.botUserId, channel: command.channelId, features: command.features, task: task.key.id))
         // The bot's own words for the person (`message`, contract v2 additive), else its reason, else a default.
@@ -2049,6 +2050,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         task.takenOverSince = Date()
         task.takeOverId = "takeover-" + UUID().uuidString.lowercased()
+        task.cloudReturnExpected = self.cloud?.offersReturn(task) == true
         // The page is the person's now: the bot's screenshot and indexes stop holding (tap_at, the review's item 2).
         task.executor.forgetPage()
         task.refusedWhilePersonHasPage = 0
@@ -2094,8 +2096,12 @@ public final class AgentBrowserSession: AgentBrowserHost {
         let pending = task.pendingTakeBack
         task.pendingTakeBack = nil
         task.endAuto = nil
+        let declined = task.cloudReturnDeclined
+        let finalState = declined ? "declined" : "done"
         let summary: String
-        if let confirm = task.handOverConfirm {
+        if declined {
+            summary = "The person declined this request. Do not retry the step or treat this as approval."
+        } else if let confirm = task.handOverConfirm {
             summary = "The person allowed it once: \(confirm.title) Go ahead with exactly that step, nothing more."
         } else if task.handOver == nil {
             summary = "The person took the page for \(seconds)s and gave it back; the page may have changed."
@@ -2107,7 +2113,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
             summary = "The person had the page for \(seconds)s and tapped Done; the page may have changed."
         }
 
-        if !here, let cloud = self.cloud, cloud.offersReturn(task) {
+        if !here, task.cloudReturnExpected || self.cloud?.offersReturn(task) == true {
+            task.cloudReturnExpected = true
             task.cloudReturnAttempt += 1
             let attempt = task.cloudReturnAttempt
             task.cloudReturnFailed = false
@@ -2119,7 +2126,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 if verified {
                     let held = self.takeHeldCommands(task)
                     task.deferPersonWaits = true
-                    self.endPersonControl(task, state: "done")
+                    self.endPersonControl(task, state: finalState)
                     task.deferPersonWaits = false
                     for wait in task.deferredWaits {
                         self.endPersonWait(wait.wait, state: wait.state, auto: auto)
@@ -2142,9 +2149,14 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 self.updatePresence()
                 pending?(verified)
             }
-            guard cloud.shouldReturn(task, explicit: auto == nil) else {
+            guard let cloud = self.cloud, cloud.shouldReturn(task, explicit: auto == nil),
+                  let wait = task.personReturnWait else {
                 finish(false)
                 return true
+            }
+            // Persist Take Over even when the bot did not send a command while waiting.
+            if task.handOver == nil {
+                self.store.addPersonWait(RelayAgentBrowserStore.PersonWait(id: wait, kind: "take_over", bot: task.bot.botUserId, channel: task.channelId, task: task.key.id))
             }
             cloud.returnToCloud(task, note: String(summary.prefix(400)), then: finish)
             task.bar?.refreshCloudReturn()
@@ -2152,7 +2164,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         guard !task.cloudReturnFailed || here else { pending?(false); return false }
         let held = self.takeHeldCommands(task)
-        self.endPersonControl(task, state: "done")
+        self.endPersonControl(task, state: finalState)
         self.resetPersonInput(task)
         task.giveBack = (note: summary, seconds: seconds)
         task.bar?.showDriving()
@@ -2169,6 +2181,10 @@ public final class AgentBrowserSession: AgentBrowserHost {
     func declineHandOver(_ task: AgentTask) -> Bool {
         guard !task.returningToCloud, !task.cloudReturnFailed, let handOver = task.handOver else {
             return false
+        }
+        if task.cloudReturnExpected || self.cloud?.offersReturn(task) == true {
+            task.cloudReturnDeclined = true
+            return self.resumePersonPage(task)
         }
         let seconds = Int(Date().timeIntervalSince(handOver.since).rounded())
         let confirm = task.handOverConfirm
@@ -2240,6 +2256,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
     func endPersonControl(_ task: AgentTask, state: String) {
         task.cloudReturnAttempt += 1
         task.cloudReturnFailed = false
+        task.cloudReturnExpected = false
+        task.cloudReturnDeclined = false
         // Whatever the person did meanwhile, the bot's screenshot and indexes are from before it.
         task.executor.forgetPage()
         task.handOver = nil
@@ -2559,7 +2577,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
             guard let self, let task, task.personHas else { return .local }
             if task.returningToCloud { return .sending }
             if task.cloudReturnFailed { return task.cloudFallback == "refused" ? .unverified : .failed }
-            return self.cloud?.offersReturn(task) == true ? .offered : .local
+            if self.cloud?.offersReturn(task) == true { task.cloudReturnExpected = true }
+            return task.cloudReturnExpected ? .offered : .local
         }
         bar.onReturnDecision = { [weak self, weak task] here in
             guard let self, let task, task.cloudReturnFailed else { return }

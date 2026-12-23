@@ -623,6 +623,9 @@ func (p *Plugin) liveRefusedHandOver(cmd *newCommand) {
 }
 
 func liveOnCommand(d *liveActivity, c *activityContent, e liveEvent) int {
+	if e.action == "widget_report" || e.action == "app_report" {
+		return liveNone
+	}
 	if e.action == "hand_over" {
 		if !liveFront(c, e) {
 			return liveNone

@@ -431,6 +431,29 @@ async def main():
             and "sid" not in {x["name"] for x in sh7.cookies.values()} and "pref" in {x["name"] for x in sh7.cookies.values()},
             (sh7 and sh7.pages, sh7 and list(sh7.cookies)))
 
+    # A missing snapshot after a manual login must not open the task from a stale jar.
+    for sig in (None, {}):
+        c = make_cloud()
+        sh = c.shadow("u1", SITE)
+        sh.merge("bot1/t1", {"url":"https://www.example.com/app","phoneSignature":sig}, True, 10)
+        c.plugin.routes[SITE] = {"site": SITE, "state": "committed", "epoch": 1, "device": "d1"}
+        h = c.hold("u1", SITE)
+        c.adopt(h, {"epoch": 1, "device": "d1", "require_cloud": True,
+                    "hide_at": (RC.now() - 20) * 1000, "tasks": [{"bot": "bot1", "task": "t1"}]})
+        await c.takeover(h, "need")
+        t.check("no user return without the device signature", c.plugin.routes[SITE].get("failed") == "unavailable" and not h.pages)
+
+    from unittest.mock import AsyncMock, patch
+    for last, accepted in (({"logoutAffordance":True},True),({"logoutAffordance":False},False),
+                           ({"passwordField":True},False)):
+        page=AsyncMock()
+        page.url.return_value={"url":"https://www.example.com/account"}
+        page.eval.side_effect=[{"logoutAffordance":False}]*3+[last]
+        with patch.object(RC.H.asyncio, "sleep", new=AsyncMock()):
+            checked=await RC.H.check(page,{"logoutAffordance":True,"passwordField":False})
+        t.check("wait for a late sign-out link without navigating again",
+                checked["signedIn"]==accepted and page.eval.await_count==4 and not page.goto.called)
+
     # 8. failure codes: an engine error is unavailable (transient), a signed-out check is refused
     c = make_cloud()
     c.engine.fail_open = True

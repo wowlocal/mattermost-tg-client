@@ -205,7 +205,7 @@ func handOverTaskKey(user, bot, task string) string {
 
 // noteTaskHandOver keeps the task's active hand-over (kind hand_over: the bot asked for the person).
 func (p *Plugin) noteTaskHandOver(h *handOverRecord) {
-	if h == nil || h.Kind != kindHandOver {
+	if h == nil || (h.Kind != kindHandOver && h.ReturnDevice == "") {
 		return
 	}
 	key := handOverTaskKey(h.User, h.Bot, h.Task)
@@ -224,7 +224,7 @@ func (p *Plugin) activeTaskHandOver(user, bot, task string) *handOverRecord {
 		return nil
 	}
 	h, _, _ := p.readHandOver(string(raw))
-	if h == nil || h.State != handOverActive || h.User != user || h.Bot != bot {
+	if h == nil || h.State != handOverActive || h.User != user || h.Bot != bot || h.Task != task {
 		return nil
 	}
 	return h
@@ -347,4 +347,67 @@ func (p *Plugin) seedWanted(user string) bool {
 	}
 	online, _ := p.cloudPresence(user)
 	return online
+}
+
+// protectReturn uses the original, persisted person wait. Take Over may have had
+// no blocked command yet, so register its wait before the phone stops reporting the page.
+func (p *Plugin) protectReturn(user, device, site, id string, t routeTask) bool {
+	if !validID(id) {
+		return false
+	}
+	for range 10 {
+		h, raw, err := p.readHandOver(id)
+		if err != nil {
+			return false
+		}
+		if active := p.activeTaskHandOver(user, t.Bot, t.Task); active != nil && active.ID != id {
+			return false
+		}
+		if h == nil {
+			if !strings.HasPrefix(id, "pc-") || !model.IsValidId(t.Channel) || !p.membersOf(t.Channel, t.Bot, user) {
+				return false
+			}
+			h = &handOverRecord{ID: id, State: handOverActive, Kind: kindTakeOver, User: user, Bot: t.Bot, Channel: t.Channel, Task: t.Task, TaskTitle: t.Title, RootID: t.Root, Started: p.clock().UnixMilli()}
+		}
+		if h.State != handOverActive || h.User != user || h.Bot != t.Bot || h.Task != t.Task || h.ChoiceSite != "" ||
+			(h.ReturnDevice != "" && h.ReturnDevice != device) {
+			return false
+		}
+		h.ReturnDevice, h.ReturnSite = device, site
+		value, _ := json.Marshal(h)
+		ok, err := p.kvSet(handOverKey(id), raw, value, handOverTTL)
+		if err != nil {
+			return false
+		}
+		if !ok {
+			continue
+		}
+		p.noteTaskHandOver(h)
+		live := p.activeTaskHandOver(user, t.Bot, t.Task)
+		return live != nil && live.ID == id && live.ReturnDevice == device
+	}
+	return false
+}
+
+// Only the owner's retry and an explicit end of this exact wait can release a
+// failed return. This also covers a different task URL and a missing handset.
+func (p *Plugin) protectedReturn(rec *commandRecord, site string) bool {
+	if rec.Action == "close" || rec.Action == "status" || (cloudPhoneOnly[rec.Action] && rec.Action != "take_back") ||
+		strings.HasPrefix(rec.Action, "relay_app_") || isAgentControl(rec.Action) {
+		return false
+	}
+	h := p.activeTaskHandOver(rec.User, rec.Bot, rec.Task)
+	if h == nil || h.ReturnDevice == "" {
+		return false
+	}
+	rt, _, err := p.readRoute(rec.User, h.ReturnSite)
+	if err == nil && rt != nil && rt.held() && rt.Origin == reasonReturn && rt.ReturnWait == h.ID && rt.taskIndex(rec.Bot, rec.Task) >= 0 &&
+		site == h.ReturnSite && rec.Action != "take_back" && rec.Action != "hand_over" {
+		return false
+	}
+	rec.Cloud = true
+	rec.cloudRefuse = "person_in_control"
+	rec.cloudRefuseExtra = map[string]any{"handover_id": h.ID, "handover_kind": h.Kind,
+		"outcome": "The person has not finished returning this page. Nothing ran. Wait for them to retry or choose this device."}
+	return true
 }

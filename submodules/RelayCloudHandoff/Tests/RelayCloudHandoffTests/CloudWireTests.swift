@@ -67,6 +67,23 @@ final class CloudWireTests: XCTestCase {
         XCTAssertEqual(self.json(JSONEncoder.cloud(CloudTicketRequest(deviceId: "ios-1")))["device_id"] as? String, "ios-1")
     }
 
+    func testReturnOwnerRequiresAnAuthoritativeResponse() throws {
+        for raw in ["{}", #"{"routes":null}"#, #"{"routes":"not a list"}"#] {
+            XCTAssertThrowsError(try JSONDecoder().decode(CloudRoutesResponse.self, from: Data(raw.utf8)))
+        }
+        let raw = #"{"routes":[{"site":"example.org","state":"cloud","epoch":6,"return_wait":"pc-person-1"}]}"#
+        let routes = try JSONDecoder().decode(CloudRoutesResponse.self, from: Data(raw.utf8))
+        XCTAssertEqual(routes.routes.first?.returnWait, "pc-person-1")
+        var request = CloudCommitRequest(deviceId: "ios-1", hideAt: 0, sites: [], immediate: true)
+        request.requireCloud = true
+        request.returnWait = "pc-person-1"
+        let data = try XCTUnwrap(JSONEncoder.cloud(request))
+        let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(encoded["require_cloud"] as? Bool, true)
+        XCTAssertEqual(encoded["return_wait"] as? String, "pc-person-1")
+        XCTAssertEqual(try JSONDecoder().decode(CloudCommitRequest.self, from: data), request)
+    }
+
     func testRouteFromWire() throws {
         let body = Data(#"""
         {"routes": [{"site": "github.com", "state": "cloud", "device": "cloud:reliable", "epoch": 7, "since": 1796500000000,

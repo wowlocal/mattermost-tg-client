@@ -50,12 +50,15 @@ const (
 )
 
 type commandRecord struct {
-	ID      string `json:"id"`
-	State   string `json:"state"`
-	Bot     string `json:"bot"`
-	User    string `json:"user"`
-	Channel string `json:"channel"`
-	Action  string `json:"action"`
+	// WebSocket delivery retries for an unclaimed page command. The device must
+	// still claim the same ID before acting. Neither deadline is extended.
+	Rebroadcasts int    `json:"rebroadcasts,omitempty"`
+	ID           string `json:"id"`
+	State        string `json:"state"`
+	Bot          string `json:"bot"`
+	User         string `json:"user"`
+	Channel      string `json:"channel"`
+	Action       string `json:"action"`
 	// Created, AckBy, Deadline, Ended: Unix ms (the server's clock only; the device gets remaining_ms).
 	Created  int64 `json:"created"`
 	AckBy    int64 `json:"ack_by"`
@@ -286,6 +289,7 @@ var featureFor = map[string]string{
 	"phone_do":             featurePhone,
 	"widget_snapshot":      "widget_snapshot",
 	"chat_widget_snapshot": "chat_widget_snapshot",
+	"widget_report":        "chat_widget_snapshot",
 	"app_snapshot":         "app_snapshot",
 	"hub_snapshot":         "hub_snapshot",
 	"relevance_explain":    "relevance_explain",
@@ -370,6 +374,39 @@ func (p *Plugin) ended(rec *commandRecord) {
 	p.cloudEnded(rec)
 }
 
+// A client can reconnect after the first push yet before the original eight-second
+// acknowledgement deadline. Republish the same envelope at most twice. Do not retry
+// the operation, touch a claim or reset the preferred device window.
+func (p *Plugin) redeliverUnclaimed(rec *commandRecord) {
+	now := p.clock().UnixMilli()
+	due := func(r *commandRecord) bool {
+		if r == nil || r.State != stateSent || r.Target != "" || r.Site == "" || len(r.Event) == 0 || len(r.Released) > 0 ||
+			r.CancelRequested || r.Rebroadcasts >= 2 || r.AckBy <= now || r.Deadline <= now || r.Device != "" {
+			return false
+		}
+		return now-r.Created >= int64(2000+3000*r.Rebroadcasts)
+	}
+	if !due(rec) {
+		return
+	}
+	if route, _, err := p.readRoute(rec.User, rec.Site); err != nil || route == nil || route.held() {
+		return
+	}
+	if p.activeTaskHandOver(rec.User, rec.Bot, rec.Task) != nil {
+		return
+	}
+	after, changed, err := p.updateCommand(rec.ID, func(r *commandRecord) bool {
+		if !due(r) || r.Rebroadcasts != rec.Rebroadcasts || r.AckBy != rec.AckBy {
+			return false
+		}
+		r.Rebroadcasts++
+		return true
+	})
+	if err == nil && changed {
+		p.publishCommand(after)
+	}
+}
+
 // await waits up to limit for the command to end (re-reading the KV every poll interval, sooner on a local wake),
 // and returns the record with the result when it is done. Nil when there is no such command.
 func (p *Plugin) await(ctx context.Context, id string, limit time.Duration) (*commandRecord, json.RawMessage) {
@@ -394,6 +431,7 @@ func (p *Plugin) await(ctx context.Context, id string, limit time.Duration) (*co
 		if rec != nil && rec.terminal() {
 			return rec, nil
 		}
+		p.redeliverUnclaimed(rec)
 		left := time.Until(end)
 		if left <= 0 {
 			return rec, nil
@@ -466,7 +504,7 @@ func (p *Plugin) view(w http.ResponseWriter, rec *commandRecord, result json.Raw
 			body["refused_devices"] = len(rec.RefusedDevices)
 		} else if rec.Reason == reasonNoAck {
 			body["error"] = "client_unavailable"
-			body["detail"] = "no Relay client of this person answered; ask them to open Relay"
+			body["detail"] = "Relay did not acknowledge this command in time. The app may already be open. No device claimed or ran the command."
 		} else {
 			body["error"] = "timeout"
 			body["detail"] = "the Relay client did not finish in time (the person may not have answered the permission prompt)"

@@ -123,6 +123,9 @@ def page_url_in_site(url, site):
     return u.scheme in ("http", "https") and host_in_site(u.hostname, site)
 
 
+MISSING_SIGN_OUT = "the phone's page offers sign-out, the cloud's does not"
+
+
 def generic_verdict(phone_sig, cloud_sig):
     """Whether the cloud page is as signed in as the phone's. Every comparison uses a signal only when the phone
     reported it: the devices send transfer.js's pageSignature() (passwordField, loginPath, path, host, title), not
@@ -146,7 +149,7 @@ def generic_verdict(phone_sig, cloud_sig):
     if has("loginPath") and cloud_sig.get("loginPath") and not ps.get("loginPath"):
         return False, f"the cloud landed on a sign-in path ({cloud_sig.get('path')})"
     if has("logoutAffordance") and ps.get("logoutAffordance") and not cloud_sig.get("logoutAffordance"):
-        return False, "the phone's page offers sign-out, the cloud's does not"
+        return False, MISSING_SIGN_OUT
     # A sign-in link is not a sign of being signed out: on Russian shops (Perekrestok, 5ka) the guest header always
     # has "Войти" and an href with "login", and the phone's signal is read earlier in the page's render than the
     # cloud's (after load), so the phone often reports loginAffordance=false where the cloud reports true. Compared
@@ -257,12 +260,16 @@ async def check(es, phone_sig=None):
             r["signedIn"], r["detail"] = False, "the site served the cloud a challenge or block page"
     else:
         ok, why = generic_verdict(phone_sig, sig)
-        if not ok and sig:
-            await asyncio.sleep(1.0)
+        # A late account menu can be the only missing signal on a signed-in SPA.
+        # Re-read the same document. Never replay a navigation or weaken a verdict.
+        for delay in (1.0, 0.8, 1.2):
+            if ok or not sig or (delay != 1.0 and why != MISSING_SIGN_OUT):
+                break
+            await asyncio.sleep(delay)
             try:
                 sig = await es.eval(GENERIC_SIGNALS)
                 ok, why = generic_verdict(phone_sig, sig)
             except Exception:
-                pass
+                break
         r = {"signedIn": ok, "detail": why, "method": "generic detector"}
     return r

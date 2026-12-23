@@ -62,10 +62,11 @@ type routeTask struct {
 }
 
 type cloudRoute struct {
-	User   string `json:"user_id"`
-	Site   string `json:"site"`
-	State  string `json:"state"`
-	Device string `json:"device,omitempty"`
+	ReturnWait string `json:"return_wait,omitempty"`
+	User       string `json:"user_id"`
+	Site       string `json:"site"`
+	State      string `json:"state"`
+	Device     string `json:"device,omitempty"`
 	// PhoneDevice: the device that committed the site (the default target of its give-back).
 	PhoneDevice string `json:"phone_device,omitempty"`
 	Epoch       int64  `json:"epoch"`
@@ -225,6 +226,9 @@ func (p *Plugin) updateRoute(user, site string, change func(r *cloudRoute) bool)
 func (r *cloudRoute) setState(state, device string, now int64) {
 	for i := range r.Tasks {
 		r.Tasks[i].Choice = nil
+	}
+	if state == routeCommitted {
+		r.ReturnWait = ""
 	}
 	if state == routeCommitted || state == routeCloud {
 		r.RequireCloud = false
@@ -495,7 +499,7 @@ func (p *Plugin) committedBody(r *cloudRoute, need bool) map[string]any {
 	}
 	return map[string]any{"user_id": r.User, "site": r.Site, "epoch": r.Epoch, "device": r.PhoneDevice, "hide_at": r.HideAt,
 		"tier": r.Tier, "tasks": r.Tasks, "need": need, "away": r.Away, "eval": eval, "cloud_first": r.CloudFirst,
-		"fresh": append([]string{}, r.Fresh...)}
+		"require_cloud": r.RequireCloud, "fresh": append([]string{}, r.Fresh...)}
 }
 
 // MARK: device → plugin
@@ -599,9 +603,10 @@ func (p *Plugin) handleCloudRoutes(w http.ResponseWriter, actor string) {
 }
 
 type commitInput struct {
-	DeviceID string `json:"device_id"`
-	HideAt   int64  `json:"hide_at"`
-	Sites    []struct {
+	ReturnWait string `json:"return_wait,omitempty"`
+	DeviceID   string `json:"device_id"`
+	HideAt     int64  `json:"hide_at"`
+	Sites      []struct {
 		Site  string `json:"site"`
 		Tasks []struct {
 			Bot   string     `json:"bot"`
@@ -701,6 +706,33 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			}
 			tasks = append(tasks, rt)
 		}
+		if in.RequireCloud {
+			// A site is transferred as a unit. Never accept a filtered subset of the
+			// pages and let a successful sibling cause the source to be discarded.
+			protected := -1
+			seen := map[string]bool{}
+			valid := in.Immediate && cp.cloudFirst() && len(in.Sites) == 1 && len(tasks) > 0 && len(tasks) == len(s.Tasks)
+			for i, t := range tasks {
+				key := key2(t.Bot, t.Task)
+				if seen[key] {
+					valid = false
+				}
+				seen[key] = true
+				if notes[key] != "" {
+					if protected >= 0 {
+						valid = false
+					}
+					protected = i
+				}
+			}
+			if !valid || protected < 0 || !p.protectReturn(actor, in.DeviceID, site, in.ReturnWait, tasks[protected]) {
+				if cur, _, _ := p.readRoute(actor, site); cur != nil {
+					cur.Refused = "not_allowed"
+					routes = append(routes, cur)
+				}
+				continue
+			}
+		}
 		if cp.keptOnPhone(site) {
 			cur, _, _ := p.readRoute(actor, site)
 			if cur != nil {
@@ -731,7 +763,17 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 		old, cur, changed, err := p.updateRoute(actor, site, func(rt *cloudRoute) bool {
 			switch {
 			case rt.State == routeCommitted && rt.PhoneDevice == in.DeviceID:
-				refused = "" // already committed by this device (a retry)
+				refused = "" // only an exact retry can acknowledge a protected return
+				if rt.RequireCloud || in.RequireCloud {
+					if rt.RequireCloud != in.RequireCloud || rt.ReturnWait != in.ReturnWait || len(rt.Tasks) != len(tasks) {
+						refused = "not_on_phone"
+					}
+					for _, t := range tasks {
+						if rt.taskIndex(t.Bot, t.Task) < 0 {
+							refused = "not_on_phone"
+						}
+					}
+				}
 				return false
 			case rt.State != routePhone:
 				refused = "not_on_phone"
@@ -743,6 +785,9 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			if in.Immediate {
 				rt.Reason = reasonReturn
 				rt.RequireCloud = in.RequireCloud
+				if in.RequireCloud {
+					rt.ReturnWait = in.ReturnWait
+				}
 			}
 			// The committed tasks are the route's tasks: older ones (closed or gone since an earlier move) leave it.
 			next := make([]routeTask, 0, len(tasks))
@@ -771,6 +816,16 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			}
 			body := p.committedBody(cur, in.Immediate)
 			start := *cur
+			if cur.RequireCloud {
+				h, _, _ := p.readHandOver(cur.ReturnWait)
+				if h == nil || h.State != handOverActive || h.ReturnDevice != in.DeviceID {
+					released := p.releaseIncompleteRoute(&start, "stopped")
+					view := released.clone()
+					view.Refused = "stopped"
+					routes = append(routes, view)
+					continue
+				}
+			}
 			p.afterRouteChange(old, cur, "")
 			if in.Immediate {
 				p.cloudSendOr(start.Tier, "/v1/committed", body, func() {

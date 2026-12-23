@@ -326,6 +326,7 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 	}
 	cp := p.cloudPersonFor(rec.User)
 	if !cp.active() {
+		p.protectedReturn(rec, "")
 		return
 	}
 	rec.Cloud, rec.TimeoutMS, rec.cloudTier = true, cmd.timeout.Milliseconds(), cp.tier
@@ -338,6 +339,9 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 		taskSite = t.Site
 	}
 	site, opens := cloudCommandSite(rec.Action, args, taskSite)
+	if p.protectedReturn(rec, site) {
+		return
+	}
 	rec.opens = opens
 	if opens {
 		rec.openURL, _ = args["url"].(string)
@@ -722,8 +726,8 @@ func (p *Plugin) cloudMissedAck(rec *commandRecord) bool {
 		rec.CancelRequested || len(rec.Event) == 0 || now.UnixMilli() < rec.AckBy || now.UnixMilli() >= rec.Deadline || rec.Fallback {
 		return false
 	}
-	if p.activeTaskHandOver(rec.User, rec.Bot, rec.Task) != nil {
-		if rec.Action != "take_back" || !p.cloudPersonFor(rec.User).cloudFirst() {
+	if hold := p.activeTaskHandOver(rec.User, rec.Bot, rec.Task); hold != nil {
+		if hold.ReturnDevice != "" || rec.Action != "take_back" || !p.cloudPersonFor(rec.User).cloudFirst() {
 			return false // the person has the page (or is about to): it never moves back under them
 		}
 		// The agent takes the page back and the phone that has it does not answer (asleep, gone): the request ends and

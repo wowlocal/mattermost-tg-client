@@ -325,6 +325,7 @@ class Hold:
         self.closed = {}               # page key -> {"state": export_state(...), "last"}: a task's page that ended in the
                                        # cloud (the bot's close, a Stop), for the give-back's mailbox
         # cloud-first (docs/relay-cloud-first.md)
+        self.require_cloud = False
         self.cloud_first = False       # committed by the plugin's cloud-first start, return or away commit
         self.fresh = set()             # page keys opened for the first time: about:blank + cookies, the command navigates
         self.seed_until = 0.0          # a present device's cookies are awaited until then (a start)
@@ -543,6 +544,12 @@ class Cloud:
             # only an http(s) address of the hold's site: the synced URL is the device's word (a file: URL or another
             # host would be read back through frames and the mailbox)
             url = next((u for u in (pg.get("url"), task.get("url")) if H.page_url_in_site(u, h.site)), None)
+            if h.require_cloud and (not url or not isinstance(pg.get("phoneSignature"), dict)
+                                    or not pg["phoneSignature"] or key in h.fresh):
+                # The user just acted. Neither an old jar nor a blank new tab is a valid
+                # substitute for the device's acknowledged page.
+                failed, why = "unavailable", "the returned page has no current device snapshot"
+                break
             if not url and key not in h.fresh:
                 continue
             es = None
@@ -587,7 +594,7 @@ class Cloud:
                 break
             opened.append((key, es, imp))
             es = None
-            if not chk.get("signedIn") and pg.get("phoneSignature") is not None:
+            if not chk.get("signedIn") and (h.require_cloud or pg.get("phoneSignature") is not None):
                 failed, why = "refused", chk.get("detail")    # the site would not continue in the cloud
                 break
         if es is not None:
@@ -986,6 +993,7 @@ class Cloud:
         h.passkey = {}
         h.closed = {}
         h.cloud_first = bool(b.get("cloud_first"))
+        h.require_cloud = bool(b.get("require_cloud"))
         h.fresh = set(b.get("fresh") or [])
         wait = int(b.get("seed_wait_ms") or 0)
         h.seed_from = now()

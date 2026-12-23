@@ -77,14 +77,18 @@ func endNotice(h *handOverRecord) string {
 }
 
 type handOverRecord struct {
-	ID      string `json:"id"`
-	State   string `json:"state"`
-	Kind    string `json:"kind"`
-	Bot     string `json:"bot"`
-	User    string `json:"user"`
-	Channel string `json:"channel"`
-	Started int64  `json:"started"`
-	Ended   int64  `json:"ended,omitempty"`
+	// Nonempty while a phone is returning a page. An absent page report, disconnection
+	// or a failed worker must not be interpreted as the user giving control back.
+	ReturnDevice string `json:"return_device,omitempty"`
+	ReturnSite   string `json:"return_site,omitempty"`
+	ID           string `json:"id"`
+	State        string `json:"state"`
+	Kind         string `json:"kind"`
+	Bot          string `json:"bot"`
+	User         string `json:"user"`
+	Channel      string `json:"channel"`
+	Started      int64  `json:"started"`
+	Ended        int64  `json:"ended,omitempty"`
 	// TaskTitle, RootID: the title of the task whose page the person has, and the thread its note goes to (plugin
 	// 0.9.0); empty for the default task, or a hand-over ended before its record existed.
 	TaskTitle string `json:"task_title,omitempty"`
@@ -260,6 +264,9 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 		}
 		if !ok {
 			continue
+		}
+		if h.ReturnDevice != "" && (h.State == "stopped" || h.State == "browser_closed") {
+			p.endCloudTask(h.User, h.Bot, h.Task, "stopped")
 		}
 		note := p.personName(actor)
 		if _, err := p.createNote(h.Bot, h.Channel, h.RootID, sprintf(endNotice(h), note)+taskNote(h.TaskTitle)); err != nil {

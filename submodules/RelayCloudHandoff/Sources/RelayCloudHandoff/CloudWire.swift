@@ -439,9 +439,11 @@ public struct CloudRoute: Codable, Equatable {
     public var cloudFirst: Bool
     public var origin: String?
     public var seed: Bool
+    public var returnWait: String?
 
     enum CodingKeys: String, CodingKey {
         case site, state, device, epoch, since, tier, tasks, refused, reason, failed, origin, seed
+        case returnWait = "return_wait"
         case hideAt = "hide_at"
         case pendingTakeback = "pending_takeback"
         case cloudFirst = "cloud_first"
@@ -480,6 +482,7 @@ public struct CloudRoute: Codable, Equatable {
         self.cloudFirst = c.value(.cloudFirst, false)
         self.origin = c.optional(.origin)
         self.seed = c.value(.seed, false)
+        self.returnWait = c.optional(.returnWait)
     }
 
     /// Cloud-first: a start, a return or an away commit is the cloud's from the commit: the phone never un-fences it.
@@ -523,7 +526,8 @@ public struct CloudRoutesResponse: Codable, Equatable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.routes = c.value(.routes, [])
+        // An invalid envelope is not evidence that the site returned to this device.
+        self.routes = try c.decode([CloudRoute].self, forKey: .routes)
     }
 }
 
@@ -612,6 +616,7 @@ public struct CloudCommitRequest: Codable, Equatable {
     public var immediate: Bool
     /// A failed return must not publish the waiting commands to a phone.
     public var requireCloud: Bool?
+    public var returnWait: String?
     /// The device's page report (CloudPageReport), with the commit.
     public var pages: [CloudReportedPage]?
     public var visibleSites: [String]?
@@ -620,6 +625,7 @@ public struct CloudCommitRequest: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case sites, interrupted, released, immediate, pages, features
         case requireCloud = "require_cloud"
+        case returnWait = "return_wait"
         case deviceId = "device_id"
         case hideAt = "hide_at"
         case allowedBots = "allowed_bots"
@@ -652,6 +658,7 @@ public struct CloudCommitRequest: Codable, Equatable {
         self.continueTasks = c.value(.continueTasks, [])
         self.immediate = c.value(.immediate, false)
         self.requireCloud = c.optional(.requireCloud)
+        self.returnWait = c.optional(.returnWait)
         self.pages = c.optional(.pages)
         self.visibleSites = c.optional(.visibleSites)
         self.features = c.optional(.features)

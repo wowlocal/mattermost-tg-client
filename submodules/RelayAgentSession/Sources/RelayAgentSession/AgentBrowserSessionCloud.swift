@@ -519,6 +519,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         }
         // The budget from the hide (CloudCommitBudget): the request leaves within about 4 s whatever a phase waits for
         // (a backgrounded page's JavaScript may not answer at all). Each phase's time goes into the log and lastCommit.
+        let guarded = tasks.first { returning?[$0.task.key.id] != nil && $0.task.personHas }?.task
+        let waitId = guarded?.personReturnWait
         let budget = CloudCommitBudget(hide: Date(timeIntervalSince1970: Double(hideAt) / 1000.0))
         var phases: [String: Int] = [:]
         var mark = Date()
@@ -585,6 +587,24 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             }
             lap("synced")
         }
+        if let guarded {
+            // Require a successful storage delta for THIS pass. isSynced by itself
+            // also describes a successful older pass if the last read timed out.
+            let ready = outcomes["storage"] == tasks.count && keys.allSatisfy { self.sync.isSynced(page: $0) }
+            guard ready, waitId != nil, guarded.personReturnWait == waitId, guarded.returningToCloud,
+                  self.isCloudFirst, !self.cache.settings.keptOnPhone.contains(tasks[0].site),
+                  tasks.allSatisfy({ item in
+                      session.task(id: item.task.key.id) === item.task &&
+                      item.task.browser?.agentPageWebView?.url.flatMap { CloudSite.site(of: $0) } == item.site
+                  }) else {
+                self.note("return: no confirmed final state or the person stopped the task (\(outcomes))")
+                self.putBack(taken.filter { session.task(id: $0.task.key.id) === $0.task && $0.task.browser != nil }, why: "return not sent")
+                for (task, site) in tasks where self.routes.isPhones(site: site, deviceId: self.deviceId) {
+                    self.unfence(task.key.id)
+                }
+                return
+            }
+        }
         if returning == nil, self.commitAbandoned(debugForce: debugForce) {
             // Before the request: nothing was committed by this device. A site some other route holds meanwhile (the
             // plugin's away commit, another device) is not let go here: it goes the normal way (un-fence or Bring back).
@@ -616,7 +636,10 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         let movingKeys = Set(tasks.map { $0.task.key.id })
         let report = self.pageReport(excluding: movingKeys)
         var request = CloudCommitRequest(deviceId: self.deviceId, hideAt: hideAt, sites: sites.keys.sorted().map { CloudCommitSite(site: $0, tasks: sites[$0] ?? []) }, interrupted: interrupted, released: released, allowedBots: consent.bots, continueTasks: consent.tasks, immediate: returning != nil, report: self.cache.isOn ? report : nil)
-        if returning?.isEmpty == false { request.requireCloud = true }
+        if let waitId {
+            request.requireCloud = true
+            request.returnWait = waitId
+        }
         let started = Date()
         phases["toRequest"] = Int(started.timeIntervalSince(budget.hide) * 1000)
         let response = await self.plugin.request(method: "POST", path: CloudPaths.commit, body: JSONEncoder.cloud(request), timeout: 4.0)
@@ -1115,7 +1138,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 continue
             }
             // The button still owns its wait. Finish it before disposing of the source page.
-            if task.personHas && task.returningToCloud { continue }
+            if task.personHas && (task.returningToCloud || task.cloudReturnFailed ||
+                self.routes.route(site: site)?.tasks.contains(where: { $0.key == key }) != true) { continue }
             if let mirror = self.sync.mirror(page: key) {
                 self.mirrors[key] = mirror
             }
@@ -1582,6 +1606,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         if let handover = routeTask.handover, let browser = task.browser {
             // The bot handed over in the cloud: the card on the page, as for a hand-over here.
             task.handOver = (id: handover.id, bot: routeTask.bot, since: Date())
+            task.cloudReturnExpected = self.isCloudFirst
             task.handOverMessage = String((handover.message ?? "\(task.botName) needs you to finish something on this page. Tap Done when you're finished.").prefix(400))
             task.handOverIndex = handover.index
             task.doneURL = handover.doneURL

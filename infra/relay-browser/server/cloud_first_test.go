@@ -735,7 +735,7 @@ func TestProtectedCloudReturnNeverPublishesHeldActionsOnFailure(t *testing.T) {
 			svcRoute(p, site, epoch, routePhone, "", tierStandard, "")
 			p.cloud.wg.Wait()
 			pageReport(t, p, deviceA, []reportedPage{{Bot: botID, Task: "t1", Site: site}}, nil)
-			body, _ := json.Marshal(map[string]any{"device_id": deviceA, "immediate": true, "require_cloud": true,
+			body, _ := json.Marshal(map[string]any{"device_id": deviceA, "immediate": true, "require_cloud": true, "return_wait": ho,
 				"sites": []map[string]any{{"site": site, "tasks": []map[string]any{{"bot": botID, "task": "t1", "url": "https://www.example.com/account", "note": "Done."}}}}})
 			if v := decode(do(p, personID, "POST", "/v2/cloud/commit", string(body))); v.code != 200 {
 				t.Fatal(v.raw)
@@ -767,6 +767,16 @@ func TestProtectedCloudReturnNeverPublishesHeldActionsOnFailure(t *testing.T) {
 			if h := p.activeTaskHandOver(personID, botID, "t1"); h == nil || h.ID != ho {
 				t.Fatal("released a failed hand-over")
 			}
+			pageReport(t, p, deviceA, nil, nil)
+			for i, act := range []string{"take_back", "open", "snapshot"} {
+				id := cid(10 + i)
+				cloudCmd(p, id, act, "t1", nav("elsewhere.test"), 5000)
+				resp := get(p, botID, id, "0")
+				result, _ := resp.body["result"].(map[string]any)
+				if result["error"] != "person_in_control" || api.commandEvents(id) != 0 {
+					t.Fatalf("missing handset bypassed guard via %s: %s", act, resp.raw)
+				}
+			}
 			if v := decode(do(p, personID, "POST", "/v2/cloud/commit", string(body))); v.code != 200 {
 				t.Fatal(v.raw)
 			}
@@ -777,5 +787,95 @@ func TestProtectedCloudReturnNeverPublishesHeldActionsOnFailure(t *testing.T) {
 				t.Fatal("failed to resume in cloud")
 			}
 		})
+	}
+}
+
+func TestUnclaimedPageDeliveryPreservesTheCommand(t *testing.T) {
+	api, p, _ := cloudFirstSetup(t)
+	var tc testClock
+	tc.install(p)
+	p.ackWait = 8 * time.Second
+	site := "example.com"
+	pageReport(t, p, deviceA, []reportedPage{{Bot: botID, Task: "t1", Site: site}}, nil)
+	id := cid(42)
+	cloudCmd(p, id, "open", "t1", nav(site), 20000)
+	initial := recordOf(t, p, id)
+	p.redeliverUnclaimed(initial)
+	if api.commandEvents(id) != 1 {
+		t.Fatal("retried immediately")
+	}
+	tc.advance(2100 * time.Millisecond)
+	for range 3 {
+		p.redeliverUnclaimed(initial)
+	}
+	if api.commandEvents(id) != 2 {
+		t.Fatal("missing or duplicate redelivery")
+	}
+	tc.advance(3 * time.Second)
+	p.redeliverUnclaimed(recordOf(t, p, id))
+	later := recordOf(t, p, id)
+	if api.commandEvents(id) != 3 || later.AckBy != initial.AckBy || later.Deadline != initial.Deadline || later.Rebroadcasts != 2 {
+		t.Fatal("delivery changed command identity or timing")
+	}
+	ack(p, id, deviceA)
+	p.redeliverUnclaimed(later)
+	if api.commandEvents(id) != 3 {
+		t.Fatal("retried a claim")
+	}
+}
+
+func TestWidgetReportsDoNotChangeLiveActivity(t *testing.T) {
+	for _, name := range []string{"widget_report", "app_report"} {
+		c := activityContent{Site: "old.example"}
+		if liveOnCommand(&liveActivity{}, &c, liveEvent{action: name, at: time.Now()}) != liveNone || c.Updated != 0 || c.Site != "old.example" {
+			t.Fatal("a diagnostic event replaced browser progress")
+		}
+	}
+}
+
+func TestFailedTakeOverKeepsThePersonUntilTheirOwnDecision(t *testing.T) {
+	api, p, _ := cloudFirstSetup(t)
+	site := "example.com"
+	pageReport(t, p, deviceA, []reportedPage{{Bot: botID, Task: "t1", Site: site}}, nil)
+	cloudCmd(p, cid(1), "open", "t1", nav(site), 5000)
+	ack(p, cid(1), deviceA)
+	result(p, cid(1), deviceA, `{"ok":true,"url":"https://www.example.com/account"}`)
+	wait := "pc-my-takeover-test-1234"
+	build := func(id string, extra bool) string {
+		tasks := []map[string]any{{"bot": botID, "task": "t1", "url": "https://www.example.com/account", "note": "Returning after Take Over."}}
+		if extra {
+			tasks = append(tasks, map[string]any{"bot": "invalid", "task": "other"})
+		}
+		b, _ := json.Marshal(map[string]any{"device_id": deviceA, "immediate": true, "require_cloud": true, "return_wait": id,
+			"sites": []map[string]any{{"site": site, "tasks": tasks}}})
+		return string(b)
+	}
+	decode(do(p, personID, "POST", "/v2/cloud/commit", build(wait, true)))
+	if rt := routeOf(t, p, site); rt.State != routePhone {
+		t.Fatal("accepted a partial site")
+	}
+	decode(do(p, personID, "POST", "/v2/cloud/commit", build(wait, false)))
+	p.cloud.wg.Wait()
+	r := routeOf(t, p, site)
+	if !r.RequireCloud || r.ReturnWait != wait {
+		t.Fatalf("unprotected %+v", r)
+	}
+	svcRoute(p, site, r.Epoch, routeMoving, "", tierStandard, "")
+	svcRoute(p, site, r.Epoch+1, routePhone, deviceA, tierStandard, "refused")
+	pageReport(t, p, deviceA, nil, nil)
+	for i, action := range []string{"take_back", "snapshot", "open"} {
+		id := cid(10 + i)
+		cloudCmd(p, id, action, "t1", nav("different.example"), 5000)
+		resp := get(p, botID, id, "0")
+		res, _ := resp.body["result"].(map[string]any)
+		if api.commandEvents(id) != 0 || res["error"] != "person_in_control" || res["handover_kind"] != kindTakeOver {
+			t.Fatalf("takeover guard bypassed %s", resp.raw)
+		}
+	}
+	if v := decode(do(p, personID, "POST", "/v2/handovers/"+wait+"/end", `{"state":"done"}`)); v.code != 200 {
+		t.Fatal(v.raw)
+	}
+	if p.activeTaskHandOver(personID, botID, "t1") != nil {
+		t.Fatal("explicit choice did not release this wait")
 	}
 }
