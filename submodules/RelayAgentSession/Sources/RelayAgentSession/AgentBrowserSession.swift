@@ -646,7 +646,6 @@ public final class AgentBrowserSession: AgentBrowserHost {
             result.extra["task"] = command.task
         }
         let plugin = self.plugin
-        let body = result.json()
         let path = command.contractVersion >= 2 ? "v2/commands/\(command.id)/result?device_id=\(self.store.deviceId)" : "v1/commands/\(command.id)/result"
         let deadline = command.deadline
         self.store.setPhase(.delivering, for: command)
@@ -656,6 +655,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 self.deliveriesInFlight -= 1
                 self.endBackgroundTaskIfIdle()
             }
+            let body = await result.deliveryBody()
             var delay: UInt64 = 500_000_000
             while true {
                 if let response = await plugin.request(method: "POST", path: path, body: body, timeout: 20.0), response.status < 500 {
@@ -2046,7 +2046,10 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// back.
     @discardableResult
     func takeOver(_ task: AgentTask) -> Bool {
-        guard task.takenOverSince == nil, task.handOver == nil, let browser = task.browser else {
+        // While a transfer is in doubt neither side can give away the page.
+        // Once it lands, taking control follows the remote Bring back path.
+        guard !task.returningToCloud, self.cloud?.fenced[task.key.id] == nil,
+              task.takenOverSince == nil, task.handOver == nil, let browser = task.browser else {
             return false
         }
         if task.bar == nil {
@@ -2623,7 +2626,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
             if task.returningToCloud { return .sending }
             if task.cloudReturnFailed {
                 switch task.cloudFallback {
-                case "refused": return .unverified
+                case "refused", "login_required": return .unverified
                 case "snapshot_size": return .tooLarge
                 case "snapshot_rate": return .limited
                 case "local_unconfirmed": return .localUnconfirmed

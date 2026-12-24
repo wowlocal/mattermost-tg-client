@@ -163,6 +163,15 @@ final class CloudReturnSnapshotTests: XCTestCase {
         XCTAssertFalse(budget.check(origin: origin, bytes: 300_000, shadowSize: 300_000, now: now, lane: .handback).isOK)
         XCTAssertTrue(budget.check(origin: origin, bytes: 300_000, shadowSize: 300_000, now: now.addingTimeInterval(61), lane: .handback).isOK)
     }
+    func testAutomaticReturnRequiresMatchingReceiptWithoutInventingAWait() throws {
+        let data = Data(#"{"site":"example.org","state":"cloud","origin":"return","return_snapshot":"fresh-11","tasks":[{"bot":"fixture","task":"tab"}]}"#.utf8)
+        let route = try JSONDecoder().decode(CloudRoute.self, from: data)
+        XCTAssertTrue(route.confirmsReturn(key: page, wait: nil, snapshot: "fresh-11"))
+        XCTAssertFalse(route.confirmsReturn(key: page, wait: nil, snapshot: "old-attempt"))
+        XCTAssertFalse(route.confirmsReturn(key: page, wait: "someone-else", snapshot: "fresh-11"))
+        XCTAssertFalse(route.confirmsReturn(key: "other/tab", wait: nil, snapshot: "fresh-11"))
+    }
+
     func testOwnerAndReceiptMustBeFromTheSameAttempt() throws {
         let data = Data(#"{"site":"example.org","state":"cloud","origin":"return","return_wait":"wait","return_snapshot":"attempt-a","tasks":[{"bot":"fixture","task":"tab"}]}"#.utf8)
         let route = try JSONDecoder().decode(CloudRoute.self, from: data)

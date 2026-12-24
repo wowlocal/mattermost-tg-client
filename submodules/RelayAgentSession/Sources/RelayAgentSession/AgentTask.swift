@@ -113,6 +113,7 @@ final class AgentTask {
     var doneURLStart: String?
     /// The page is going back to the cloud: no command runs here meanwhile (they go as released in the commit).
     var returningToCloud = false
+    var returningSnapshot: String?
     var cloudReturnFailed = false
     var cloudReturnAttempt = 0
     var cloudReturnExpected = false
@@ -173,6 +174,8 @@ final class AgentTask {
     /// A tap on the page between commands pauses the agent (review 5): the recognizer on the task's web view.
     var touchPause: AgentTouchPause?
     var thumbnail: UIImage?
+    var thumbnailRequest: Int?
+    var thumbnailTime: TimeInterval = 0
 
     // Keep-awake.
     var keepAwake: AgentKeepAwake.Token?

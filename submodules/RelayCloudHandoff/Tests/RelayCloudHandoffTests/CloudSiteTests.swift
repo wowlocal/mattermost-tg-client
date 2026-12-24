@@ -144,6 +144,18 @@ final class CloudSiteTests: XCTestCase {
     }
 
     /// The upload's hosts: the main frame's, never an iframe's or a script's; recomputed (it does not only grow).
+    func testPhoneOnlyRedirectIsExcludedEvenOnTheWayBackToAnotherSite() {
+        let deny: Set<String> = ["private.example"]
+        let urls = ["https://auth.private.example/account", "https://id.public.example/ok", "https://app.test.org/"]
+        let history = CloudHostsInPlay.allowedHistory(urls, excluding: deny)
+        XCTAssertEqual(history, Array(urls.dropFirst()))
+        let hosts = CloudHostsInPlay.hosts(current: "app.test.org", visited: ["auth.private.example"], history: urls, excluding: deny)
+        XCTAssertEqual(hosts, ["app.test.org", "id.public.example"])
+        let filter = CloudImportFilter(sites: ["test.org"], hosts: hosts)
+        XCTAssertFalse(filter.allows(cookieDomain: ".private.example"))
+        XCTAssertTrue(filter.allows(cookieDomain: ".public.example"))
+    }
+
     func testHostsInPlay() {
         let hosts = CloudHostsInPlay.hosts(current: "App.Example.com", visited: ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "accounts.idp.example", "app.example.com"], history: ["https://h1.example/", "about:blank", "relayapp://x/", "https://login.idp.example/sso?x=1"])
         // Only the last 8 visited hosts; non-web history entries are ignored.

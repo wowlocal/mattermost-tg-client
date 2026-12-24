@@ -2109,6 +2109,26 @@ open class NavigationController: UINavigationController, ContainableController, 
         }
     }
 
+    /// Insert a detached panel over navigation content, leaving the same
+    /// presentation layers on top as for an ordinary screen. Use the actual
+    /// view order since the keyboard may reparent the global overlay.
+    public func placeBelowPresentations(_ panel: UIView) {
+        let root = self.displayNode.view
+        let layers: [UIView?] = [
+            self.globalScrollToTopNode?.view,
+            self.globalOverlayBelowKeyboardContainerParent?.view,
+            self.globalOverlayContainerParent?.view
+        ]
+        let existing = self.overlayContainers.filter { $0.isReady && !$0.isRemoved }.map { $0.view }
+        if let anchor = root.subviews.first(where: { child in
+            layers.contains(where: { $0 === child }) || existing.contains(where: { $0 === child })
+        }) {
+            root.insertSubview(panel, belowSubview: anchor)
+        } else {
+            root.addSubview(panel)
+        }
+    }
+
     public var overlayControllers: [ViewController] {
         return self.overlayContainers.compactMap { container in
             if container.isReady {

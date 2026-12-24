@@ -16,6 +16,19 @@ class CloudResults(unittest.TestCase):
         self.assertIn("cloud browser", out["where"])
         self.assertIn("reliable", out["where"])
 
+    def test_login_refusal_and_unconfirmed_close(self):
+        login = json.loads(rb._format("snapshot", {"ok": True, "runs_on": "phone", "cloud_fallback": "login_required"}))
+        self.assertIn("sign-in screen", login["where"])
+        close = json.loads(rb._format("close", {"ok": False, "error": "client_unavailable"}))
+        self.assertIn("not confirmed", close["guidance"])
+        self.assertIn("Do not reopen", close["guidance"])
+
+    def test_no_early_announcement_of_ownership(self):
+        value = json.loads(rb._format("take_back", {"ok": False, "error": "return_pending"}))
+        self.assertIn("Do not claim it succeeded", value["guidance"])
+        self.assertIn("client_browser_snapshot", value["guidance"])
+        self.assertNotIn("where", value)
+
     def test_phone_says_nothing_extra(self):
         out = json.loads(rb._format("snapshot", {"ok": True, "observation": "URL: x", "runs_on": "phone"}))
         self.assertNotIn("where", out)
@@ -84,9 +97,9 @@ class CloudResults(unittest.TestCase):
 
     def test_versions(self):
         here = os.path.join(os.path.dirname(__file__), "..")
-        self.assertIn("version: 0.38.1", open(os.path.join(here, "relay_browser", "plugin.yaml")).read())
+        self.assertIn("version: 0.38.2", open(os.path.join(here, "relay_browser", "plugin.yaml")).read())
         skill = open(os.path.join(here, "skills", "relay", "SKILL.md")).read()
-        self.assertIn("version: 0.21.1", skill)
+        self.assertIn("version: 0.21.2", skill)
         self.assertIn("cloud browser", skill)
 
 

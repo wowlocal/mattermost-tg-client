@@ -344,15 +344,29 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 continue
             }
             let key = task.key.id
+            // Phone-only is a hard boundary, including close/commit and
+            // any export still being computed when the setting changed.
+            if self.cache.settings.keptOnPhone.contains(site) {
+                if self.followed[key] != nil { self.unfollow(key) }
+                continue
+            }
             live.insert(key)
-            if let existing = self.followed[key], existing.webView === webView {
+            // A user-initiated retry always performs its own fresh read.
+            let keepLocal = self.refusedAt[site].map { Date().timeIntervalSince($0) < CloudFence.refusalMemory } == true ||
+                task.cloudFallback == "login_required"
+            defer { self.sync.pauseWarmSync(page: key, paused: keepLocal) }
+            let excluded = Set(self.cache.settings.keptOnPhone)
+            if let existing = self.followed[key], existing.webView === webView, existing.page.phoneOnly == excluded {
                 if existing.site != site {
                     existing.site = site
                     self.sync.register(page: key, site: site, source: existing.page)
                 }
                 continue
             }
-            let source = CloudWebPage(webView: webView)
+            // A settings change invalidates pending reads of an earlier
+            // redirect history, even when the visible origin is unchanged.
+            if self.followed[key] != nil { self.unfollow(key) }
+            let source = CloudWebPage(webView: webView, phoneOnly: excluded)
             let followed = Followed(page: source, webView: webView, site: site)
             CloudTransfer.installSyncHooks(on: webView, handler: self.messageHandler)
             let store = webView.configuration.websiteDataStore.httpCookieStore
@@ -398,6 +412,11 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         if let host = url.host {
             followed.page.noteVisited(host: host)
         }
+        if let site = CloudSite.site(of: url), self.cache.settings.keptOnPhone.contains(site) {
+            self.unfollow(key)
+            self.allowedBotsChanged()
+            return
+        }
         if let site = CloudSite.site(of: url), site != followed.site {
             followed.site = site
             self.sync.register(page: key, site: site, source: followed.page)
@@ -427,7 +446,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         facts.site = site
         if let site {
             facts.keptOnPhone = self.cache.settings.keptOnPhone.contains(site)
-            facts.refusedAt = self.refusedAt[site]
+            facts.refusedAt = task.cloudFallback == "login_required" ? Date() : self.refusedAt[site]
         }
         facts.overBudget = self.sync.overBudget(page: key)
         facts.synced = self.sync.isSynced(page: key) && self.followed[key] != nil
@@ -521,7 +540,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         // (a backgrounded page's JavaScript may not answer at all). Each phase's time goes into the log and lastCommit.
         let guarded = tasks.first { returning?[$0.task.key.id] != nil && $0.task.personHas }?.task
         let waitId = guarded?.personReturnWait
-        guard (waitId == nil) == (returnSnapshot == nil) else { return }
+        guard (returning == nil) == (returnSnapshot == nil), guarded == nil || waitId != nil else { return }
         let budget = CloudCommitBudget(hide: Date(timeIntervalSince1970: Double(hideAt) / 1000.0), explicitReturn: returnSnapshot != nil)
         var phases: [String: Int] = [:]
         var mark = Date()
@@ -580,22 +599,35 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             self.note("commit: \(keys[index]) hit the deadline at \(step); its warm sync stands")
         }
         lap("pages")
-        if returning != nil && (guarded == nil || outcomes["storage"] == tasks.count) {
-            // The return has no 10 s cushion before the takeover: the final delta must have reached the shadow (up to 3 s).
-            let syncEnd = Date().addingTimeInterval(3.0)
-            while Date() < syncEnd, keys.contains(where: { !self.sync.isSynced(page: $0) }) {
-                try? await Task.sleep(nanoseconds: 100_000_000)
+        // A worker can take ownership as soon as the POST leaves. Do not
+        // make that possible before the matching base is durable. Recheck
+        // identity and consent below, after suspension for the write.
+        self.saveMirrors(keys)
+        guard await CloudMirrorStore.flush(account: self.mirrorAccount), self.session === session,
+              self.isOn, !Task.isCancelled else {
+            self.putBack(taken.filter { session.task(id: $0.task.key.id) === $0.task && $0.task.browser != nil }, why: "merge base not saved")
+            for (task, site) in tasks where self.routes.isPhones(site: site, deviceId: self.deviceId) {
+                self.unfence(task.key.id)
             }
-            lap("synced")
+            self.note("commit: could not persist merge base or the session closed")
+            return
         }
-        if let guarded {
+        lap("saved")
+        if let returnSnapshot {
             // Require a successful storage delta for THIS pass. isSynced by itself
             // also describes a successful older pass if the last read timed out.
             let ready = outcomes["storage"] == tasks.count && keys.allSatisfy { self.sync.isSynced(page: $0) }
-            guard ready, let returnSnapshot, waitId != nil, guarded.personReturnWait == waitId, guarded.returningToCloud,
-                  self.isCloudFirst, !self.cache.settings.keptOnPhone.contains(tasks[0].site),
+            guard ready, let first = tasks.first, self.isCloudFirst,
+                  !self.cache.settings.keptOnPhone.contains(first.site),
+                  !session.liveTasks().contains(where: { other in
+                      other.personHas && other !== guarded &&
+                      other.browser?.agentPageWebView?.url.flatMap { CloudSite.site(of: $0) } == first.site
+                  }),
                   tasks.allSatisfy({ item in
-                      guard let url = item.task.browser?.agentPageWebView?.url else { return false }
+                      guard item.task.returningToCloud, item.task.returningSnapshot == returnSnapshot,
+                            item.task.personReturnWait == (item.task === guarded ? waitId : nil),
+                            item.task.personHas == (item.task === guarded),
+                            let url = item.task.browser?.agentPageWebView?.url else { return false }
                       return session.task(id: item.task.key.id) === item.task && CloudSite.site(of: url) == item.site &&
                           self.sync.confirms(page: item.task.key.id, snapshot: returnSnapshot, url: url.absoluteString)
                   }) else {
@@ -649,8 +681,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         if let waitId {
             request.requireCloud = true
             request.returnWait = waitId
-            request.returnSnapshot = returnSnapshot
         }
+        request.returnSnapshot = returnSnapshot
         let started = Date()
         phases["toRequest"] = Int(started.timeIntervalSince(budget.hide) * 1000)
         let response = await self.plugin.request(method: "POST", path: CloudPaths.commit, body: JSONEncoder.cloud(request), timeout: 4.0)
@@ -730,7 +762,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         }
         self.lastCommit = ["hideAt": hideAt, "sites": sites.keys.sorted(), "committed": committedSites, "interrupted": interrupted.map { $0.id }, "released": released, "allowedBots": allowedBots.count, "ms": Int(Date().timeIntervalSince(started) * 1000), "phases": phases, "pages": outcomes]
         self.note("commit: \(committedSites.joined(separator: ",")) (interrupted \(interrupted.count), released \(released.count); \(self.phaseText(phases)); pages \(outcomes.map { "\($0.key) \($0.value)" }.sorted().joined(separator: ", ")))")
-        // 7. The merge base of each committed page, on disk now: a kill while suspended must not lose it.
+        // 7. Queue the merge bases before releasing the committed pages.
         let moved = tasks.filter { committedSites.contains($0.site) }
         landed = !moved.isEmpty && moved.count == tasks.count
         self.saveMirrors(moved.map { $0.task.key.id })
@@ -741,12 +773,15 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         // 9. The storage delta once more, if time allows (bounded too; the page is fenced, so this only catches a late
         // write), and the merge base again.
         var storageSynced: [String] = []
-        for item in moved where UIApplication.shared.backgroundTimeRemaining > 3.0 || UIApplication.shared.applicationState != .background {
+        for item in moved where returnSnapshot == nil && (UIApplication.shared.backgroundTimeRemaining > 3.0 || UIApplication.shared.applicationState != .background) {
             if await self.sync.syncStorage(page: item.task.key.id) {
                 storageSynced.append(item.task.key.id)
             }
         }
         self.saveMirrors(storageSynced)
+        if !(await CloudMirrorStore.flush(account: self.mirrorAccount)) {
+            self.note("commit: late merge update not persisted")
+        }
         self.publishStatus()
     }
 
@@ -1154,6 +1189,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             }
             // The button still owns its wait. Finish it before disposing of the source page.
             if task.personHas { continue }
+            if let receipt = task.returningSnapshot, route.origin != "return" || route.returnSnapshot != receipt { continue }
             if let mirror = self.sync.mirror(page: key) {
                 self.mirrors[key] = mirror
             }
@@ -2442,6 +2478,7 @@ extension AgentBrowserSession {
 
 /// The take-back's merge bases on disk: `Application Support/relay-cloud/<account>/mirrors.json`, protected until the
 /// first unlock, excluded from backups. A mirror holds hashes only (CloudShadowMirror).
+@MainActor
 enum CloudMirrorStore {
     static func url(account: String) -> URL? {
         guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
@@ -2452,9 +2489,9 @@ enum CloudMirrorStore {
     }
 
     static func load(account: String) -> [String: CloudShadowMirror] {
-        guard let url = CloudMirrorStore.url(account: account), let data = try? Data(contentsOf: url) else {
-            return [:]
-        }
+        guard let url = CloudMirrorStore.url(account: account) else { return [:] }
+        if let latest = CloudMirrorWrites.shared.latest(at: url) { return latest }
+        guard let data = try? Data(contentsOf: url) else { return [:] }
         return (try? JSONDecoder().decode([String: CloudShadowMirror].self, from: data)) ?? [:]
     }
 
@@ -2488,20 +2525,12 @@ enum CloudMirrorStore {
     }
 
     static func save(_ mirrors: [String: CloudShadowMirror], account: String) {
-        guard var url = CloudMirrorStore.url(account: account) else {
-            return
-        }
-        if mirrors.isEmpty {
-            try? FileManager.default.removeItem(at: url)
-            return
-        }
-        guard let data = try? JSONEncoder().encode(mirrors) else {
-            return
-        }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? url.setResourceValues(values)
+        guard let url = CloudMirrorStore.url(account: account) else { return }
+        CloudMirrorWrites.shared.save(mirrors, at: url)
+    }
+
+    static func flush(account: String) async -> Bool {
+        guard let url = CloudMirrorStore.url(account: account) else { return false }
+        return await CloudMirrorWrites.shared.flush(at: url)
     }
 }

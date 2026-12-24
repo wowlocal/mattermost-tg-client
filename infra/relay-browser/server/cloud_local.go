@@ -1,6 +1,9 @@
 package main
 
-import "encoding/json"
+import (
+	"bytes"
+	"encoding/json"
+)
 
 // Locally resumed web tasks must not be reconstructed from a pre-login
 // checkpoint. The device lock belongs to a task, not to the whole account or
@@ -39,7 +42,7 @@ func (p *Plugin) keepLocalAfterWait(h *handOverRecord, device string, explicit b
 		if live.Site != task.Site || live.LocalAt > h.Ended || (live.LocalDevice != "" && live.LocalDevice != device) {
 			return false
 		}
-		live.LocalDevice, live.LocalAt, live.LocalWait = device, h.Ended, h.ID
+		live.LocalDevice, live.LocalAt, live.LocalWait, live.LoginLocal = device, h.Ended, h.ID, false
 		return true
 	})
 	if p.localOwner(h.User, h.Bot, h.Task) != device {
@@ -54,7 +57,7 @@ func (p *Plugin) releaseLocalOwner(user, bot, task, device string, before int64)
 		if t.LocalDevice == "" || t.LocalAt > before || (device != "" && t.LocalDevice != device) {
 			return false
 		}
-		t.LocalDevice, t.LocalAt, t.LocalWait = "", 0, ""
+		t.LocalDevice, t.LocalAt, t.LocalWait, t.LoginLocal = "", 0, "", false
 		return true
 	})
 }
@@ -162,4 +165,75 @@ func (p *Plugin) noteOpenedWait(user, device, bot, task string) {
 			return
 		}
 	}
+}
+
+// The site transition and the affected task keys are one KV write. Every
+// reader finishes this short journal before using the new route, including
+// another server or a restarted plugin. No browser data is stored here.
+type loginChange struct {
+	Device string      `json:"device"`
+	Tabs   [][2]string `json:"tabs"`
+}
+
+func pendingLoginChange(old, next *cloudRoute) *loginChange {
+	if old.Origin != reasonReturn || old.ReturnSnapshot == "" || !routedDevice(old.PhoneDevice) ||
+		(old.State != routeMoving && old.State != routeCommitted) {
+		return nil
+	}
+	accepted := next.State == routeCloud
+	rejected := next.State == routePhone && next.Failed == "login_required" && !old.RequireCloud
+	if !accepted && !rejected {
+		return nil
+	}
+	change := &loginChange{Device: old.PhoneDevice}
+	for _, tab := range old.Tasks {
+		if !accepted || next.taskIndex(tab.Bot, tab.Task) >= 0 {
+			change.Tabs = append(change.Tabs, [2]string{tab.Bot, tab.Task})
+		}
+	}
+	return change
+}
+
+// An older helper must not overwrite a later close or a person's choice.
+// Validate the journal against the same route bytes inside each task CAS.
+func (p *Plugin) finishLoginChange(r *cloudRoute, raw []byte) error {
+	change := r.LoginChange
+	currentKey := routeKey(r.User, r.Site)
+	for _, tab := range change.Tabs {
+		var readErr error
+		ok := p.updateCloudTask(r.User, tab[0], tab[1], func(t *cloudTask) bool {
+			if t.Site != r.Site || t.LocalAt > r.Since || t.LocalWait != "" || (t.LocalDevice != "" && t.LocalDevice != change.Device) {
+				return false
+			}
+			value, err := p.kvGet(currentKey)
+			readErr = err
+			if err != nil || !bytes.Equal(value, raw) {
+				return false
+			}
+			if r.State == routeCloud {
+				if !t.LoginLocal {
+					return false
+				}
+				t.LocalDevice, t.LocalAt, t.LoginLocal = "", 0, false
+			} else {
+				if t.LocalDevice != "" && (!t.LoginLocal || t.LocalAt == r.Since) {
+					return false
+				}
+				t.LocalDevice, t.LocalAt, t.LoginLocal = change.Device, r.Since, true
+			}
+			return true
+		})
+		if readErr != nil {
+			return readErr
+		}
+		if !ok {
+			return errContention
+		}
+	}
+	// A competing reader can finish first. In that case the CAS misses
+	// and the caller will observe the newer stored route on its next read.
+	r.LoginChange = nil
+	value, _ := json.Marshal(r)
+	_, err := p.kvSet(currentKey, raw, value, cloudRouteTTL)
+	return err
 }

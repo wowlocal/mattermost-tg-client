@@ -311,7 +311,10 @@ extension AgentSessionCloud {
         self.lastCommitRefused[site] = nil
         // The person may go Home right after «Готово»: the return finishes in the background (review 2, #3).
         let wait = task.personReturnWait
-        let snapshot = wait == nil ? nil : UUID().uuidString
+        // The automatic return after permission must also prove a fresh,
+        // complete upload. Only an actual person wait needs a wait ID.
+        let snapshot = UUID().uuidString
+        for item in tasks { item.task.returningSnapshot = snapshot }
         let background = CloudReturnBackgroundTask()
         Task { @MainActor in
             // The page stays followed (warm sync) until it closes: the shadow has what the person did.
@@ -319,7 +322,10 @@ extension AgentSessionCloud {
             guard wait == nil || task.personReturnWait == wait else {
                 background.end()
                 self.committing.removeAll()
-                for item in tasks { item.task.returningToCloud = false }
+                for item in tasks where item.task.returningSnapshot == snapshot {
+                    item.task.returningSnapshot = nil
+                    item.task.returningToCloud = false
+                }
                 then(false)
                 return
             }
@@ -328,7 +334,10 @@ extension AgentSessionCloud {
                     let received = acknowledged ? await self.verifiedOwner(site: site, key: task.key.id, wait: wait, snapshot: snapshot) : false
                     let verified = received && task.personReturnWait == wait
                     defer { background.end() }
-                    for item in tasks { item.task.returningToCloud = false }
+                    for item in tasks where item.task.returningSnapshot == snapshot {
+                        item.task.returningSnapshot = nil
+                        item.task.returningToCloud = false
+                    }
                     if verified {
                         self.refusedAt[site] = nil
                         for item in tasks { item.task.cloudFallback = nil }

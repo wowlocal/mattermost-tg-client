@@ -148,6 +148,15 @@ final class CloudPageSync {
     var dirty = false
     var bigDirty = true
     var running: Task<Void, Never>?
+    var nextWarm = Date.distantPast
+    var warmPaused = false
+    var document: UInt64 = 0
+
+    func stopWarm() {
+        running?.cancel()
+        running = nil
+    }
+
     var budget = CloudBudget()
     var overBudget: String?
     var everSynced = false
@@ -466,7 +475,11 @@ public final class CloudSync {
     }
 
     private func dropConnection() {
-        for page in self.pages.values { page.cancelRead?() }
+        for page in self.pages.values {
+            page.stopWarm()
+            page.invalidateReturn()
+            page.cancelRead?()
+        }
         self.connection?.cancel()
         self.connection = nil
         self.connected = false
@@ -519,6 +532,7 @@ public final class CloudSync {
                 let reason = "too much page data" + (message.detail.map { " (\($0.prefix(80)))" } ?? "")
                 page.overBudget = reason
                 page.needFull = true
+                self.deferWarm(page, rate: true)
                 self.delegate?.cloudSync(self, page: key, overBudget: reason)
             }
         case .none:
@@ -588,6 +602,10 @@ public final class CloudSync {
         if let existing = self.pages[key] {
             if existing.source !== source || existing.site != site {
                 existing.invalidateReturn()
+                existing.stopWarm()
+                existing.document &+= 1
+                existing.needFull = true
+                existing.nextWarm = .distantPast
                 existing.cancelRead?()
             }
             existing.source = source
@@ -627,6 +645,7 @@ public final class CloudSync {
             page.invalidateReturn()
         }
         if kind == "navigation" {
+            page.document &+= 1
             page.cancelRead?()
         }
         if kind == "big" || kind == "navigation" {
@@ -668,22 +687,51 @@ public final class CloudSync {
         return self.pages[key]?.site
     }
 
+    /// A burst of storage hooks gets one read and at most one scheduled
+    /// follow-up. A rejected page must not be re-exported on every scroll.
     private func schedule(_ page: CloudPageSync, delay: TimeInterval) {
         page.dirty = true
-        guard page.running == nil, self.connected, self.appState != .background || self.inBackgroundTask else {
-            return
-        }
+        guard page.running == nil, !page.returning, self.canWarm(page) else { return }
+        let wait = max(delay, page.nextWarm.timeIntervalSinceNow)
         page.running = Task { @MainActor [weak self, weak page] in
-            if delay > 0 {
-                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            if wait > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(min(wait, 65.0) * 1_000_000_000))
             }
-            guard let self, let page else { return }
-            while page.dirty, !page.returning, self.connected, !Task.isCancelled {
+            guard let self, let page, !Task.isCancelled else { return }
+            if self.canWarm(page), page.dirty, !page.returning, page.nextWarm.timeIntervalSinceNow < 0.005 {
                 page.dirty = false
-                _ = await self.syncOnce(page, storage: true, big: page.bigDirty || page.needFull)
+                page.nextWarm = Date().addingTimeInterval(0.35)
+                _ = await self.syncOnce(page, storage: true, big: page.bigDirty || page.needFull, warm: true)
             }
+            guard !Task.isCancelled else { return }
             page.running = nil
+            if page.dirty, self.pages[page.key] === page {
+                self.schedule(page, delay: 0.15)
+            }
         }
+    }
+
+    private func canWarm(_ page: CloudPageSync) -> Bool {
+        self.pages[page.key] === page && self.connected &&
+            (self.appState != .background || self.inBackgroundTask) && !page.warmPaused
+    }
+
+    /// The site did not accept this session. Keep the local tab intact,
+    /// but stop mirroring it until the next eligible or explicit transfer.
+    public func pauseWarmSync(page key: String, paused: Bool) {
+        guard let page = self.pages[key], paused != page.warmPaused else { return }
+        page.warmPaused = paused
+        if paused {
+            page.stopWarm()
+        } else {
+            page.needFull = true
+            self.schedule(page, delay: 0.15)
+        }
+    }
+
+    private func deferWarm(_ page: CloudPageSync, rate: Bool) {
+        page.nextWarm = Date().addingTimeInterval(rate ? CloudBudget.window + 1 : 30)
+        self.schedule(page, delay: 0)
     }
 
     /// Set by the session around its commit (the sync may run in the background then).
@@ -721,12 +769,12 @@ public final class CloudSync {
     /// One delta of the page: read, diff, budget, send, wait for the acknowledgement. True when the shadow has it.
     /// False at once when another delta of the page is still in flight after `waitLimit`.
     @discardableResult
-    func syncOnce(_ page: CloudPageSync, storage: Bool, big: Bool, waitLimit: TimeInterval = CloudSync.inFlightWait, returnSnapshot: String? = nil) async -> Bool {
+    func syncOnce(_ page: CloudPageSync, storage: Bool, big: Bool, waitLimit: TimeInterval = CloudSync.inFlightWait, returnSnapshot: String? = nil, warm: Bool = false) async -> Bool {
         guard self.connected, let source = page.source else {
             return false
         }
         let waitEnd = Date().addingTimeInterval(waitLimit)
-        guard !page.returning else { return false }
+        guard !page.returning, returnSnapshot != nil || !page.warmPaused else { return false }
         if returnSnapshot != nil {
             page.returning = true
             page.invalidateReturn()
@@ -753,30 +801,47 @@ public final class CloudSync {
         defer {
             page.inFlight = false
         }
+        let generation = page.document
         let revision = page.returnRevision
         let full = page.needFull || returnSnapshot != nil
         let site = page.site
         let socket = self.connection
         let readLimit = min(returnSnapshot == nil ? 4.0 : 7.0, waitEnd.timeIntervalSinceNow)
+        if big || full { page.bigDirty = false }
         guard readLimit > 0,
               let snapshot = await self.read(page, from: source, storage: storage || full, big: big || full, limit: readLimit),
-              self.pages[page.key] === page, page.site == site, self.connection === socket, self.connected else {
+              self.pages[page.key] === page, page.site == site, self.connection === socket, self.connected,
+              generation == page.document, page.source === source, !Task.isCancelled,
+              returnSnapshot != nil || !page.warmPaused,
+              !warm || (!page.returning && self.canWarm(page)) else {
+            if big || full { page.bigDirty = true }
             return false
         }
-        if big || full {
-            page.bigDirty = false
+        if snapshot.misc["storageTooLarge"] == .bool(true) {
+            let reason = CloudBudget.Verdict.overSize(CloudBudget.shadowLimit + 1).reason
+            if page.overBudget != reason {
+                page.overBudget = reason
+                self.delegate?.cloudSync(self, page: page.key, overBudget: reason)
+            }
+            page.needFull = true
+            self.deferWarm(page, rate: false)
+            return false
         }
         if returnSnapshot != nil && snapshot.misc["storageIncomplete"] == .bool(true) {
             self.note("return: page storage is not portable")
             return false
         }
-        let result = CloudDelta.compute(snapshot: snapshot, mirror: page.mirror, full: full)
-        if result.isEmpty, !full {
-            return true
-        }
-        let now = Date()
-        let lane = CloudBudget.Lane.forFrame(full: full, returning: returnSnapshot != nil, bytes: result.originBytes)
-        let verdict = page.budget.check(origin: snapshot.origin, bytes: result.originBytes, shadowSize: result.mirror.size(of: snapshot.origin), now: now, lane: lane)
+        let base = page.seq
+        let result = await CloudPreparedFrame.prepare(snapshot, mirror: page.mirror, budget: page.budget,
+            site: site, key: page.key, base: base, full: full, receipt: returnSnapshot)
+        // The capture or the job may have been superseded while a large
+        // database was being hashed. Never advance the new page's sequence.
+        guard self.pages[page.key] === page, page.site == site, page.source === source,
+              self.connection === socket, self.connected, !Task.isCancelled, page.seq == base,
+              generation == page.document, returnSnapshot != nil || !page.warmPaused,
+              (!warm || (!page.returning && self.canWarm(page))),
+              returnSnapshot == nil || page.returnRevision == revision else { return false }
+        let verdict = result.verdict
         if !verdict.isOK {
             let reason = verdict.reason
             if page.overBudget != reason {
@@ -784,28 +849,20 @@ public final class CloudSync {
                 self.note("budget: \(page.key) \(reason ?? "")")
                 self.delegate?.cloudSync(self, page: page.key, overBudget: reason)
             }
-            // The shadow is behind now: the next sync that fits goes in full.
             page.needFull = true
-            if case .overRate = verdict {
-                Task { @MainActor [weak self, weak page] in
-                    try? await Task.sleep(nanoseconds: UInt64((CloudBudget.window + 1.0) * 1_000_000_000))
-                    guard let self, let page else { return }
-                    self.schedule(page, delay: 0.0)
-                }
-            }
+            if case .overRate = verdict { self.deferWarm(page, rate: true) }
+            else { self.deferWarm(page, rate: false) }
             return false
         }
-        let base = page.seq
+        guard let text = result.text else { return true }
         page.seq += 1
         let seq = page.seq
-        var delta = result.delta
-        if let returnSnapshot { delta["returnSnapshot"] = .string(returnSnapshot) }
-        let text = CloudSocketOutgoing.sync(site: site, page: page.key, seq: seq, base: full ? nil : base, full: full, delta: .object(delta)).encoded()
         page.pendingSnapshot = returnSnapshot
         defer { page.pendingSnapshot = nil }
-        page.budget.record(origin: snapshot.origin, bytes: result.originBytes, now: now, lane: lane)
+        page.budget.record(origin: snapshot.origin, bytes: result.originBytes, now: Date(), lane: result.lane)
         let acked = await self.sendAndWait(text, page: page.key, seq: seq)
-        guard self.pages[page.key] === page, page.site == site, self.connection === socket, self.connected else {
+        guard self.pages[page.key] === page, page.site == site, page.source === source,
+              self.connection === socket, self.connected, page.document == generation else {
             page.needFull = true
             return false
         }
@@ -817,6 +874,10 @@ public final class CloudSync {
             page.needFull = false
             page.lastSyncedAt = Date()
             if page.overBudget != nil {
+                if !warm {
+                    page.stopWarm()
+                    page.nextWarm = .distantPast
+                }
                 page.overBudget = nil
                 self.delegate?.cloudSync(self, page: page.key, overBudget: nil)
             }
@@ -830,7 +891,10 @@ public final class CloudSync {
                   let current = await self.read(page, from: source, storage: true, big: true, limit: left),
                   self.pages[page.key] === page, page.site == site, self.connection === socket, self.connected,
                   !Task.isCancelled, page.returnRevision == revision, page.source === source,
-                  snapshot.sameReturnState(as: current) else {
+                  await CloudPreparedFrame.matches(snapshot, current),
+                  self.pages[page.key] === page, page.site == site, page.source === source,
+                  self.connection === socket, self.connected, !Task.isCancelled,
+                  page.returnRevision == revision, Date() < waitEnd else {
                 self.note("return: page changed during confirmation")
                 return false
             }

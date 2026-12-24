@@ -32,6 +32,11 @@ public enum CloudTransfer {
 
     /// transfer.js `dump(opts)` in the page's main world; empty when the page refused it.
     public static func dump(_ webView: WKWebView, storage: Bool = true, big: Bool, pageState: Bool = true, deviceProfile: Bool = false) async -> [String: Any] {
+        guard let text = await dumpText(webView, big: big, pageState: pageState, deviceProfile: deviceProfile) else { return [:] }
+        return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
+    }
+
+    fileprivate static func dumpText(_ webView: WKWebView, big: Bool, pageState: Bool = true, deviceProfile: Bool = false) async -> String? {
         var options: [String: Any] = [:]
         if !big {
             options["idb"] = false
@@ -45,20 +50,20 @@ public enum CloudTransfer {
         let profile = deviceProfile ? "d.deviceProfile = " + CloudScripts.deviceProfileExpression + "; " : ""
         let body = CloudScripts.transfer + "\nconst d = await __relayT.dump(opts); d.signature = " + CloudScripts.phoneSignatureExpression + "; "
             + "try { d.viewport = {width: innerWidth, height: innerHeight, hidden: document.hidden}; } catch (_) {} "
-            + profile + "return d;"
-        let value = (try? await CloudTransfer.js(webView, body, ["opts": options])) as? [String: Any]
-        return value ?? [:]
-    }
-
-    static func strings(_ value: Any?) -> [String: String] {
-        guard let object = value as? [String: Any] else {
-            return [:]
-        }
-        var out: [String: String] = [:]
-        for (key, item) in object {
-            out[key] = (item as? String) ?? CloudJSON.canonicalString(item)
-        }
-        return out
+            + profile + """
+            const text = JSON.stringify(d);
+            if (text.length > maxBytes) {
+                let units = 0;
+                for (const key of ['localStorage','sessionStorage','indexedDB','cacheStorage']) {
+                    units += JSON.stringify(d[key] || {}).length;
+                    if (units > maxBytes) return '{"storageTooLarge":true}';
+                }
+            }
+            return text;
+            """
+        // A single string avoids thousands of Foundation objects being
+        // bridged on the UI executor. Byte accounting still runs in Swift.
+        return (try? await CloudTransfer.js(webView, body, ["opts": options, "maxBytes": CloudBudget.shadowLimit])) as? String
     }
 
     // MARK: The sync hooks
@@ -255,38 +260,31 @@ public enum CloudTransfer {
             applied.failed.append(origin)
             return applied
         }
-        let phone = await CloudTransfer.dump(webView, big: false, pageState: false)
-        guard !cancelled(), phone["localStorage"] != nil else {
+        guard let text = await CloudTransfer.dumpText(webView, big: false, pageState: false),
+              !cancelled(), let payload = await CloudStorageCodec.restore(text, origin: origin,
+                data: data, base: base, sessionStorage: sessionStorage),
+              !cancelled(), webView.url == blank else {
             applied.failed.append(origin)
             return applied
         }
-        let local = CloudMerge.storage(phone: CloudTransfer.strings(phone["localStorage"]), cloud: CloudTransfer.strings(data["localStorage"]?.any), base: base.localStorage[origin] ?? [:])
-        // sessionStorage lives with the page, and the phone's page closed when the cloud took the site: the restore's
-        // fresh page always reads empty, which against the base would look like the phone deleting every key (the lab's
-        // `session` case came back signed out). The phone cannot have changed it since, so the cloud's values are taken
-        // as they are.
-        let session = CloudMerge.storage(phone: [:], cloud: sessionStorage ? CloudTransfer.strings(data["sessionStorage"]?.any) : [:], base: [:])
-        applied.keptPhone += (local.keptPhone + session.keptPhone).map { "storage " + $0 }
-        applied.conflicts += local.conflicts + session.conflicts
-        var seed: [String: Any] = ["localStorage": local.merged, "sessionStorage": session.merged]
-        if let caches = data["cacheStorage"]?.arrayValue, !caches.isEmpty, CloudMerge.hash(json: CloudJSON.array(caches).any) != base.caches[origin] {
-            seed["cacheStorage"] = CloudJSON.array(caches).any
-        }
-        guard !cancelled() else { return applied }
-        let seeded = try? await CloudTransfer.js(webView, CloudScripts.transfer + "\nreturn await __relayT.seed(data, {replace: true});", ["data": seed]) as? [String: Any]
-        guard !cancelled(), (seeded?["errors"] as? [Any])?.isEmpty == true else {
+        applied.keptPhone += payload.kept
+        applied.conflicts += payload.conflicts
+        // Never interpolate page data into script source.
+        let seedScript = CloudScripts.transfer + "\nreturn await __relayT.seed(JSON.parse(payload), {replace: true});"
+        let seeded = try? await CloudTransfer.js(webView, seedScript, ["payload": payload.seed]) as? [String: Any]
+        guard !cancelled(), webView.url == blank, (seeded?["errors"] as? [Any])?.isEmpty == true else {
             applied.failed.append(origin)
             return applied
         }
-        let stores = CloudMerge.indexedDB(cloud: data["indexedDB"]?.arrayValue ?? [], base: base.stores[origin] ?? [:])
-        if !stores.write.isEmpty {
-            let written = try? await CloudTransfer.js(webView, CloudScripts.transfer + "\nreturn await __relayT.seedStores(dbs);", ["dbs": CloudJSON.array(stores.write).any]) as? [String: Any]
-            guard !cancelled(), (written?["errors"] as? [Any])?.isEmpty == true else {
+        if let dbs = payload.databases {
+            let storeScript = CloudScripts.transfer + "\nreturn await __relayT.seedStores(JSON.parse(payload));"
+            let written = try? await CloudTransfer.js(webView, storeScript, ["payload": dbs]) as? [String: Any]
+            guard !cancelled(), webView.url == blank, (written?["errors"] as? [Any])?.isEmpty == true else {
                 applied.failed.append(origin)
                 return applied
             }
         }
-        applied.stores += stores.tookCloud.count
+        applied.stores += payload.storeCount
         applied.origins += 1
         return applied
     }
@@ -484,8 +482,11 @@ public final class CloudWebPage: CloudPageSource {
     /// address feeds it (the session's KVO on `url`): never an iframe's.
     public private(set) var visitedHosts: [String] = []
 
-    public init(webView: WKWebView) {
+    public let phoneOnly: Set<String>
+
+    public init(webView: WKWebView, phoneOnly: Set<String> = []) {
         self.webView = webView
+        self.phoneOnly = phoneOnly
     }
 
     public func noteVisited(host: String) {
@@ -501,60 +502,41 @@ public final class CloudWebPage: CloudPageSource {
         guard let webView = self.webView, let url = webView.url, let host = url.host, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             return nil
         }
-        let history = webView.backForwardList.backList.suffix(5).map { $0.url.absoluteString }.filter { $0.hasPrefix("http") }
+        guard !self.phoneOnly.contains(CloudSite.site(ofHost: host)) else { return nil }
+        let history = CloudHostsInPlay.allowedHistory(webView.backForwardList.backList.suffix(5).map { $0.url.absoluteString }, excluding: self.phoneOnly)
         // The hosts in play: the page's own, and the main frame's recent hosts (redirects, the back list). Recomputed on
         // every read, so it never only grows; the page's iframes and the origins its scripts call are not in it.
-        let hosts = CloudHostsInPlay.hosts(current: host, visited: self.visitedHosts, history: history)
+        let hosts = CloudHostsInPlay.hosts(current: host, visited: self.visitedHosts, history: history, excluding: self.phoneOnly)
         let scope = CloudImportFilter(sites: [CloudSite.site(ofHost: host)], hosts: hosts)
-        var snapshot = CloudPageSnapshot(url: url.absoluteString, origin: CloudSite.origin(of: url))
-        snapshot.misc["hosts"] = .array(hosts.sorted().map { .string($0) })
+        let origin = CloudSite.origin(of: url)
+        var snapshot = CloudPageSnapshot(url: url.absoluteString, origin: origin)
         if storage {
             let now = ProcessInfo.processInfo.systemUptime
-            let refresh = big || self.profile?.origin != snapshot.origin || now - (self.profile?.readAt ?? 0) >= 60
-            let dump = await CloudTransfer.dump(webView, big: big, deviceProfile: refresh)
-            let stateURL = (dump["pageState"] as? [String: Any])?["url"] as? String
-            guard !dump.isEmpty, let currentURL = webView.url, currentURL.absoluteString == snapshot.url,
-                  stateURL == nil || stateURL == snapshot.url else {
-                return nil
-            }
-            if refresh {
-                self.profile = (snapshot.origin, now, CloudDeviceProfile.collect(dump["deviceProfile"]))
-            }
-            if let profile = self.profile, profile.origin == snapshot.origin {
+            let refresh = big || self.profile?.origin != origin || now - (self.profile?.readAt ?? 0) >= 60
+            guard let text = await CloudTransfer.dumpText(webView, big: big, deviceProfile: refresh),
+                  webView.url?.absoluteString == url.absoluteString, !Task.isCancelled,
+                  let capture = await CloudStorageCodec.capture(text, url: url.absoluteString, origin: origin, big: big, phoneOnly: self.phoneOnly),
+                  self.webView === webView, webView.url?.absoluteString == url.absoluteString,
+                  !Task.isCancelled else { return nil }
+            snapshot = capture.snapshot
+            if snapshot.misc["storageTooLarge"] == .bool(true) { return snapshot }
+            if refresh { self.profile = (origin, now, capture.profile) }
+            if let profile = self.profile, profile.origin == origin {
                 snapshot.misc["deviceProfile"] = profile.value ?? .null
             }
-            let observed = dump["observed"] as? [String: Any] ?? [:]
-            snapshot.localStorage = CloudTransfer.strings(dump["localStorage"])
-            snapshot.sessionStorage = CloudTransfer.strings(dump["sessionStorage"])
-            if big {
-                snapshot.indexedDB = CloudJSON(any: dump["indexedDB"]).arrayValue ?? []
-                snapshot.cacheStorage = CloudJSON(any: dump["cacheStorage"]).arrayValue ?? []
-                snapshot.nonExtractableKeys = dump["nonExtractableKeys"] as? Bool
-                let partial = dump["storageIncomplete"] as? Bool == true || snapshot.nonExtractableKeys == true
-                    || (dump["idbSkipped"] as? [Any])?.isEmpty != true || dump["indexedDB"] == nil
-                    || dump["localStorage"] == nil || dump["sessionStorage"] == nil
-                snapshot.misc["storageIncomplete"] = .bool(partial)
+            snapshot.misc["history"] = .array(history.map { .string($0) })
+            if capture.visible, let viewport = capture.viewport {
+                self.lastVisibleViewport = (origin, viewport)
             }
-            snapshot.misc["pageState"] = CloudJSON(any: dump["pageState"])
-            snapshot.misc["observed"] = CloudJSON(any: observed)
-            snapshot.misc["history"] = CloudJSON(any: history)
-            snapshot.misc["phoneSignature"] = CloudJSON(any: dump["signature"])
-            // A background transition can resize the staging container before the final sync.
-            // Prefer the CSS viewport that the site last saw while Relay was visible.
-            let viewport = dump["viewport"] as? [String: Any]
-            let visible = viewport?["hidden"] as? Bool == false
-            let pageSize = CloudDeviceProfile.viewport(viewport)
-            if visible, let pageSize {
-                self.lastVisibleViewport = (snapshot.origin, pageSize)
-            }
-            if !visible, let last = self.lastVisibleViewport, last.origin == snapshot.origin {
+            if !capture.visible, let last = self.lastVisibleViewport, last.origin == origin {
                 snapshot.misc["viewport"] = last.size
             } else {
-                snapshot.misc["viewport"] = pageSize ?? .object([
+                snapshot.misc["viewport"] = capture.viewport ?? .object([
                     "width": .number(Double(Int(webView.bounds.width))), "height": .number(Double(Int(webView.bounds.height)))
                 ])
             }
         }
+        snapshot.misc["hosts"] = .array(hosts.sorted().map { .string($0) })
         let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
         for cookie in cookies where scope.allows(cookieDomain: cookie.domain) {
             snapshot.cookies[CloudCookieCodec.key(cookie)] = CloudJSON(any: CloudCookieCodec.encode(cookie))

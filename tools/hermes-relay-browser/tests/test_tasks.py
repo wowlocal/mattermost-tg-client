@@ -117,12 +117,50 @@ class CommandBodyTests(unittest.TestCase):
             result = relay_browser._command_result(action, args, caller_task_id=caller_task_id)
         return sent, result
 
+    def test_unconfirmed_close_does_not_schedule_a_wake_loop(self):
+        view = {"id": "test", "state": "expired", "reason": "no_ack", "error": "client_unavailable"}
+        with mock.patch.object(relay_browser, "_register_wake", return_value=True) as wake:
+            _, result = self.run_command(session_env("cleanup"), "close", {}, view)
+            self.assertEqual(result["error"], "client_unavailable")
+            wake.assert_not_called()
+            self.run_command(session_env("reading"), "snapshot", {}, view)
+            wake.assert_called_once()
+
     def test_root_id_is_the_thread(self):
         env = dict(session_env("k-thread"), HERMES_SESSION_THREAD_ID="r" * 26)
         sent, _ = self.run_command(env, "snapshot", {})
         self.assertEqual(sent[0]["root_id"], "r" * 26)
         sent, _ = self.run_command(session_env("k-flat"), "snapshot", {})
         self.assertNotIn("root_id", sent[0])
+
+    def test_returned_task_is_a_reference_not_another_name(self):
+        env = session_env("tab-in-one-topic")
+        opened, _ = self.run_command(env, "open", {"url": "https://app.example.org"})
+        key = opened[0]["task"]
+        for method, args in [("scroll", {"task": key}), ("extract", {}), ("close", {"task": key})]:
+            sent, result = self.run_command(env, method, args)
+            self.assertTrue(result["ok"])
+            self.assertEqual(sent[0]["task"], key)
+        self.assertEqual(relay_browser._named_tasks("tab-in-one-topic"), [])
+
+    def test_returned_long_named_task_does_not_alias_another_job(self):
+        env = session_env("tab-in-one-topic")
+        opened, _ = self.run_command(env, "open", {"task": "the-long-name-of-the-first-job"})
+        key = opened[0]["task"]
+        self.assertGreater(len(key), relay_browser._TASK_NAME_MAX)
+        sent, _ = self.run_command(env, "snapshot", {"task": key})
+        self.assertEqual(sent[0]["task"], key)
+        self.assertEqual(self.run_command(env, "snapshot", {})[1]["error"], "task_required")
+        relay_browser._named.clear()
+        sent, _ = self.run_command(env, "snapshot", {"task": key})
+        self.assertEqual(sent[0]["task"], key)
+        sent, result = self.run_command(env, "click", {"index": 1})
+        self.assertEqual(sent, [])
+        self.assertEqual(result["error"], "task_required")
+        for other, child in [(session_env("another-topic"), None), (env, "sa-child-user"), (session_env(""), None)]:
+            sent, result = self.run_command(other, "snapshot", {"task": key}, caller_task_id=child)
+            self.assertEqual(sent, [])
+            self.assertEqual(result["error"], "task_required")
 
     def test_named_jobs_require_a_name(self):
         env = session_env("k-named")

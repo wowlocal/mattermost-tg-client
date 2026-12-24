@@ -88,13 +88,13 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
         controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         // VoiceOver: the drawer's container is the modal among the root's views (the drawer's own flag only hides
         // its siblings inside the container), so the screen under it is not read.
-        controller.view.accessibilityViewIsModal = true
+        controller.setPanelModal(true)
         let drawer = RelayAppsDrawerView(manager: manager, theme: self.theme)
         drawer.frame = controller.view.bounds
         drawer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         drawer.host = self
         controller.view.addSubview(drawer)
-        root.view.addSubview(controller.view)
+        root.placeBelowPresentations(controller.view)
         self.controller = controller
         self.drawer = drawer
         guard drawer.open(animated: animated) else {
@@ -140,7 +140,7 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
 
     public func relayAppsDrawerMenu(_ drawer: RelayAppsDrawerView, visible: Bool) {
         guard drawer === self.drawer else { return }
-        self.controller?.view.accessibilityViewIsModal = !visible
+        self.controller?.setPanelModal(!visible)
     }
 
     public func relayAppsAskBot(_ app: RelayAppSummary) {
@@ -189,7 +189,7 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
         self.under = nil
         guard let drawerView = self.controller?.view, let root = self.rootController else { return }
         drawerView.frame = root.view.bounds
-        root.view.addSubview(drawerView)
+        root.placeBelowPresentations(drawerView)
     }
 
     public func relayAppsDrawerDidClose(_ drawer: RelayAppsDrawerView) {

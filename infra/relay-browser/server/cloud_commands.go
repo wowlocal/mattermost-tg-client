@@ -73,15 +73,19 @@ func isCloudDevice(device string) bool { return strings.HasPrefix(device, cloudD
 // MARK: the task
 
 type cloudTask struct {
-	LocalDevice string `json:"local_device,omitempty"`
-	LocalAt     int64  `json:"local_at,omitempty"`
-	LocalWait   string `json:"local_wait,omitempty"`
-	Site        string `json:"site,omitempty"`
-	Channel     string `json:"channel,omitempty"`
-	Root        string `json:"root,omitempty"`
-	Title       string `json:"title,omitempty"`
-	BotName     string `json:"bot_name,omitempty"`
-	URL         string `json:"url,omitempty"`
+	LoginLocal bool `json:"login_local,omitempty"`
+	// An open offer may time out before any device has seen the URL.
+	// Only that exact unclaimed offer can enable another consent start.
+	ConsentOffer string `json:"consent_offer,omitempty"`
+	LocalDevice  string `json:"local_device,omitempty"`
+	LocalAt      int64  `json:"local_at,omitempty"`
+	LocalWait    string `json:"local_wait,omitempty"`
+	Site         string `json:"site,omitempty"`
+	Channel      string `json:"channel,omitempty"`
+	Root         string `json:"root,omitempty"`
+	Title        string `json:"title,omitempty"`
+	BotName      string `json:"bot_name,omitempty"`
+	URL          string `json:"url,omitempty"`
 	// MovedTo: "cloud" or "phone" after its page moved; commands sent there carry the move note until a result.
 	MovedTo string `json:"moved_to,omitempty"`
 	// OnPhone: the task's page is on a phone (its last page command ran there, or its route came back to the phone and
@@ -116,25 +120,26 @@ func (p *Plugin) readCloudTask(user, bot, task string) *cloudTask {
 }
 
 // updateCloudTask changes the task's record by compare-and-set (creating it); change returns false to leave it.
-func (p *Plugin) updateCloudTask(user, bot, task string, change func(t *cloudTask) bool) {
+func (p *Plugin) updateCloudTask(user, bot, task string, change func(t *cloudTask) bool) bool {
 	key := cloudTaskKey(user, bot, task)
 	for range 10 {
 		raw, err := p.kvGet(key)
 		if err != nil {
-			return
+			return false
 		}
 		var t cloudTask
 		if raw != nil {
 			_ = json.Unmarshal(raw, &t)
 		}
 		if !change(&t) {
-			return
+			return true
 		}
 		value, _ := json.Marshal(t)
 		if ok, err := p.kvSet(key, raw, value, cloudTaskTTL); err != nil || ok {
-			return
+			return ok && err == nil
 		}
 	}
+	return false
 }
 
 func (p *Plugin) setTaskSite(user, bot, task, site string, _ func(t *cloudTask)) {
@@ -320,6 +325,19 @@ func (p *Plugin) cloudSkipsOfflineCheck(in commandInput, actor string) bool {
 	return opens || taskSite != ""
 }
 
+func (p *Plugin) unopenedConsent(t *cloudTask, rec *commandRecord) bool {
+	if t == nil || t.ConsentOffer == "" || t.Site != rec.Site || t.OnPhone || t.LocalDevice != "" {
+		return false
+	}
+	prior, _, err := p.readCommand(t.ConsentOffer)
+	return err == nil && prior != nil && prior.ConsentStart && prior.Action == "open" &&
+		prior.User == rec.User && prior.Bot == rec.Bot && prior.Task == rec.Task &&
+		prior.Channel == rec.Channel && prior.RootID == rec.RootID && prior.Site == rec.Site &&
+		prior.State == stateExpired && prior.Reason == reasonNoAck && prior.Device == "" &&
+		prior.Claimed == 0 && prior.ConsentDevice == "" && len(prior.Released) == 0 &&
+		!prior.CancelRequested && !prior.Fallback
+}
+
 // cloudPrepare (hook in createCommand, before the record is stored): a command of a person with the cloud browser
 // on gets its site, keeps its event (to publish or forward it later), and is held when its site is not on the phone.
 // Cloud-first (docs/relay-cloud-first.md): a command that opens a task's page, or names a task whose site is known and
@@ -331,6 +349,17 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 	if rec.Action == "widget_report" || rec.Action == "app_report" {
 		return
 	}
+	// Resolve any unfinished login transfer on the source tab before
+	// using the task, even for take_back (no target URL), cross-site
+	// navigation and a person who has since switched cloud browsing off.
+	t := p.readCloudTask(rec.User, rec.Bot, rec.Task)
+	if t != nil && t.Site != "" {
+		if _, _, err := p.readRoute(rec.User, t.Site); err != nil {
+			rec.Cloud, rec.cloudRefuse = true, "cloud_unavailable"
+			return
+		}
+		t = p.readCloudTask(rec.User, rec.Bot, rec.Task)
+	}
 	cp := p.cloudPersonFor(rec.User)
 	if !cp.active() {
 		if p.protectedReturn(rec, "") {
@@ -339,7 +368,6 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 		}
 		// A per-task choice also applies when the account opted out or
 		// the administrator disabled the tier after the hand-over.
-		t := p.readCloudTask(rec.User, rec.Bot, rec.Task)
 		if t != nil && t.LocalDevice != "" {
 			args := commandArgs(cmd.in.Args)
 			site, opens := cloudCommandSite(rec.Action, args, t.Site)
@@ -357,7 +385,6 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 	// The event is kept as it is when this returns (cloud_first, cloud_fallback added on the way).
 	defer func() { rec.Event, _ = json.Marshal(event) }()
 	args := commandArgs(cmd.in.Args)
-	t := p.readCloudTask(rec.User, rec.Bot, rec.Task)
 	taskSite := ""
 	if t != nil {
 		taskSite = t.Site
@@ -374,6 +401,9 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 		return
 	}
 	if p.localResume(rec, t, site) {
+		if t.LoginLocal {
+			event["cloud_fallback"] = "login_required"
+		}
 		if code, extra := p.handOverAnswer(rec); code != "" {
 			rec.cloudRefuse, rec.cloudRefuseExtra = code, extra
 		}
@@ -386,6 +416,11 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 			(h == nil || (rt.Origin == reasonReturn && rt.Since >= h.Started)) {
 			if rt.RequireCloud && rt.State != routeCloud {
 				rec.cloudOK = map[string]any{"ok": false, "error": "person_in_control", "outcome": "The person is returning this page. Wait for confirmation before reading it."}
+				return
+			}
+			if rt.State != routeCloud && rt.ReturnSnapshot != "" {
+				rec.cloudOK = map[string]any{"ok": false, "error": "return_pending", "phase": "queued",
+					"outcome": "The device supplied a snapshot. The cloud has not confirmed the page yet. Check the same task before acting."}
 				return
 			}
 			rec.cloudOK = map[string]any{"ok": true, "runs_on": routeCloud, "moved": rt.State != routeCloud,
@@ -442,7 +477,19 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 		return
 	}
 	rec.Site = site
-	rt, _, _ := p.readRoute(rec.User, site)
+	rt, _, err := p.readRoute(rec.User, site)
+	if err != nil || rt == nil {
+		rec.cloudRefuse = "cloud_unavailable"
+		return
+	}
+	// Reading the route may have recovered a pending owner update
+	// written after the task lookup at the top of this function.
+	if rt.State == routePhone && rt.Failed == "login_required" {
+		if latest := p.readCloudTask(rec.User, rec.Bot, rec.Task); latest != nil && latest.LoginLocal && p.localResume(rec, latest, site) {
+			event["cloud_fallback"] = "login_required"
+			return
+		}
+	}
 	rt = p.sweepRoute(rt) // a takeover that never finished does not hold the command
 	// Cloud-first: a task is on a phone while a device reports its page (review #2), and only a device that knows
 	// cloud-first gets start commits (review #10).
@@ -476,7 +523,7 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 			}
 			// Older devices open locally then move. New ones can yield an unopened URL after consent.
 			event["cloud_first"] = true
-			if opens && rec.Action == "open" && taskSite == "" {
+			if opens && rec.Action == "open" && (taskSite == "" || p.unopenedConsent(t, rec)) {
 				rec.ConsentStart = true
 				event["features"] = append(append([]string(nil), pluginFeatures...), featureConsentStart)
 			}
@@ -560,6 +607,17 @@ func (p *Plugin) cloudDispatch(cmd *newCommand, rec *commandRecord) bool {
 		return true
 	}
 	prev := p.noteTask(rec, cmd)
+	if rec.ConsentStart {
+		// The command ID is durable now. Only the winner of the task CAS
+		// may publish an offer, even when two retries observed the same expiry.
+		current := p.readCloudTask(rec.User, rec.Bot, rec.Task)
+		if current == nil || current.ConsentOffer != rec.ID {
+			p.cloudAnswer(rec.ID, func(r *commandRecord) bool { return r.State == stateSent && r.Target == "" }, func(r *commandRecord) map[string]any {
+				return map[string]any{"ok": false, "error": "open_pending", "phase": "queued", "outcome": "This task has another open in progress. Nothing ran. Wait for its result."}
+			})
+			return true
+		}
+	}
 	if rec.opens && prev != "" && prev != rec.Site {
 		p.leaveRoute(rec.User, rec.Bot, rec.Task, prev, true)
 	}
@@ -598,6 +656,11 @@ func (p *Plugin) noteTask(rec *commandRecord, cmd *newCommand) string {
 	botName := displayName(cmd.caller)
 	p.updateCloudTask(rec.User, rec.Bot, rec.Task, func(t *cloudTask) bool {
 		prev = t.Site
+		// Re-evaluate the exact old offer on every CAS retry. An earlier
+		// command may have won between cloudPrepare and insertion.
+		if rec.ConsentStart && t.Site != "" && t.ConsentOffer != rec.ID && !p.unopenedConsent(t, rec) {
+			return false
+		}
 		changed := false
 		set := func(field *string, value string) {
 			if value != "" && *field != value {
@@ -609,6 +672,15 @@ func (p *Plugin) noteTask(rec *commandRecord, cmd *newCommand) string {
 		set(&t.Title, rec.TaskTitle)
 		set(&t.BotName, botName)
 		set(&t.Lang, rec.Lang)
+		if rec.opens {
+			offer := ""
+			if rec.ConsentStart {
+				offer = rec.ID
+			}
+			if offer != t.ConsentOffer {
+				t.ConsentOffer, changed = offer, true
+			}
+		}
 		if rec.opens && (t.Site != rec.Site || t.URL != rec.openURL) {
 			t.Site, t.URL, changed = rec.Site, trimRunes(rec.openURL, 2048), true
 		}
@@ -1013,6 +1085,17 @@ func (p *Plugin) reconcileStep(rec *commandRecord, rt *cloudRoute, f failedAt) (
 					res["handover_id"], res["handover_kind"] = h.ID, h.Kind
 				}
 				return res
+			})
+		case rt.Failed == "login_required" && rt.ReturnSnapshot != "" && (rec.State == stateHeld || (rec.State == stateSent && rec.Target != "")):
+			// No action queued for the cloud may be sent to a different
+			// phone after the worker reaches a login screen.
+			state, target := rec.State, rec.Target
+			return nil, p.cloudAnswer(rec.ID, func(r *commandRecord) bool {
+				return r.State == state && r.Target == target && r.RouteEpoch == rec.RouteEpoch
+			}, func(r *commandRecord) map[string]any {
+				return map[string]any{"ok": false, "error": "needs_person", "cloud_fallback": "login_required",
+					"phase": "queued", "runs_on": routePhone, "device_required": true,
+					"outcome": "The cloud did not verify the session. Nothing ran. Read the original tab on the same device before continuing."}
 			})
 		case rec.ConsentDevice != "" && (rec.State == stateHeld || (rec.State == stateSent && rec.Target != "")):
 			// The phone has already handled this id. Never republish it or navigate a one-time URL twice.

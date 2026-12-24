@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 )
 
 func consentClaim(t *testing.T) (*fakeAPI, *Plugin, *fakeService) {
@@ -143,5 +144,109 @@ func TestCloudConsentStartConcurrentRetriesAndFailedTakeover(t *testing.T) {
 	p.cloud.wg.Wait()
 	if got := get(p, botID, cid(1), "0"); got.str("state") != stateDone || api.commandEvents(cid(1)) != 1 {
 		t.Fatalf("failed start replayed or stranded: %s", got.raw)
+	}
+}
+
+// A remembered site from an expired open is not a live tab. Reproduce the
+// mobile reconnect, including the intervening read of the same job.
+func TestRetryAfterUnseenConsentOffer(t *testing.T) {
+	api, p, svc := cloudFirstSetup(t)
+	allowBots(t, p)
+	p.ackWait = 300 * time.Millisecond
+	for i, op := range []string{"open", "snapshot", "open"} {
+		id := cid(i + 1)
+		args := nav("example.com")
+		if op == "snapshot" {
+			args = nil
+		}
+		cloudCmd(p, id, op, "fixture", args, 30000)
+		rec := recordOf(t, p, id)
+		evt := lastEvent(api, id)
+		if p.pageOnPhone(personID, botID, "fixture") || evt == nil || evt["cloud_first"] != true || rec.ConsentStart != (op == "open") {
+			t.Fatalf("step %d: unexpected offer for %s", i, op)
+		}
+		if i < 2 {
+			time.Sleep(p.ackWait + 100*time.Millisecond)
+			r, err := p.settle(id)
+			if err != nil || r == nil || r.State != stateExpired || r.Reason != reasonNoAck {
+				t.Fatal("missing no_ack", err)
+			}
+			continue
+		}
+		if !hasFeature(evt["features"].([]string), featureConsentStart) {
+			t.Fatal("retry has no cloud-start")
+		}
+		if v := ackFeatures(p, id, deviceA, "tasks"); v.code != 200 {
+			t.Fatal(v.code)
+		}
+		allowBots(t, p, botID)
+		if v := consentStart(p, personID, id, deviceA); v.code != 204 {
+			t.Fatal(v.raw)
+		}
+		p.cloud.wg.Wait()
+		if svc.last("/v1/committed") == nil || routeOf(t, p, "example.com").State != routeCommitted {
+			t.Fatal("no cloud ownership")
+		}
+	}
+}
+
+func TestClaimedOrConcurrentOpenNeverReoffersConsent(t *testing.T) {
+	api, p, _ := cloudFirstSetup(t)
+	allowBots(t, p)
+	cloudCmd(p, cid(1), "open", "live", nav("example.com"), 30000)
+	cloudCmd(p, cid(2), "open", "live", nav("example.com"), 30000)
+	if recordOf(t, p, cid(2)).ConsentStart || lastEvent(api, cid(2)) == nil {
+		t.Fatal("concurrent second offer")
+	}
+	if v := ackFeatures(p, cid(1), deviceA, "tasks"); v.code != 200 {
+		t.Fatal(v.raw)
+	}
+	pageReport(t, p, deviceA, []reportedPage{{Bot: botID, Task: "live", Site: "example.com"}}, nil)
+	cloudCmd(p, cid(3), "open", "live", nav("example.com"), 30000)
+	if recordOf(t, p, cid(3)).ConsentStart {
+		t.Fatal("already open page released")
+	}
+}
+
+func TestConsentRetryReservationIsAtomic(t *testing.T) {
+	api, p, _ := cloudFirstSetup(t)
+	allowBots(t, p)
+	p.ackWait = 300 * time.Millisecond
+	cloudCmd(p, cid(1), "open", "race", nav("example.com"), 30000)
+	time.Sleep(p.ackWait + 100*time.Millisecond)
+	if r, _ := p.settle(cid(1)); r == nil || r.Reason != reasonNoAck {
+		t.Fatal("initial offer did not time out")
+	}
+	p.cloud.wg.Wait()
+	entered, goOn := make(chan struct{}, 2), make(chan struct{})
+	api.beforeCommandInsert = func(key string) {
+		if key == cmdKey(cid(2)) || key == cmdKey(cid(3)) {
+			entered <- struct{}{}
+			<-goOn
+		}
+	}
+	var wg sync.WaitGroup
+	for i := 2; i <= 3; i++ {
+		wg.Add(1)
+		go func(n int) { defer wg.Done(); cloudCmd(p, cid(n), "open", "race", nav("example.com"), 30000) }(i)
+	}
+	for range 2 {
+		select {
+		case <-entered:
+		case <-time.After(3 * time.Second):
+			close(goOn)
+			wg.Wait()
+			t.Fatal("barrier not reached")
+		}
+	}
+	close(goOn)
+	wg.Wait()
+	p.cloud.wg.Wait()
+	if api.commandEvents(cid(2))+api.commandEvents(cid(3)) != 1 {
+		t.Fatal("two opens escaped one expired offer")
+	}
+	owner := p.readCloudTask(personID, botID, "race").ConsentOffer
+	if api.commandEvents(owner) != 1 {
+		t.Fatal("offer on the wrong record")
 	}
 }

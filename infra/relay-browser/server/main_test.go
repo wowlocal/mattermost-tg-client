@@ -26,15 +26,16 @@ var (
 
 type fakeAPI struct {
 	plugin.API
-	mu       sync.Mutex
-	members  map[string]bool
-	status   string
-	events   []string
-	payloads []map[string]any
-	posts    []*model.Post
-	onEvent  func(event string, data map[string]any)
-	config   configuration
-	kv       map[string]kvEntry
+	mu                  sync.Mutex
+	members             map[string]bool
+	status              string
+	events              []string
+	payloads            []map[string]any
+	posts               []*model.Post
+	onEvent             func(event string, data map[string]any)
+	beforeCommandInsert func(key string)
+	config              configuration
+	kv                  map[string]kvEntry
 	// Posts by id (CreatePost gives each an id and update_at), every UpdatePost as it was asked, channel types
 	// (default D), LogInfo lines.
 	postByID     map[string]*model.Post
@@ -72,6 +73,9 @@ func (a *fakeAPI) KVGet(key string) ([]byte, *model.AppError) {
 	return append([]byte(nil), e.value...), nil
 }
 func (a *fakeAPI) KVSetWithOptions(key string, value []byte, o model.PluginKVSetOptions) (bool, *model.AppError) {
+	if a.beforeCommandInsert != nil && o.Atomic && o.OldValue == nil {
+		a.beforeCommandInsert(key)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.kv == nil {

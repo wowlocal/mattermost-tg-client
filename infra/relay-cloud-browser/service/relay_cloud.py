@@ -688,7 +688,10 @@ class Cloud:
             opened.append((key, es, imp))
             es = None
             if not chk.get("signedIn") and (h.require_cloud or chk.get("requiresSignIn") or pg.get("phoneSignature") is not None):
-                failed, why = "refused", chk.get("detail")    # the site would not continue in the cloud
+                why = chk.get("detail")
+                # A login screen on a verified transfer can be retried after sign-in.
+                failed = ("login_required" if h.return_snapshot and why in (H.AUTH_SCREEN, H.APP_NOT_READY)
+                          else "refused")
                 break
         if es is not None:
             await self.safe_close(es)
@@ -1535,6 +1538,9 @@ class Cloud:
             if not batch.add(key, data):
                 return refused("return batch too large")
             self.returns[(user, site)] = batch
+            # Transfer diagnostics are counts only. No raw session values,
+            # browser task IDs, page URLs or receipt tokens leave the worker.
+            self.note("return_synced", user=user, site=site, origin_bytes=cost, tabs=len(batch.data))
             info["return_snapshot"] = token
         self.shadows[(user, site)] = target
         return {**info, "t": "synced"}

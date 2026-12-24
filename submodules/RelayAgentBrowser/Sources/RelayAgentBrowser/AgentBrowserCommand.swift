@@ -228,6 +228,26 @@ public struct AgentBrowserResult {
         return AgentBrowserResult(ok: false, outcome: detail, error: code)
     }
 
+    /// Keep potentially mutable, app-specific fields on their owner's
+    /// executor. Only immutable metadata and image bytes reach the encoder.
+    public func deliveryBody() async -> Data {
+        guard let image = self.imageJPEG else { return self.json() }
+        var metadata = self
+        metadata.imageJPEG = nil
+        let header = metadata.json()
+        let mime = self.imageMIME ?? "image/jpeg"
+        return await Task.detached(priority: .userInitiated) {
+            autoreleasepool {
+                guard var object = (try? JSONSerialization.jsonObject(with: header)) as? [String: Any],
+                      object["error"] as? String != "encode" else { return header }
+                object["image_base64"] = image.base64EncodedString()
+                object["image_mime"] = mime
+                return (try? JSONSerialization.data(withJSONObject: object))
+                    ?? Data("{\"ok\":false,\"error\":\"encode\"}".utf8)
+            }
+        }.value
+    }
+
     public func json() -> Data {
         var object: [String: Any] = ["ok": self.ok, "outcome": self.outcome]
         if let error = self.error { object["error"] = error }

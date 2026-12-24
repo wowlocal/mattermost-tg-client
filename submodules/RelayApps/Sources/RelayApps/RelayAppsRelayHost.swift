@@ -6,6 +6,7 @@ import TelegramCore
 import TelegramPresentationData
 import AccountContext
 import PresentationDataUtils
+import AlertComponent
 import MattermostSync
 import ComponentFlow
 import GlassBackgroundComponent
@@ -84,7 +85,29 @@ enum RelayAppsNavigation {
         })
     }
 
-    /// `controller` nil: over everything (the drawer, which is no Telegram controller).
+    /// Drawer, cards, Hub and link errors share the overlay used by their
+    /// context menus. A root-level alert alone can be hidden by a panel.
+    @MainActor
+    static func presentAlert(_ alert: ViewController, context: AccountContext, on controller: ViewController? = nil) {
+        if let host = RelayHubPanelHostController.covering, let window = context.sharedContext.mainWindow {
+            if let dialog = alert as? AlertScreen {
+                let restore = host.beginAlert()
+                let previous = dialog.dismissed
+                dialog.dismissed = { outside in
+                    previous?(outside)
+                    restore()
+                }
+            }
+            window.presentInGlobalOverlay(alert)
+            alert.view.accessibilityViewIsModal = true
+            RelayTelegramMenus.raiseOverCoveringHost(alert)
+        } else if let controller {
+            controller.present(alert, in: .window(.root))
+        } else {
+            context.sharedContext.presentGlobalController(alert, nil)
+        }
+    }
+
     @MainActor
     static func confirm(context: AccountContext, on controller: ViewController?, title: String, message: String, action: String, perform: @escaping () -> Void) {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
@@ -92,10 +115,6 @@ enum RelayAppsNavigation {
             TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}),
             TextAlertAction(type: .destructiveAction, title: action, action: perform)
         ])
-        if let controller {
-            controller.present(alert, in: .window(.root))
-        } else {
-            context.sharedContext.presentGlobalController(alert, nil)
-        }
+        self.presentAlert(alert, context: context, on: controller)
     }
 }

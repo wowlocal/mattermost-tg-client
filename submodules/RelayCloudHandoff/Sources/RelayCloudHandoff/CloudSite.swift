@@ -229,7 +229,14 @@ public enum CloudHostsInPlay {
     public static let visitedLimit = 8
     public static let historyLimit = 5
 
-    public static func hosts(current: String, visited: [String], history: [String]) -> Set<String> {
+    static func allowedHistory(_ urls: [String], excluding sites: Set<String>) -> [String] {
+        urls.suffix(historyLimit).filter { url in
+            guard let site = CloudSite.site(ofURLString: url) else { return false }
+            return !sites.contains(site)
+        }
+    }
+
+    public static func hosts(current: String, visited: [String], history: [String], excluding sites: Set<String> = []) -> Set<String> {
         var hosts: Set<String> = [current.lowercased()]
         for host in visited.suffix(CloudHostsInPlay.visitedLimit) where !host.isEmpty {
             hosts.insert(host.lowercased())
@@ -239,6 +246,6 @@ public enum CloudHostsInPlay {
                 hosts.insert(host)
             }
         }
-        return hosts
+        return hosts.filter { !sites.contains(CloudSite.site(ofHost: $0)) }
     }
 }

@@ -38,6 +38,12 @@ public struct AgentStrings: Hashable, Sendable {
     /// A task row's second line when its page runs on the phone although the cloud browser is on.
     public func cloudFallback(_ code: String) -> String {
         switch code {
+        case "login_required":
+            return t("в облаке нужен вход · на телефоне", "sign-in needed in the cloud · on your phone")
+        case "snapshot_size":
+            return t("слишком много данных · на телефоне", "page too large · on your phone")
+        case "snapshot_rate":
+            return t("пауза синхронизации · на телефоне", "sync paused · on your phone")
         case "refused":
             return t("сайт не работает в облаке · на телефоне", "the site won't run in the cloud · on your phone")
         case "kept_on_phone":

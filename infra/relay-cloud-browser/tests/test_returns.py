@@ -116,6 +116,20 @@ class ReturnTests(unittest.IsolatedAsyncioTestCase):
         for key in (KEY, "another/tab"):
             self.assertEqual(self.h.pages[key]["es"].seeded[ORIGIN]["sessionStorage"], {"tab": key})
 
+    async def test_login_on_sealed_transfer_is_tab_scoped(self):
+        self.send(frame())
+        check = {"signedIn": False, "requiresSignIn": True, "detail": RC.H.AUTH_SCREEN}
+        with patch.object(RC.H, "check", AsyncMock(return_value=check)):
+            await self.move()
+        self.assertEqual(self.c.plugin.routes[SITE].get("failed"), "login_required")
+        self.assertFalse(self.h.pages)
+
+    async def test_challenge_is_still_refused_for_the_site(self):
+        self.send(frame())
+        with patch.object(RC.H, "check", AsyncMock(return_value={"signedIn": False, "detail": "site refused"})):
+            await self.move()
+        self.assertEqual(self.c.plugin.routes[SITE].get("failed"), "refused")
+
     async def test_failed_browser_import_never_confirms_the_owner(self):
         self.send(frame())
         factory = self.c.engine.open

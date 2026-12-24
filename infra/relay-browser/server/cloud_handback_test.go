@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -344,5 +345,144 @@ func TestHandBackLosingLocalChoiceDoesNotSurviveStop(t *testing.T) {
 	p.reconcileLocalChoice(h)
 	if p.localOwner(personID, botID, "t1") != deviceB {
 		t.Fatal("released newer local choice")
+	}
+}
+
+// Consent returns have no person's wait to end, but still need the exact same
+// device and snapshot. An ordinary warm frame is never proof of a transfer.
+func TestHandBackAutomaticProof(t *testing.T) {
+	_, p, svc := cloudFirstSetup(t)
+	site := "example.com"
+	pageReport(t, p, deviceA, []reportedPage{{Bot: botID, Task: "first", Site: site}}, nil)
+	task := map[string]any{"bot": botID, "task": "first", "url": "https://app.example.com/account"}
+	post := func(token string, items []map[string]any, wait string) *responseView {
+		b, _ := json.Marshal(map[string]any{"device_id": deviceA, "immediate": true, "return_snapshot": token, "return_wait": wait, "sites": []map[string]any{{"site": site, "tasks": items}}})
+		return decode(do(p, personID, "POST", "/v2/cloud/commit", string(b)))
+	}
+	one := []map[string]any{task}
+	if v := post("fresh-automatic", one, "someone-elses-wait"); v.code != 400 {
+		t.Fatal("cannot smuggle a wait", v.raw)
+	}
+	if v := post("fresh-automatic", []map[string]any{task, task}, ""); v.code != 200 || !strings.Contains(v.raw, "not_allowed") {
+		t.Fatal("duplicate tab", v.raw)
+	}
+	if v := post("fresh-automatic", one, ""); v.code != 200 {
+		t.Fatal(v.raw)
+	}
+	p.cloud.wg.Wait()
+	rt := routeOf(t, p, site)
+	if rt.State != routeCommitted || rt.RequireCloud || rt.ReturnWait != "" || rt.ReturnSnapshot != "fresh-automatic" {
+		t.Fatalf("bad route %+v", rt)
+	}
+	for _, body := range []map[string]any{svc.last("/v1/committed"), p.committedBody(rt, true)} {
+		if body["require_cloud"] != true || body["return_snapshot"] != "fresh-automatic" {
+			t.Fatalf("worker would trust a stale page %+v", body)
+		}
+	}
+	if v := post("different-token", one, ""); v.code != 200 || !strings.Contains(v.raw, "not_on_phone") {
+		t.Fatal("stale receipt", v.raw)
+	}
+	task["url"] = "https://app.example.com/switched"
+	if v := post("fresh-automatic", one, ""); v.code != 200 || !strings.Contains(v.raw, "not_on_phone") {
+		t.Fatal("replaced address", v.raw)
+	}
+	cloudCmd(p, cid(5), "take_back", "first", nil, 30000)
+	pending, _ := get(p, botID, cid(5), "0").body["result"].(map[string]any)
+	if pending["error"] != "return_pending" || pending["runs_on"] == routeCloud || pending["ok"] == true {
+		t.Fatalf("claimed early cloud success %+v", pending)
+	}
+	cloudCmd(p, cid(6), "click", "first", map[string]any{"index": 1}, 30000)
+	if r := recordOf(t, p, cid(6)); r.State != stateHeld {
+		t.Fatal("command was not held during transfer")
+	}
+	p.updateCloudTask(personID, botID, "sibling", func(t *cloudTask) bool { t.Site = site; t.OnPhone = true; return true })
+	pageReport(t, p, deviceB, []reportedPage{{Bot: botID, Task: "sibling", Site: site}}, nil)
+	svcRoute(p, site, rt.Epoch, routePhone, "", tierStandard, "login_required")
+	p.cloud.wg.Wait()
+	if r := routeOf(t, p, site); r.State != routePhone || r.refusedRecently(p.clock().UnixMilli()) {
+		t.Fatalf("login became a day-long site refusal %+v", r)
+	}
+	cloudCmd(p, cid(7), "snapshot", "first", nil, 30000)
+	if rec := recordOf(t, p, cid(7)); rec.LocalDevice != deviceA || rec.State != stateSent {
+		t.Fatalf("login lost local owner %+v", rec)
+	}
+	if svc.forwarded(cid(7)) != 0 {
+		t.Fatal("sent a command to a guest session")
+	}
+
+	if a := ack(p, cid(6), deviceB); a.code != 409 {
+		t.Fatalf("queued command escaped to a second phone %s", a.raw)
+	}
+	if a := ack(p, cid(7), deviceB); a.code != 409 {
+		t.Fatalf("future command escaped to a second phone %s", a.raw)
+	}
+	if t2 := p.readCloudTask(personID, botID, "sibling"); t2.LocalDevice != "" {
+		t.Fatal("captured another device's local tab")
+	}
+	cloudCmd(p, cid(8), "snapshot", "sibling", nil, 30000)
+	if cmd := recordOf(t, p, cid(8)); cmd.LocalDevice == deviceA {
+		t.Fatal("the failing phone cannot claim its sibling")
+	}
+	if p.localOwner(personID, botID, "first") != deviceA {
+		t.Fatal("missing durable login pin")
+	}
+	pageReport(t, p, deviceB, nil, nil)
+	if v := post("retry-confirmed", one, ""); v.code != 200 || strings.Contains(v.raw, "kept_on_phone") {
+		t.Fatal("owner could not retry", v.raw)
+	}
+	p.cloud.wg.Wait()
+	takeover(t, p, site)
+	if p.localOwner(personID, botID, "first") != "" {
+		t.Fatal("pin remained after the worker confirmed ownership")
+	}
+}
+
+// Simulate the pause after the route CAS and before the original
+// publisher updates the task index. A concurrent reader has to help.
+func TestHandBackConcurrentLoginPublication(t *testing.T) {
+	for _, op := range []string{"snapshot", "take_back", "open", "navigate"} {
+		t.Run(op, func(t *testing.T) { checkLoginPublication(t, op, false) })
+	}
+	t.Run("opted-out", func(t *testing.T) { checkLoginPublication(t, "take_back", true) })
+}
+
+func checkLoginPublication(t *testing.T, op string, disabled bool) {
+	_, p, svc := cloudFirstSetup(t)
+	site := "example.com"
+	p.updateCloudTask(personID, botID, "protected", func(ct *cloudTask) bool { ct.Site = site; ct.Channel = channelID; return true })
+	r := &cloudRoute{User: personID, Site: site, Epoch: 22, State: routePhone, Failed: "login_required", Origin: reasonReturn,
+		ReturnSnapshot: "sealed-return", Since: p.clock().UnixMilli(), PhoneDevice: deviceA, Device: deviceA,
+		LoginChange: &loginChange{Device: deviceA, Tabs: [][2]string{{botID, "protected"}}}}
+	raw, _ := json.Marshal(r)
+	if ok, err := p.kvSet(routeKey(personID, site), nil, raw, cloudRouteTTL); !ok || err != nil {
+		t.Fatal(err)
+	}
+	if disabled {
+		if v := decode(do(p, personID, "PUT", "/v2/cloud/settings", `{"enabled":false}`)); v.code != 200 {
+			t.Fatal(v.raw)
+		}
+	}
+	var args map[string]any
+	if op == "open" || op == "navigate" {
+		args = nav("other.example")
+	}
+	cloudCmd(p, cid(8), op, "protected", args, 30000)
+	p.cloud.wg.Wait()
+	cmd := recordOf(t, p, cid(8))
+	if cmd.LocalDevice != deviceA || cmd.State != stateSent || svc.count("/v1/committed") != 0 {
+		t.Fatalf("escaped the failed tab %+v", cmd)
+	}
+	if a := ack(p, cid(8), deviceB); a.code != 409 {
+		t.Fatalf("accepted by non-owner %s", a.raw)
+	}
+	if next, _, _ := p.rawRoute(personID, site); next.LoginChange != nil {
+		t.Fatal("owner change never settled")
+	}
+	p.releaseLocalOwner(personID, botID, "protected", deviceA, p.clock().UnixMilli())
+	if err := p.finishLoginChange(r, raw); err != nil {
+		t.Fatal(err)
+	}
+	if p.localOwner(personID, botID, "protected") != "" {
+		t.Fatal("late recovery resurrected a closed task")
 	}
 }

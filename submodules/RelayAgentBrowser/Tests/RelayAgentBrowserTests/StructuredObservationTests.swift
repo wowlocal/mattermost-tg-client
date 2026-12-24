@@ -4,6 +4,17 @@ import XCTest
 @testable import RelayAgentBrowser
 
 final class StructuredObservationTests: XCTestCase {
+    func testScreenshotDeliveryMatchesTheWireFormat() async throws {
+        var result = AgentBrowserResult(ok: true, outcome: "viewport")
+        result.extra = ["task": "fixture-tab", "flag": true]
+        result.imageJPEG = Data(repeating: 173, count: 300_000)
+        result.imageMIME = "image/png"
+        let delivered = await result.deliveryBody()
+        let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: delivered) as? NSDictionary)
+        let sync = try XCTUnwrap(JSONSerialization.jsonObject(with: result.json()) as? NSDictionary)
+        XCTAssertEqual(encoded, sync)
+    }
+
     func testFieldsAndLimits() throws {
         let input: [[String: Any]] = [
             ["index": 0, "ref": "old", "kind": "input", "inputType": "password", "value": "fixture-value",

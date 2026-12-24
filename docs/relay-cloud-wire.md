@@ -7,6 +7,28 @@ domain (eTLD+1) of a page's host, lower case (`github.com`, `127.0.0.1.sslip.io`
 `*.sslip.io`, `*.nip.io`, `localtest.me` subdomains as their own site: the last 3 labels for `sslip.io`/`nip.io` hosts
 of an IP, e.g. `lab.127.0.0.1.sslip.io` → `127.0.0.1.sslip.io`; plain IP hosts are their own site).
 
+## Retrying a browser task and returning it automatically
+
+In 0.31.0 an open offer that expired with `no_ack` before any device claimed it can be offered again for
+the same task. The plugin checks the previous command and reserves the retry by compare-and-set. The
+first site in the task record alone cannot prove a page was loaded. The gateway treats the exact task ID
+it returned as a reference scoped to the current conversation and subagent.
+
+The upgraded clients require a fresh acknowledged snapshot on every immediate transfer, including the first
+local open after consent and an agent's take-back. These send `immediate` and `return_snapshot` without
+a person wait. A live hand-over also sends `require_cloud` and `return_wait`. The plugin requires a
+complete batch in both cases and sets `require_cloud` on the worker request. A login screen on the
+verified path returns `login_required`. The existing local tab stays on its device. A queued action cannot
+run on another device. A fresh retry is allowed without a site-wide 24-hour refusal. An actual site block
+still uses the existing refusal policy.
+
+iOS serializes the DOM-side dump in WebKit. It decodes, merges, hashes and prepares frames off the UI
+executor. A new read checks document, source, permission, receipt and socket identity before sending.
+Oversize and rate-limited background updates wait for a cooldown. A deliberate full return may try
+immediately. Phone-only pages are excluded from background and closing exports. The merge base is
+persisted before the transfer request leaves the phone. The worker records the number of tabs and
+origin bytes when it accepts a return snapshot.
+
 ## Returning an authenticated tab
 
 Server plugin 0.30.0 and the Standard worker support a fresh return receipt. Deploy the worker and plugin before upgrading the mobile clients.

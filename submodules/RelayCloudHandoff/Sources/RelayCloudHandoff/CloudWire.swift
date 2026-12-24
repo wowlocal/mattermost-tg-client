@@ -492,7 +492,7 @@ public struct CloudRoute: Codable, Equatable {
     /// close a live phone page. Retries reuse their wait but not their snapshot.
     public func confirmsReturn(key: String, wait: String?, snapshot: String?) -> Bool {
         guard self.state == .cloud, self.tasks.contains(where: { $0.key == key }) else { return false }
-        guard let wait else { return true }
+        guard wait != nil || snapshot != nil else { return true }
         return self.origin == "return" && self.returnWait == wait && snapshot != nil && self.returnSnapshot == snapshot
     }
 

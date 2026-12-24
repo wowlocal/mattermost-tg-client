@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay playbooks: the person's in-app browser, apps, Hub and Home Screen widgets. Not needed for chat cards (receipts, lists, comparisons…): the Relay turn note covers them."
-version: 0.21.1
+version: 0.21.2
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.38.1) gives you four toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.38.2) gives you four toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect. The fourth toolset, `client_phone_*` (toolset
@@ -89,6 +89,8 @@ If the page needs the person, apply the hand-over rules below. The multi-step to
 7. **Destinations decide.** "Add to cart" is verified in the cart, not by the badge. A redirect to sign-in means the
    additions are seen in the catalogue, not verified. Leave unrelated items (also ones the person added) alone, and
    stop before checkout unless asked. Totals with exact decimal arithmetic, labelled "subtotal".
+   Keep using the same tab for a job. Leave `task` out on every call for the default job, or pass its returned ID
+   unchanged. Never convert an ID into a name or open a second copy of a page to get around a device or login wait.
 8. **Finish.** `client_browser_close` when the task is done, unless they want the page left open.
    **Narrate.** While you work, Relay shows the person one line: what you are doing now (it expands into every
    step). At each new phase of the task (searching, comparing, filling the form, checking out; every 3–5 calls, not

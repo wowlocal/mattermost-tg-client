@@ -195,12 +195,23 @@ def _scope(caller_task_id: str | None = None) -> str:
     return scope
 
 
+_WIRE_TASK = re.compile(r"s\.[0-9a-f]{20}(?:\.[a-z0-9-]{1,24})?")
+
+
 def _task(name: str | None = None, caller_task_id: str | None = None) -> tuple[str, str]:
     """(task id, task title) for this call. Auto: from the conversation's scope; none outside any session. An explicit
     name is scoped to the conversation and is also the title the person sees."""
     scope = _scope(caller_task_id)
     base = "s." + hashlib.sha256(scope.encode()).hexdigest()[:20] if scope else ""
-    title = " ".join((name or "").split())[:_TASK_NAME_MAX]
+    supplied = " ".join((name or "").split())
+    # The tool result carries the scoped wire ID. Echoing it must address
+    # the exact same page (also for the manual/automated action lock).
+    # Check before the display-name truncation: named IDs can be 47 chars.
+    if base and (supplied == base or (supplied.startswith(base + ".") and _WIRE_TASK.fullmatch(supplied))):
+        return supplied, ""
+    if not base and re.fullmatch(r"n\.[a-z0-9-]{1,24}", supplied):
+        return supplied, ""
+    title = supplied[:_TASK_NAME_MAX]
     if not title:
         return base, ""
     slug = _task_slug(title) or hashlib.sha256(title.encode()).hexdigest()[:8]
@@ -468,8 +479,14 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
     name = " ".join(name.split()) if isinstance(name, str) else ""
     task, task_title = _task(name, caller_task_id)
     scope = _scope(caller_task_id)
+    if _WIRE_TASK.fullmatch(name) and task != name:
+        return {"ok": False, "error": "task_required",
+                "detail": "That page belongs to a different conversation or subagent. Use this job's own task."}
     if scope:
-        named = _named_tasks(scope, task_title if name else None)
+        # A named reference must also re-establish the guard after a
+        # gateway restart. An echoed default ID never turns it on.
+        named_ref = name if name == task and name.count(".") == 2 and _WIRE_TASK.fullmatch(name) else None
+        named = _named_tasks(scope, task_title or named_ref)
         if not name and named and action not in ("app_report", "app_open", "page_text") + SNAPSHOT_ACTIONS and not action.startswith("phone_"):
             return {"ok": False, "error": "task_required", "detail": (
                 "you named your browser jobs in this conversation (" + ", ".join(named) + "): pass task with the "
@@ -539,7 +556,7 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
                         or (result.get("error") == "needs_person" and result.get("handover_pending"))):
         result["waiting_for_person"] = _watch_hand_over(handover_id, base, token,
                                                         result.get("error") == "person_in_control" or bool(result.get("taken_over")))
-    if result.get("error") == "client_unavailable" and action not in ("app_report", "page_text") + SNAPSHOT_ACTIONS:
+    if result.get("error") == "client_unavailable" and action not in ("app_report", "page_text", "close") + SNAPSHOT_ACTIONS:
         # Missing acknowledgement is not proof the app closed. Watch for the next foreground or reconnect.
         result["wake_registered"] = _register_wake(user, channel, base, token)
     return result
@@ -654,6 +671,18 @@ def _format(action: str, result: dict):
         result["guidance"] = (certainty + "Only the device holding this tab can continue. Ask the person to "
                               "reopen Relay there and end your turn. Do not request another hand-over or login. "
                               "When they return, inspect the existing page before acting.")
+    if result.get("cloud_fallback") == "login_required":
+        result["where"] = ("The original page is on the phone. The cloud showed a sign-in screen. "
+                           "Do not switch tabs or claim a successful transfer.")
+    if action == "close" and result.get("error") == "client_unavailable":
+        result["guidance"] = ("Closing was not confirmed. Do not reopen or duplicate the page to retry cleanup. "
+                              "Do not claim it closed. End this turn.")
+    if result.get("error") == "return_pending":
+        result["guidance"] = ("The cloud is still checking the transfer. Do not claim it succeeded. "
+                              "Call client_browser_snapshot once on this same task to learn where it runs. "
+                              "Do not repeat take_back or an earlier action.")
+    if result.get("error") == "open_pending":
+        result["guidance"] = "One open is already in progress. Do not send another. Wait for its result."
     if not result.get("note"):
         result.pop("note", None)
     text = json.dumps(result, ensure_ascii=False)
@@ -1032,7 +1061,8 @@ SCHEMAS = {
 _TASK_PROPERTY = {"type": "string", "description": (
     "Leave out normally: each conversation already has its own page. Only when you run several browser jobs at once "
     "in this conversation (e.g. through subagents), give each job its own short name (1-3 words, e.g. 'flights') "
-    "and use it on every call for that job; the person sees it.")}
+    "and use it on every call for that job; the person sees it. A task ID returned by this conversation can also "
+    "be passed back verbatim. Never rewrite a task ID or copy one from another conversation.")}
 # Agent progress (docs/relay-agent-progress.md): the person's progress line in Relay. Optional; never sent to the phone.
 _SAY_PROPERTY = {"type": "string", "description": (
     "Optional, at a new phase of the task (every few calls, not every call): one short sentence in the person's "

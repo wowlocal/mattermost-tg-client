@@ -1096,12 +1096,20 @@ extension AgentBrowserSession {
         guard force || self.listShown || (presence.chipVisible && self.frontTask() === task) else {
             return
         }
+        let epoch = task.epoch
+        let now = ProcessInfo.processInfo.systemUptime
+        guard task.thumbnailRequest != epoch, force || task.thumbnail == nil || now - task.thumbnailTime >= 0.6 else { return }
+        task.thumbnailTime = now
+        task.thumbnailRequest = epoch
         let configuration = WKSnapshotConfiguration()
         configuration.afterScreenUpdates = false
         configuration.snapshotWidth = 90
-        webView.takeSnapshot(with: configuration) { [weak self, weak task] image, _ in
+        webView.takeSnapshot(with: configuration) { [weak self, weak task, weak webView] image, _ in
             MainActor.assumeIsolated {
-                guard let self, let task, let image else { return }
+                guard let task, task.thumbnailRequest == epoch else { return }
+                task.thumbnailRequest = nil
+                guard let self, let image, let webView, task.epoch == epoch,
+                      task.browser?.agentPageWebView === webView else { return }
                 task.thumbnail = image
                 if self.frontTask() === task {
                     self.presence?.chip.setThumbnail(image)

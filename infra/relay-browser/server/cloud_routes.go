@@ -62,12 +62,13 @@ type routeTask struct {
 }
 
 type cloudRoute struct {
-	ReturnWait     string `json:"return_wait,omitempty"`
-	ReturnSnapshot string `json:"return_snapshot,omitempty"`
-	User           string `json:"user_id"`
-	Site           string `json:"site"`
-	State          string `json:"state"`
-	Device         string `json:"device,omitempty"`
+	LoginChange    *loginChange `json:"login_change,omitempty"`
+	ReturnWait     string       `json:"return_wait,omitempty"`
+	ReturnSnapshot string       `json:"return_snapshot,omitempty"`
+	User           string       `json:"user_id"`
+	Site           string       `json:"site"`
+	State          string       `json:"state"`
+	Device         string       `json:"device,omitempty"`
 	// PhoneDevice: the device that committed the site (the default target of its give-back).
 	PhoneDevice string `json:"phone_device,omitempty"`
 	Epoch       int64  `json:"epoch"`
@@ -162,6 +163,19 @@ func (r *cloudRoute) held() bool { return r.State != routePhone }
 
 // readRoute: the route, or a phone route at epoch 0 when there is none.
 func (p *Plugin) readRoute(user, site string) (*cloudRoute, []byte, error) {
+	for range 6 {
+		r, raw, err := p.rawRoute(user, site)
+		if err != nil || r == nil || r.LoginChange == nil {
+			return r, raw, err
+		}
+		if err = p.finishLoginChange(r, raw); err != nil {
+			return nil, nil, err
+		}
+	}
+	return nil, nil, errContention
+}
+
+func (p *Plugin) rawRoute(user, site string) (*cloudRoute, []byte, error) {
 	raw, err := p.kvGet(routeKey(user, site))
 	r := &cloudRoute{User: user, Site: site, State: routePhone, Tasks: []routeTask{}}
 	if err != nil || raw == nil {
@@ -192,6 +206,7 @@ func (p *Plugin) updateRoute(user, site string, change func(r *cloudRoute) bool)
 			return cur, cur, false, nil
 		}
 		next.Refused = ""
+		next.LoginChange = pendingLoginChange(cur, next)
 		value, _ := json.Marshal(next)
 		ok, err := p.kvSet(routeKey(user, site), raw, value, cloudRouteTTL)
 		if err != nil {
@@ -215,6 +230,11 @@ func (p *Plugin) updateRoute(user, site string, change func(r *cloudRoute) bool)
 					}
 					return append(ids, user)
 				})
+			}
+			if next.LoginChange != nil {
+				if err = p.finishLoginChange(next, value); err != nil {
+					return nil, nil, false, err
+				}
 			}
 			return cur, next, true, nil
 		}
@@ -507,13 +527,13 @@ func (p *Plugin) committedBody(r *cloudRoute, need bool) map[string]any {
 	}
 	body := map[string]any{"user_id": r.User, "site": r.Site, "epoch": r.Epoch, "device": r.PhoneDevice, "hide_at": r.HideAt,
 		"tier": r.Tier, "tasks": r.Tasks, "need": need, "away": r.Away, "eval": eval, "cloud_first": r.CloudFirst,
-		"require_cloud": r.RequireCloud, "fresh": append([]string{}, r.Fresh...)}
+		"require_cloud": r.RequireCloud || r.ReturnSnapshot != "", "fresh": append([]string{}, r.Fresh...)}
 	// /need can reach the worker before /committed. Both carry the same
 	// start options, including the wait for a phone which reported in.
 	if r.Seed && r.Origin == reasonStart {
 		body["seed_wait_ms"] = seedWaitMS
 	}
-	if r.RequireCloud && r.ReturnSnapshot != "" {
+	if r.ReturnSnapshot != "" {
 		body["return_snapshot"] = r.ReturnSnapshot
 	}
 	return body
@@ -663,8 +683,9 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 		fail(w, http.StatusBadRequest, "bad_request", "device_id (8 to 64 letters, digits, - or _) and a JSON body are required")
 		return
 	}
-	if in.ReturnSnapshot != "" && (!in.Immediate || !in.RequireCloud || !validID(in.ReturnSnapshot)) {
-		fail(w, http.StatusBadRequest, "bad_request", "a return snapshot belongs to a protected immediate return")
+	if in.ReturnSnapshot != "" && (!in.Immediate || !validID(in.ReturnSnapshot) || len(in.Sites) != 1 ||
+		(!in.RequireCloud && in.ReturnWait != "")) {
+		fail(w, http.StatusBadRequest, "bad_request", "a snapshot belongs to a single immediate return")
 		return
 	}
 	cp := p.cloudPersonFor(actor)
@@ -681,14 +702,15 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 		// cloud) are settled and they must not trigger the consent card again until stopped anew.
 		p.clearAskNext(actor, cleanAllowedBots(*in.AllowedBots))
 	}
-	if !in.RequireCloud {
+	sealed := in.ReturnSnapshot != ""
+	if !in.RequireCloud && !sealed {
 		p.storePhoneReport(actor, in.DeviceID, in.Pages, in.VisibleSites, in.Features)
 	}
 	consent := p.consent(actor)
 	grants := map[string]routeEval{}
 	// A protected request's report intentionally omits its moving pages. Do
 	// not publish that omission before the wait is protected and accepted.
-	reachable := !in.RequireCloud && p.cloudReachable(cp.tier)
+	reachable := !in.RequireCloud && !sealed && p.cloudReachable(cp.tier)
 	now := p.clock().UnixMilli()
 	hideAt := in.HideAt
 	if hideAt <= 0 || hideAt > now+time.Minute.Milliseconds() || hideAt < now-10*time.Minute.Milliseconds() {
@@ -734,8 +756,24 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 		}
 		canTransfer := func() bool {
 			for _, task := range tasks {
-				if owner := p.localOwner(actor, task.Bot, task.Task); owner != "" && (!in.RequireCloud || owner != in.DeviceID || notes[key2(task.Bot, task.Task)] == "") {
-					return false
+				// A background/automatic move can never stand in for the
+				// person's answer to an active wait on this or another tab.
+				if sealed {
+					if open := p.activeTaskHandOver(actor, task.Bot, task.Task); open != nil &&
+						(!in.RequireCloud || in.ReturnWait != open.ID) {
+						return false
+					}
+				}
+				if owner := p.readCloudTask(actor, task.Bot, task.Task); owner != nil && owner.LocalDevice != "" {
+					if owner.LocalDevice != in.DeviceID {
+						return false
+					}
+					if owner.LoginLocal && sealed {
+						continue
+					}
+					if !in.RequireCloud || notes[key2(task.Bot, task.Task)] == "" {
+						return false
+					}
 				}
 			}
 			return true
@@ -748,7 +786,7 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			}
 			continue
 		}
-		if in.RequireCloud {
+		if in.RequireCloud || sealed {
 			// A site is transferred as a unit. Never accept a filtered subset of the
 			// pages and let a successful sibling cause the source to be discarded.
 			protected := -1
@@ -767,7 +805,8 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 					protected = i
 				}
 			}
-			if !valid || protected < 0 || !p.protectReturn(actor, in.DeviceID, site, in.ReturnWait, tasks[protected]) {
+			if !valid || (in.RequireCloud && (protected < 0 || !p.protectReturn(actor, in.DeviceID, site, in.ReturnWait, tasks[protected]))) ||
+				(!in.RequireCloud && protected >= 0) {
 				if cur, _, _ := p.readRoute(actor, site); cur != nil {
 					cur.Refused = "not_allowed"
 					routes = append(routes, cur)
@@ -775,7 +814,7 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 				continue
 			}
 		}
-		if in.RequireCloud {
+		if in.RequireCloud || sealed {
 			reachable = p.cloudReachable(cp.tier)
 		}
 		if !reachable {
@@ -804,12 +843,12 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 				return false
 			case rt.State == routeCommitted && rt.PhoneDevice == in.DeviceID:
 				refused = "" // only an exact retry can acknowledge a protected return
-				if rt.RequireCloud || in.RequireCloud {
+				if rt.RequireCloud || in.RequireCloud || rt.ReturnSnapshot != "" || sealed {
 					if rt.RequireCloud != in.RequireCloud || rt.ReturnWait != in.ReturnWait || rt.ReturnSnapshot != in.ReturnSnapshot || len(rt.Tasks) != len(tasks) {
 						refused = "not_on_phone"
 					}
 					for _, t := range tasks {
-						if rt.taskIndex(t.Bot, t.Task) < 0 {
+						if index := rt.taskIndex(t.Bot, t.Task); index < 0 || (sealed && rt.Tasks[index].URL != t.URL) {
 							refused = "not_on_phone"
 						}
 					}
@@ -825,9 +864,9 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			if in.Immediate {
 				rt.Reason = reasonReturn
 				rt.RequireCloud = in.RequireCloud
+				rt.ReturnSnapshot = in.ReturnSnapshot
 				if in.RequireCloud {
 					rt.ReturnWait = in.ReturnWait
-					rt.ReturnSnapshot = in.ReturnSnapshot
 				}
 			}
 			// The committed tasks are the route's tasks: older ones (closed or gone since an earlier move) leave it.
@@ -862,8 +901,10 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			}
 			body := p.committedBody(cur, in.Immediate)
 			start := *cur
-			if cur.RequireCloud {
+			if cur.RequireCloud || cur.ReturnSnapshot != "" {
 				p.storePhoneReport(actor, in.DeviceID, in.Pages, in.VisibleSites, in.Features)
+			}
+			if cur.RequireCloud {
 				h, _, _ := p.readHandOver(cur.ReturnWait)
 				if h == nil || h.State != handOverActive || h.ReturnDevice != in.DeviceID {
 					released := p.releaseIncompleteRoute(&start, "stopped")
@@ -1279,7 +1320,7 @@ func (p *Plugin) handleSvcRoute(w http.ResponseWriter, r *http.Request) {
 				conflict = "bad_transition"
 				return false
 			}
-			if rt.RequireCloud {
+			if rt.RequireCloud || rt.ReturnSnapshot != "" {
 				rt.RefusedAt, rt.FullAt = 0, 0
 			}
 			rt.setState(routeCloud, cloudDevicePrefix+in.Tier, now)

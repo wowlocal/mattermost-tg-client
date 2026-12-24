@@ -184,6 +184,27 @@ public protocol RelayHubInlineControl: AnyObject {
 /// hands presentations to the window's root as Display's `ViewController` does. Its view lets touches through where
 /// the panel has none (it covers the screen only while the panel is up anyway).
 public final class RelayHubPanelHostController: UIViewController {
+    private var panelModal = false
+    private var alerts = Set<UUID>()
+
+    public func setPanelModal(_ modal: Bool) {
+        self.panelModal = modal
+        self.view.accessibilityViewIsModal = modal && self.alerts.isEmpty
+        self.view.accessibilityElementsHidden = !self.alerts.isEmpty
+    }
+
+    /// The context menu can finish dismissing after its action has
+    /// already presented an alert. Wait for both before refocusing Apps.
+    public func beginAlert() -> () -> Void {
+        let id = UUID()
+        self.alerts.insert(id)
+        self.setPanelModal(self.panelModal)
+        return { [weak self] in
+            guard let self, self.alerts.remove(id) != nil else { return }
+            self.setPanelModal(self.panelModal)
+        }
+    }
+
     private final class Weak {
         weak var controller: RelayHubPanelHostController?
 

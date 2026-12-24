@@ -2,7 +2,7 @@ import Foundation
 
 /// One read of a task page's state (the WebKit side makes it: CloudWebPage). A nil part was not read this time (a cheap
 /// read: cookies and the URL only; IndexedDB and Cache Storage only when they changed).
-public struct CloudPageSnapshot: Equatable {
+public struct CloudPageSnapshot: Equatable, Sendable {
     public var url: String
     /// `scheme://host[:port]` of the page.
     public var origin: String
@@ -36,6 +36,7 @@ public struct CloudPageSnapshot: Equatable {
         return self.url == current.url && self.origin == current.origin && self.cookies == current.cookies
             && self.localStorage == current.localStorage && self.sessionStorage == current.sessionStorage
             && self.indexedDB == current.indexedDB && self.cacheStorage == current.cacheStorage
+            && current.misc["storageTooLarge"] != .bool(true)
             && current.nonExtractableKeys != true && current.misc["storageIncomplete"] != .bool(true)
             && self.misc["pageState"]?["fields"] == current.misc["pageState"]?["fields"]
     }
@@ -49,8 +50,8 @@ public struct CloudPageSnapshot: Equatable {
 /// What the cloud's shadow of one page has, as far as the phone knows (what it sent and the service acknowledged):
 /// enough to send only what changed, and the base of the take-back's merges (cookie values, storage hashes, store
 /// hashes).
-public struct CloudShadowMirror: Equatable, Codable {
-    public struct OriginSize: Equatable, Codable {
+public struct CloudShadowMirror: Equatable, Codable, Sendable {
+    public struct OriginSize: Equatable, Codable, Sendable {
         public var localStorage = 0
         public var sessionStorage = 0
         public var indexedDB = 0
@@ -131,7 +132,7 @@ public struct CloudDeltaResult: Equatable {
 public enum CloudDelta {
     /// The delta from `mirror` to `snapshot`. `full`: everything again (the service asked, the socket reconnected, an
     /// acknowledgement timed out), replacing the shadow.
-    public static func compute(snapshot: CloudPageSnapshot, mirror old: CloudShadowMirror, full: Bool) -> CloudDeltaResult {
+    public static func compute(snapshot: CloudPageSnapshot, mirror old: CloudShadowMirror, full: Bool, measureFrame: Bool = true) -> CloudDeltaResult {
         var mirror = old
         var delta: [String: CloudJSON] = [:]
         if full {
@@ -248,19 +249,19 @@ public enum CloudDelta {
         if let host = URL(string: snapshot.url)?.host?.lowercased() {
             mirror.hosts.insert(host)
         }
-        let bytes = delta.isEmpty ? 0 : CloudJSON.canonical(CloudJSON.object(delta).any).count
+        let bytes = !measureFrame || delta.isEmpty ? 0 : CloudJSON.canonical(CloudJSON.object(delta).any).count
         return CloudDeltaResult(delta: delta, mirror: mirror, bytes: bytes, originBytes: originBytes)
     }
 }
 
 /// The byte budgets of warm sync (finding 10): 256 KB per origin per minute, and 2 MB per origin in the shadow. Over
 /// either, the page is kept on the phone ("too much page data").
-public struct CloudBudget: Equatable {
+public struct CloudBudget: Equatable, Sendable {
     public static let bytesPerMinute = 256 * 1024
     public static let shadowLimit = 2 * 1024 * 1024
     public static let window: TimeInterval = 60.0
 
-    public enum Verdict: Equatable {
+    public enum Verdict: Equatable, Sendable {
         case ok
         /// The origin sent this much within the last minute, with the delta.
         case overRate(Int)
@@ -286,7 +287,7 @@ public struct CloudBudget: Equatable {
 
     /// Background edits, initial sync and a person's explicit transfer have
     /// separate rate limits. All three use the same hard per-origin cap.
-    public enum Lane: Equatable {
+    public enum Lane: Equatable, Sendable {
         case warm, initial, handback
 
         public static func forFrame(full: Bool, returning: Bool, bytes: Int) -> Lane {
@@ -303,7 +304,7 @@ public struct CloudBudget: Equatable {
         }
     }
 
-    struct Sent: Equatable {
+    struct Sent: Equatable, Sendable {
         var lane: Lane
         var at: Date
         var bytes: Int

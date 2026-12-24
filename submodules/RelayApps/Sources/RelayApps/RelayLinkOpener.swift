@@ -120,7 +120,7 @@ public enum RelayLinkOpener {
         let alert = textAlertController(context: context, title: RelayAppsStrings.current.cantOpenLinkTitle, text: RelayAppsStrings.current.cantOpenLinkText, actions: [
             TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})
         ])
-        context.sharedContext.presentGlobalController(alert, nil)
+        RelayAppsNavigation.presentAlert(alert, context: context)
     }
 
     @MainActor

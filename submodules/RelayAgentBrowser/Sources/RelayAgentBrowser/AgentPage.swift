@@ -673,7 +673,10 @@ public final class AgentPage {
                 label.draw(at: CGPoint(x: badge.minX + 2, y: badge.minY), withAttributes: attributes)
             }
         }
-        guard let data = image.jpegData(compressionQuality: quality) else { return nil }
+        let compressed = await Task.detached(priority: .userInitiated) {
+            image.jpegData(compressionQuality: quality)
+        }.value
+        guard let data = compressed else { return nil }
         return Screenshot(jpeg: data, width: Int(size.width), height: Int(size.height), origin: visual.origin, scaleX: sx, scaleY: sy)
         #elseif canImport(AppKit)
         // macOS (the cloud browser's Mac tier): the same picture, drawn with Core Graphics.
@@ -747,7 +750,10 @@ public final class AgentPage {
                 continuation.resume(returning: image)
             }
         }
-        return image?.jpegData(compressionQuality: quality)
+        guard let image else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            image.jpegData(compressionQuality: quality)
+        }.value
         #elseif canImport(AppKit)
         let configuration = WKSnapshotConfiguration()
         configuration.snapshotWidth = NSNumber(value: Double(min(self.webView.bounds.width, maxWidth)))

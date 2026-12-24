@@ -2,7 +2,7 @@ import Foundation
 
 /// Any JSON value: the parts of the wire whose shape is the page's (the delta's `d`, a mailbox's origins and cookies,
 /// a page state). Converts to and from what `JSONSerialization` and `callAsyncJavaScript` give (`Any`).
-public enum CloudJSON: Codable, Equatable {
+public enum CloudJSON: Codable, Equatable, Sendable {
     case null
     case bool(Bool)
     case number(Double)

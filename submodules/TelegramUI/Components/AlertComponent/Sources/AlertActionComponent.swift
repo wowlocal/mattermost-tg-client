@@ -125,6 +125,9 @@ final class AlertActionComponent: Component {
             }
             self.component = component
             self.state = state
+            self.isAccessibilityElement = true
+            self.accessibilityLabel = component.title
+            self.accessibilityTraits = self.isEnabled && !self.hasProgress ? [.button] : [.button, .notEnabled]
             
             let attributedString = NSMutableAttributedString(string: component.title, font: component.theme.font == .bold ? boldTitleFont : titleFont, textColor: .white, paragraphAlignment: .center)
             if let range = attributedString.string.range(of: "$") {
