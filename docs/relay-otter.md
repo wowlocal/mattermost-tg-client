@@ -10,11 +10,9 @@ for the build in one pass); the independent Opus code review is stage 2b.
 
 The owner, verbatim: «we want floating выдра as vitalik assistant on any screen. implement!»
 
-His reference (`~/relay-builds/mascot/owner-reference.png`): a phone screenshot of a fluffy rodent in black
-sunglasses sipping a pink brain smoothie through a striped straw, held in a robot glove against a neon background.
-In the top-right corner Telegram's picture-in-picture video window floats over the screen; a red arrow points from
-that window to the rodent. So: **the mascot lives in a floating window like Telegram's PiP, on any screen.** The owner
-calls it «выдра» (otter); strings and code use his word (`otter`, «выдра»).
+The mascot is a river otter in black sunglasses, sipping a pink brain smoothie through a striped straw.
+The original reference placed the character in a floating window like Telegram's picture-in-picture video.
+The otter is called «выдра» in Russian and «otter» in English.
 
 What it is for the person: Виталик (the agent, a Hermes bot) has a face that is always there. One tap and they talk
 to him (the agent's sheet from agent control); his window shows what he is doing (thinking, speaking, done, needs
@@ -26,9 +24,9 @@ composer's, the tab bar's and the keyboard's way and can be tucked to the edge o
 
 ## Design source
 
-- The asset: cut out of the owner's reference with BiRefNet (`birefnet-general` through `rembg`, run locally on the
-  mini), framed for the window: `~/relay-builds/mascot/out/` (`otter.png` full resolution, the iOS @2x/@3x and the
-  Android densities, the brain-glow and sunglasses-glint overlays, a contact sheet `otter-sheet.png`).
+- The full-body illustration shows both hind paws and the tail. It replaces the cropped portrait.
+  The two clients share a square image with a transparent background. Native curves follow the straw and the lenses.
+  The illustration covers 83.7% of the window height. The feet sit at 96% to leave room for the contact shadow.
 - The window and its states: no mockup; follows Telegram's in-app video PiP (`OverlayMediaControllerNode` +
   `OverlayUniversalVideoNode`/`OverlayVideoDecoration`) for size class, shadow, drag, corner snapping, the fling to
   the edge (tucked, with the blur and Telegram's pull arrow `TGEmbedPIPPullArrowView`) and the springs.
@@ -77,11 +75,11 @@ composer's, the tab bar's and the keyboard's way and can be tucked to the edge o
 
    | Mood | Comes from | What the window does |
    |---|---|---|
-   | `idle` | nothing below | breathing (scale 1 → 1.015, 3.2 s, anchored at the bottom), a sip every 7–11 s (a pink bead runs up the straw, the cheeks squash), a sunglasses glint now and then; cyan rim |
+   | `idle` | nothing below | breathing (scale 1 → 1.015, 3.2 s, anchored at the bottom), a sip every 7–11 s (a pink bead follows the bend of the straw), a sunglasses glint now and then; cyan rim |
    | `thinking` | the agent status strip is `working` (an agent task), or the agent bot is typing in its DM (`typingText` input activity), or a progress post of the agent arrived within 6 s | sips back to back (1.1 s), the brain in the cup glows and pulses, the rim turns violet and breathes |
    | `speaking` | the agent's answer post in its DM was posted or edited within the last 2.5 s (Hermes streams by editing; `MattermostSync.agentPostEvents`) | a head bob in time with three sound bars in the bottom-left corner; cyan rim pulse |
    | `needsYou` | the strip is `needsYou` («Нужны вы»: a task needs the person, or a pending question) | a bounce every 2 s, an orange rim and an orange «!» badge top-right; the label says «Нужны вы» |
-   | `done` | the strip went `done` («✓ Готово»), or a `speaking`/`thinking` run ended with an answer | one happy jump (squash and stretch, spring) and a green ✓ badge for 2.4 s, then idle |
+   | `done` | the strip went `done` («✓ Готово»), or a `speaking`/`thinking` run ended with an answer | one jump with a trailing tail and a soft landing, a green ✓ badge for 2.4 s, then idle |
 
    Priority: needsYou > speaking > thinking > done > idle. The status strip at the top is unchanged (owner's choice
    in rc-1); the otter mirrors the same state, it does not replace it. Energy saving (`fullTranslucency` off) keeps the
@@ -220,6 +218,20 @@ Edges, each in a flow or its own scenario:
 - Performance: the 4 Hz layout read and the looping animations (CALayer animations only, no timers per frame) on the
   chat list scroll.
 
+## Motion
+
+Both clients sample the same 0.96 s timeline in RelayOtterMotion. The crouch reaches its lowest point at
+115 ms. The paws leave the floor after 170 ms. The check appears on takeoff and the lenses catch the light.
+The apex is at 390 ms. The tail lags behind the body and the paws rotate independently. The body absorbs
+the landing at 610–792 ms. A smaller version repeats every two seconds when the agent needs help.
+
+- Test thinking → done and speaking → done. Check for one jump and an unobstructed face at the apex.
+- Repeating done, opening the app again and restoring the window must not replay the jump.
+- Interrupt a jump with another status. Check that the old badge and motion disappear.
+- Check still poses with Reduce Motion or energy saving enabled. The border and badge convey the status.
+  On Android, both the sticker animation setting and the system animation setting apply.
+- Check the idle window after eight seconds and wake it by touch or with a new agent event.
+
 ## Testability
 
 Identifiers (`accessibilityIdentifier`, localized label, button trait):
@@ -260,7 +272,7 @@ their text.
 | Sheet ↔ otter: `RelayAgentSheetHost.minimize` → `collapseIntoOtter` when the otter is on (snapshot fly, `filterController`, the controller parked); `open` re-pushes the parked controller | `RelayAgentSheet.swift` |
 | Menu, hide toast, «Показать выдру» in the sheet's ⋯, the tab-bar button's long press | `RelayOtter.swift`, `ChatControllerOpenPeer.swift`, `RelayAgentSheet.swift` |
 | Setting: catalog entry, registry entry, the switch on the Агент page | `RelaySettingsCatalog.swift`, `RelaySettingsEntries.swift`, `RelayAgentSheet.swift` |
-| Assets: `Relay/Otter.imageset`, `Relay/OtterBrain.imageset`, `Relay/OtterGlasses.imageset` (@2x, @3x) | `TelegramUI/Images.xcassets/Relay/` |
+| Full-body art at @2x and @3x, with native highlights | `TelegramUI/Images.xcassets/Relay/` |
 | Install: `RelayAgentControl.install(app:)` adds the controller to the main window's top-level overlays (idempotent per window) | `RelayAgentControl.swift` |
 
 ### Android

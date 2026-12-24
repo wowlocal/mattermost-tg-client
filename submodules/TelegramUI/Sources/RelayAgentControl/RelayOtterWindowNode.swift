@@ -13,11 +13,38 @@ import RelayBrowserKit
 
 private let otterShadowImage = UIImage(bundleImageName: "Chat/Message/OverlayPlainVideoShadow")?.precomposed().resizableImage(withCapInsets: UIEdgeInsets(top: 22.0, left: 25.0, bottom: 26.0, right: 25.0), resizingMode: .stretch)
 
-/// Where the straw and the brain are in the mascot image (normalized; `~/relay-builds/mascot/out/otter-geometry.json`).
+/// Normalized coordinates on the square illustration. The tail and paws
+/// overlap the torso inside the fur, so the joints stay covered in flight.
 private enum OtterImageGeometry {
-    static let aspect: CGFloat = 695.0 / 718.0
-    static let strawCup = CGPoint(x: 0.6964, y: 0.6)
-    static let strawMouth = CGPoint(x: 0.6128, y: 0.3784)
+    static let strawCup = CGPoint(x: 0.709, y: 0.459)
+    static let strawBend = CGPoint(x: 0.687, y: 0.283)
+    static let strawMouth = CGPoint(x: 0.637, y: 0.245)
+
+    static func path(_ vertices: [(CGFloat, CGFloat)], in side: CGFloat) -> CGPath {
+        let path = CGMutablePath()
+        for (i, p) in vertices.enumerated() {
+            let point = CGPoint(x: side * p.0, y: side * p.1)
+            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    static func lenses(_ side: CGFloat) -> CGPath {
+        let path = CGMutablePath()
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: side * x, y: side * y) }
+        path.move(to: p(0.436, 0.122))
+        path.addCurve(to: p(0.564, 0.107), control1: p(0.446, 0.101), control2: p(0.533, 0.085))
+        path.addCurve(to: p(0.472, 0.182), control1: p(0.569, 0.159), control2: p(0.538, 0.18))
+        path.addCurve(to: p(0.436, 0.122), control1: p(0.453, 0.184), control2: p(0.441, 0.147))
+        path.closeSubpath()
+        path.move(to: p(0.621, 0.095))
+        path.addCurve(to: p(0.698, 0.072), control1: p(0.636, 0.078), control2: p(0.678, 0.07))
+        path.addCurve(to: p(0.71, 0.145), control1: p(0.712, 0.088), control2: p(0.718, 0.13))
+        path.addCurve(to: p(0.621, 0.095), control1: p(0.67, 0.17), control2: p(0.625, 0.13))
+        path.closeSubpath()
+        return path
+    }
 }
 
 /// The window's view: VoiceOver and the accessibility tree get the part that is on screen (a tucked window shows
@@ -53,9 +80,14 @@ final class RelayOtterWindowNode: ASDisplayNode {
     /// The mascot and what moves with it, anchored at the bottom centre (breathing, bounces).
     private let mascotContainer = CALayer()
     private let mascotLayer = CALayer()
-    private let brainLayer = CALayer()
+    private let poseLayer = CALayer()
+    private let tailLayer = CALayer()
+    private let leftPaw = CALayer()
+    private let rightPaw = CALayer()
+    private let groundShadow = CAGradientLayer()
+    private let brainLayer = CAGradientLayer()
     private let glintLayer = CAGradientLayer()
-    private let glintMask = CALayer()
+    private let glintMask = CAShapeLayer()
     private let beadLayer = CALayer()
     private var barLayers: [CALayer] = []
     private let rimLayer = CAShapeLayer()
@@ -125,23 +157,38 @@ final class RelayOtterWindowNode: ASDisplayNode {
             self.clipView.layer.addSublayer(layer)
         }
 
+        self.groundShadow.type = .radial
+        self.groundShadow.startPoint = CGPoint(x: 0.5, y: 0.5)
+        self.groundShadow.endPoint = CGPoint(x: 1.0, y: 1.0)
+        self.groundShadow.colors = [UIColor(white: 0, alpha: 0.72).cgColor, UIColor(white: 0, alpha: 0).cgColor]
+        self.clipView.layer.addSublayer(self.groundShadow)
         self.mascotContainer.anchorPoint = CGPoint(x: 0.5, y: 1.0)
         self.clipView.layer.addSublayer(self.mascotContainer)
-        self.mascotLayer.contents = UIImage(bundleImageName: "Relay/Otter")?.cgImage
-        self.mascotLayer.contentsGravity = .resizeAspect
-        self.mascotContainer.addSublayer(self.mascotLayer)
-        self.brainLayer.contents = UIImage(bundleImageName: "Relay/OtterBrain")?.cgImage
-        self.brainLayer.contentsGravity = .resizeAspect
+        self.poseLayer.anchorPoint = CGPoint(x: 0.54, y: 1.0)
+        self.mascotContainer.addSublayer(self.poseLayer)
+        let art = UIImage(bundleImageName: "Relay/Otter")?.cgImage
+        for layer in [self.tailLayer, self.leftPaw, self.rightPaw, self.mascotLayer] {
+            layer.contents = art
+            layer.contentsGravity = .resizeAspect
+            layer.minificationFilter = .trilinear
+            layer.mask = CAShapeLayer()
+            self.poseLayer.addSublayer(layer)
+        }
+
+        self.brainLayer.type = .radial
+        self.brainLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
+        self.brainLayer.endPoint = CGPoint(x: 1.0, y: 1.0)
+        self.brainLayer.colors = [UIColor(rgb: 0xffc7e9).cgColor, UIColor(rgb: 0xff4ba9).withAlphaComponent(0.5).cgColor, UIColor(rgb: 0xff4ba9).withAlphaComponent(0.0).cgColor]
         self.brainLayer.opacity = 0.0
-        self.mascotContainer.addSublayer(self.brainLayer)
-        self.glintLayer.colors = [UIColor(white: 1.0, alpha: 0.0).cgColor, UIColor(white: 1.0, alpha: 0.75).cgColor, UIColor(white: 1.0, alpha: 0.0).cgColor]
-        self.glintLayer.startPoint = CGPoint(x: 0.0, y: 0.35)
-        self.glintLayer.endPoint = CGPoint(x: 1.0, y: 0.65)
-        self.glintLayer.locations = [-0.3, -0.15, 0.0]
-        self.glintMask.contents = UIImage(bundleImageName: "Relay/OtterGlasses")?.cgImage
-        self.glintMask.contentsGravity = .resizeAspect
+        self.poseLayer.addSublayer(self.brainLayer)
+
+        self.glintLayer.colors = [UIColor(white: 1.0, alpha: 0.0).cgColor, UIColor(white: 1.0, alpha: 0.82).cgColor, UIColor(white: 1.0, alpha: 0.0).cgColor]
+        self.glintLayer.startPoint = CGPoint(x: 0.0, y: 0.0)
+        self.glintLayer.endPoint = CGPoint(x: 1.0, y: 0.32)
+        self.glintLayer.locations = [0.2, 0.26, 0.32]
         self.glintLayer.mask = self.glintMask
-        self.mascotContainer.addSublayer(self.glintLayer)
+        self.poseLayer.addSublayer(self.glintLayer)
+
         self.beadLayer.backgroundColor = UIColor(rgb: 0xff8fc8).cgColor
         self.beadLayer.cornerRadius = 2.5
         self.beadLayer.shadowColor = UIColor(rgb: 0xff4fa8).cgColor
@@ -149,7 +196,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
         self.beadLayer.shadowOpacity = 0.9
         self.beadLayer.shadowOffset = .zero
         self.beadLayer.opacity = 0.0
-        self.mascotContainer.addSublayer(self.beadLayer)
+        self.poseLayer.addSublayer(self.beadLayer)
 
         for _ in 0 ..< 3 {
             let bar = CALayer()
@@ -180,7 +227,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
         self.view.addSubview(self.badgeView)
 
         self.applyRim(animated: false)
-        self.applyBadge(previous: .idle)
+        self.applyBadge()
         self.updateAccessibility()
     }
 
@@ -203,17 +250,35 @@ final class RelayOtterWindowNode: ASDisplayNode {
         self.cyanGlowLayer.frame = CGRect(x: -size.width * 0.5, y: -size.height * 0.5, width: size.width * 1.2, height: size.height * 1.1)
         self.magentaGlowLayer.frame = CGRect(x: size.width * 0.3, y: size.height * 0.35, width: size.width * 1.2, height: size.height * 1.1)
 
-        // The mascot is framed as a video frame: a little wider than the window, standing on its bottom edge.
-        let mascotWidth = (size.width * 1.05).rounded()
-        let mascotHeight = (mascotWidth * OtterImageGeometry.aspect).rounded()
-        self.mascotContainer.bounds = bounds
-        self.mascotContainer.position = CGPoint(x: size.width / 2.0, y: size.height)
-        let mascotFrame = CGRect(x: floor((size.width - mascotWidth) / 2.0), y: size.height - mascotHeight + 2.0, width: mascotWidth, height: mascotHeight)
-        self.mascotLayer.frame = mascotFrame
-        self.brainLayer.frame = mascotFrame
-        self.glintLayer.frame = mascotFrame
-        self.glintMask.frame = CGRect(origin: CGPoint(), size: mascotFrame.size)
-        self.beadLayer.bounds = CGRect(x: 0.0, y: 0.0, width: 5.0, height: 5.0)
+        let side = size.height * CGFloat(RelayOtterMotion.size)
+        let ground = size.height * CGFloat(RelayOtterMotion.ground)
+        let square = CGRect(x: 0, y: 0, width: side, height: side)
+        self.groundShadow.frame = CGRect(x: 0.115 * size.width, y: ground - side * 0.074, width: 0.78 * size.width, height: side * 0.105)
+        self.mascotContainer.bounds = CGRect(x: 0, y: 0, width: size.width, height: ground)
+        self.mascotContainer.position = CGPoint(x: size.width / 2.0, y: ground)
+        self.poseLayer.bounds = square
+        self.poseLayer.position = CGPoint(x: (size.width - side) * 0.30 + side * 0.54, y: ground)
+
+        func part(_ layer: CALayer, _ x: CGFloat, _ y: CGFloat, _ shape: [(CGFloat, CGFloat)]) {
+            layer.anchorPoint = CGPoint(x: x, y: y)
+            layer.bounds = square
+            layer.position = CGPoint(x: x * side, y: y * side)
+            guard let mask = layer.mask as? CAShapeLayer else { return }
+            mask.frame = square
+            mask.contentsScale = self.view.contentScaleFactor
+            mask.path = OtterImageGeometry.path(shape, in: side)
+        }
+        part(self.tailLayer, 0.316, 0.835, [(0, 0.74), (0.32, 0.74), (0.35, 0.91), (0.34, 1), (0, 1)])
+        part(self.leftPaw, 0.408, 0.93, [(0.319, 0.908), (0.52, 0.908), (0.52, 1), (0.319, 1)])
+        part(self.rightPaw, 0.755, 0.927, [(0.673, 0.91), (0.86, 0.91), (0.86, 1), (0.673, 1)])
+        part(self.mascotLayer, 0.5, 0.5, [(0, 0), (1, 0), (1, 0.94), (0.688, 0.94), (0.66, 0.955), (0.504, 0.955), (0.313, 0.938), (0.278, 0.767), (0, 0.74)])
+        self.brainLayer.frame = CGRect(x: side * 0.592, y: side * 0.461, width: side * 0.237, height: side * 0.218)
+        self.glintLayer.frame = square
+        self.glintMask.frame = square
+        self.glintMask.contentsScale = self.view.contentScaleFactor
+        self.glintMask.path = OtterImageGeometry.lenses(side)
+        self.beadLayer.bounds = CGRect(x: 0, y: 0, width: side * 0.043, height: side * 0.043)
+        self.beadLayer.cornerRadius = self.beadLayer.bounds.width / 2
         self.beadLayer.position = self.strawPoint(OtterImageGeometry.strawCup)
 
         for (index, bar) in self.barLayers.enumerated() {
@@ -254,8 +319,8 @@ final class RelayOtterWindowNode: ASDisplayNode {
     }
 
     private func strawPoint(_ normalized: CGPoint) -> CGPoint {
-        let frame = self.mascotLayer.frame
-        return CGPoint(x: frame.minX + normalized.x * frame.width, y: frame.minY + normalized.y * frame.height)
+        let side = self.poseLayer.bounds.width
+        return CGPoint(x: normalized.x * side, y: normalized.y * side)
     }
 
     // MARK: Tucked (Telegram's PiP: OverlayVideoDecoration.updateMinimizedEdge)
@@ -282,6 +347,9 @@ final class RelayOtterWindowNode: ASDisplayNode {
             return
         }
         self.tuckEdgeIsLeft = left
+        if self.isShown {
+            self.restartMotion()
+        }
         if let left {
             if self.tuckBlurView == nil {
                 let blur = UIVisualEffectView(effect: nil)
@@ -372,12 +440,12 @@ final class RelayOtterWindowNode: ASDisplayNode {
         guard self.isNodeLoaded, changed else {
             return
         }
-        self.applyRim(animated: true)
-        self.applyBadge(previous: previous)
+        self.applyRim(animated: animationsEnabled)
+        self.applyBadge()
         self.updateAccessibility()
         if self.isShown {
-            self.restartMotion()
-            if mood == .done && previous != .done && animationsEnabled {
+            self.restartMotion(settle: animationsEnabled && (mood == .idle || mood == .thinking || mood == .speaking))
+            if mood == .done && previous != .done && animationsEnabled && self.tuckEdgeIsLeft == nil && !self.isResizing {
                 self.jump()
             }
         }
@@ -411,7 +479,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
         self.rimLayer.shadowOpacity = self.mood == .idle ? 0.35 : 0.7
     }
 
-    private func applyBadge(previous: RelayOtterMood) {
+    private func applyBadge() {
         let text: String?
         let color: UIColor
         switch self.mood {
@@ -425,22 +493,28 @@ final class RelayOtterWindowNode: ASDisplayNode {
             text = nil
             color = .clear
         }
-        if let text {
+        // A new run can arrive while the check is still transparent. Hide
+        // the badge itself before cancelling its flight. A fade from the
+        // model opacity would display a finished check on an active run.
+        let wasHidden = self.badgeView.isHidden || self.badgeView.alpha == 0
+        UIView.performWithoutAnimation {
+            self.badgeView.isHidden = text == nil
+            self.badgeView.layer.removeAllAnimations()
             self.badgeLabel.text = text
             self.badgeView.backgroundColor = color
-            if self.badgeView.alpha < 1.0 {
-                self.badgeView.alpha = 1.0
-                self.badgeView.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
-                self.badgeView.layer.animateSpring(from: 0.3 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.5)
-            }
-        } else if self.badgeView.alpha > 0.0 {
-            self.badgeView.alpha = 0.0
-            self.badgeView.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2)
-            self.badgeView.layer.animateScale(from: 1.0, to: 0.5, duration: 0.2)
+            self.badgeView.alpha = text == nil ? 0 : 1
+        }
+        if wasHidden, self.mood == .needsYou, self.animationsEnabled {
+            self.badgeView.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
+            self.badgeView.layer.animateSpring(from: 0.3 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.5)
         }
     }
 
-    private func stopMotion() {
+    private func stopMotion(settle: Bool = false) {
+        self.stopJump(settle: settle)
+        self.beadLayer.removeAnimation(forKey: "sip")
+        self.beadLayer.removeAnimation(forKey: "sipFade")
+        self.glintLayer.removeAnimation(forKey: "glint")
         self.freezeWork?.cancel()
         self.freezeWork = nil
         self.isFrozen = false
@@ -448,13 +522,17 @@ final class RelayOtterWindowNode: ASDisplayNode {
         self.sipWork = nil
         self.glintWork?.cancel()
         self.glintWork = nil
-        for key in ["breath", "bounce", "bob", "bobY"] {
+        for key in ["breath", "squash", "bob", "bobY"] {
             self.mascotContainer.removeAnimation(forKey: key)
+            self.mascotContainer.removeAnimation(forKey: key + "-settle")
         }
+        self.brainLayer.removeAnimation(forKey: "pulse-settle")
+        self.rimLayer.removeAnimation(forKey: "pulse-settle")
         self.brainLayer.removeAnimation(forKey: "pulse")
         self.rimLayer.removeAnimation(forKey: "pulse")
         for bar in self.barLayers {
             bar.removeAnimation(forKey: "level")
+            bar.removeAnimation(forKey: "level-settle")
             bar.opacity = 0.0
             // A freeze left them at their level's rest (PERF-003): full height again for the still, energy-saving look.
             bar.setValue(1.0, forKeyPath: "transform.scale.y")
@@ -463,14 +541,14 @@ final class RelayOtterWindowNode: ASDisplayNode {
     }
 
     /// The mood's looping motion from the start (a mood change, a new size, shown again).
-    private func restartMotion() {
-        self.stopMotion()
+    private func restartMotion(settle: Bool = false) {
+        self.stopMotion(settle: settle)
         guard self.isNodeLoaded, self.isShown else {
             return
         }
         let mood = self.mood
         // Energy saving (Telegram's `fullTranslucency` off): the state shows by colour and badge only.
-        if !self.animationsEnabled {
+        if !self.animationsEnabled || self.tuckEdgeIsLeft != nil {
             self.brainLayer.opacity = mood == .thinking ? 0.7 : 0.0
             for bar in self.barLayers {
                 bar.opacity = mood == .speaking ? 1.0 : 0.0
@@ -520,14 +598,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
             }
             self.addPulse(self.rimLayer, from: 0.45, to: 1.0, duration: 0.45, keyPath: "shadowOpacity")
         case .needsYou:
-            let bounce = CAKeyframeAnimation(keyPath: "transform.translation.y")
-            bounce.values = [0.0, -9.0, 0.0, -4.0, 0.0, 0.0]
-            bounce.keyTimes = [0.0, 0.16, 0.32, 0.42, 0.52, 1.0]
-            bounce.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn), CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn), CAMediaTimingFunction(name: .linear)]
-            bounce.duration = 2.0
-            bounce.repeatCount = .infinity
-            RelayOtterWindowNode.limitFrameRate(bounce)
-            self.mascotContainer.add(bounce, forKey: "bounce")
+            self.jump(attention: true)
             self.addPulse(self.rimLayer, from: 0.4, to: 1.0, duration: 0.8, keyPath: "shadowOpacity")
         }
     }
@@ -545,7 +616,7 @@ final class RelayOtterWindowNode: ASDisplayNode {
     /// Plays again for `playTime`: a frozen otter restarts its mood's motion from the rest pose (every loop starts there),
     /// a moving one keeps going and freezes later.
     func wake(restart: Bool = false) {
-        guard self.isNodeLoaded, self.isShown, self.animationsEnabled else {
+        guard self.isNodeLoaded, self.isShown, self.animationsEnabled, self.tuckEdgeIsLeft == nil else {
             return
         }
         if self.isFrozen || restart {
@@ -572,11 +643,12 @@ final class RelayOtterWindowNode: ASDisplayNode {
             return
         }
         self.isFrozen = true
+        if self.mood == .needsYou { self.stopJump(settle: true) }
         self.sipWork?.cancel()
         self.sipWork = nil
         self.glintWork?.cancel()
         self.glintWork = nil
-        let loops: [(CALayer, String)] = [(self.mascotContainer, "breath"), (self.mascotContainer, "bounce"), (self.mascotContainer, "bob"), (self.mascotContainer, "bobY"), (self.brainLayer, "pulse"), (self.rimLayer, "pulse")] + self.barLayers.map { ($0, "level") }
+        let loops: [(CALayer, String)] = [(self.mascotContainer, "breath"), (self.mascotContainer, "bob"), (self.mascotContainer, "bobY"), (self.brainLayer, "pulse"), (self.rimLayer, "pulse")] + self.barLayers.map { ($0, "level") }
         for (layer, key) in loops {
             guard let animation = layer.animation(forKey: key) as? CAPropertyAnimation, let keyPath = animation.keyPath else {
                 continue
@@ -651,7 +723,12 @@ final class RelayOtterWindowNode: ASDisplayNode {
     func sip() {
         let duration = self.mood == .thinking ? 0.45 : 0.6
         let path = CAKeyframeAnimation(keyPath: "position")
-        path.values = [NSValue(cgPoint: self.strawPoint(OtterImageGeometry.strawCup)), NSValue(cgPoint: self.strawPoint(OtterImageGeometry.strawMouth))]
+        let straw = UIBezierPath()
+        straw.move(to: self.strawPoint(OtterImageGeometry.strawCup))
+        straw.addLine(to: self.strawPoint(OtterImageGeometry.strawBend))
+        straw.addQuadCurve(to: self.strawPoint(OtterImageGeometry.strawMouth), controlPoint: self.strawPoint(CGPoint(x: 0.682, y: 0.266)))
+        path.path = straw.cgPath
+        path.calculationMode = .paced
         path.duration = duration
         path.timingFunction = CAMediaTimingFunction(name: .easeIn)
         self.beadLayer.add(path, forKey: "sip")
@@ -675,8 +752,8 @@ final class RelayOtterWindowNode: ASDisplayNode {
                 return
             }
             let sweep = CABasicAnimation(keyPath: "locations")
-            sweep.fromValue = [-0.3, -0.15, 0.0]
-            sweep.toValue = [1.0, 1.15, 1.3]
+            sweep.fromValue = self.glintLayer.locations
+            sweep.toValue = [0.76, 0.82, 0.88]
             sweep.duration = 0.75
             sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             self.glintLayer.add(sweep, forKey: "glint")
@@ -686,23 +763,74 @@ final class RelayOtterWindowNode: ASDisplayNode {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    /// The happy jump of `done`, once.
-    private func jump() {
-        let jump = CAKeyframeAnimation(keyPath: "transform.translation.y")
-        jump.values = [0.0, -16.0, 0.0, -5.0, 0.0]
-        jump.keyTimes = [0.0, 0.3, 0.6, 0.8, 1.0]
-        jump.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn), CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn)]
-        jump.duration = 0.8
-        self.mascotContainer.add(jump, forKey: "jump")
-        let stretch = CAKeyframeAnimation(keyPath: "transform.scale.x")
-        stretch.values = [1.0, 0.97, 1.05, 0.99, 1.0]
-        stretch.keyTimes = [0.0, 0.3, 0.6, 0.8, 1.0]
-        stretch.duration = 0.8
-        self.mascotContainer.add(stretch, forKey: "stretch")
+    /// One clock for the hips, feet, tail, contact shadow and the check.
+    /// Core Animation interpolates between samples, even on a busy chat list.
+    private func jump(attention: Bool = false) {
+        let duration = attention ? 2.0 : RelayOtterMotion.duration
+        let steps = Int((duration * 90).rounded(.up))
+        let poses = (0 ... steps).map { RelayOtterMotion(seconds: duration * Double($0) / Double(steps), attention: attention) }
+        let h = self.size.height
+        func play(_ layer: CALayer, _ key: String, _ values: [Any]) {
+            let animation = CAKeyframeAnimation(keyPath: key)
+            animation.values = values
+            animation.duration = duration
+            animation.calculationMode = .linear
+            if attention {
+                animation.repeatCount = .infinity
+                RelayOtterWindowNode.limitFrameRate(animation)
+            }
+            layer.add(animation, forKey: "flight." + key)
+        }
+
+        play(self.poseLayer, "transform", poses.map { pose -> NSValue in
+            let transform = CGAffineTransform(translationX: h * CGFloat(pose.drift), y: -h * CGFloat(pose.lift))
+                .rotated(by: CGFloat(pose.tilt)).scaledBy(x: CGFloat(pose.width), y: CGFloat(pose.height))
+            return NSValue(caTransform3D: CATransform3DMakeAffineTransform(transform))
+        })
+        play(self.tailLayer, "transform.rotation.z", poses.map { $0.tail })
+        play(self.leftPaw, "transform.rotation.z", poses.map { $0.feet * 0.26 })
+        play(self.rightPaw, "transform.rotation.z", poses.map { -$0.feet * 0.24 })
+        play(self.groundShadow, "transform.scale.x", poses.map { $0.shadowSize })
+        play(self.groundShadow, "opacity", poses.map { $0.shadowOpacity })
+        if !attention {
+            play(self.badgeView.layer, "transform.scale", poses.map { $0.badgeScale })
+            play(self.badgeView.layer, "opacity", poses.map { $0.badgeOpacity })
+            let shine = CABasicAnimation(keyPath: "locations")
+            shine.fromValue = self.glintLayer.locations
+            shine.toValue = [0.76, 0.82, 0.88]
+            shine.beginTime = CACurrentMediaTime() + 0.20
+            shine.duration = 0.41
+            self.glintLayer.add(shine, forKey: "glint")
+        }
+    }
+
+    private func stopJump(settle: Bool) {
+        let parts: [(CALayer, String)] = [
+            (self.poseLayer, "transform"), (self.tailLayer, "transform.rotation.z"),
+            (self.leftPaw, "transform.rotation.z"), (self.rightPaw, "transform.rotation.z"),
+            (self.groundShadow, "transform.scale.x"), (self.groundShadow, "opacity"),
+            (self.badgeView.layer, "transform.scale"), (self.badgeView.layer, "opacity")
+        ]
+        for (layer, key) in parts {
+            let flight = "flight." + key
+            let returning = "rest." + key
+            layer.removeAnimation(forKey: returning)
+            guard layer.animation(forKey: flight) != nil else { continue }
+            let current = layer.presentation()?.value(forKeyPath: key)
+            layer.removeAnimation(forKey: flight)
+            guard settle, layer !== self.badgeView.layer, let current else { continue }
+            let animation = CABasicAnimation(keyPath: key)
+            animation.fromValue = current
+            animation.toValue = layer.value(forKeyPath: key)
+            animation.duration = 0.18
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(animation, forKey: returning)
+        }
     }
 
     /// The sheet came back into it: a small pop, as the PiP taking the player.
     func receive() {
+        guard self.animationsEnabled, self.tuckEdgeIsLeft == nil else { return }
         self.layer.animateSpring(from: 0.82 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.5, damping: 60.0)
     }
 }
