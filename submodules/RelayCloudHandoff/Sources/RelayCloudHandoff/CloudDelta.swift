@@ -279,14 +279,14 @@ public struct CloudBudget: Equatable, Sendable {
                 return nil
             case .overRate:
                 return "too much page data (over 256 KB a minute)"
-            case .overSize:
-                return "too much page data (over 2 MB)"
+            case let .overSize(bytes):
+                return bytes > CloudReturnUpload.maximumBytes ? "return page too large" : "too much page data (over 2 MB)"
             }
         }
     }
 
-    /// Background edits, initial sync and a person's explicit transfer have
-    /// separate rate limits. All three use the same hard per-origin cap.
+    /// Only automatic background transfers count against shadow budgets.
+    /// A protected handback is a one-shot upload with its own receipt.
     public enum Lane: Equatable, Sendable {
         case warm, initial, handback
 
@@ -299,7 +299,7 @@ public struct CloudBudget: Equatable, Sendable {
             switch self {
             case .warm: return CloudBudget.bytesPerMinute
             case .initial: return CloudBudget.shadowLimit
-            case .handback: return CloudBudget.shadowLimit * 2
+            case .handback: return .max
             }
         }
     }
@@ -322,6 +322,7 @@ public struct CloudBudget: Equatable, Sendable {
 
     /// May a delta of `bytes` for `origin` go out, with the shadow then holding `shadowSize` of it.
     public func check(origin: String, bytes: Int, shadowSize: Int, now: Date, lane: Lane = .warm) -> Verdict {
+        if lane == .handback { return .ok }
         if max(bytes, shadowSize) > CloudBudget.shadowLimit {
             return .overSize(max(bytes, shadowSize))
         }
@@ -333,7 +334,7 @@ public struct CloudBudget: Equatable, Sendable {
     }
 
     public mutating func record(origin: String, bytes: Int, now: Date, lane: Lane = .warm) {
-        guard bytes > 0 else {
+        guard lane != .handback, bytes > 0 else {
             return
         }
         var list = (self.sent[origin] ?? []).filter { now.timeIntervalSince($0.at) < CloudBudget.window }

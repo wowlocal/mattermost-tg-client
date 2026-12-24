@@ -446,8 +446,24 @@ class PWSession(EngineSession):
         return n
 
     async def seed_origin(self, origin, data, replace=False):
-        # always the main tab: sessionStorage is per tab, so a helper page would seed the wrong one
-        p = self.page
+        # A handback also restores per-tab storage, so use the actual tab.
+        return await self._seed_page(self.page, origin, data, replace)
+
+    async def prime_origin(self, origin, data):
+        """A new tab starts with shared site data but no tab history or sessionStorage."""
+        if self.page.url != "about:blank" or len(self.pages) != 1:
+            raise RuntimeError("fresh tab already navigated")
+        self.ctx.remove_listener("page", self.on_popup)
+        try:
+            helper = await self.ctx.new_page()
+            try:
+                return await self._seed_page(helper, origin, data, True)
+            finally:
+                await helper.close()
+        finally:
+            self.ctx.on("page", self.on_popup)
+
+    async def _seed_page(self, p, origin, data, replace):
         seed_url = origin + "/__relay_seed__"
 
         async def fulfil(route):
@@ -459,7 +475,8 @@ class PWSession(EngineSession):
                 await replace_bootstrap(p, seed_url, wait_until="load", timeout=15000)
             else:
                 await p.goto(seed_url)
-            self.bootstrap_url = seed_url
+            if p is self.page:
+                self.bootstrap_url = seed_url
             r = await p.evaluate(body_fn(TRANSFER_JS + "\nreturn await __relayT.seed(data, opts);", {"data": 1, "opts": 1}),
                                  {"data": data, "opts": {"replace": replace}})
         finally:

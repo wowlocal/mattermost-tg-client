@@ -114,6 +114,7 @@ final class AgentTask {
     /// The page is going back to the cloud: no command runs here meanwhile (they go as released in the commit).
     var returningToCloud = false
     var returningSnapshot: String?
+    var uploadPercent: Int?
     var cloudReturnFailed = false
     var cloudReturnAttempt = 0
     var cloudReturnExpected = false

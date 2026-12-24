@@ -459,6 +459,14 @@ BUSY_RETRY_EVERY_S = 10
 BUSY_RETRY_FOR_S = 60
 
 
+def _cloud_passkey(result: dict) -> bool:
+    """The worker already created a person wait, even when open/click failed."""
+    key = result.get("handover_id")
+    return (result.get("error") == "needs_person" and result.get("handover_kind") == "passkey"
+            and result.get("runs_on") == "cloud" and isinstance(key, str)
+            and re.fullmatch(r"[a-zA-Z0-9_-]{8,64}", key) is not None)
+
+
 def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_S, caller_task_id: str | None = None) -> dict:
     """One command to the person's device; the result object (unformatted)."""
     user, channel, error = _target()
@@ -553,9 +561,19 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
     # call itself timed out here.
     if handover_id and (action in ("hand_over", "phone_hand_over") and result.get("ok") or result.get("error") == "person_in_control"
                         or result.get("taken_over")
+                        or _cloud_passkey(result)
                         or (result.get("error") == "needs_person" and result.get("handover_pending"))):
-        result["waiting_for_person"] = _watch_hand_over(handover_id, base, token,
-                                                        result.get("error") == "person_in_control" or bool(result.get("taken_over")))
+        refused = result.get("error") == "person_in_control" or bool(result.get("taken_over"))
+        if not action.startswith("phone_"):
+            # A delegated browser has a different scope. Its parent cannot
+            # address that tab just by inheriting the same chat session.
+            if _scope(caller_task_id) != _scope():
+                result["waiting_for_person"] = False
+                result["delegated_handover"] = True
+            else:
+                result["waiting_for_person"] = _watch_hand_over(handover_id, base, token, refused, task=task)
+        else:
+            result["waiting_for_person"] = _watch_hand_over(handover_id, base, token, refused)
     if result.get("error") == "client_unavailable" and action not in ("app_report", "page_text", "close") + SNAPSHOT_ACTIONS:
         # Missing acknowledgement is not proof the app closed. Watch for the next foreground or reconnect.
         result["wake_registered"] = _register_wake(user, channel, base, token)
@@ -610,10 +628,21 @@ def _format(action: str, result: dict):
     if result.get("cloud_fallback"):
         result["where"] = ("This page runs on the person's phone (" + str(result["cloud_fallback"]) +
                            "): the cloud browser could not take it. Your tools work the same.")
-    if result.get("error") == "needs_person" and result.get("handover_pending"):
+    if _cloud_passkey(result):
+        result["where"] = "The cloud has handed this page to the person on their device for sign-in."
+        result["guidance"] = (
+            "A passkey request is already open for the person. Do not retry the action, start another hand-over, "
+            "or ask for credentials. End this turn. "
+            + ("You will be notified in this conversation. Check the same task with client_browser_snapshot "
+               "before continuing. Confirmation of sign-in is not approval for any other action."
+               if result.get("waiting_for_person")
+               else "Report the pending sign-in to the caller. The parent cannot resume this delegated tab."
+               if result.get("delegated_handover") else "Ask the person to tell you here when they are done."))
+    elif result.get("error") == "needs_person" and result.get("handover_pending"):
         result["guidance"] = ("You already asked the person for this page (client_browser_hand_over) and they have not "
-                              "opened it yet. Do not ask again or retry: end your turn now. A message comes in this chat "
-                              "when they are done, and you continue then.")
+                              "opened it yet. Do not ask again or retry: end your turn now. " +
+                              ("A message comes in this chat when they are done, and you continue then."
+                              if result.get("waiting_for_person") else "There is no automatic return to this session."))
     elif result.get("error") == "needs_person":
         result["guidance"] = ("This step needs the person's answer and their phone is away: hand the page over "
                               "(client_browser_hand_over, saying exactly what they should do), or ask them in the chat; end your turn.")
@@ -681,6 +710,12 @@ def _format(action: str, result: dict):
         result["guidance"] = ("The cloud is still checking the transfer. Do not claim it succeeded. "
                               "Call client_browser_snapshot once on this same task to learn where it runs. "
                               "Do not repeat take_back or an earlier action.")
+    if result.get("navigation_failed") and not result.get("ok"):
+        result["guidance"] = (
+            "The browser could not confirm navigation. This does not establish that a login expired. "
+            "Read this tab once. If it is blank or still shows the previous document, report the load failure. "
+            "Do not repeat a link, ask for a new sign-in, or transfer an empty page. "
+            "Do not use a different tool to access private site data.")
     if result.get("error") == "open_pending":
         result["guidance"] = "One open is already in progress. Do not send another. Wait for its result."
     if not result.get("note"):
@@ -726,7 +761,7 @@ def _save_watches() -> None:
         logger.warning("relay_browser: saving hand-over watches failed: %s", e)
 
 
-def _watch_hand_over(handover_id: str, base: str, token: str, refused: bool) -> bool:
+def _watch_hand_over(handover_id: str, base: str, token: str, refused: bool, *, task: str = "") -> bool:
     """Starts waiting for the person to finish with the page (in the background). False when nothing can be told:
     no chat session (a CLI run) or no plugin context."""
     global _watch_file
@@ -738,9 +773,12 @@ def _watch_hand_over(handover_id: str, base: str, token: str, refused: bool) -> 
         _watch_file = home / "relay_browser" / "handover-watches.json"
     with _watch_lock:
         if handover_id in _watches:
-            return True
+            old = _watches[handover_id]
+            return old.get("session_key") == session_key and (not task or old.get("task") == task)
         watch = {"id": handover_id, "session_key": session_key, "base": base, "token": token,
                  "started": time.time(), "refused": refused}
+        if task and _WIRE_TASK.fullmatch(task):
+            watch["task"] = task
         _watches[handover_id] = watch
         _save_watches()
     _start_watch_thread(watch)
@@ -794,7 +832,7 @@ def _watch_loop(watch: dict, unloaded: threading.Event) -> None:
     path = "wakes" if wake else "handovers"
     url = f"{watch['base']}{PLUGIN_ROOT}/v2/{path}/{watch['id']}?wait={POLL_WAIT_S}"
     missing_since = None
-    state = None
+    state = watch.get("delivery_state")
     view: dict = {}
     while state is None:
         if unloaded.is_set():
@@ -816,25 +854,28 @@ def _watch_loop(watch: dict, unloaded: threading.Event) -> None:
         elif status in (0, 401, 403) or status >= 500:
             time.sleep(10.0)
         # 202: still active; ask again at once (the plugin waited 20 s).
-    if not unloaded.is_set():
-        _finish_watch(watch, state)
-
-
-def _finish_watch(watch: dict, state: str) -> None:
-    with _watch_lock:
-        if _watches.pop(watch["id"], None) is None:
+    delay = 1.0
+    while not unloaded.is_set():
+        if _finish_watch(watch, state):
             return
-        _save_watches()
+        # The host can reject delivery during a gateway reload. Only the
+        # completion note is pending. Never send another browser command.
+        if unloaded.wait(delay):
+            return
+        delay = min(delay * 2, 60.0)
+
+
+def _watch_notice(watch: dict, state: str) -> str:
     if watch.get("kind") == "wake":
         if state != "present":
             # Relay was not opened within a day: nothing to tell.
             logger.info("relay_browser: wake %s ended %s", watch["id"][:10], state)
-            return
+            return ""
         text = _WAKE_PRESENT
     elif (watch.get("end_view") or {}).get("auto") == "agent":
         # the agent ended it itself (take_back): its own result said so; no second turn
         logger.info("relay_browser: hand-over %s ended by the agent's take_back", watch["id"][:12])
-        return
+        return ""
     elif watch.get("confirm_title") and state in _CONFIRM_ENDED:
         text = _CONFIRM_ENDED[state].format(title=watch["confirm_title"],
                                             rows=_confirm_rows_text(watch.get("confirm_rows")) if state == "done" else "")
@@ -842,14 +883,66 @@ def _finish_watch(watch: dict, state: str) -> None:
         text = _HAND_OVER_ENDED.get(state, _HAND_OVER_ENDED["expired"])
     if watch.get("kind") != "wake":
         text += _where_after(state, watch.get("end_view") or {})
-    ok = False
-    for session_key in [watch["session_key"], *watch.get("more_sessions", [])]:
-        try:
-            ok = bool(_ctx.inject_message(text, session_key=session_key)) or ok
-        except Exception as e:
-            logger.warning("relay_browser: inject_message failed: %s", e)
-    logger.info("relay_browser: %s %s ended (%s); told the session: %s", watch.get("kind") or "hand-over",
-                watch["id"][:12], state, ok)
+        task = watch.get("task")
+        if state == "done" and isinstance(task, str) and _WIRE_TASK.fullmatch(task):
+            text += f" For this return use client_browser_snapshot(task={task!r}) before acting. A sign-in alone grants no other approval."
+    return text
+
+
+_delivering: set[str] = set()
+
+
+def _finish_watch(watch: dict, state: str) -> bool:
+    """Persist undelivered recipients and remove only accepted ones."""
+    key = watch["id"]
+    with _watch_lock:
+        current = _watches.get(key)
+        if current is None:
+            return True
+        if key in _delivering:
+            return False
+        _delivering.add(key)
+        if "delivery_state" not in current:
+            current["delivery_state"] = state
+            current["delivery_started"] = time.time()
+            if watch.get("end_view"):
+                current["end_view"] = watch["end_view"]
+            _save_watches()
+        recipients = list(dict.fromkeys([current["session_key"], *current.get("more_sessions", [])]))
+    try:
+        text = _watch_notice(current, current["delivery_state"])
+        expired = time.time() - current["delivery_started"] >= 15 * 60
+        if expired:
+            logger.warning("relay_browser: completion delivery expired for %s", key[:10])
+        if text and not expired:
+            for session_key in recipients:
+                if session_key in current.get("accepted", []):
+                    continue
+                try:
+                    accepted = bool(_ctx.inject_message(text, session_key=session_key))
+                except Exception as exc:
+                    logger.warning("relay_browser: completion not accepted (%s)", type(exc).__name__)
+                    accepted = False
+                if accepted:
+                    with _watch_lock:
+                        if _watches.get(key) is not current:
+                            return True
+                        current.setdefault("accepted", []).append(session_key)
+                        _save_watches()
+        with _watch_lock:
+            if _watches.get(key) is not current:
+                return True
+            missing = {current["session_key"], *current.get("more_sessions", [])} - set(current.get("accepted", []))
+            if missing and text and not expired:
+                return False
+            del _watches[key]
+            _save_watches()
+        logger.info("relay_browser: %s %s ended (%s); told the session: %s", current.get("kind") or "hand-over",
+                    key[:12], state, not missing)
+        return True
+    finally:
+        with _watch_lock:
+            _delivering.discard(key)
 
 
 def _where_after(state: str, view: dict) -> str:
@@ -1208,8 +1301,9 @@ def register(ctx) -> None:
     from . import layout
     layout.register(ctx)
     # Phone control (toolset relay_phone): the other apps on the phone, docs/relay-agent-phone.md.
-    from . import phone
-    phone.register(ctx)
+    from . import device_tools, phone
+    if device_tools.register(ctx):
+        phone.register(ctx)
     # The Hub's small glanceable widgets (toolset relay_apps): docs/relay-nav-activity-hub.md §5.6.
     from . import hub
     hub.register(ctx)

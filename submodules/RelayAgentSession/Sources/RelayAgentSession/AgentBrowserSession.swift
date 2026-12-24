@@ -181,6 +181,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
     var commandLog: [[String: Any]] = []
     /// The island's last shown state (islandActiveChanged).
     var lastIslandActive: Bool?
+    var stripRefreshTask: Task<Void, Never>?
     /// The Live Activity (docs/relay-live-activity.md): the tasks whose pages went to the cloud at the last hide, and
     /// when Relay was hidden (the paused tasks' timers stop there). Both cleared when Relay is active again.
     var activityMoving: Set<AgentTaskKey> = []
@@ -2620,6 +2621,10 @@ public final class AgentBrowserSession: AgentBrowserHost {
             } else {
                 self.stop(task)
             }
+        }
+        bar.cloudUpload = { [weak task] in
+            guard let task, task.returningSnapshot != nil else { return nil }
+            return task.uploadPercent ?? -1
         }
         bar.returnState = { [weak self, weak task] in
             guard let self, let task, task.personHas else { return .local }

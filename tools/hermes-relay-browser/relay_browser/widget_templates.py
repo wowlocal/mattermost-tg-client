@@ -35,6 +35,7 @@ from . import _schema
 from . import links
 from . import safe_fetch
 from . import widget_template_html as H
+from . import widget_accordion as accordion
 
 TOOLSET = "relay_widgets"
 MAX_HTML_BYTES = 32 * 1024
@@ -1097,6 +1098,23 @@ _add(Template(
     H.render_steps, H.text_steps, hint="steps: [{title, detail?, time?, status?}]"))
 
 _add(Template(
+    "accordion", "expandable sections with chevrons, one open at a time",
+    "a compact explanation with optional detail, questions and answers, long instructions",
+    "a single short fact, or an operation that needs a confirmation tap",
+    {"summary": S(240, description="optional short introduction"),
+     "sections": REQ(ARR(OBJ({"title": S(80, minLength=1), "detail": S(6000, minLength=1),
+                                "status": ENUM(["done", "current", "todo", "failed", "skipped", "info"]),
+                                "time": S(16)}, ["title", "detail"]), 1, 24))},
+    {"title": "Plan a visit", "sections": [
+        {"title": "Opening hours", "detail": "The doors open at 9 am. Last admission is at 5 pm."},
+        {"title": "Getting there", "detail": "Take the tram to the museum and follow the river path."}]},
+    accordion.render, accordion.text, actions=False,
+    hint="sections: [{title, detail}], summary?; taps expand locally, long sections page"))
+TEMPLATES["accordion"].estimate = accordion.estimate
+TEMPLATES["accordion"].default_caption = lambda data, words: data.get("title") or (
+    "Подробности по разделам" if words is H.WORDS["ru"] else "Details by section")
+
+_add(Template(
     "details", "a card for one thing: its main value (with a trend), status and a few fields, an optional link",
     "one thing with several fields: a build, an order, a device, a booking, a metric with its trend, a place with a "
     "map link",
@@ -1317,6 +1335,7 @@ _add(Template(
 
 # Example captions: the conclusion the widget shows (static templates require one).
 EXAMPLE_CAPTIONS = {
+    "accordion": "Doors open at nine. Tap a section for details.",
     "before_after": "Notes is gone and Water is new; Weather now spans the row.",
     "diff": "relay.json: Today grew to M and a Water widget was added.",
     "steps": "Four taps add the Water widget to your Apps tab.",
@@ -1698,7 +1717,7 @@ def too_tall(name: str, data: dict, height: int) -> str:
     return f"{head}. Fix: {fix}. Retry now with the shorter data: do not answer in text instead."
 
 
-def build(name: str, data, caption: str | None = None) -> dict:
+def build(name: str, data, caption: str | None = None, *, markdown=None) -> dict:
     """{ok, html, caption, text_fallback, public_data?, chat_data?, queries?, allow_queries?} or {ok: false, error,
     errors, schema, example}. Pure (but for fetching or reading an image)."""
     tpl = TEMPLATES.get(str(name or "").strip())
@@ -1747,7 +1766,13 @@ def build(name: str, data, caption: str | None = None) -> dict:
             data = dict(data, _compact=True)
             height = estimate_height(tpl.name, data)
         return bad([too_tall(tpl.name, data, height)])
-    problem = _caption_problem(tpl, data, caption)
+    # Markdown already supplies the message text, including for static
+    # cards. Keep that text out of the caption and state size budgets.
+    if markdown is not None and (not isinstance(markdown, str) or not markdown.strip() or "\x00" in markdown
+                                 or len(markdown) > 16383):
+        return bad(["markdown must be nonempty text up to 16383 characters, without NUL"])
+    use_markdown = markdown is not None and not caption
+    problem = None if use_markdown else _caption_problem(tpl, data, caption)
     if problem:
         return bad([problem])
     if tpl.name == "calculator" and data.get("let"):
@@ -1771,7 +1796,7 @@ def build(name: str, data, caption: str | None = None) -> dict:
         if (not final_caption or tpl.name == "screen_offer" or _same_text(final_caption, headline)
                 or _caption_repeats(tpl.name, data, final_caption)):  # an offer is a question until answered (GENU-208)
             final_caption = headline[:300]
-            data["_hide_title"] = True
+            data["_hide_title"] = not use_markdown
     state = None
     if tpl.name == "quick_replies":
         state = choice_state(G.quick_choice(data))
@@ -1846,7 +1871,9 @@ def build(name: str, data, caption: str | None = None) -> dict:
                       "subtitles and details (long route links take the most room)")
         return {"ok": False, "error": "too_large", "template": tpl.name, "detail": detail}
     out["html"] = html
-    if tpl.default_caption is not None:
+    if use_markdown:
+        out["caption"] = markdown
+    elif tpl.default_caption is not None:
         out["caption"] = final_caption
     elif tpl.live:
         default = data.get("title") or data.get("question")
@@ -2016,6 +2043,13 @@ def resolve_name(args: dict) -> tuple[str, str | None]:
             return G.INTENTS[key], None
         if key and key.replace("-", "_") in TEMPLATES:
             return key.replace("-", "_"), None
+    # An explicit card request can carry a turn type whose default
+    # presentation is prose. Choose the renderer from the supplied data.
+    data = args.get("data")
+    if not name and isinstance(data, dict) and (data.get("sections") or data.get("steps")):
+        from .genui_hints import guide_data
+        if not intent or guide_data().get("turn_types", {}).get(intent) == ["text"]:
+            return "accordion", None
     if not name and not intent:
         return "", "name or intent is required"
     near = difflib.get_close_matches(name or intent, list(TEMPLATES) + list(G.INTENTS), n=1)
@@ -2041,7 +2075,16 @@ def _relay_widget_template(args: dict, **kw):
         return _update(tpl, post_id, args["data"])
     if name == "screen_offer" and isinstance(args["data"], dict) and args["data"].get("answer"):
         return _offer_answer(str(args["data"]["answer"]))
-    built = build(name, args["data"], args.get("caption"))
+    built = build(name, args["data"], args.get("caption"), markdown=args.get("markdown"))
+    if name == "steps" and not built["ok"] and built.get("error") == "bad_data":
+        # A disclosure can fit a long guide without dropping a single
+        # detail. The alternate schema rejects actions and unknown fields.
+        errors = built.get("errors", [])
+        if errors and all("characters, at most" in e or "px tall" in e for e in errors):
+            alt = build("accordion", args["data"], args.get("caption"), markdown=args.get("markdown"))
+            if alt["ok"]:
+                name, built = "accordion", alt
+                tpl = TEMPLATES[name]
     if not built["ok"]:
         return json.dumps(built, ensure_ascii=False)
     if args.get("preview"):
@@ -2296,6 +2339,7 @@ INTENT_LINE = ("act-done→receipt · act-high→confirm · failure→error · p
                "quick_replies · proactive→proactive · screen-offer→screen_offer · guide→steps · change→diff · "
                "layout→before_after · pipeline→flow · protocol→sequence")
 TEMPLATE_NOTES = {
+    "accordion": "Posted. Taps expand the details locally. Keep the answer short without repeating those details.",
     "receipt": "Posted (no need to read it back). Your reply is the answer in a sentence («Напомню сегодня в 23:30»), "
                "not the receipt's rows again.",
     "confirm": "Posted (no need to read it back): end your turn in a few words (not the card again). Do not do the action "
@@ -2322,7 +2366,8 @@ def _tool_texts() -> None:
     templates, when it was imported first)."""
     global TEMPLATE_GUIDANCE, SCHEMAS
     TEMPLATE_GUIDANCE = (
-        "Pick by the turn, then fill data: no HTML from you. " + INTENT_LINE + ". Text, no widget: small talk, a simple "
+        "For expandable details use accordion. The markdown argument supplies the message text, so caption "
+        "is optional with markdown. Pick by the turn, then fill data: no HTML from you. " + INTENT_LINE + ". Text, no widget: small talk, a simple "
         "fact, a short explanation, a conclusion from numbers (say it, numbers in words), anything sensitive (a human "
         "answer first). Rules: every value comes from your tools or the person; after a change a receipt with the real "
         "values; before money, sending to other people or anything irreversible a confirm, then act only on the "

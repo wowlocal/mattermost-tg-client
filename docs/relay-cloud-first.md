@@ -136,12 +136,21 @@ jar and phone mailbox omit the display settings. An offline start can still use 
 browser keeps its own engine, page history, security indicators and HTTP stack. Returning a real page to WebView
 creates a document. Storage bootstrap documents are replaced during navigation so that Back does not visit them.
 
+For a new Standard tab, the worker can restore localStorage, IndexedDB and Cache Storage in a temporary
+document in the same browser context. The first navigation still belongs to the original open command.
+The saved origin must belong to this user and agent, match the exact scheme, host and port, and retain
+the same site cookies. Records with no provenance or incomplete data cannot populate a new tab. Drafts,
+history and sessionStorage stay with the original tab. A failed navigation leaves login status unknown.
+On a held site, sibling tabs of the same agent use the latest observed shared storage for that exact
+origin. Closing an older tab must not restore the account another tab signed out of. If the accounts
+diverge, the worker discards the obsolete draft and tab storage to avoid applying them to a new login.
+
 **The jar rule (rotation safety).** The service's jar records the generation of the give-back that wrote it.
 The phone keeps the generation of the last mailbox it applied for each site (`applied_gen`).
-- `applied_gen ≥ jar.gen` (the phone has the cloud's latest, and anything newer is the person's): the phone's
-  cookies win, the jar fills only what the phone lacks.
+- A phone that applied the latest nonzero generation supplies the current cookies. An empty set can mean
+  logout. A changed set invalidates the previous origin data, including on a later worker restart.
 - `applied_gen < jar.gen` (the phone never applied the last give-back): the jar wins; the phone fills only
-  cookies the jar lacks. A Keycloak refresh token the cloud rotated is never replaced by the phone's spent one.
+  keys the jar lacks unless they were deleted. A rotated refresh token keeps its newer value.
 
 ## While the agent works in the cloud
 

@@ -1337,7 +1337,8 @@ class PyExecutor:
                 if ap.navigation_failed:
                     if load.pending_open is ap.open_navigation:
                         load.pending_open = None
-                    return failure("action_failed", "Navigation was not confirmed. Read the current page before retrying.")
+                    return {**failure("action_failed", "Navigation was not confirmed. Read the current page before retrying."),
+                            "navigation_failed": True}
                 outcome = f"loaded {ap.url or open_url}"
                 if early:
                     outcome += " (document ready, background resources still loading)"

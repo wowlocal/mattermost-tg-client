@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay playbooks: the person's in-app browser, apps, Hub and Home Screen widgets. Not needed for chat cards (receipts, lists, comparisons…): the Relay turn note covers them."
-version: 0.21.2
+version: 0.21.3
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,12 +12,10 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.38.2) gives you four toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.38.3) includes the following tools.
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
-holds the playbooks that worked in practice and the failures to expect. The fourth toolset, `client_phone_*` (toolset
-`relay_phone`), acts on the phone's OTHER apps (Clock, Settings, a bank app) through Relay's accessibility service:
-see §7.
+holds the playbooks that worked in practice and the failures to expect.
 
 If the tools are not in your list, search for `client_browser`, `relay_app` or `relay_widget` (they can be deferred).
 They work only in a Mattermost chat with a person who uses Relay (`no_client` otherwise).
@@ -46,8 +44,6 @@ belongs to: read it with that section.
   app since, and it is not a history. Do not reopen pages to find out.
 - "Open / show me / go to <site>": `client_browser_open`. They are on their phone: never the Mac's `open`, a desktop
   browser, `computer_use` or your own `browser_*` tools.
-- "Open Clock / Calendar / Settings / the bank app — and do X there": the phone's other apps, not Relay's browser:
-  `client_phone_open`, then `client_phone_snapshot`, `_click`, `_type`, … (see §7).
 - **Their other chats are closed to you.** You read only the chats you are in and what they show or send you. A
   message they ask about from another chat («Спросить …», a permalink, a screen under the sheet) that you cannot read
   (a picture, a file, a chat you are not in): ask them to send or forward it here, in one line, and wait. Never reach
@@ -242,6 +238,12 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
 
 ### Telegram-format chat widgets
 
+- For a compact answer with expandable sections, send one `relay_widget_template` with `name="accordion"`,
+  a brief Markdown introduction, and `data.sections` containing each title and its full detail. Use `summary`
+  only if it adds something. Each reader can expand a section without starting another agent turn.
+- For custom interactive behavior, a chat widget runs self-contained HTML and QuickJS. Keep fixed content in
+  the page, per-reader choices in localStorage and small shared values in public_data or chat_data. Redraw
+  from stored state on load. The widget can be suspended or recreated. Do not promise background execution.
 - For a full Markdown document with a widget underneath use one relay_widget_post call with markdown and html.
   Keep the entire fixed text in markdown. Only changing values belong in public_data and chat_data. The ordinary
   chat scrolls the complete post, including more than 1024 bytes. Do not truncate, paginate, or post a second message.
@@ -249,6 +251,8 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
   Give each application a stable id. Relay saves the submitted score to that post's chat_data before answering the tap.
   A suggested score is not a vote. On a correction read relay_widget_state and update that same item's score using
   if_update_at. Keep its other fields. Do not claim a sheet was changed without an actual verified sheet write.
+- A passkey challenge with `waiting_for_person` has already been handed to the person. End the turn.
+  On the completion event, read the same browser task before continuing. Sign-in confirms only sign-in.
 - During a handoff, wait for the person to decide. A rejected cloud return keeps the person in control. Do not retry
   through a different task, ask for a password, or assume the phone is closed when a command timed out.
 
@@ -398,56 +402,3 @@ wrote from), not on a web page: `relay_settings_list`, `relay_settings_get`, `re
 | Before «создан» / «готово» for an app or a tile | `relay_app_log(app, live: true)`: what the person's tile shows now (live or a picture, its text, errors); a snapshot is not their tile (`references/apps.md`). |
 | An app's data does not refresh on the phone | `relay_app_log(app)`, then `relay_app_browse_debug(url, app, wait_for, fn)`: fix from its report, not from the person's taps (`references/apps.md`, "Debugging an app's data refresh"). |
 | `rendered_on: mac` / `approximate` in a snapshot | The phone was away: layout and errors are real, fonts and the glass are not; check on the phone later. |
-
-## 7. The phone's other apps (relay_phone)
-
-The `client_phone_*` tools act on the OTHER apps of the person's phone (Clock/будильник, Calendar, Settings,
-Calculator, a bank or shop app), through Relay's accessibility service — not on Relay's browser page:
-`client_phone_apps`, `client_phone_open`, `client_phone_snapshot`, `client_phone_screenshot`, `client_phone_tap_at`,
-`client_phone_click`, `client_phone_hold`, `client_phone_type`, `client_phone_scroll`, `client_phone_back`,
-`client_phone_home`, `client_phone_recents`, `client_phone_hand_over`, `client_phone_close`.
-
-- **When.** They ask to open an app or do something in one outside Relay («открой будильник и поставь на 7:30»,
-  «включи Wi-Fi в настройках», «открой калькулятор»). A website stays `client_browser_open`.
-- **Find, open, act.** `client_phone_apps(query=…)` shows names and packages; `client_phone_open(app="Clock")` takes
-  either. The result is the app's screen as numbered elements (`[0]<button>Alarm</button>`) and its visible text, like
-  a page observation: act with `client_phone_click(index=…)`, `client_phone_type(index=…, text=…)`,
-  `client_phone_scroll(direction=…)`; each result is the screen after it. An icon with no `[index]`:
-  `client_phone_screenshot`, then `client_phone_tap_at(x, y)` in its pixels.
-- **Do it in one call (fast).** When you know the next few steps, don't spend a round trip on each:
-  `client_phone_do(steps=[{"action":"open","app":"Clock"},{"action":"click","label":"Add alarm"},…])` runs them all
-  in one command. A step names its element by `label` from the screen right before it (add `kind`: `button`, `item`,
-  `field`, `switch`, `icon`, `tab` when a word repeats) or by `index` from your latest observation; actions: `open`,
-  `click`, `hold`, `type`, `scroll`, `back`, `home`, `recents`, `wait`, `snapshot`. If a step fails the batch stops:
-  `failed_step` (1-based), `steps_done` and `did` say how far it got and `page` is the screen it stopped on — fix
-  that step and call `client_phone_do` again with only the steps from `failed_step` on (after a `needs_approval`
-  yes: with `confirm: true`). Use single tools for exploring a screen you have not seen yet.
-- **Don't re-check by hand (saves minutes).** Every phone tool's result `page` is the screen right after the step.
-  When it already shows what the task was for (the alarm in the list with `switch checked ON`, the note with its text,
-  the result on the calculator) — answer the person in a sentence or two and stop: no extra `client_phone_snapshot`,
-  no `client_phone_screenshot`, no leaving and reopening the app «to make sure», and never do the same step twice.
-  Screenshots are for finding a control the elements do not name; their images cost reasoning, so prefer `page`.
-- **Playbooks that worked** (relay-lab QA, docs/relay-agent-phone.md):
-  - Clock alarm: `client_phone_do(steps=[{"action":"open","app":"Clock"},{"action":"click","label":"Add alarm"},
-    {"action":"click","label":"Switch to text input mode"},{"action":"type","label":"hour","text":"6"},
-    {"action":"type","label":"minute","text":"45"},{"action":"click","label":"AM","kind":"item"},
-    {"action":"click","label":"OK"}])`; adjust the labels to what the observation shows.
-  - Fossify Notes: «Create a new note» → the dialog «Add a new note» has the `Label` field and the radio «Text note»
-    (checked): type the text into `Label`, click «OK», then type it into the focused field «Insert text here» (the
-    new note's body). After «OK» the note is already in the list: its label shows as plain `VISIBLE TEXT` with the
-    focused field «Insert text here» beneath it — it is not an `<item>`. The note is saved as you type, so the page
-    showing the text is the proof: answer the person, do not press Back and reopen the app to double-check (Back in
-    the editor only closes the keyboard; another Back exits to Relay).
-  - Fossify Calculator: click `C` to clear, then the digits, `×`, `=`; the display text in `page` shows the result.
-  - Settings: open Settings and tap the item by its name («Display»/«Экран», then the «Dark theme» switch).
-- **Permission.** The first phone command of yours shows the person Relay's alert («Allow Access to Phone Apps?»):
-  nothing happens until they answer. `accessibility_off` means Relay's accessibility service is off: Relay asked
-  them to turn Relay on in Settings → Accessibility; ask them to do it and try again.
-- **Ask before spending.** A tap that may pay, send, call or delete answers `needs_approval`: ask them in the chat to
-  confirm that exact step, then call again with `confirm: true`. Never type passwords, card numbers or codes yourself:
-  `client_phone_hand_over`.
-- **Hand over.** `client_phone_hand_over(reason=…, message=…)` for a sign-in, a permission dialog, a captcha or a
-  choice that is theirs: they see your message in the notification with Done and act in the app. End your turn; a
-  message comes when they tap Done. Until then your phone commands answer `person_in_control`.
-- **Finish.** `client_phone_close` when the task in the app is done. Read again after a change you did not make (they
-  used the phone): indexes are only from your latest observation.

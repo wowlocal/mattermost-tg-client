@@ -89,10 +89,12 @@ public final class RelayAgentBrowserCoordinator {
     var favorites = RelayBrowserFavorites()
     var startPages: [RelayStartPageEntry] = []
     var startPageTimer: Foundation.Timer?
-    /// The dock's progress feed (RelayBrowserV2.swift): each bot DM's latest progress post and answer.
+    /// The dock's progress feed (RelayBrowserV2.swift): each bot conversation's latest progress post and answer.
     var agentPostsDisposable: Disposable?
-    var channelProgress: [String: (props: RelayProgressProps, at: Int64)] = [:]
-    var channelAnswer: [String: (text: String, at: Int64)] = [:]
+    typealias Conversation = AgentBrowserCommand.Conversation
+    var activityConversations: [String: Conversation] = [:]
+    var channelProgress: [Conversation: (props: RelayProgressProps, at: Int64)] = [:]
+    var channelAnswer: [Conversation: (text: String, at: Int64)] = [:]
     /// Phase 3 (RelayTabOverviewController.swift): the tab overview while it is shown.
     var overviewController: RelayTabOverviewController?
     /// Browser UI v4 (RelayBrowserUIv4.swift, UI4-1): the person's tabs in one stable order (the bar's swipe, «Ваши»).

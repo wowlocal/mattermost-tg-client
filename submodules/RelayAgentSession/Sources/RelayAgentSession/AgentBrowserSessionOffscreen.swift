@@ -1022,7 +1022,7 @@ extension AgentBrowserSession {
         // The code questions' cards (the permission question is an alert of its own, docs/relay-consent-alert.md).
         let cards = !self.evalPrompts.isEmpty
         let anyAttention = self.orderedTasks.contains { $0.attentionPending }
-        var island = usesIsland ? self.islandModel() : RelayIslandModel(tasks: [])
+        var island = usesIsland ? self.islandModel(remoteStates: remote) : RelayIslandModel(tasks: [])
         // QA 2026-12-14: the app shows it as Telegram's in-call status bar (the navigation bars move down, nothing is
         // covered) where it can; the floating island stays only where it can't (a call holds that bar).
         var shownAsStatusBar = false
@@ -1043,7 +1043,7 @@ extension AgentBrowserSession {
             }
             if shownAsStatusBar {
                 // The strip still follows the tasks (working → waiting) as the island does.
-                self.scheduleIslandRefresh()
+                self.scheduleIslandRefresh(remote: remote)
             }
             return
         }
@@ -1068,7 +1068,7 @@ extension AgentBrowserSession {
         overlay.chipVisible = chipShown && !self.listShown
         overlay.setMorePill(count: pillCount, accent: others.contains { $0.attentionPending || $0.handOver != nil }, strings: self.islandStrings())
         overlay.updateIsland(island, strings: self.islandStrings())
-        self.scheduleIslandRefresh()
+        self.scheduleIslandRefresh(remote: remote)
         if let watched, let webView = watched.browser?.agentPageWebView, webView.window != nil {
             // The page starts under the browser's header: its top plus the scroll view's top inset.
             let frame = webView.convert(webView.bounds, to: nil)
@@ -1893,10 +1893,10 @@ public struct AgentProgressFeed: Equatable {
 
 extension AgentBrowserSession {
     /// The tasks whose panel is docked on a page now: the app reads their chats' progress posts for them.
-    public func dockedTasks() -> [(id: String, channelId: String, since: Date)] {
+    public func dockedTasks() -> [(id: String, channelId: String, since: Date, conversation: AgentBrowserCommand.Conversation?)] {
         return self.orderedTasks.compactMap { task in
             guard task.bar != nil, task.dockedOn != nil else { return nil }
-            return (task.key.id, task.channelId, task.startedAt)
+            return (task.key.id, task.channelId, task.startedAt, task.bot.conversation)
         }
     }
 
@@ -1973,7 +1973,7 @@ extension AgentBrowserSession {
 
     /// The island's state: every agent page the person is not looking at, then the cloud's, and the app's background
     /// tabs.
-    func islandModel() -> RelayIslandModel {
+    func islandModel(remoteStates: [AgentPresenceState]? = nil) -> RelayIslandModel {
         // While the tab overview covers the watched page, that page is away too (rec-tabs: its request expanded).
         let watched = (AgentBrowserSession.overviewShown?(self) ?? false) ? nil : self.watchedTask()
         var tasks: [RelayIslandModel.Task] = []
@@ -1992,9 +1992,11 @@ extension AgentBrowserSession {
             let collapsed = task.handOver != nil && task.islandCollapsed == task.handOver?.id
             tasks.append(RelayIslandModel.Task(id: task.key.id, bot: task.botName, title: task.title ?? "", site: site, state: state, icon: task.stepIcon, message: task.handOverMessage ?? "", collapsed: collapsed, finishedAt: state == .waiting ? task.finishedAt : nil))
         }
-        for remote in self.cloudRemoteStates() {
+        for remote in remoteStates ?? self.cloudRemoteStates() {
+            // Idle pages stay reachable in the browser overview, without a working strip.
+            guard remote.attention != nil || remote.working || remote.cloudFinishedAt != nil else { continue }
             let state: StartPageModel.LiveTask.State = remote.attention != nil ? .needsYou : (remote.working ? .working : .waiting)
-            tasks.append(RelayIslandModel.Task(id: remote.key, bot: remote.botName, title: remote.title ?? "", site: remote.site, state: state, icon: "☁️", message: remote.attention ?? ""))
+            tasks.append(RelayIslandModel.Task(id: remote.key, bot: remote.botName, title: remote.title ?? "", site: remote.site, state: state, icon: "☁️", message: remote.attention ?? "", finishedAt: remote.cloudFinishedAt))
         }
         tasks += AgentBrowserSession.debugIslandTasks
         let background: (count: Int, icon: String) = AgentBrowserSession.islandBackground?(self) ?? (count: 0, icon: "")
@@ -2014,26 +2016,30 @@ extension AgentBrowserSession {
     }
 
     /// While a task's avatar spins only because a command ended recently, the island is drawn again when that ends.
-    private func scheduleIslandRefresh() {
+    private func scheduleIslandRefresh(remote: [AgentPresenceState]) {
+        self.stripRefreshTask?.cancel()
+        self.stripRefreshTask = nil
         let now = Date()
-        let ends = self.presenceTasks().compactMap { task -> Date? in
+        var ends = self.presenceTasks().compactMap { task -> Date? in
             guard !task.executing, task.runningCommand == nil, task.queue.isEmpty, let ended = task.lastCommandEndedAt else { return nil }
             let end = ended.addingTimeInterval(AgentBrowserSession.islandWorkingWindow)
             return end > now ? end : nil
         }
+        ends.append(contentsOf: remote.compactMap { $0.cloudRefreshAt })
         guard let next = ends.min() else {
             return
         }
         guard let presence = self.presence else {
             // No overlay (the island is drawn as the status bar strip): a plain timer.
-            let delay = next.timeIntervalSince(now) + 0.1
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            let delay = max(0, next.timeIntervalSince(now)) + 0.1
+            self.stripRefreshTask = Task { @MainActor [weak self] in
+                do { try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) } catch { return }
+                self?.stripRefreshTask = nil
                 self?.updatePresence()
             }
             return
         }
-        presence.scheduleIslandRefresh(after: next.timeIntervalSince(now) + 0.1) { [weak self] in
+        presence.scheduleIslandRefresh(after: max(0, next.timeIntervalSince(now)) + 0.1) { [weak self] in
             self?.updatePresence()
         }
     }

@@ -8,7 +8,27 @@ public struct AgentBrowserCommand: Equatable {
     public let botUserId: String
     public let botUsername: String
     public let botDisplayName: String
+    /// Scope of progress and answers. Missing on old servers, which cannot
+    /// distinguish the main conversation from a topic in the same DM.
+    public struct Conversation: Hashable {
+        public let channelId: String
+        public let botUserId: String
+        public let rootId: String
+
+        public init(channelId: String, botUserId: String, rootId: String) {
+            self.channelId = channelId
+            self.botUserId = botUserId
+            self.rootId = rootId
+        }
+    }
+
     public let channelId: String
+    public private(set) var rootId: String?
+
+    public var conversation: Conversation? {
+        guard let rootId, !channelId.isEmpty, !botUserId.isEmpty else { return nil }
+        return Conversation(channelId: channelId, botUserId: botUserId, rootId: rootId)
+    }
     /// When the bot stops waiting: the server's deadline as sent, then (contract v2) the device's own clock plus
     /// the remaining time the claim returned, so the two clocks are never compared.
     public var deadline: Date
@@ -126,6 +146,7 @@ public struct AgentBrowserCommand: Equatable {
             task: object["task"] as? String ?? "",
             taskTitle: object["task_title"] as? String
         )
+        command.rootId = object["root_id"] as? String
         command.jsonArgs = jsonArgs
         command.cloudFirst = object["cloud_first"] as? Bool ?? false
         command.cloudFallback = (object["cloud_fallback"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(40)) }

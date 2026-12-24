@@ -12,6 +12,13 @@ public protocol CloudPageSource: AnyObject {
     /// The page's state now; `storage`: localStorage and sessionStorage (else cookies and the address only); `big`:
     /// IndexedDB and Cache Storage too. Nil when the page shows no web page.
     func snapshot(storage: Bool, big: Bool) async -> CloudPageSnapshot?
+    func snapshotForReturn() async -> CloudPageSnapshot?
+}
+
+extension CloudPageSource {
+    public func snapshotForReturn() async -> CloudPageSnapshot? {
+        await self.snapshot(storage: true, big: true)
+    }
 }
 
 /// One WebSocket. `send` may be called from any thread (the heartbeat's queue).
@@ -134,6 +141,8 @@ final class CloudPageSync {
     var mirror = CloudShadowMirror()
     var seq = 0
     var pendingSnapshot: String?
+    var pendingOffset: Int?
+    var transmission = UUID()
     var confirmedReturn: (id: String, url: String)?
     var returnRevision: UInt64 = 0
 
@@ -219,6 +228,8 @@ public final class CloudSync {
     private var connectTask: Task<Void, Never>?
     var pages: [String: CloudPageSync] = [:]
     private var acks: [String: CheckedContinuation<Bool, Never>] = [:]
+    /// Page key, return attempt, bytes acknowledged by the worker, total bytes.
+    public var onUpload: ((String, String, Int, Int) -> Void)?
     // Never reuse a sequence while a previous callback can still arrive.
     private var lastSequence: [String: Int] = [:]
     /// Recent events (DEBUG state). Never values.
@@ -512,8 +523,14 @@ public final class CloudSync {
 
     private func handle(_ message: CloudSocketIncoming) {
         switch message.kind {
+        case .syncedPart:
+            guard let key = message.page, let current = self.pages[key], let end = current.pendingOffset,
+                  current.seq == message.seq, current.site == message.site, current.pendingSnapshot != nil,
+                  current.pendingSnapshot == message.returnSnapshot, end == message.received else { return }
+            self.acks.removeValue(forKey: "\(key)#\(current.seq)")?.resume(returning: true)
         case .synced:
-            if let page = message.page, let seq = message.seq, let continuation = self.acks.removeValue(forKey: "\(page)#\(seq)") {
+            if let page = message.page, self.pages[page]?.pendingOffset == nil, let seq = message.seq,
+               let continuation = self.acks.removeValue(forKey: "\(page)#\(seq)") {
                 let current = self.pages[page]
                 continuation.resume(returning: current?.seq == seq && current?.site == message.site &&
                     current?.pendingSnapshot == message.returnSnapshot)
@@ -746,7 +763,7 @@ public final class CloudSync {
     /// Waiting on an old document's JavaScript is not a cancellable operation
     /// in WebKit. Release the sync slot independently. A late value has no
     /// continuation and can never send a frame, advance seq or update the mirror.
-    private func read(_ page: CloudPageSync, from source: CloudPageSource, storage: Bool, big: Bool, limit: TimeInterval) async -> CloudPageSnapshot? {
+    private func read(_ page: CloudPageSync, from source: CloudPageSource, storage: Bool, big: Bool, limit: TimeInterval, returning: Bool) async -> CloudPageSnapshot? {
         return await withCheckedContinuation { continuation in
             let once = CloudOnce()
             let finish: @MainActor (CloudPageSnapshot?) -> Void = { [weak page] result in
@@ -756,7 +773,7 @@ public final class CloudSync {
             }
             page.cancelRead = { finish(nil) }
             Task { @MainActor in
-                let value = await source.snapshot(storage: storage, big: big)
+                let value = returning ? await source.snapshotForReturn() : await source.snapshot(storage: storage, big: big)
                 finish(value)
             }
             Task { @MainActor in
@@ -806,10 +823,11 @@ public final class CloudSync {
         let full = page.needFull || returnSnapshot != nil
         let site = page.site
         let socket = self.connection
-        let readLimit = min(returnSnapshot == nil ? 4.0 : 7.0, waitEnd.timeIntervalSinceNow)
+        if returnSnapshot != nil { page.overBudget = nil }
+        let readLimit = min(returnSnapshot == nil ? 4.0 : 20.0, waitEnd.timeIntervalSinceNow)
         if big || full { page.bigDirty = false }
         guard readLimit > 0,
-              let snapshot = await self.read(page, from: source, storage: storage || full, big: big || full, limit: readLimit),
+              let snapshot = await self.read(page, from: source, storage: storage || full, big: big || full, limit: readLimit, returning: returnSnapshot != nil),
               self.pages[page.key] === page, page.site == site, self.connection === socket, self.connected,
               generation == page.document, page.source === source, !Task.isCancelled,
               returnSnapshot != nil || !page.warmPaused,
@@ -818,7 +836,7 @@ public final class CloudSync {
             return false
         }
         if snapshot.misc["storageTooLarge"] == .bool(true) {
-            let reason = CloudBudget.Verdict.overSize(CloudBudget.shadowLimit + 1).reason
+            let reason = returnSnapshot != nil ? "return page too large" : CloudBudget.Verdict.overSize(CloudBudget.shadowLimit + 1).reason
             if page.overBudget != reason {
                 page.overBudget = reason
                 self.delegate?.cloudSync(self, page: page.key, overBudget: reason)
@@ -854,19 +872,37 @@ public final class CloudSync {
             else { self.deferWarm(page, rate: false) }
             return false
         }
-        guard let text = result.text else { return true }
+        guard result.text != nil || result.upload != nil else { return true }
         page.seq += 1
         let seq = page.seq
         page.pendingSnapshot = returnSnapshot
-        defer { page.pendingSnapshot = nil }
+        defer { page.pendingSnapshot = nil; page.pendingOffset = nil }
         page.budget.record(origin: snapshot.origin, bytes: result.originBytes, now: Date(), lane: result.lane)
-        let acked = await self.sendAndWait(text, page: page.key, seq: seq)
+        let bytes = result.upload?.bytes.count ?? result.text?.utf8.count ?? 0
+        if let returnSnapshot { self.onUpload?(page.key, returnSnapshot, 0, bytes) }
+        var acked = false
+        if let upload = result.upload {
+            var offset = 0
+            while offset < bytes {
+                guard let part = await upload.part(at: offset),
+                      self.pages[page.key] === page, page.site == site, page.source === source, page.seq == seq,
+                      self.connection === socket, self.connected, !Task.isCancelled, generation == page.document,
+                      page.returnRevision == revision, Date() < waitEnd else { break }
+                page.pendingOffset = part.end < bytes ? part.end : nil
+                guard await self.sendAndWait(part.text, page: page.key, seq: seq) else { break }
+                offset = part.end
+                if offset < bytes { self.onUpload?(page.key, upload.token, offset, bytes) }
+            }
+            acked = offset == bytes
+        } else if let text = result.text {
+            acked = await self.sendAndWait(text, page: page.key, seq: seq)
+        }
         guard self.pages[page.key] === page, page.site == site, page.source === source,
               self.connection === socket, self.connected, page.document == generation else {
             page.needFull = true
             return false
         }
-        page.bytesSent += text.utf8.count
+        page.bytesSent += bytes
         page.syncs += 1
         if acked {
             page.mirror = result.mirror
@@ -886,9 +922,10 @@ public final class CloudSync {
             self.note("sync: \(page.key) #\(seq) not acknowledged")
         }
         if acked, let returnSnapshot {
-            let left = min(3.5, waitEnd.timeIntervalSinceNow)
+            self.onUpload?(page.key, returnSnapshot, bytes, bytes)
+            let left = min(20.0, waitEnd.timeIntervalSinceNow)
             guard left > 0, page.returnRevision == revision, page.source === source,
-                  let current = await self.read(page, from: source, storage: true, big: true, limit: left),
+                  let current = await self.read(page, from: source, storage: true, big: true, limit: left, returning: true),
                   self.pages[page.key] === page, page.site == site, self.connection === socket, self.connected,
                   !Task.isCancelled, page.returnRevision == revision, page.source === source,
                   await CloudPreparedFrame.matches(snapshot, current),
@@ -908,18 +945,23 @@ public final class CloudSync {
     private func sendAndWait(_ text: String, page: String, seq: Int) async -> Bool {
         guard let connection = self.connection, self.connected else { return false }
         let key = "\(page)#\(seq)"
-        let timeout = self.pages[page]?.pendingSnapshot == nil ? self.ackTimeout : max(self.ackTimeout, 8.0)
+        // Each chunk has its own waiter under the same page sequence.
+        // A late timeout or send error belongs only to its own write.
+        let transmission = UUID()
+        self.pages[page]?.transmission = transmission
+        let timeout = self.pages[page]?.pendingSnapshot == nil ? self.ackTimeout : max(self.ackTimeout, 15.0)
         return await withCheckedContinuation { continuation in
             self.acks[key] = continuation
             connection.send(text) { [weak self] error in
                 guard error != nil else { return }
                 Task { @MainActor in
+                    guard self?.pages[page]?.transmission == transmission else { return }
                     self?.acks.removeValue(forKey: key)?.resume(returning: false)
                 }
             }
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                guard let self, let continuation = self.acks.removeValue(forKey: key) else { return }
+                guard let self, self.pages[page]?.transmission == transmission, let continuation = self.acks.removeValue(forKey: key) else { return }
                 continuation.resume(returning: false)
             }
         }

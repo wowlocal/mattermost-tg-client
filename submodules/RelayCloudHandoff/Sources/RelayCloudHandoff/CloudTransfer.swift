@@ -36,7 +36,8 @@ public enum CloudTransfer {
         return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
     }
 
-    fileprivate static func dumpText(_ webView: WKWebView, big: Bool, pageState: Bool = true, deviceProfile: Bool = false) async -> String? {
+    fileprivate static func dumpText(_ webView: WKWebView, big: Bool, pageState: Bool = true, deviceProfile: Bool = false,
+                                     returning: Bool = false) async -> String? {
         var options: [String: Any] = [:]
         if !big {
             options["idb"] = false
@@ -63,7 +64,7 @@ public enum CloudTransfer {
             """
         // A single string avoids thousands of Foundation objects being
         // bridged on the UI executor. Byte accounting still runs in Swift.
-        return (try? await CloudTransfer.js(webView, body, ["opts": options, "maxBytes": CloudBudget.shadowLimit])) as? String
+        return (try? await CloudTransfer.js(webView, body, ["opts": options, "maxBytes": returning ? CloudReturnUpload.maximumBytes : CloudBudget.shadowLimit])) as? String
     }
 
     // MARK: The sync hooks
@@ -499,6 +500,14 @@ public final class CloudWebPage: CloudPageSource {
     }
 
     public func snapshot(storage: Bool, big: Bool) async -> CloudPageSnapshot? {
+        await self.snapshot(storage: storage, big: big, returning: false)
+    }
+
+    public func snapshotForReturn() async -> CloudPageSnapshot? {
+        await self.snapshot(storage: true, big: true, returning: true)
+    }
+
+    private func snapshot(storage: Bool, big: Bool, returning: Bool) async -> CloudPageSnapshot? {
         guard let webView = self.webView, let url = webView.url, let host = url.host, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             return nil
         }
@@ -513,7 +522,7 @@ public final class CloudWebPage: CloudPageSource {
         if storage {
             let now = ProcessInfo.processInfo.systemUptime
             let refresh = big || self.profile?.origin != origin || now - (self.profile?.readAt ?? 0) >= 60
-            guard let text = await CloudTransfer.dumpText(webView, big: big, deviceProfile: refresh),
+            guard let text = await CloudTransfer.dumpText(webView, big: big, deviceProfile: refresh, returning: returning),
                   webView.url?.absoluteString == url.absoluteString, !Task.isCancelled,
                   let capture = await CloudStorageCodec.capture(text, url: url.absoluteString, origin: origin, big: big, phoneOnly: self.phoneOnly),
                   self.webView === webView, webView.url?.absoluteString == url.absoluteString,

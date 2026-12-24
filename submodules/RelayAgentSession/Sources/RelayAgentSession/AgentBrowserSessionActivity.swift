@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import RelayBrowserKit
+import RelayAgentBrowser
 
 // MARK: The Live Activity (docs/relay-live-activity.md, "Review and decisions" 1 and 4)
 
@@ -9,6 +10,7 @@ public struct AgentActivityTask {
     public var model: RelayActivityModel.Task
     /// The task's conversation (the app reads its progress feed).
     public var channelId: String
+    public var conversation: AgentBrowserCommand.Conversation?
     /// A command claimed, queued or running, a hand-over, or the person has the page: the turn is not over whatever
     /// the chat says.
     public var busy: Bool
@@ -67,14 +69,15 @@ extension AgentBrowserSession {
             let message = task.handOverConfirm?.title ?? task.handOverMessage ?? ""
             let model = RelayActivityModel.Task(id: task.key.id, bot: task.botName, title: task.title ?? "", site: site, phase: phase, inCloud: inCloud, paused: paused, icon: task.stepIcon, step: task.lastStep, message: message, started: task.startedAt, stateSince: since, steps: task.steps.count, lastActivity: task.lastActivity)
             let busy = task.executing || task.runningCommand != nil || !task.queue.isEmpty || task.handOver != nil || task.personHas
-            result.append(AgentActivityTask(model: model, channelId: task.channelId, busy: busy, executing: task.executing))
+            result.append(AgentActivityTask(model: model, channelId: task.channelId, conversation: inCloud ? nil : task.bot.conversation, busy: busy, executing: task.executing))
             seen.insert(task.key.id)
         }
         // The cloud's tasks (their pages run there): in the cloud, whatever Relay does.
         for remote in self.cloudRemoteStates() where !seen.contains(remote.key) {
+            guard remote.attention != nil || remote.working else { continue }
             let phase: RelayActivityModel.Task.Phase = remote.attention != nil ? .needsYou : .working
             let model = RelayActivityModel.Task(id: remote.key, bot: remote.botName, title: remote.title ?? "", site: remote.site, phase: phase, inCloud: true, icon: "☁️", message: remote.attention ?? "", started: hiddenAt ?? Date(), lastActivity: hiddenAt ?? Date())
-            result.append(AgentActivityTask(model: model, channelId: "", busy: true, executing: remote.working))
+            result.append(AgentActivityTask(model: model, channelId: "", conversation: nil, busy: true, executing: remote.working))
         }
         return result
     }

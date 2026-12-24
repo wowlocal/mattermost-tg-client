@@ -96,6 +96,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             }
         }
     }
+    var turnActivity = CloudTurnActivity()
     private weak var choiceSheet: AgentCloudChoiceSheet?
     private var answeringChoice = false
     var followed: [String: Followed] = [:]
@@ -634,7 +635,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 self.note("return: no confirmed final state or the person stopped the task (\(outcomes))")
                 for (task, site) in tasks {
                     guard let why = self.sync.overBudget(page: task.key.id) else { continue }
-                    if why.contains("2 MB") || why.contains("2 MiB") {
+                    if why.contains("too large") || why.contains("exceeds") {
                         self.lastCommitRefused[site] = "snapshot_size"
                     } else if why.contains("minute") || why.contains("rate limit") {
                         self.lastCommitRefused[site] = "snapshot_rate"
@@ -1779,7 +1780,22 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         state.title = remote.title
         state.inCloud = true
         state.activity = remote.state == .cloud ? strings.inTheCloud : strings.movingToCloud
-        state.attention = remote.handover.map { $0.message ?? strings.stateNeedsYou }
+        let now = Date()
+        switch self.turnActivity.indicator(for: remote, now: now, workingWindow: AgentBrowserSession.islandWorkingWindow) {
+        case .needsPerson:
+            state.attention = (remote.handover ?? remote.choice)?.message ?? strings.stateNeedsYou
+        case let .working(until):
+            state.working = true
+            state.cloudRefreshAt = until
+        case let .finished(at):
+            let expiry = at.addingTimeInterval(RelayAgentStrip.doneLinger)
+            if at <= now, now < expiry {
+                state.cloudFinishedAt = at
+                state.cloudRefreshAt = expiry
+            }
+        case .idle:
+            break
+        }
         state.forgettable = self.session?.permissions.alwaysAllowed.contains(remote.bot) ?? false
         return state
     }
@@ -2373,6 +2389,18 @@ extension AgentBrowserSession {
 
     func cloudFollowPages() {
         self.cloud?.followPages()
+    }
+
+    /// The same DM can have several independent topics and browser tabs.
+    public func updateCloudTurn(channel: String, bot: String, root: String, started: Int64, updated: Int64, running: Bool) {
+        guard let cloud = self.cloud, cloud.isOn else { return }
+        let changed = running
+            ? cloud.turnActivity.update(channel: channel, bot: bot, root: root, started: started, updated: updated)
+            : cloud.turnActivity.end(channel: channel, bot: bot, root: root, started: started, finished: updated)
+        guard changed, cloud.remoteTasks.contains(where: { $0.channel == channel && $0.bot == bot && $0.root == root }) else {
+            return
+        }
+        self.updatePresence()
     }
 
     func cloudRemoteStates() -> [AgentPresenceState] {

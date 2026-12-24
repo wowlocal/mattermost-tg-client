@@ -99,6 +99,15 @@ def host_matches(cookie_domain, host):
     return h == d or h.endswith("." + d)
 
 
+def unexpired(c):
+    if c.get("session") or c.get("expires") is None:
+        return True
+    try:
+        return float(c["expires"]) > time.time()
+    except (TypeError, ValueError):
+        return False
+
+
 def cookie_key(c):
     return (c["name"], c["domain"].lstrip(".").lower(), c.get("path") or "/")
 
@@ -208,7 +217,7 @@ async def import_state(es, bundle, page_url, page_state=None, site=None, play_ho
     ok, why = await NP.check_url(page_url)
     if not ok:
         return {"blocked": why}
-    cookies = [c for c in bundle.get("cookies", []) if site is None or cookie_in_play(c, site, play_hosts)]
+    cookies = [c for c in bundle.get("cookies", []) if unexpired(c) and (site is None or cookie_in_play(c, site, play_hosts))]
     res = await es.set_cookies(cookies)
     t_ck = time.time()
     seeded = {}
@@ -272,6 +281,11 @@ async def export_state(es, site, partitions=None, play_hosts=()):
         except Exception as e:
             origins[E.origin_of(url)] = {"error": type(e).__name__}
     page_state = (origins.get(E.origin_of(url)) or {}).get("pageState") if url.startswith("http") else None
+    # A redirect during cookie or database reads can otherwise bind a
+    # different document's state to the first origin.
+    if url.startswith("http"):
+        if (await es.url()).get("url") != url or not isinstance(page_state, dict) or page_state.get("url") != url:
+            raise RuntimeError("document changed during export")
     return {"url": url, "title": u.get("title"), "cookies": cookies, "origins": origins, "pageState": page_state,
             "extra_site": extra or None}
 
@@ -283,12 +297,12 @@ def fingerprint(state):
     for c in sorted(state.get("cookies") or [], key=lambda c: cookie_wire_key(c)):
         h.update(cookie_wire_key(c).encode())
         h.update((c.get("value") or "").encode())
-    for o, d in sorted((state.get("origins") or {}).items()):
-        h.update(o.encode())
-        for k in ("localStorage", "sessionStorage"):
-            for kk, vv in sorted(((d or {}).get(k) or {}).items()):
-                h.update(kk.encode())
-                h.update(str(vv).encode())
+    # Include durable databases, caches and explicit deletion. Structured
+    # encoding preserves field boundaries and distinguishes empty state.
+    origins = {o: {k: (d or {}).get(k) for k in ("localStorage", "sessionStorage", "indexedDB",
+                                                  "cacheStorage", "nonExtractableKeys", "idbSkipped", "error")}
+               for o, d in (state.get("origins") or {}).items()}
+    h.update(json.dumps(origins, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode())
     return h.hexdigest()
 
 

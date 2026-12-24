@@ -67,7 +67,7 @@ class FakeSession:
         return {"url": self.cur, "title": "t"}
 
     async def dump(self, opts=None):
-        return {"localStorage": dict(self.ls), "sessionStorage": {}, "pageState": self.page_state}
+        return {"localStorage": dict(self.ls), "sessionStorage": {}, "pageState": {**self.page_state, "url": self.cur}}
 
     async def eval(self, code, args=None, page=None):
         return {"signedIn": True}

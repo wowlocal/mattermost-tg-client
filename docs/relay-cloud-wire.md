@@ -29,13 +29,31 @@ immediately. Phone-only pages are excluded from background and closing exports. 
 persisted before the transfer request leaves the phone. The worker records the number of tabs and
 origin bytes when it accepts a return snapshot.
 
+## Transferring a large snapshot
+
+A complete UTF-8 `sync` of up to 512 KiB uses the existing single message. For a larger protected return,
+send `sync_part` on the same authenticated device socket. Each part carries `site`, `page`, `seq`,
+`return_snapshot`, byte `offset`, byte `total` and a base64 `chunk` of the next 512 KiB or the remaining
+bytes. Send in order. Only one part per tab can be outstanding. Intermediate replies use `synced_part`
+with the same identifiers and cumulative byte count in `received`. A part acknowledgement updates the
+progress bar only. The worker validates the complete frame and replies to the final part with the usual
+`synced` receipt. The client then checks the original document again and waits for cloud verification.
+
+A socket change or 25 seconds without a part discards the incomplete upload. The browser never opens
+a page from partial bytes. All pending uploads and unclaimed receipts share 128 MiB of staging capacity.
+One account can reserve 40 MiB at a time. One serialized page fits the service's 32 MiB request envelope.
+The device keeps the original tab if a transfer cannot complete. Roll out the worker before mobile clients.
+
+Plugin 0.31.3 supplies `root_id` on device commands. An explicit empty string selects the main conversation.
+An absent value from an older server provides no safe match for a topic's progress or lock screen answer.
+
 ## Returning an authenticated tab
 
 Server plugin 0.30.0 and the Standard worker support a fresh return receipt. Deploy the worker and plugin before upgrading the mobile clients.
 
 1. Both `/v1/committed` and `/v1/need` carry the seed wait for a fresh start. The first message starts the clock. A later notice for the same generation keeps the seed and original deadline.
-2. After the person chooses to continue in the cloud, the phone fences the tab, waits for in-flight work and captures all storage. A protected final `sync` uses `full: true` and a new `d.returnSnapshot` for the whole site. Check the acknowledgement's `return_snapshot`, page, site and sequence. A large first copy has a separate 2 MiB allowance per origin per minute. Ordinary deltas retain 256 KiB per minute. Explicit returns have 4 MiB per minute with a hard limit of 2 MiB per origin per snapshot.
-3. The worker stages a complete batch for up to 60 seconds under the authenticated user, site, device and snapshot ID. A rejection never advances the baseline. A sealed return is limited to 3 MiB per page and 8 MiB per batch. A retry uses a new ID. The plugin binds it to the original `return_wait` on `POST /v2/cloud/commit` with `require_cloud: true`. The client checks the task, wait and snapshot again on the final cloud route. Keep the WebView while the route is moving.
+2. After the person chooses to continue in the cloud, the phone fences the tab, waits for in-flight work and captures all storage. A protected final `sync` uses `full: true` and a new `d.returnSnapshot` for the whole site. Check the acknowledgement's `return_snapshot`, page, site and sequence. A large first copy has a separate 2 MiB allowance per origin per minute. Ordinary deltas retain 256 KiB per minute. Protected returns have their own transient upload pool. The warm shadow limits never apply to them.
+3. The worker stages a batch under the authenticated user, site, device and snapshot ID. Matching parts extend the 60-second inactivity window for up to 150 seconds from the first accepted page. A rejection never advances the baseline. The worker reserves space before accepting a large upload. A refusal leaves the device in control. A retry uses a new ID. The plugin binds it to the original `return_wait` on `POST /v2/cloud/commit` with `require_cloud: true`. The client checks the task, wait and snapshot again on the final cloud route. Keep the WebView while the route is moving.
 4. The worker checks that the returned URLs still describe the captured pages. For each task it restores its own `sessionStorage`, then verifies the required storage, cookies, draft fields and login state. A missing draft, a visible sign-in challenge, another device's receipt or an expired batch keeps control with the person. A legacy protected return must have a recent signature from its own device. Mailbox pages can carry their own `sessionStorage`. Never apply another tab's session to a page of the same origin.
 5. The explicit local choice posts the task ID, `device_id` and `local_only: true` to `/v2/handovers/{id}/end`. The local queue stays paused until the device receives its own matching terminal receipt. A task retained here cannot be claimed by another phone or silently resumed from an older cloud checkpoint. Close it or transfer it explicitly to release the binding.
 6. If the device holding a command loses its authenticated sync socket, a five-second reconnect grace applies even when another device is online. Report an interrupted execution with an unknown outcome. Never replay a possibly executed action. `device_required` tells the agent to wait for this device without repeating login.

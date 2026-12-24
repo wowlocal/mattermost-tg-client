@@ -8,6 +8,7 @@ import AccountContext
 import ChatInterfaceState
 import MattermostSync
 import MattermostSyncCore
+import MattermostUI
 import BrowserUI
 import PresentationDataUtils
 import RelayAgentBrowser
@@ -243,21 +244,40 @@ extension RelayAgentBrowserCoordinator {
     }
 
     private func agentPost(_ event: MattermostAgentPostEvent) {
+        let conversation = Conversation(channelId: event.channelId, botUserId: event.botUserId, rootId: event.rootId)
         if let props = event.progress {
-            self.channelProgress[event.channelId] = (props, event.at)
+            let running = props.state == .running
+            if let updated = running ? props.updated : (props.finished ?? props.updated) {
+                self.session.updateCloudTurn(channel: event.channelId, bot: event.botUserId, root: event.rootId, started: props.started, updated: updated, running: running)
+            }
+            if let prior = self.channelProgress[conversation] {
+                guard props.started >= prior.props.started else { return }
+                if props.started == prior.props.started {
+                    if props.state == .running && prior.props.state != .running { return }
+                    if (props.finished ?? props.updated ?? event.at) < (prior.props.finished ?? prior.props.updated ?? prior.at) { return }
+                }
+            }
+            self.channelProgress[conversation] = (props, event.at)
+            if self.channelProgress.count > 64, let key = self.channelProgress.min(by: { $0.value.at < $1.value.at })?.key {
+                self.channelProgress.removeValue(forKey: key)
+            }
         } else if !event.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, AgentProgressText.kind(of: event.message) == .answer {
             // Only the bot's answer: not Hermes' tool lines, its «💾 Self-improvement review» notice or a transcript.
-            self.channelAnswer[event.channelId] = (event.message, event.at)
+            guard event.at >= (self.channelAnswer[conversation]?.at ?? 0) else { return }
+            self.channelAnswer[conversation] = (event.message, event.at)
+            if self.channelAnswer.count > 64, let key = self.channelAnswer.min(by: { $0.value.at < $1.value.at })?.key {
+                self.channelAnswer.removeValue(forKey: key)
+            }
         }
-        for task in self.session.dockedTasks() where task.channelId == event.channelId {
-            guard let progress = self.channelProgress[event.channelId], Double(progress.at) / 1000.0 >= task.since.timeIntervalSince1970 - 60.0 else {
+        for task in self.session.dockedTasks() where task.conversation == conversation {
+            guard let progress = self.channelProgress[conversation], Double(progress.at) / 1000.0 >= task.since.timeIntervalSince1970 - 60.0 else {
                 continue
             }
             let props = progress.props
             let steps = props.steps.filter { !$0.isQuiet }.suffix(4).map { "\($0.icon) \($0.text)" }
             let current = props.current.map { "\($0.icon) \($0.text)" }
             var answer = ""
-            if let reply = self.channelAnswer[event.channelId], reply.at >= progress.at {
+            if let reply = self.channelAnswer[conversation], reply.at >= progress.at {
                 answer = reply.text
             }
             let running = props.state == .running
@@ -269,17 +289,22 @@ extension RelayAgentBrowserCoordinator {
     }
 
     /// «В чат»: the task's conversation.
-    func openChat(channelId: String) {
+    func openChat(channelId: String, rootPostId: String = "") {
         guard let context = self.context, let navigationController = self.rootController,
-              let topic = MattermostSync.taskTopic(accountId: self.accountId, channelId: channelId, rootPostId: "") else {
+              let topic = MattermostSync.taskTopic(accountId: self.accountId, channelId: channelId, rootPostId: rootPostId) else {
             return
         }
+        if let root = topic.rootMessageId, !topic.isForum {
+            mattermostOpenThread(context: context, navigationController: navigationController, peerId: topic.peerId, threadId: Int64(root.id), messageId: nil)
+            return
+        }
+        // A bot forum (the topic is a tab of the chat), or a root not stored here yet: the chat, at the root.
         let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: topic.peerId))
         |> deliverOnMainQueue).startStandalone(next: { peer in
             guard let peer else {
                 return
             }
-            context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer), keepStack: .always))
+            context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer), subject: topic.rootMessageId.map { .message(id: .id($0), highlight: nil, timecode: nil, setupReply: false) }, keepStack: .always))
         })
     }
 

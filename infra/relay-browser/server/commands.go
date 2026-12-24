@@ -232,6 +232,7 @@ func commandEvent(cmd *newCommand, rec *commandRecord) map[string]any {
 		"bot_username":     cmd.caller.Username,
 		"bot_display_name": displayName(cmd.caller),
 		"channel_id":       rec.Channel,
+		"root_id":          rec.RootID, // Explicitly empty for the main chat. Absent on older servers.
 		"deadline":         rec.Deadline,
 		"ack_by":           rec.AckBy,
 		"contract_version": contractVersion,

@@ -1111,6 +1111,7 @@ W.EXAMPLE_CAPTIONS.update({
 # Intents: the turn type or the presentation the model has in mind, mapped to a template, so it can pick by what the
 # turn is ("a receipt for a done action") as well as by the shape's name.
 INTENTS = {
+    "accordion": "accordion", "expandable": "accordion", "disclosure": "accordion",
     "act-done": "receipt", "act-low": "receipt", "done": "receipt", "receipt": "receipt",
     "act-high": "confirm", "confirm": "confirm", "act-protective": "confirm",
     "failure": "error", "partial": "error", "error": "error",
@@ -1172,7 +1173,8 @@ def _options(items, accepted, path, label_keys=("label", "text", "title", "name"
     return out
 
 
-ALIASES = {  # template -> {variant: canonical}
+ALIASES = {
+    "accordion": {"steps": "sections", "items": "sections"},  # template -> {variant: canonical}
     "screen_offer": {"description": "why", "body": "why", "text": "why", "reason": "why", "target": "where",
                      "destination": "where", "place": "where", "question": "title", "key": "subject"},
     "receipt": {"details": "rows", "fields": "rows", "summary": "subtitle", "id": "ref", "when": "time"},
@@ -1196,6 +1198,14 @@ def normalize(name: str, data: dict) -> tuple[dict, list[str]]:
                                                            and isinstance(data[variant], dict)):
             data[canon] = data.pop(variant)
             accepted.append(f"{variant} → {canon}")
+    if name == "accordion" and isinstance(data.get("sections"), list):
+        for row in data["sections"]:
+            if not isinstance(row, dict):
+                continue
+            for variant, key in (("heading", "title"), ("label", "title"), ("text", "detail"), ("body", "detail")):
+                if variant in row and key not in row:
+                    row[key] = row.pop(variant)
+                    accepted.append(f"sections[].{variant} → {key}")
     if name == "screen_offer":
         if "preview" not in data and ("value" in data or "label" in data):
             data["preview"] = {"title": str(data.pop("label", "") or data.get("title") or "")[:30],

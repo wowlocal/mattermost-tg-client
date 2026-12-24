@@ -981,6 +981,7 @@ public enum CloudSocketOutgoing: Equatable {
 public struct CloudSocketIncoming: Codable, Equatable {
     public enum Kind: String {
         case synced
+        case syncedPart = "synced_part"
         case needFull = "need_full"
         case overBudget = "over_budget"
     }
@@ -990,10 +991,11 @@ public struct CloudSocketIncoming: Codable, Equatable {
     public var page: String?
     public var seq: Int?
     public var detail: String?
+    public var received: Int?
     public var returnSnapshot: String?
 
     enum CodingKeys: String, CodingKey {
-        case t, site, page, seq, detail
+        case t, site, page, seq, detail, received
         case returnSnapshot = "return_snapshot"
     }
 
@@ -1011,6 +1013,7 @@ public struct CloudSocketIncoming: Codable, Equatable {
         self.site = c.optional(.site)
         self.page = c.optional(.page)
         self.seq = c.optional(.seq)
+        self.received = c.optional(.received)
         self.returnSnapshot = c.optional(.returnSnapshot)
         // `detail` may be any JSON: kept as text.
         if let text: String = c.optional(.detail) {

@@ -45,8 +45,13 @@ TAKEOVER_LIMIT_S = 18.0       # a takeover (opening, import, settle, the signed-
                               # plugin sends a route still moving after 30 s back to the phone
 BUDGET_PER_MIN = 256 << 10    # sync bytes per origin per minute
 BUDGET_TOTAL = 2 << 20        # shadow bytes per origin
-RETURN_PAGE_LIMIT = 3 << 20   # complete page, with state and cookies
-RETURN_BATCH_LIMIT = 8 << 20  # all the tab snapshots for one return
+# Interactive returns use chunk acknowledgements, independently of warm
+# sync. Bound outstanding working memory, including abandoned transfers.
+RETURN_CHUNK = 512 << 10
+RETURN_PAGE_LIMIT = 32 << 20  # matches the service's complete request envelope
+RETURN_BATCH_LIMIT = 40 << 20  # within the device proxy response envelope (48 MiB)
+RETURN_POOL_LIMIT = 128 << 20  # reservations across devices and unclaimed receipts
+RETURN_IDLE = 25.0
 CAP_PER_PERSON = 6
 CAP_PER_SERVICE = 24
 SHADOWS_PER_PERSON = 32       # sites a person's phone may keep shadows of; the least recently synced goes first
@@ -105,7 +110,7 @@ class Store:
 
     def put(self, kind, user, site, obj):
         n = os.urandom(12)
-        data = n + self.aead.encrypt(n, json.dumps(obj).encode(), f"{kind}|{user}|{site}".encode())
+        data = n + self.aead.encrypt(n, compact_bytes(obj), f"{kind}|{user}|{site}".encode())
         p = self._path(kind, user, site)
         tmp = p.with_suffix(".tmp")
         tmp.write_bytes(data)
@@ -194,16 +199,53 @@ class Plugin:
 
 # ------------------------------------------------------------------------------------------------ shadows and holds
 
+def compact_bytes(value):
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()
+
+
 def compact_size(value):
-    return len(json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode())
+    return len(compact_bytes(value))
+
+
+def mailbox_bytes(bundle):
+    # The origin and each page carry some of the same fields. A large
+    # non-ASCII database must not grow sixfold or duplicate a large draft.
+    origins = bundle.get("origins") or {}
+    pages = bundle.get("pages") or []
+    clean = {}
+    for origin, state in origins.items():
+        if not isinstance(state, dict):
+            clean[origin] = state
+            continue
+        copy = dict(state)
+        for page in pages:
+            if E.origin_of(page.get("url") or "") != origin:
+                continue
+            for field in ("pageState", "sessionStorage"):
+                if field in page and copy.get(field) == page[field]:
+                    copy.pop(field, None)
+        clean[origin] = copy
+    return compact_bytes({**bundle, "origins": clean})
+
+
+class ReturnUpload:
+    """Only this connection may append contiguous bytes to an attempt."""
+    def __init__(self, socket, seq, token, total, t):
+        self.socket, self.seq, self.token, self.total = socket, seq, token, total
+        self.expires = t + RETURN_IDLE
+        self.data = bytearray()
 
 
 class ReturnBatch:
     """One bounded, short-lived, device-bound return attempt per person and site."""
     def __init__(self, device, token, t):
         self.device, self.token, self.expires = device, token, t + 60
+        self.deadline = t + 150  # 120s client upload plus a bounded commit window
         self.data = {}
         self.sizes = {}
+
+    def touch(self, t):
+        self.expires = min(self.deadline, t + 60)
 
     def add(self, key, data):
         if key in self.data:
@@ -224,6 +266,9 @@ class Shadow:
         self.cookies = {}          # wire key -> cookie
         self.origins = {}          # origin -> {localStorage, sessionStorage, indexedDB, cacheStorage}
         self.tab_storage = {}      # (task key, origin) -> sessionStorage
+        # A nonempty binding is (bot, device, cookies at capture).
+        # None invalidates this origin even if a previous jar exists.
+        self.phone_writers = {}
         self.pages = {}            # "bot/task" -> {url, pageState, phoneSignature, viewport, seq}
         self.hosts = set()
         self.play_hosts = set()     # hosts in play outside the site (an identity provider): their cookies are carried
@@ -239,6 +284,7 @@ class Shadow:
         updated.hosts = self.hosts.copy()
         updated.play_hosts = self.play_hosts.copy()
         updated.tab_storage = self.tab_storage.copy()
+        updated.phone_writers = self.phone_writers.copy()
         updated.pages = self.pages.copy()
         updated.pages[key] = dict(self.pages.get(key, {}))
         updated.origins = self.origins.copy()
@@ -284,7 +330,12 @@ class Shadow:
             # Separate the bounded full copy and explicit returns from the
             # ongoing background delta allowance. Waiting cannot make a single
             # 280 KiB database fit into a 256 KiB window.
-            limit = {"warm": BUDGET_PER_MIN, "initial": BUDGET_TOTAL, "return": 2 * BUDGET_TOTAL}[lane]
+            if lane == "return":
+                # A complete, fenced return is bounded by the staging pool,
+                # not the shadow budget or the previous minute of edits.
+                self.over_budget.pop(o, None)
+                continue
+            limit = {"warm": BUDGET_PER_MIN, "initial": BUDGET_TOTAL}[lane]
             bucket = (o, lane)
             win = [(t, b) for t, b in self.bytes_window.get(bucket, []) if now() - t < 60]
             if nbytes:
@@ -355,6 +406,7 @@ class Shadow:
                     self.origins[o][big] = od[big]
         self.pages = {}
         self.tab_storage = {}
+        self.phone_writers = {}
         for page in final.get("pages") or []:
             if page.get("ended") or not H.page_url_in_site(page.get("url") or "", self.site):
                 continue
@@ -387,6 +439,8 @@ class Hold:
         self.reason = ""
         self.jar = None            # the person's last state of this site (the cloud jar)
         self.imported = set()      # wire keys of the cookies put into the cloud's pages (deletions are told back)
+        self.preparing = {}        # includes ack, context creation and shared storage import
+        self.stopped_before_open = set()
         self.queued = {}           # command id -> page key: acked, waiting for the page's lock
         self.cancelled = set()     # command ids the bot cancelled before they ran
         self.pending_giveback = None   # (reason, device): a Bring back asked while committed or moving
@@ -396,6 +450,9 @@ class Hold:
         self.transient_slots = 0       # extra tabs opening or pages still exporting/closing outside pages
         self.passkey = {}              # page key -> origin: the page asked for a passkey (WebAuthn), which is on the phone
         self.play_hosts = set()        # hosts in play outside the site, from the bundle the takeover imported
+        # Browser contexts are independent. Reads and closes of a stale
+        # sibling must not become writes to the persistent login.
+        self.origin_versions = {}      # (bot, origin) -> latest observed persistent revision
         self.closed = {}               # page key -> {"state": export_state(...), "last"}: a task's page that ended in the
                                        # cloud (the bot's close, a Stop), for the give-back's mailbox
         # cloud-first (docs/relay-cloud-first.md)
@@ -405,6 +462,8 @@ class Hold:
         self.fresh = set()             # page keys opened for the first time: about:blank + cookies, the command navigates
         self.seed_until = 0.0          # a present device's cookies are awaited until then (a start)
         self.seeded = False            # its seed arrived (the first one per epoch counts)
+        self.storage_changed = False
+        self.seed_device = None
         self.presentation = None       # validated phone display settings, only for this hold
 
     def summary(self):
@@ -438,6 +497,7 @@ class Cloud:
         self.store = Store(args.state_dir, secret)
         self.plugin = Plugin(args.plugin_url, secret)
         self.returns = {}          # (user, site) -> ReturnBatch
+        self.uploads = {}          # (user, device, site, page) -> ReturnUpload
         self.shadows = {}          # (user, site) -> Shadow
         self.early_seeds = {}      # (user, site) -> (epoch, body, t): a seed that came before its commit
         self.holds = {}            # (user, site) -> Hold
@@ -607,7 +667,7 @@ class Cloud:
         if h.require_cloud and h.return_snapshot:
             sh = self.returned_shadow(h, tasks)
         jar = h.jar or self.store.get("jar", h.user, h.site) or {}
-        bundle = sh.bundle() if sh and (sh.cookies or sh.origins) else jar
+        bundle = sh.bundle() if sh and (sh.cookies or sh.origins or h.seeded or sh.last_writer) else jar
         # A late/absent seed may reuse recent display settings for this person and site only.
         recent, measured = sh.recent_display() if sh and h.cloud_first else (None, None)
         if not h.presentation:
@@ -643,20 +703,25 @@ class Cloud:
                 continue
             es = None
             if key in h.fresh:
-                # cloud-first, a page opened for the first time: the cookies only, and the held open navigates (loading
-                # the address here too would spend a one-time link: a magic link, an OAuth code).
+                # Seed only persistent origin data into a private helper. The held open
+                # is the only navigation to the real address, which may be single-use.
                 try:
                     viewport = measured or E.device_viewport((h.presentation or {}).get("screen"))
                     es = await self.engine.open(None, viewport, self.page_events(h, key), site=h.site, profile=h.presentation)
                     h.opening.append(es)
                     t_ck = now()
-                    cookies = [c for c in bundle.get("cookies", []) if H.cookie_in_play(c, h.site, bundle.get("play_hosts") or ())]
-                    await es.set_cookies(cookies)
+                    cookies = [c for c in bundle.get("cookies", []) if H.unexpired(c) and
+                               H.cookie_in_play(c, h.site, bundle.get("play_hosts") or ())]
+                    cookies_result = await es.set_cookies(cookies)
+                    if not isinstance(cookies_result, dict) or cookies_result.get("failed"):
+                        raise RuntimeError("session cookies not accepted")
+                    await self.prime_fresh(es, h, task, jar, cookies)
                 except Exception as e:
                     failed, why = "unavailable", f"{type(e).__name__}: {str(e)[:120]}"
                     break
                 opened.append((key, es, {"partitions": {H.cookie_key(c): c["partition"] for c in cookies if c.get("partition")},
-                                         "timings": {"cookies_ms": int((now() - t_ck) * 1000), "fresh": True}}))
+                                         "cookie_failed": (cookies_result or {}).get("failed", []),
+                                "timings": {"cookies_ms": int((now() - t_ck) * 1000), "fresh": True}}))
                 es = None
                 continue
             try:
@@ -673,6 +738,10 @@ class Cloud:
                     page_state = self.restart_page(jar, bundle, commit_epoch, key, url, h.site)
                 page_bundle = sh.for_page(key, bundle) if sh is not None and sh.origins else bundle
                 imp = await H.import_state(es, page_bundle, url, page_state, site=h.site, play_hosts=bundle.get("play_hosts") or ())
+                nav = imp.get("nav") or {}
+                if not imp.get("blocked") and isinstance(nav, dict) and str(nav.get("status")).startswith("error"):
+                    failed, why = "unavailable", "navigation not confirmed"
+                    break
                 if h.require_cloud and imp.get("incomplete"):
                     failed, why = "unavailable", "required page state was not fully imported"
                     break
@@ -709,14 +778,22 @@ class Cloud:
             self.note("play_hosts", user=h.user, site=h.site, hosts=len(h.play_hosts),
                       cookies=sum(1 for c in bundle.get("cookies", []) if not H.in_site(c, h.site)))
         for key, es, imp in opened:
-            h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": imp["partitions"], "fp": None, "last": now()}
+            h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": imp["partitions"], "fp": None,
+                            "last": now(), "ck_keys": set(h.imported)}
         h.takeover_slots = 0
         h.opening = []   # now owned by h.pages, including timeout cleanup
         # A device may close the local tab as soon as the plugin announces cloud. Stage every tab
         # in one record before that CAS. setState advances the route exactly one epoch.
         initial = {"site": h.site, "user": h.user, "pages": {}, "cookies": {}, "origins": {}}
+        installed = []
         for key in h.pages:
-            await self.checkpoint(h, key, initial)
+            captured = await self.checkpoint(h, key, initial)
+            if h.require_cloud:
+                if captured is None:
+                    raise RuntimeError("no initial state")
+                installed.append((captured["url"], captured["cookies"]))
+        if not self.compatible_cookies(installed, h.site, required=h.imported):
+            raise RuntimeError("inconsistent site cookies after load")
         initial["epoch"] = h.epoch + 1
         self.store.put_indexed("ckpt", h.user, h.site, initial)
         st, r = await self.plugin.route(h.user, h.site, h.epoch, "cloud", self.device_name, self.tier, reason)
@@ -791,8 +868,7 @@ class Cloud:
                         page["ended"] = True       # cloud-first: the state comes back, no page reopens on the phone
                 final["gen"] = int(now() * 1000)   # the jar's generation: the phone says which one it applied (the seed)
                 self.store.put_indexed("mail", h.user, h.site, final)
-                self.store.put("jar", h.user, h.site, {"cookies": final["cookies"], "origins": final["origins"], "t": now(),
-                                                       "gen": final["gen"], "play_hosts": sorted(h.play_hosts)})
+                self.save_jar(h.user, h.site, final, play_hosts=sorted(h.play_hosts))
                 self.store.put_indexed("ckpt", h.user, h.site, self.ckpt_of(h, final))   # kept until the route is back
                 for key in list(h.pages):
                     await self.close_page(h, key)
@@ -811,12 +887,16 @@ class Cloud:
             h.imported = set()
             h.passkey = {}
             h.closed = {}
+            h.origin_versions.clear()
             # the shadow starts over from the final state the phone takes back (the cloud's latest cookies and storage):
             # a cloud start before the phone syncs again must not use what the phone had before the commit (a refresh
             # token the cloud has spent since). No page has a base: the phone's next delta is asked for a full sync.
             prior = self.shadows.pop((h.user, h.site), None)
             shadow = self.shadow(h.user, h.site)
-            shadow.seed(final)
+            if self.has_document(final):
+                shadow.seed(final)
+            elif prior:
+                self.shadows[(h.user, h.site)] = prior
             if prior:
                 shadow.display = prior.display
             self.note("given_back", user=h.user, site=h.site, reason=reason, ms=int((now() - t0) * 1000), pages=len(final["pages"]),
@@ -849,10 +929,11 @@ class Cloud:
                 states.append((key, c["state"], True))
         for key, p in sorted(h.pages.items(), key=lambda kv: kv[1].get("last") or 0):
             try:
-                states.append((key, await H.export_state(p["es"], h.site, p.get("partitions"), getattr(h, "play_hosts", ())), False))
+                states.append((key, await self.capture_page(h, key, p), False))
             except Exception as e:
                 self.note("export_failed", user=h.user, site=h.site, page=key, error=type(e).__name__)
         for key, st, ended in states:
+            st = self.current_origin(h, key, st)
             bot, task = key.split("/", 1)
             page = {"bot": bot, "task": task, "url": st["url"], "title": st.get("title"), "pageState": st["pageState"]}
             page["sessionStorage"] = self.tab_session(st)
@@ -911,6 +992,105 @@ class Cloud:
                                                     if urlparse(p.get("url") or "").hostname})}
 
     @staticmethod
+    def origin_bots(final):
+        # Multiple tabs may share origin storage. Preserve its provenance
+        # only when they agree. Old records without an owner stay cookie-only.
+        owners = {}
+        for page in final.get("pages") or []:
+            if not isinstance(page.get("url"), str):
+                continue
+            origin = E.origin_of(page["url"])
+            if origin in (final.get("origins") or {}):
+                owners.setdefault(origin, set()).add(page.get("bot"))
+        return {o: next(iter(bots)) for o, bots in owners.items() if len(bots) == 1 and all(bots)}
+
+    @staticmethod
+    def site_cookie_values(cookies, site):
+        return {H.cookie_key(c): c.get("value") for c in cookies if H.in_site(c, site) and H.unexpired(c)}
+
+    @staticmethod
+    def has_document(final):
+        # A new context starts at about:blank. An abandoned open is not a
+        # site logout and must not replace the previous encrypted state.
+        return any(isinstance(page.get("url"), str) and page["url"].startswith(("https://", "http://"))
+                   for page in final.get("pages", []))
+
+    def save_jar(self, user, site, final, **extra):
+        if not self.has_document(final):
+            return
+        previous = self.store.get("jar", user, site) or {}
+        # A stale phone must not fill a key that has been explicitly
+        # removed, even after another give-back or a worker restart.
+        deleted = set(previous.get("deleted_keys") or [])
+        deleted.update(H.cookie_wire_key(c) for c in previous.get("cookies", []) if H.in_site(c, site))
+        deleted.update(H.cookie_wire_key(c) for c in final.get("deleted", []) if H.in_site(c, site))
+        deleted.difference_update(H.cookie_wire_key(c) for c in final["cookies"] if H.unexpired(c))
+        self.store.put("jar", user, site, {"cookies": final["cookies"], "origins": final["origins"],
+                                           "origin_bots": self.origin_bots(final), "t": now(), "gen": final["gen"],
+                                           "deleted_keys": sorted(deleted), **extra})
+
+    def invalidate_saved_origin(self, user, site, origins):
+        # Record the invalidation durably. A restart or shadow eviction
+        # after a phone logout must not revive the cloud's previous login.
+        if not origins:
+            return
+        saved = self.store.get("jar", user, site)
+        if not saved or not origins.intersection(saved.get("origins") or {}):
+            return
+        for o in origins:
+            (saved.get("origins") or {}).pop(o, None)
+            (saved.get("origin_bots") or {}).pop(o, None)
+        saved.pop("restart", None)
+        self.store.put("jar", user, site, saved)
+
+    @staticmethod
+    async def prime_shared(es, origin, data):
+        if (not isinstance(data, dict) or data.get("error") or data.get("idbSkipped")
+                or data.get("storageIncomplete") or data.get("nonExtractableKeys")):
+            return False
+        state = data.get("pageState") or {}
+        if state.get("url") and E.origin_of(state["url"]) != origin:
+            return False
+        shared = {k: data[k] for k in ("localStorage", "indexedDB", "cacheStorage") if data.get(k)}
+        if not shared:
+            return False
+        report = await es.prime_origin(origin, shared)
+        if not isinstance(report, dict) or report.get("errors") or report.get("error"):
+            raise RuntimeError("persistent storage import incomplete")
+        return True
+
+    async def prime_fresh(self, es, h, task, jar, cookies):
+        # Only a complete state of this agent on this user's
+        # exact origin may follow it to a new topic, never fields or tab data.
+        url = task.get("url") or ""
+        if (not hasattr(es, "prime_origin") or not H.page_url_in_site(url, h.site)
+                or getattr(h, "storage_changed", False)):
+            return
+        origin = E.origin_of(url)
+        address = urlparse(origin)
+        bot = task.get("bot")
+        if not bot or address.username is not None or address.password is not None:
+            return
+        shadow = self.shadows.get((h.user, h.site))
+        if shadow and origin in shadow.phone_writers:
+            binding = shadow.phone_writers[origin]
+            if not binding or binding[0] != bot or binding[1] != shadow.last_writer:
+                return
+            if h.seed_device and h.seed_device != binding[1]:
+                return
+            data = shadow.origins.get(origin)
+            expected = binding[2]
+        else:
+            if (jar.get("origin_bots") or {}).get(origin) != bot:
+                return
+            data = (jar.get("origins") or {}).get(origin)
+            expected = jar.get("cookies", [])
+        if self.site_cookie_values(expected, h.site) != self.site_cookie_values(cookies, h.site):
+            return
+        if await self.prime_shared(es, origin, data):
+            self.note("origin_restored", user=h.user, site=h.site)
+
+    @staticmethod
     def restart_page(jar, bundle, commit_epoch, key, url, site):
         """A cloud-first restart can return state without a tab. Only resume a matching live task on
         the very next commit (cloud → phone → committed) and only for the same document and session."""
@@ -942,6 +1122,129 @@ class Cloud:
             st, _ = await self.plugin.release(cid, self.device_name, h.epoch)
             self.note("released", user=h.user, site=h.site, id=cid[:8], status=st)
 
+    @staticmethod
+    def shared_scope(h, key, st):
+        url = st.get("url") or ""
+        if H.page_url_in_site(url, h.site):
+            origin = E.origin_of(url)
+            if origin in st.get("origins", {}):
+                return key.split("/", 1)[0], origin
+        return None
+
+    @staticmethod
+    def current_origin(h, key, st):
+        scope = Cloud.shared_scope(h, key, st)
+        latest = h.origin_versions.get(scope)
+        if not latest or st.get("_origin_revision") == latest["revision"]:
+            return st
+        # Adding a preference leaves the login compatible. The page keeps
+        # its own fields and sessionStorage, never the sibling's. Invalidate
+        # them only across a change to the account or an actual conflict.
+        origin = scope[1]
+        prior = st.get("_origin_revision")
+        compatible = prior is not None and prior >= latest["min_revision"]
+        shared = dict(latest["data"])
+        if compatible:
+            original = st["origins"][origin]
+            for field in ("pageState", "sessionStorage"):
+                if field in original:
+                    shared[field] = original[field]
+        return {**st, "origins": {origin: shared}, "cookies": latest["cookies"],
+                "pageState": st.get("pageState") if compatible else None, "_origin_revision": latest["revision"]}
+
+    async def capture_page(self, h, key, page, initial=False):
+        epoch = h.epoch
+        st = await H.export_state(page["es"], h.site, page.get("partitions"), h.play_hosts)
+        scope = self.shared_scope(h, key, st)
+        page["last_origin"] = scope[1] if scope is not None else None
+        if scope is None:
+            return st
+        origin = scope[1]
+        full = st["origins"][origin]
+        data = {k: full[k] for k in ("localStorage", "indexedDB", "cacheStorage", "error", "idbSkipped",
+                                     "nonExtractableKeys", "storageIncomplete") if k in full}
+        cookies = [c for c in st.get("cookies", []) if H.in_site(c, h.site) and H.unexpired(c)]
+        # Cache-only changes never revoke a draft, sessionStorage or an
+        # active tab. The cache is still included in the disk checkpoint.
+        identity = {k: v for k, v in data.items() if k != "cacheStorage"}
+        fp = await asyncio.to_thread(H.fingerprint, {"cookies": cookies, "origins": {origin: identity}})
+        if epoch != h.epoch:
+            raise RuntimeError("site changed during capture")
+        latest = h.origin_versions.get(scope)
+        seen = page.setdefault("origin_versions", {})
+        base = seen.get(origin)
+        # Multiple tabs can arrive in one atomic transfer. They all
+        # started from the imported jar. A first load may have added a
+        # preference, but an inconsistent login must keep the phone in control.
+        if initial and latest and base is None and fp != latest["fingerprint"]:
+            prior = self.site_cookie_values(latest["cookies"], h.site)
+            actual = self.site_cookie_values(cookies, h.site)
+            if (identity != latest["identity"] or any(prior[k] != actual[k] for k in prior.keys() & actual.keys())
+                    or any(H.cookie_wire_key(c) in h.imported for c in latest["cookies"] + cookies
+                           if H.cookie_key(c) in prior.keys() ^ actual.keys())):
+                raise RuntimeError("inconsistent site state in transfer")
+            missing = [c for c in latest["cookies"] if H.cookie_key(c) not in actual]
+            if missing:
+                installed = await page["es"].set_cookies(missing)
+                if not isinstance(installed, dict) or installed.get("failed"):
+                    raise RuntimeError("shared cookies not accepted")
+                st["cookies"].extend(missing)
+                cookies.extend(missing)
+                fp = await asyncio.to_thread(H.fingerprint, {"cookies": cookies, "origins": {origin: identity}})
+            base = latest["revision"]
+        if base is not None:
+            st["_origin_revision"] = base
+        observed = page.setdefault("observed_logins", {})
+        before = observed.get(origin)
+        values = self.site_cookie_values(cookies, h.site)
+        observed[origin] = (fp, values)
+        # Multiple tabs may independently add preferences to an identical
+        # cookie base. A read or close of a stale tab never counts as a write.
+        concurrent_cookie_write = False
+        min_revision = 0
+        if latest:
+            min_revision = latest["min_revision"]
+            prior = self.site_cookie_values(latest["cookies"], h.site)
+            if before and before[1] != values and latest["identity"] == identity:
+                concurrent_cookie_write = (all(k in prior and prior[k] == v for k, v in before[1].items())
+                                           and all(k in before[1] or k in values for k in prior))
+            # A stale sibling can still delete a cookie whose value is
+            # unchanged in the newer revision. Do not copy its older values
+            # over unrelated writes made by the other tab.
+            if (before and base != latest["revision"] and latest["identity"] == identity
+                    and values.items() < before[1].items() and not concurrent_cookie_write):
+                gone = {k for k in before[1].keys() - values.keys() if prior.get(k) == before[1][k]}
+                if gone:
+                    kept = [c for c in latest["cookies"] if H.cookie_key(c) not in gone]
+                    signature = H.fingerprint({"cookies": kept, "origins": {origin: identity}})
+                    revision = latest["revision"] + 1
+                    h.origin_versions[scope] = {**latest, "cookies": kept, "revision": revision,
+                                                "min_revision": revision, "fingerprint": signature}
+                return self.current_origin(h, key, st)
+        if not latest or (fp != latest["fingerprint"] and (base == latest["revision"] or concurrent_cookie_write)):
+            revision = (latest["revision"] if latest else 0) + 1
+            if latest and (latest["identity"] != identity or any(k not in values or values[k] != v for k, v in prior.items())):
+                min_revision = revision
+            latest = h.origin_versions[scope] = {"revision": revision, "fingerprint": fp, "identity": identity,
+                                               "cookies": cookies, "data": data, "min_revision": min_revision}
+        elif fp != latest["fingerprint"] and before and fp != before[0] and not latest.get("conflict"):
+            # Divergent writes from two old documents cannot prove either
+            # identity. A fresh task must start without those credentials.
+            revision = latest["revision"] + 1
+            latest = h.origin_versions[scope] = {"revision": revision, "fingerprint": None, "identity": {},
+                                               "cookies": [], "data": {}, "min_revision": revision, "conflict": True}
+        if fp == latest["fingerprint"]:
+            seen[origin] = latest["revision"]
+            st["_origin_revision"] = latest["revision"]
+            latest["data"] = data
+        return self.current_origin(h, key, st)
+
+    @staticmethod
+    def stale_tab(h, key, page):
+        origin = page.get("last_origin")
+        current = h.origin_versions.get((key.split("/", 1)[0], origin))
+        return current is not None and page.get("origin_versions", {}).get(origin, 0) < current["min_revision"]
+
     async def close_page(self, h, key, keep=False):
         """Closes a page. `keep`: the task ended in the cloud (the bot's close, a Stop) while the hold stays: its last
         state (cookies, its origin's storage, url and page state) is kept for the give-back, so a task-end mailbox
@@ -952,7 +1255,7 @@ class Cloud:
             try:
                 if keep:
                     try:
-                        st = await asyncio.wait_for(H.export_state(p["es"], h.site, p.get("partitions"), getattr(h, "play_hosts", ())), 15)
+                        st = await asyncio.wait_for(self.capture_page(h, key, p), 15)
                         h.closed[key] = {"state": st, "last": p.get("last") or now()}
                     except (Exception, asyncio.TimeoutError) as e:
                         self.note("export_failed", user=h.user, site=h.site, page=key, error=type(e).__name__)
@@ -975,22 +1278,44 @@ class Cloud:
         if not p:
             return
         try:
-            st = await H.export_state(p["es"], h.site, p.get("partitions"), getattr(h, "play_hosts", ()))
+            st = await self.capture_page(h, key, p, initial=initial is not None)
         except Exception:
             if initial is not None:
                 raise
             return
-        fp = H.fingerprint(st)
-        if fp == p.get("fp") or h.pages.get(key) is not p:
+        fp = await asyncio.to_thread(H.fingerprint, st)
+        if h.pages.get(key) is not p:
+            return
+        st = self.current_origin(h, key, st)
+        if fp == p.get("fp") and not self.stale_tab(h, key, p):
             return
         ck = initial if initial is not None else self.store.get("ckpt", h.user, h.site)
         if ck is None:
             ck = {"site": h.site, "user": h.user, "pages": {}, "cookies": {}, "origins": {}}
         bot, task = key.split("/", 1)
+        scope = self.shared_scope(h, key, st)
+        version = h.origin_versions.get(scope)
+        if version:
+            stamps = ck.setdefault("origin_revisions", {})
+            # Atomically retire the obsolete tab-only fields as soon as
+            # the login changes, even if a different tab is never read again.
+            for old_key, old in ck["pages"].items():
+                if (old_key != key and E.origin_of(old.get("url") or "") == scope[1]
+                        and stamps.get(old_key, 0) < version["min_revision"]):
+                    old["pageState"] = None
+                    old["sessionStorage"] = {}
+            stamps[key] = version["revision"]
         ck["pages"][key] = {"bot": bot, "task": task, "url": st["url"], "pageState": st["pageState"],
                             "sessionStorage": self.tab_session(st)}
         cookies = {H.cookie_wire_key(c): c for c in st["cookies"]}
-        for gone in p.get("ck_keys", set()) - cookies.keys():
+        # A first response can delete an imported cookie. Never infer a
+        # deletion from an unobserved cookie on a sibling host.
+        known = set(p.get("ck_keys", ()))
+        if version:
+            keys_by_origin = ck.setdefault("origin_cookies", {}).setdefault(bot, {})
+            known.update(keys_by_origin.get(scope[1], ()))
+            keys_by_origin[scope[1]] = sorted(cookies)
+        for gone in known - cookies.keys():
             ck["cookies"].pop(gone, None)
         ck["cookies"].update(cookies)
         ck["origins"].update(st["origins"])
@@ -1007,6 +1332,7 @@ class Cloud:
         if initial is None:
             self.store.put_indexed("ckpt", h.user, h.site, ck)
         p["fp"], p["ck_keys"] = fp, set(cookies)
+        return st
 
     async def give_back_checkpoint(self, user, site, ck, epoch=None, device=None, failed="cloud_restarted"):
         """A site held without a live page (a restart, the engine gone): its checkpoint into the mailbox, the route →
@@ -1016,15 +1342,15 @@ class Cloud:
         # written: the next cloud-first start must not replay spent ones, review 2, #8)
         final["gen"] = int(now() * 1000)
         self.store.put_indexed("mail", user, site, final)
-        jar = {"cookies": final["cookies"], "origins": final["origins"], "t": now(), "gen": final["gen"]}
+        extra = {}
         if failed == "cloud_restarted" and ck.get("saved_at"):
             # The next command supplies the URL. Never initiate navigation from the checkpoint or
             # seed a fresh task with another task's fields. A normal give-back replaces this record.
-            jar["restart"] = {"epoch": final["epoch"], "until": ck["saved_at"] + CLOUD_FIRST_IDLE_S,
+            extra["restart"] = {"epoch": final["epoch"], "until": ck["saved_at"] + CLOUD_FIRST_IDLE_S,
                               "pages": {k: p["pageState"] for k, p in ck["pages"].items()
                                         if not p.get("ended") and isinstance(p.get("pageState"), dict) and
                                         p["pageState"].get("url") == p.get("url") and H.page_url_in_site(p.get("url"), site)}}
-        self.store.put("jar", user, site, jar)
+        self.save_jar(user, site, final, **extra)
         st, r = await self.route_until_answered(user, site, epoch if epoch is not None else (ck.get("epoch") or 0), "phone",
                                                 device or ck.get("device") or "", failed, failed=failed)
         back = self.back_on_phone(st, r)
@@ -1106,6 +1432,7 @@ class Cloud:
         h.pending_giveback, h.pending_stops = None, set()
         h.passkey = {}
         h.closed = {}
+        h.origin_versions.clear()
         h.cloud_first = bool(b.get("cloud_first"))
         h.require_cloud = bool(b.get("require_cloud"))
         h.return_snapshot = b.get("return_snapshot")
@@ -1114,6 +1441,8 @@ class Cloud:
         h.seed_from = now()
         h.seed_until = now() + min(wait, 5000) / 1000.0 if wait > 0 else 0.0
         h.seeded = False
+        h.seed_device = None
+        h.storage_changed = False
         h.presentation = None
         early = self.early_seeds.pop((h.user, h.site), None)
         if early and early[0] == h.epoch and now() - early[2] < 30:
@@ -1186,6 +1515,11 @@ class Cloud:
         for (u, site), h in list(self.holds.items()):
             if u != user or (b.get("site") and site != b["site"]):
                 continue
+            for cid, target in h.preparing.items():
+                if target == key:
+                    h.cancelled.add(cid)
+                    h.stopped_before_open.add(cid)
+                    stopped = key
             had_task = any(f"{t['bot']}/{t['task']}" == key for t in h.tasks)
             h.tasks = [t for t in h.tasks if f"{t['bot']}/{t['task']}" != key]
             if h.state == "moving" or (h.state == "committed" and h.busy.locked()):
@@ -1228,7 +1562,7 @@ class Cloud:
         b = await self.body(req)
         cid = req.match_info["id"]
         for h in self.holds.values():
-            if cid in h.queued:
+            if cid in h.queued or cid in h.preparing:
                 h.cancelled.add(cid)                     # never runs; answered cancelled when its turn comes
                 return web.json_response({"ok": True, "outcome": "cancelled_queued"})
             for key, p in h.pages.items():
@@ -1298,7 +1632,7 @@ class Cloud:
 
     # ---- running a bot command
 
-    async def cookies_for_new_page(self, h, key, bundle):
+    async def cookies_for_new_page(self, h, key, bundle, *, origin=None, shared=None, versions=None):
         """A second tab of the same bot gets the live site's jar. The phone's
         shadow predates redirects, rotations and sign-outs in the first tab.
         Never add a deleted cookie back from that shadow or copy tab storage."""
@@ -1306,16 +1640,54 @@ class Cloud:
         siblings = [(k, p) for k, p in h.pages.items() if k != key and k.split("/", 1)[0] == bot
                     and not p.get("closing")]
         if not siblings:
-            return [c for c in bundle.get("cookies", []) if H.cookie_in_play(c, h.site, bundle.get("play_hosts") or ())]
-        source, page = max(siblings, key=lambda pair: pair[1].get("last") or 0)
+            return [c for c in bundle.get("cookies", []) if H.unexpired(c) and
+                    H.cookie_in_play(c, h.site, bundle.get("play_hosts") or ())]
+        siblings.sort(key=lambda pair: pair[1].get("last") or 0, reverse=True)
+        source, page = siblings[0]
         epoch = h.epoch
-        jar = await asyncio.wait_for(page["es"].cookies(), timeout=4)
+        site_cookies = None
+        if origin is not None:
+            for candidate, tab in siblings:
+                if tab.get("last_origin") == origin:
+                    source, page = candidate, tab
+                    break
+            if page is not siblings[0][1]:
+                recent_key, recent = siblings[0]
+                site_cookies = await asyncio.wait_for(recent["es"].cookies(), 4)
+                if h.pages.get(recent_key) is not recent or recent.get("closing"):
+                    raise RuntimeError("other tab moved during import")
+        if origin and shared is not None and await self.take_lock(page, 4):
+            try:
+                current = (await page["es"].url()).get("url") or ""
+                if E.origin_of(current) == origin:
+                    state = await asyncio.wait_for(self.capture_page(h, source, page), 12)
+                    jar = state["cookies"]
+                    if site_cookies is not None:
+                        # A newer tab on a different host may have changed a
+                        # domain cookie. Never attach that login to old data.
+                        host = urlparse(origin).hostname
+                        relevant = lambda rows: self.site_cookie_values(
+                            (c for c in rows if H.host_matches(c.get("domain"), host)), h.site)
+                        if relevant(site_cookies) != relevant(jar):
+                            raise RuntimeError("site session changed on another host")
+                    if E.origin_of(state["url"]) == origin:
+                        shared.update(state["origins"].get(origin) or {})
+                        if versions is not None and state.get("_origin_revision"):
+                            versions[origin] = state["_origin_revision"]
+                else:
+                    jar = await asyncio.wait_for(page["es"].cookies(), timeout=4)
+            finally:
+                page["lock"].release()
+        elif origin and shared is not None:
+            raise RuntimeError("the active tab is still changing")
+        else:
+            jar = await asyncio.wait_for(page["es"].cookies(), timeout=4)
         if h.epoch != epoch or h.state != "cloud" or h.pages.get(source) is not page or page.get("closing"):
             raise RuntimeError("the page closed or moved while opening another tab")
         allowed = []
         partitions = page.get("partitions") or {}
         for cookie in jar:
-            if H.cookie_in_play(cookie, h.site, h.play_hosts):
+            if H.unexpired(cookie) and H.cookie_in_play(cookie, h.site, h.play_hosts):
                 c = dict(cookie)
                 partition = partitions.get(H.cookie_key(c))
                 if partition and not c.get("partition"):
@@ -1324,6 +1696,23 @@ class Cloud:
         return allowed
 
     async def run_command(self, h, cmd, epoch):
+        cid = cmd.get("id")
+        if cid in h.preparing or cid in h.queued:
+            return
+        h.preparing[cid] = f"{cmd.get('bot_user_id')}/{cmd.get('task') or ''}"
+        try:
+            await self._run_command(h, cmd, epoch)
+        finally:
+            h.preparing.pop(cid, None)
+            h.stopped_before_open.discard(cid)
+            h.cancelled.discard(cid)
+
+    async def cancelled_open(self, h, cid):
+        error = "stopped" if cid in h.stopped_before_open else "cancelled"
+        await self.plugin.result(cid, {"ok": False, "error": error, "outcome": "the command was stopped before navigation",
+                                       "runs_on": "cloud", "cloud_tier": self.tier})
+
+    async def _run_command(self, h, cmd, epoch):
         cid = cmd.get("id")
         task = cmd.get("task") or ""
         key = f"{cmd.get('bot_user_id')}/{task}"
@@ -1350,6 +1739,9 @@ class Cloud:
         if st != 200:
             self.note("ack_refused", user=h.user, site=h.site, id=cid[:8], status=st, error=(r or {}).get("error"))
             return
+        if cid in h.cancelled:
+            await self.cancelled_open(h, cid)
+            return
         if key not in h.pages and cmd.get("action") == "close":
             # never a page opened only to be closed: the cloud holds no page of this task (its page may be on a phone)
             await self.plugin.result(cid, {"ok": False, "error": "no_browser", "outcome": "the cloud holds no page of this task",
@@ -1370,15 +1762,39 @@ class Cloud:
                 viewport = sp.get("viewport") or measured or E.device_viewport((h.presentation or {}).get("screen"))
                 es = await self.engine.open(None, viewport, self.page_events(h, key),
                                             site=h.site, profile=sp.get("deviceProfile") or h.presentation)
-                bundle = sh.bundle() if sh and (sh.cookies or sh.origins) else (self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
-                cookies = await self.cookies_for_new_page(h, key, bundle)
-                await es.set_cookies(cookies)
+                bundle = sh.bundle() if sh and (sh.cookies or sh.origins or h.seeded or sh.last_writer) else (self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
+                args = cmd.get("args") or {}
+                if isinstance(args, str):
+                    args = json.loads(args)
+                url = args.get("url") if isinstance(args, dict) else None
+                origin = None
+                if (cmd.get("action") in ("open", "navigate") and hasattr(es, "prime_origin")
+                        and isinstance(url, str) and H.page_url_in_site(url, h.site)
+                        and urlparse(url).username is None and urlparse(url).password is None):
+                    origin = E.origin_of(url)
+                shared, versions = {}, {}
+                cookies = await self.cookies_for_new_page(h, key, bundle, origin=origin, shared=shared, versions=versions)
+                installed = await es.set_cookies(cookies)
+                if not isinstance(installed, dict) or installed.get("failed"):
+                    raise RuntimeError("session cookies not accepted")
+                if shared:
+                    await self.prime_shared(es, origin, shared)
+                if cid in h.cancelled:
+                    await self.cancelled_open(h, cid)
+                    return
+                if origin in versions and h.origin_versions.get((cmd["bot_user_id"], origin), {}).get("revision") != versions[origin]:
+                    raise RuntimeError("the active login changed while opening another tab")
                 if h.state == "cloud" and h.epoch == epoch and key not in h.pages:
                     h.imported |= {H.cookie_wire_key(c) for c in cookies}
                     partitions = {H.cookie_key(c): c["partition"] for c in cookies if c.get("partition")}
-                    h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": partitions, "fp": None, "last": now()}
+                    h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": partitions, "fp": None,
+                                    "last": now(), "origin_versions": versions,
+                                    "ck_keys": {H.cookie_wire_key(c) for c in cookies}}
                     es = None     # owned by h.pages
             except Exception as e:
+                if cid in h.cancelled:
+                    await self.cancelled_open(h, cid)
+                    return
                 await self.plugin.result(cid, {"ok": False, "error": "unavailable", "outcome": f"the cloud page could not open: {type(e).__name__}",
                                                "runs_on": "cloud", "cloud_tier": self.tier})
                 return
@@ -1395,6 +1811,7 @@ class Cloud:
             else:
                 await self.plugin.result(cid, {"ok": False, "error": "no_browser", "outcome": "the cloud holds no page of this task"})
             return
+        h.preparing.pop(cid, None)
         h.queued[cid] = key
         async with p["lock"]:
             if cid not in h.queued:
@@ -1413,6 +1830,11 @@ class Cloud:
                 h.cancelled.discard(cid)
                 res = {"ok": False, "error": "cancelled", "outcome": "the bot cancelled it"}
                 t0 = now()
+            elif cmd.get("action") != "close" and self.stale_tab(h, key, p):
+                t0 = now()
+                res = {"ok": False, "error": "session_changed",
+                       "outcome": "The session changed in another tab. This tab can only be closed. "
+                                  "Do not repeat the action. Ask before opening a fresh tab."}
             elif key in h.passkey:
                 # the page asked for a passkey before this command (on its own, or after the last result went out)
                 res, t0 = self.passkey_result(h, key), now()
@@ -1466,7 +1888,91 @@ class Cloud:
 
     # ---- device → service
 
-    def accept_sync(self, user, device, msg):
+    def can_stage(self, user, size, replacing=None, superseding=None):
+        """Reserve the whole frame up front. A partial upload cannot crowd out its own last chunk."""
+        total = own = size
+        for (u, _, _, _), active in self.uploads.items():
+            total += active.total
+            if u == user:
+                own += active.total
+        for (u, site), saved in self.returns.items():
+            if (u, site) != replacing:
+                n = sum(saved.sizes.values())
+                total += n
+                # A retry from the same device may supersede an abandoned
+                # receipt. Count the old memory until the replacement seals.
+                if u == user and saved is not superseding:
+                    own += n
+        return total <= RETURN_POOL_LIMIT and own <= RETURN_BATCH_LIMIT
+
+    async def accept_part(self, user, device, socket, msg):
+        site, key, seq = msg.get("site"), msg.get("page"), msg.get("seq")
+        token, offset, total = msg.get("return_snapshot"), msg.get("offset"), msg.get("total")
+        if (not isinstance(site, str) or not 1 <= len(site) <= 253 or not isinstance(key, str)
+                or not 1 <= len(key) <= 180 or type(seq) is not int or seq <= 0
+                or not isinstance(token, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{8,64}", token)):
+            return None
+        info = {"site": site, "page": key, "seq": seq, "return_snapshot": token}
+        def refused(detail):
+            return {**info, "t": "over_budget", "detail": detail}
+        data = msg.get("chunk")
+        if (type(total) is not int or not 0 < total <= RETURN_PAGE_LIMIT
+                or type(offset) is not int or not 0 <= offset < total
+                or not isinstance(data, str) or len(data) > 4 * ((RETURN_CHUNK + 2) // 3)):
+            return refused("invalid upload size")
+        try:
+            part = base64.b64decode(data, validate=True)
+        except ValueError:
+            return refused("invalid upload part")
+        if len(part) != min(RETURN_CHUNK, total - offset):
+            return refused("invalid upload length")
+        at = now()
+        self.prune_returns(at)
+        k = user, device, site, key
+        batch = self.returns.get((user, site))
+        if offset == 0:
+            previous = self.uploads.get(k)
+            if previous is not None and previous.socket is socket and previous.seq >= seq:
+                return refused("duplicate upload")
+            if previous is not None:
+                self.uploads.pop(k)
+            abandoned = batch if batch and batch.device == device and batch.token != token else None
+            if (len(self.uploads) >= CAP_PER_SERVICE or sum(u == user for u, *_ in self.uploads) >= CAP_PER_PERSON
+                    or not self.can_stage(user, total, superseding=abandoned)):
+                return refused("return capacity")
+            self.uploads[k] = ReturnUpload(socket, seq, token, total, at)
+        upload = self.uploads.get(k)
+        if (upload is None or upload.socket is not socket or upload.seq != seq or upload.token != token
+                or upload.total != total or len(upload.data) != offset):
+            return refused("upload out of order")
+        upload.data.extend(part)
+        upload.expires = at + RETURN_IDLE
+        if batch and batch.token == token and batch.device == device:
+            batch.touch(at)
+        if len(upload.data) < total:
+            return {**info, "t": "synced_part", "received": len(upload.data)}
+        try:
+            # Decoding a multi-megabyte state must not block other browser sockets.
+            frame = await asyncio.to_thread(json.loads, upload.data)
+        except (ValueError, RecursionError):
+            return refused("invalid return")
+        finally:
+            current = self.uploads.get(k) is upload
+            if current:
+                self.uploads.pop(k)
+        if (not current or socket.closed or not isinstance(frame, dict) or frame.get("t") != "sync"
+                or frame.get("site") != site or frame.get("page") != key or frame.get("seq") != seq
+                or frame.get("full") is not True or not isinstance(frame.get("d"), dict)
+                or frame["d"].get("returnSnapshot") != token):
+            return refused("return mismatch")
+        return self.accept_sync(user, device, frame, uploaded=True)
+
+    def discard_uploads(self, socket):
+        for key, upload in list(self.uploads.items()):
+            if upload.socket is socket:
+                self.uploads.pop(key)
+
+    def accept_sync(self, user, device, msg, *, uploaded=False):
         """Apply one socket frame. A refusal must neither advance seq nor acknowledge stale storage."""
         site, key, seq = msg.get("site"), msg.get("page"), msg.get("seq")
         info = {"site": site, "page": key, "seq": seq}
@@ -1516,7 +2022,7 @@ class Cloud:
         target = sh.candidate(key, origins)
         cost = compact_size(origins) if origins else 0
         lane = "return" if token else "initial" if full and cost > BUDGET_PER_MIN else "warm"
-        if cost > BUDGET_TOTAL:
+        if cost > BUDGET_TOTAL and not (token and uploaded):
             return refused("origin exceeds 2 MiB")
         if token and compact_size(data) > RETURN_PAGE_LIMIT:
             return refused("return page too large")
@@ -1535,20 +2041,97 @@ class Cloud:
                         sum(u == user for u, _ in self.returns) >= CAP_PER_PERSON):
                     return refused("return capacity")
                 batch = ReturnBatch(device, token, t)
+            if key not in batch.data:
+                self.prune_returns(t)
+                required = sum(batch.sizes.values()) + compact_size(data)
+                if not self.can_stage(user, required, replacing=(user, site)):
+                    return refused("return capacity")
             if not batch.add(key, data):
                 return refused("return batch too large")
+            batch.touch(t)
             self.returns[(user, site)] = batch
             # Transfer diagnostics are counts only. No raw session values,
             # browser task IDs, page URLs or receipt tokens leave the worker.
             self.note("return_synced", user=user, site=site, origin_bytes=cost, tabs=len(batch.data))
             info["return_snapshot"] = token
-        self.shadows[(user, site)] = target
+        # A background full snapshot can supersede an encrypted login even
+        # if the site uses no cookies. An incomplete or different writer
+        # invalidates the old source without granting its data to a new bot.
+        self.invalidate_saved_origin(user, site, set(origins).difference(sh.phone_writers))
+        for o, od in origins.items():
+            bot = key.split("/", 1)[0] if "/" in key else ""
+            if full:
+                complete = (not token and E.origin_of(data.get("url") or "") == o
+                            and isinstance(od.get("localStorage_full"), dict)
+                            and isinstance(od.get("indexedDB"), list) and isinstance(od.get("cacheStorage"), list)
+                            and not data.get("storageIncomplete") and not od.get("idbSkipped")
+                            and not od.get("nonExtractableKeys"))
+                target.phone_writers[o] = (bot, device, tuple(target.cookies.values())) if complete and bot else None
+            else:
+                binding = target.phone_writers.get(o)
+                if not binding or binding[:2] != (bot, device):
+                    target.phone_writers[o] = None
+        # Cookie-only updates, including writes from a different host of
+        # this site, can invalidate data even when its origin is absent.
+        current = self.site_cookie_values(target.cookies.values(), site)
+        for o, binding in target.phone_writers.items():
+            if binding and (binding[1] != device or self.site_cookie_values(binding[2], site) != current):
+                target.phone_writers[o] = None
+        if not token:
+            self.shadows[(user, site)] = target
+        else:
+            # No partial batch (small or large) may publish credentials
+            # into an unrelated cloud-first start. Keep a sequence marker
+            # without a source device so the next warm edit needs a full base.
+            sh.pages[key] = {"seq": seq}
+            sh.phone_writers.update({o: None for o in origins})
         return {**info, "t": "synced"}
 
     def prune_returns(self, t):
+        for k, upload in list(self.uploads.items()):
+            if t >= upload.expires:
+                self.uploads.pop(k, None)
         for k, batch in list(self.returns.items()):
             if t >= batch.expires:
                 self.returns.pop(k, None)
+
+    @staticmethod
+    def compatible_cookies(pages, site, required=None):
+        """One shared jar per site. Compare canonical keys across all
+        origins before merging. Distinct host-only cookies are independent.
+        On first load new preferences can appear, but imported credentials
+        must agree wherever their domain and path apply.
+        """
+        by_key, views = {}, []
+        for url, cookies in pages:
+            seen = set()
+            address = urlparse(url)
+            for cookie in cookies:
+                if not H.unexpired(cookie) or not H.in_site(cookie, site):
+                    continue
+                key = H.cookie_wire_key(cookie)
+                if cookie.get("key") and cookie["key"] != key:
+                    return False
+                host_only = cookie.get("hostOnly", not cookie["domain"].startswith("."))
+                identity = (cookie.get("value"), host_only, cookie.get("secure", False),
+                            cookie.get("httpOnly", False), cookie.get("partition"))
+                if key in by_key and by_key[key][0] != identity:
+                    return False
+                by_key[key] = (identity, cookie)
+                seen.add(key)
+            views.append((address, seen))
+        for key, (identity, cookie) in by_key.items():
+            if required is not None and key not in required:
+                continue
+            domain = cookie["domain"].lstrip(".").lower()
+            path = cookie.get("path") or "/"
+            for address, seen in views:
+                host, request_path = address.hostname or "", address.path or "/"
+                applies = host == domain if identity[1] else H.host_matches(domain, host)
+                if (applies and (not identity[2] or address.scheme == "https") and
+                        (request_path == path or request_path.startswith(path.rstrip("/") + "/")) and key not in seen):
+                    return False
+        return True
 
     def returned_shadow(self, h, tasks):
         batch = self.returns.get((h.user, h.site))
@@ -1561,9 +2144,21 @@ class Cloud:
         # Consume this exact attempt. Ordinary writes, a later reconnect or
         # another device cannot replace data between the ack and the takeover.
         self.returns.pop((h.user, h.site), None)
+        if not self.compatible_cookies([(d["url"], d.get("cookies_up", [])) for d in batch.data.values()], h.site):
+            return None
         staged = Shadow(h.user, h.site)
+        shared = {}
         for key in keys:
-            staged.merge(key, batch.data[key], False, 0)
+            data = batch.data[key]
+            for origin, value in data["origins"].items():
+                # One device, one origin, one account. Never overwrite an
+                # earlier tab's identity with a different login mid-batch.
+                state = (value.get("localStorage_full"), value.get("indexedDB"),
+                         self.site_cookie_values(data.get("cookies_up", []), h.site))
+                if origin in shared and shared[origin] != state:
+                    return None
+                shared[origin] = state
+            staged.merge(key, data, False, 0, lane="return")
         return staged
 
     async def h_ws(self, req):
@@ -1582,22 +2177,28 @@ class Cloud:
                     msg = json.loads(m.data)
                 except Exception:
                     continue
+                if not isinstance(msg, dict):
+                    continue
                 d.last_hb = now()
                 t = msg.get("t")
                 if t == "hb":
                     d.state = msg.get("state") or "active"
                     continue
-                if t != "sync":
+                if t not in ("sync", "sync_part"):
                     continue
                 if d.ws is not ws:
                     break
                 try:
-                    reply = self.accept_sync(user, device, msg)
+                    if t == "sync_part":
+                        reply = await self.accept_part(user, device, ws, msg)
+                    else:
+                        reply = self.accept_sync(user, device, msg)
                 except (TypeError, ValueError, KeyError, AttributeError, RecursionError):
                     reply = None
                 if reply:
                     await ws.send_str(json.dumps(reply))
         finally:
+            self.discard_uploads(ws)
             if d.ws is ws:
                 d.ws, d.closed_at = None, now()
         return ws
@@ -1613,7 +2214,9 @@ class Cloud:
             b = await req.json()
         except Exception:
             raise web.HTTPBadRequest(text="json")
-        status, answer = self.apply_seed(user, site, b)
+        if not isinstance(b, dict):
+            raise web.HTTPBadRequest(text="seed")
+        status, answer = self.apply_seed(user, site, {**b, "_device": device})
         return web.json_response(answer, status=status)
 
     def apply_seed(self, user, site, b):
@@ -1636,16 +2239,40 @@ class Cloud:
                 phone[H.cookie_wire_key(c)] = c
         sh = self.shadows.get((user, site))
         jar = self.store.get("jar", user, site) or {}
-        cloud = dict(sh.cookies) if sh and sh.cookies else {H.cookie_wire_key(c): c for c in jar.get("cookies") or [] if H.in_site(c, site)}
+        h.seed_device = b.get("_device")
+        previous = sh.cookies.values() if sh and (sh.cookies or sh.last_writer) else jar.get("cookies") or []
+        cloud = {H.cookie_wire_key(c): c for c in previous if H.in_site(c, site) and H.unexpired(c)}
+        phone = {k: c for k, c in phone.items() if H.unexpired(c)}
         # a jar written before generations: its time stands for one (the phone's spent tokens never win over it)
         jar_gen = int(jar.get("gen") or int(float(jar.get("t") or 0) * 1000))
         phone_newer = int(b.get("applied_gen") or 0) >= jar_gen
-        merged = dict(cloud)
+        # A phone that already applied this generation may have signed out
+        # or switched accounts. Never mix older site storage into that seed.
+        h.storage_changed = phone_newer and self.site_cookie_values(phone.values(), site) != self.site_cookie_values(cloud.values(), site)
+        # A device that applied the latest generation is authoritative
+        # even when every cookie is gone. An older device cannot replay a
+        # deleted credential over a newer cloud generation.
+        authoritative = jar_gen > 0 and phone_newer and isinstance(b.get("cookies"), list)
+        deleted = set(jar.get("deleted_keys") or [])
+        merged = {} if authoritative else dict(cloud)
         for k, c in phone.items():
-            if phone_newer or k not in merged:
+            if phone_newer or (k not in merged and k not in deleted):
                 merged[k] = c
         sh = self.shadow(user, site)
         sh.cookies = merged
+        disk = {H.cookie_wire_key(c): c for c in jar.get("cookies", []) if H.in_site(c, site) and H.unexpired(c)}
+        disk_changed = self.site_cookie_values(disk.values(), site) != self.site_cookie_values(phone.values(), site)
+        if authoritative and h.storage_changed:
+            sh.origins.clear()
+            sh.tab_storage.clear()
+            sh.phone_writers.clear()
+            sh.pages.clear()
+        if authoritative and (h.storage_changed or disk_changed):
+            deleted.update((set(disk) | set(cloud)) - set(phone))
+            deleted.difference_update(phone)
+            jar = {"cookies": list(merged.values()), "origins": {}, "t": now(),
+                   "gen": jar_gen, "deleted_keys": sorted(deleted)}
+            self.store.put("jar", user, site, jar)
         if not sh.origins and jar.get("origins"):
             sh.origins = {o: d for o, d in jar["origins"].items() if H.origin_in_site(o, site) and d and not d.get("error")}
         sh.last_sync = now()
@@ -1664,7 +2291,8 @@ class Cloud:
         if req.method == "GET":
             if m is None:
                 raise web.HTTPNotFound()
-            return web.json_response(m)
+            payload = await asyncio.to_thread(mailbox_bytes, m)
+            return web.Response(body=payload, content_type="application/json", charset="utf-8")
         try:
             b = await req.json() if req.can_read_body else {}
         except Exception:

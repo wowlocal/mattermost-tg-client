@@ -64,7 +64,7 @@ def errors_of(name, data, caption=CAP):
 class ExamplesTests(unittest.TestCase):
     def test_every_example_builds_within_the_profile_and_telegram_size(self):
         self.assertGreaterEqual(len(T.TEMPLATES), 8)
-        self.assertLessEqual(len(T.TEMPLATES), 23)  # 12 explanation templates + 9 GenUI ones (widget_genui.py) + cards, calculator
+        self.assertLessEqual(len(T.TEMPLATES), 24)  # explanation and action cards, including disclosures
         for name, tpl in T.TEMPLATES.items():
             with self.subTest(name):
                 self.assertEqual(T.validate(tpl.schema, tpl.example), [], "the example must match the schema")
@@ -979,7 +979,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(ctx.tools["relay_widget_template"].schema["parameters"]["properties"]["name"]["enum"],
                          list(T.TEMPLATES))
         manifest = (PLUGIN_DIR / "plugin.yaml").read_text()
-        self.assertIn("version: 0.38.2", manifest)
+        self.assertIn("version: 0.38.3", manifest)
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())

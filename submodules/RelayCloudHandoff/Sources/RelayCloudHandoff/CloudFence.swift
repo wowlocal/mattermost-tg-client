@@ -29,7 +29,7 @@ public struct CloudCommitBudget: Equatable {
     }
 
     public var pagesEnd: Date {
-        return self.hide.addingTimeInterval(self.explicitReturn ? 12.0 : CloudCommitBudget.pages)
+        return self.hide.addingTimeInterval(self.explicitReturn ? 120.0 : CloudCommitBudget.pages)
     }
 
     /// Seconds left until `mark` (never below `floor`).

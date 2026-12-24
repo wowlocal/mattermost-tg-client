@@ -101,9 +101,16 @@ def on_dispatch(event=None, **_kw):
             # Written over another screen in the agent's sheet (agent control): the screen under it.
             ctx = dict(ctx or {}, screen=screen)
         device = props.get(DEVICE_PROP) if isinstance(props.get(DEVICE_PROP), str) else ""
+        raw_caps = props.get("relay_capabilities")
+        person = str(getattr(source, "user_id", "") or "")
+        caps = frozenset()
+        if (device and person and post.get("user_id") == person and post.get("channel_id") == source.chat_id
+                and isinstance(raw_caps, list) and len(raw_caps) <= 32):
+            caps = frozenset(k for k in raw_caps if isinstance(k, str) and len(k) <= 64)
         with _lock:
             _stash[post["id"]] = {"chat": source.chat_id, "at": time.time(), "ctx": ctx,
-                                  "create_at": post.get("create_at") or 0, "taken": False, "device": device[:64]}
+                                  "create_at": post.get("create_at") or 0, "taken": False, "device": device[:64],
+                                  "person": person, "capabilities": caps}
             while len(_stash) > _STASH_MAX:
                 _stash.pop(next(iter(_stash)))
         _log({"hook": "pre_gateway_dispatch", "post": post["id"], "chat": source.chat_id,

@@ -292,7 +292,7 @@ public final class RelayLiveActivityController {
         }
         guard var content else {
             // Nothing live. A task whose page closed as the turn ended: its chat may say done.
-            if previous != nil, previous?.state != .done, let done = self.doneAfterClose() {
+            if let previous, previous.state != .done, previous.state != .inCloud, let done = self.doneAfterClose() {
                 self.endActivity(final: done, immediate: self.chatOnScreen(done))
             } else {
                 self.endActivity(final: nil, immediate: true)
@@ -818,10 +818,14 @@ extension RelayAgentBrowserCoordinator {
         var tasks: [RelayActivityModel.Task] = []
         for item in self.session.activityTasks() {
             var model = item.model
-            if !item.channelId.isEmpty {
-                AgentTaskKeyLookup.channels[model.id] = item.channelId
+            // A remote tab, or a legacy event without a topic, must never
+            // inherit a channel-wide answer from a previous local task.
+            if self.activityConversations.count >= 64, self.activityConversations[model.id] == nil,
+               let key = self.activityConversations.keys.first {
+                self.activityConversations.removeValue(forKey: key)
             }
-            if let feed = self.activityFeed(channelId: item.channelId, since: model.started) {
+            self.activityConversations[model.id] = item.conversation
+            if let conversation = item.conversation, let feed = self.activityFeed(conversation: conversation, since: model.started) {
                 if feed.props.state == .running {
                     // Between commands the chat's line is the freshest (a narration, a search); during one, the device's.
                     if !item.executing, let current = feed.props.current, !current.text.isEmpty {
@@ -830,7 +834,7 @@ extension RelayAgentBrowserCoordinator {
                     }
                     model.steps = max(model.steps, feed.props.steps.filter { !$0.isQuiet && !$0.isNote }.reduce(0) { $0 + $1.count })
                 } else if !item.busy {
-                    model.finished = self.finished(feed, channelId: item.channelId)
+                    model.finished = self.finished(feed, conversation: conversation)
                     model.steps = feed.props.steps.filter { !$0.isNote }.reduce(0) { $0 + $1.count }
                 }
             }
@@ -849,18 +853,18 @@ extension RelayAgentBrowserCoordinator {
         return RelayActivityModel.content(input)
     }
 
-    /// The channel's newest progress post, if it belongs to a task started at `since` (a minute's slack).
-    private func activityFeed(channelId: String, since: Date) -> (props: RelayProgressProps, at: Int64)? {
-        guard !channelId.isEmpty, let progress = self.channelProgress[channelId], Double(progress.at) / 1000.0 >= since.timeIntervalSince1970 - 60.0 else {
+    /// The topic's newest progress post, if it belongs to a task started at `since` (a minute's slack).
+    private func activityFeed(conversation: Conversation, since: Date) -> (props: RelayProgressProps, at: Int64)? {
+        guard let progress = self.channelProgress[conversation], Double(progress.at) / 1000.0 >= since.timeIntervalSince1970 - 60.0 else {
             return nil
         }
         return progress
     }
 
-    private func finished(_ feed: (props: RelayProgressProps, at: Int64), channelId: String) -> RelayActivityModel.Task.Finished {
+    private func finished(_ feed: (props: RelayProgressProps, at: Int64), conversation: Conversation) -> RelayActivityModel.Task.Finished {
         let props = feed.props
         var answer = ""
-        if let reply = self.channelAnswer[channelId], reply.at >= feed.at {
+        if let reply = self.channelAnswer[conversation], reply.at >= feed.at {
             answer = reply.text
         }
         let at = props.finished.map { Date(timeIntervalSince1970: Double($0) / 1000.0) } ?? Date(timeIntervalSince1970: Double(feed.at) / 1000.0)
@@ -869,13 +873,13 @@ extension RelayAgentBrowserCoordinator {
 
     /// The done content for a front task whose page closed as its turn ended (its chat's progress post is finished).
     func doneContent(after previous: RelayActivityContent) -> RelayActivityContent? {
-        guard let channelId = AgentTaskKeyLookup.channel(of: previous.task, in: self) else {
+        guard previous.state != .inCloud, let conversation = self.activityConversations[previous.task] else {
             return nil
         }
-        guard let feed = self.channelProgress[channelId], feed.props.state != .running, previous.started == 0 || Double(feed.at) / 1000.0 >= Double(previous.started) - 60.0 else {
+        guard let feed = self.channelProgress[conversation], feed.props.state != .running, previous.started == 0 || Double(feed.at) / 1000.0 >= Double(previous.started) - 60.0 else {
             return nil
         }
-        let finished = self.finished(feed, channelId: channelId)
+        let finished = self.finished(feed, conversation: conversation)
         var content = previous
         content.state = .done
         content.icon = finished.failed ? "⚠️" : "✓"
@@ -890,12 +894,15 @@ extension RelayAgentBrowserCoordinator {
 
     /// Whether the task's conversation is the screen on top now (its answer has been seen: done ends at once).
     func isTaskChatOnScreen(task: String) -> Bool {
-        guard let channelId = AgentTaskKeyLookup.channel(of: task, in: self),
-              let topic = MattermostSync.taskTopic(accountId: self.accountId, channelId: channelId, rootPostId: ""),
+        guard let conversation = self.activityConversations[task],
+              let topic = MattermostSync.taskTopic(accountId: self.accountId, channelId: conversation.channelId, rootPostId: conversation.rootId),
               let chat = self.rootController?.viewControllers.last as? ChatController else {
             return false
         }
-        return chat.chatLocation.peerId == topic.peerId
+        guard chat.chatLocation.peerId == topic.peerId else { return false }
+        if conversation.rootId.isEmpty { return chat.chatLocation.threadId == nil }
+        guard let root = topic.rootMessageId else { return false }
+        return chat.chatLocation.threadId == Int64(root.id)
     }
 
     /// The activity's link (`relay://agent?account=…&task=…`), from Relay's URL opener after the app lock: the task's
@@ -914,9 +921,9 @@ extension RelayAgentBrowserCoordinator {
         // The app is coming to the foreground: act once it has (the navigation must be able to push).
         Queue.mainQueue().after(0.4) {
             MainActor.assumeIsolated {
-                if !coordinator.session.openFromActivity(task: task), let channelId = AgentTaskKeyLookup.channel(of: task, in: coordinator) {
+                if !coordinator.session.openFromActivity(task: task), let conversation = coordinator.activityConversations[task] {
                     // The task is gone (done): its conversation, where the answer is.
-                    coordinator.openChat(channelId: channelId)
+                    coordinator.openChat(channelId: conversation.channelId, rootPostId: conversation.rootId)
                 }
             }
         }
@@ -929,19 +936,5 @@ extension RelayAgentBrowserCoordinator {
         }
         let coordinator = self.coordinators.values.first { $0.session.account.rawValue == link.account }
         return (coordinator?.accountId, link.account, link.task)
-    }
-}
-
-/// Task id → conversation: the live task's, else the one the controller saw last.
-@MainActor
-enum AgentTaskKeyLookup {
-    static var channels: [String: String] = [:]
-
-    static func channel(of task: String, in coordinator: RelayAgentBrowserCoordinator) -> String? {
-        for item in coordinator.session.activityTasks() where item.model.id == task && !item.channelId.isEmpty {
-            self.channels[task] = item.channelId
-            return item.channelId
-        }
-        return self.channels[task]
     }
 }

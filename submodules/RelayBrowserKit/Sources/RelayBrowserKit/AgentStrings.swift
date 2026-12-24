@@ -71,6 +71,12 @@ public struct AgentStrings: Hashable, Sendable {
     public var done: String { t("Готово", "Done") }
     public var continueCloud: String { t("Продолжить в облаке", "Continue in cloud") }
     public var returnCloudPending: String { t("Передаём управление…", "Transferring control…") }
+    public var transferCloud: String { t("Передача в облако", "Moving to cloud") }
+    public var preparingCloud: String { t("Подготовка вкладки…", "Preparing tab…") }
+    public var verifyingCloud: String { t("Проверка сессии…", "Verifying session…") }
+    public func uploadingCloud(_ percent: Int) -> String {
+        t("Выгрузка · \(percent)%", "Uploading · \(percent)%")
+    }
     public var returnCloudFailed: String { t("Агент ждёт", "Agent paused") }
     public var retryCloud: String { t("Повторить", "Retry") }
     public var allowHere: String { t("Разрешить здесь", "Allow here") }
@@ -79,8 +85,8 @@ public struct AgentStrings: Hashable, Sendable {
           "Couldn’t confirm this device. You still have the tab. Tap Allow here again.")
     }
     public var returnCloudSize: String {
-        t("Данные сайта превышают 2 МБ. Вкладка осталась здесь. Агент ждёт вашего разрешения.",
-          "Site data exceeds 2 MB. The tab stayed here. The agent is waiting for your permission.")
+        t("Не удалось передать все данные сайта. Вкладка осталась здесь. Агент ждёт вашего разрешения.",
+          "Couldn’t transfer all site data. You still have the tab. The agent is waiting for your permission.")
     }
     public var returnCloudRate: String {
         t("Превышен лимит передачи. Вкладка осталась здесь. Повторите через минуту.",

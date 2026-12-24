@@ -12,6 +12,8 @@ public struct CloudRemoteTask: Equatable {
     public var site: String
     public var url: String?
     public var channel: String
+    public var root: String
+    public var routeSince: Int64?
     public var state: CloudRouteState
     public var tier: String?
     public var handover: CloudHandover?
@@ -26,6 +28,84 @@ public struct CloudRemoteTask: Equatable {
             return "\(name) · \(title)"
         }
         return name
+    }
+}
+
+/// A cloud tab can outlive its agent turn. Keep the tab in the overview,
+/// but show the activity strip only during work or a request for the person.
+public struct CloudTurnActivity {
+    public enum Indicator: Equatable {
+        case needsPerson
+        case working(until: Date)
+        case finished(at: Date)
+        case idle
+    }
+
+    private struct Conversation: Hashable {
+        let channel: String
+        let bot: String
+        let root: String
+    }
+
+    private struct Progress {
+        let started: Int64
+        let timestamp: Int64
+    }
+
+    private var ends: [Conversation: Progress] = [:]
+    private var running: [Conversation: Progress] = [:]
+
+    public init() {}
+
+    /// Only progress for this same turn may extend the working window.
+    /// Keep a separate terminal watermark so delayed edits cannot revive it.
+    @discardableResult
+    public mutating func update(channel: String, bot: String, root: String, started: Int64, updated: Int64, now: Date = Date()) -> Bool {
+        guard !channel.isEmpty, !bot.isEmpty, started > 0, updated >= started,
+              Double(updated) / 1000 <= now.timeIntervalSince1970 + 20 else { return false }
+        let key = Conversation(channel: channel, bot: bot, root: root)
+        if let end = self.ends[key], end.timestamp >= started { return false }
+        if let prior = self.running[key], prior.started > started || (prior.started == started && prior.timestamp >= updated) { return false }
+        self.running[key] = Progress(started: started, timestamp: updated)
+        if self.running.count > 64, let oldest = self.running.min(by: { $0.value.timestamp < $1.value.timestamp })?.key {
+            self.running.removeValue(forKey: oldest)
+        }
+        return true
+    }
+
+    /// Progress timestamps and lastCommandAt are both server milliseconds.
+    /// Receipt time would let a late edit hide a newer task.
+    @discardableResult
+    public mutating func end(channel: String, bot: String, root: String, started: Int64, finished: Int64) -> Bool {
+        guard !channel.isEmpty, !bot.isEmpty, started > 0, finished >= started else { return false }
+        let key = Conversation(channel: channel, bot: bot, root: root)
+        if let prior = self.ends[key], prior.timestamp >= finished { return false }
+        self.ends[key] = Progress(started: started, timestamp: finished)
+        if let pulse = self.running[key], pulse.started <= finished {
+            self.running.removeValue(forKey: key)
+        }
+        if self.ends.count > 64, let oldest = self.ends.min(by: { $0.value.timestamp < $1.value.timestamp })?.key {
+            self.ends.removeValue(forKey: oldest)
+        }
+        return true
+    }
+
+    public func indicator(for task: CloudRemoteTask, now: Date, workingWindow: TimeInterval) -> Indicator {
+        if task.handover != nil || task.choice != nil { return .needsPerson }
+        let last = max(task.lastCommandAt ?? 0, task.routeSince ?? 0)
+        guard last > 0 else { return .idle }
+        let key = Conversation(channel: task.channel, bot: task.bot, root: task.root)
+        if let end = self.ends[key], end.started <= last, last <= end.timestamp {
+            return .finished(at: Date(timeIntervalSince1970: Double(end.timestamp) / 1000))
+        }
+        // Progress can be absent, for example on a cold start. A fresh
+        // command lights the strip again without reopening the tab.
+        let pulse = self.running[key]
+        let newest = pulse.flatMap { $0.started <= last ? max(last, $0.timestamp) : nil } ?? last
+        let activity = Date(timeIntervalSince1970: Double(newest) / 1000)
+        let until = activity.addingTimeInterval(workingWindow)
+        guard now < until, activity.timeIntervalSince(now) <= workingWindow else { return .idle }
+        return .working(until: until)
     }
 }
 
@@ -145,7 +225,7 @@ public struct CloudRouteTable: Equatable {
         for route in self.routes.values.sorted(by: { ($0.since ?? 0, $0.site) < ($1.since ?? 0, $1.site) }) where route.showsRemote {
             for task in route.tasks {
                 let choice = route.state == .cloud && task.handover == nil && task.choice?.isChoice == true ? task.choice : nil
-                out.append(CloudRemoteTask(key: task.key, bot: task.bot, botName: task.botName, task: task.task, title: task.title, site: route.site, url: task.url, channel: task.channel, state: route.state, tier: route.tier, handover: task.handover, choice: choice, lastCommandAt: task.lastCommandAt, epoch: route.epoch))
+                out.append(CloudRemoteTask(key: task.key, bot: task.bot, botName: task.botName, task: task.task, title: task.title, site: route.site, url: task.url, channel: task.channel, root: task.root, routeSince: route.since, state: route.state, tier: route.tier, handover: task.handover, choice: choice, lastCommandAt: task.lastCommandAt, epoch: route.epoch))
             }
         }
         return out

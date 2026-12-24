@@ -81,8 +81,9 @@ together, and every phone surface checks the hold before it loads that site (fin
 1. **Warm (while Relay is in the foreground).** Each committable task page streams its state to the cloud's shadow as
    deltas over one WebSocket per device. These cover cookies (cookie-store observer on iOS; polled on Android),
    localStorage/sessionStorage per key from page hooks, IndexedDB and Cache Storage whole when they change, and the
-   URL and scroll. **Byte budgets:** 256 KB per origin per minute and 2 MB per origin in the shadow. Over budget, the
-   page is "kept on phone (too much page data)" with the reason in the row (finding 10).
+   URL and scroll. Warm updates have a budget of 256 KiB per origin per minute and a 2 MiB shadow per origin.
+   A page that exceeds those background budgets can still [return in parts](relay-cloud-wire.md#transferring-a-large-snapshot)
+   with progress and a verified receipt.
 2. **Commit.** On hide, one tiny message names the committable pages, plus the last cookie delta (under 1 KB). It is
    sent inside a background task, then the final storage delta if time allows. The plugin marks those sites'
    routes `committed`.

@@ -25,7 +25,7 @@ class _Ctx:
     def __init__(self):
         self.tools = {}
 
-    def register_tool(self, name, toolset, schema, handler, emoji=""):
+    def register_tool(self, name, toolset, schema, handler, emoji="", check_fn=None):
         self.tools[name] = (toolset, schema, handler)
 
 
@@ -37,6 +37,7 @@ class PhoneTests(unittest.TestCase):
                        "observation": "APP: Clock (com.google.android.deskclock)\nELEMENTS (1):\n[0]<button>Alarm</button>"}
         self.watched = []
         patches = [
+            mock.patch.object(phone, "available", return_value=True),
             mock.patch.object(relay_browser, "_target", return_value=(USER, CHAT, "")),
             mock.patch.object(relay_browser, "_credentials", return_value=("https://mm.example", "tok")),
             mock.patch.object(relay_browser, "_run_v2", side_effect=self._run),
@@ -74,7 +75,7 @@ class PhoneTests(unittest.TestCase):
         manifest = (Path(phone.__file__).parent / "plugin.yaml").read_text()
         for name in ctx.tools:
             self.assertIn("  - " + name + "\n", manifest)
-        self.assertIn("version: 0.38.2", manifest)
+        self.assertIn("version: 0.38.3", manifest)
 
     def test_actions_are_the_phone_commands(self):
         ctx = _Ctx()
@@ -118,7 +119,7 @@ class PhoneTests(unittest.TestCase):
             "app_not_found": "client_phone_apps",
             "ambiguous_app": "package names",
             "person_in_control": "person has the phone",
-            "unsupported": "older",
+            "unsupported": "cannot control",
         }
         for err, phrase in cases.items():
             self.answer = {"ok": False, "error": err, "outcome": "detail"}

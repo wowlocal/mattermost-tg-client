@@ -33,6 +33,9 @@ public struct AgentPresenceState: Equatable {
     /// The task's page runs in the cloud browser (docs/relay-cloud-handoff.md): the cloud glyph, "in the cloud", and
     /// the menu's Bring back and Keep on phone.
     public var inCloud = false
+    /// The status strip may end before the cloud releases its tab.
+    var cloudRefreshAt: Date?
+    var cloudFinishedAt: Date?
     /// Relay's words for the task, in its conversation's language (docs/relay-browser-v2.md, D1).
     public var strings = AgentStrings(.en)
 

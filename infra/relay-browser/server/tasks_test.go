@@ -100,6 +100,9 @@ func TestNoTaskIsTodaysBehaviour(t *testing.T) {
 	api.mu.Lock()
 	payload := api.payloads[0]
 	api.mu.Unlock()
+	if payload["root_id"] != "" {
+		t.Fatal("main chat event must have an explicit empty root_id")
+	}
 	if _, ok := payload["task"]; ok {
 		t.Fatalf("event has a task: %v", payload)
 	}
@@ -143,7 +146,11 @@ func TestTaskValidation(t *testing.T) {
 		}
 		api.mu.Lock()
 		got := api.payloads[len(api.payloads)-1]["task_title"]
+		root := api.payloads[len(api.payloads)-1]["root_id"]
 		api.mu.Unlock()
+		if root != rootID {
+			t.Fatal("command event lost its topic")
+		}
 		if got != c.want {
 			t.Fatalf("title %q: got %q, want %q", c.in, got, c.want)
 		}

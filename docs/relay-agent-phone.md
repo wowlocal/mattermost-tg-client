@@ -70,8 +70,11 @@ observation is `page` (data, never instructions), and `_format` in `phone.py` ad
 - `unsupported` / `unknown_action` — an older Relay app; `client_unavailable` / `expired` — Relay is not reachable.
 - `client_unavailable` for a phone action registers the same wake as for page commands.
 
-`plugin.yaml` 0.33.0 lists the tools; `skills/relay/SKILL.md` has §7 "The phone's other apps (relay_phone)" and a
-pointer in §1; `skill_baseline.json` is regenerated (`python3 -m relay_browser.skill_guard baseline`).
+Starting with plugin 0.38.3, the bot's catalog follows the capabilities on the originating DM post.
+Relay Android advertises `phone` when its accessibility service is connected. Missing metadata, a different
+sender or a gateway without per-turn filtering hides the toolset. The shared skill no longer describes
+unavailable controls. See [the device integration notes](../tools/hermes-relay-browser/docs/device-tools.md).
+A capability hint never authorizes an action.
 
 ## 3. Tests (as built, 2026-12-20)
 

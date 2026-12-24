@@ -314,7 +314,25 @@ extension AgentSessionCloud {
         // The automatic return after permission must also prove a fresh,
         // complete upload. Only an actual person wait needs a wait ID.
         let snapshot = UUID().uuidString
-        for item in tasks { item.task.returningSnapshot = snapshot }
+        let keys = Set(tasks.map { $0.task.key.id })
+        for item in tasks {
+            item.task.returningSnapshot = snapshot
+            item.task.uploadPercent = nil
+        }
+        // The entire site moves together. Until every total is known the
+        // progress bar would be misleading, so stay in the preparing phase.
+        var parts: [String: (sent: Int, size: Int)] = [:]
+        self.sync.onUpload = { [weak task] key, receipt, sent, size in
+            guard let task, task.returningSnapshot == snapshot, receipt == snapshot, keys.contains(key) else { return }
+            parts[key] = (sent, size)
+            guard parts.count == keys.count else { return }
+            let total = parts.values.reduce(0) { $0 + $1.size }
+            let done = parts.values.reduce(0) { $0 + $1.sent }
+            let percent = 100 * done / max(1, total)
+            guard percent != task.uploadPercent else { return }
+            task.uploadPercent = percent
+            task.bar?.refreshUpload()
+        }
         let background = CloudReturnBackgroundTask()
         Task { @MainActor in
             // The page stays followed (warm sync) until it closes: the shadow has what the person did.
@@ -322,6 +340,7 @@ extension AgentSessionCloud {
             guard wait == nil || task.personReturnWait == wait else {
                 background.end()
                 self.committing.removeAll()
+                if task.returningSnapshot == snapshot { self.sync.onUpload = nil }
                 for item in tasks where item.task.returningSnapshot == snapshot {
                     item.task.returningSnapshot = nil
                     item.task.returningToCloud = false
@@ -334,6 +353,7 @@ extension AgentSessionCloud {
                     let received = acknowledged ? await self.verifiedOwner(site: site, key: task.key.id, wait: wait, snapshot: snapshot) : false
                     let verified = received && task.personReturnWait == wait
                     defer { background.end() }
+                    if task.returningSnapshot == snapshot { self.sync.onUpload = nil }
                     for item in tasks where item.task.returningSnapshot == snapshot {
                         item.task.returningSnapshot = nil
                         item.task.returningToCloud = false

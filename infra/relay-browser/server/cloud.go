@@ -136,7 +136,8 @@ func (p *Plugin) cloudServiceURL(c cloudConfig, tier string) string {
 }
 
 // A healthy worker can be full. Its existing tabs must remain reachable for give-back.
-// Cache the readiness answer for 15 s. A proxy error or login page cannot accept a site.
+// Share each tier's probe. A short link hiccup must not send unrelated
+// tabs to the phone for the duration of a successful (15s) cache entry.
 func (p *Plugin) cloudReachable(tier string) bool {
 	cfg := p.config()
 	base := cfg.cloudTierURL(tier)
@@ -145,37 +146,75 @@ func (p *Plugin) cloudReachable(tier string) bool {
 	}
 	now := p.clock()
 	p.cloud.healthMu.Lock()
-	if h, ok := p.cloud.health[base]; ok && now.Sub(h.at) < 15*time.Second {
-		p.cloud.healthMu.Unlock()
-		return h.ok
+	if h, ok := p.cloud.health[base]; ok {
+		ttl := 15 * time.Second
+		if !h.ok {
+			ttl = 2 * time.Second
+		}
+		if age := now.Sub(h.at); age >= 0 && age < ttl {
+			p.cloud.healthMu.Unlock()
+			return h.ok
+		}
 	}
+	if pending := p.cloud.probes[base]; pending != nil {
+		p.cloud.healthMu.Unlock()
+		<-pending.done
+		return pending.ok
+	}
+	pending := &cloudProbe{done: make(chan struct{})}
+	if p.cloud.probes == nil {
+		p.cloud.probes = map[string]*cloudProbe{}
+	}
+	p.cloud.probes[base] = pending
 	p.cloud.healthMu.Unlock()
-	ok := false
-	if req, err := http.NewRequest(http.MethodGet, base+"/health", nil); err == nil {
-		// /health needs no secret, and gets none
-		client := &http.Client{
-			Timeout:       2 * time.Second,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		}
-		if res, err := client.Do(req); err == nil {
-			if res.StatusCode == http.StatusOK {
-				const maxHealthSize = 4096
-				raw, readErr := io.ReadAll(io.LimitReader(res.Body, maxHealthSize+1))
-				var health struct {
-					OK bool `json:"ok"`
-				}
-				ok = readErr == nil && len(raw) <= maxHealthSize && json.Unmarshal(raw, &health) == nil && health.OK
-			}
-			_ = res.Body.Close()
-		}
+
+	// Only retry the read-only readiness probe. A broken response, a
+	// redirect or a negative health answer never admits a browser.
+	ok, transient := probeCloudService(base, 2*time.Second)
+	if transient {
+		ok, _ = probeCloudService(base, time.Second)
 	}
 	p.cloud.healthMu.Lock()
 	if p.cloud.health == nil {
 		p.cloud.health = map[string]cloudHealth{}
 	}
-	p.cloud.health[base] = cloudHealth{at: now, ok: ok}
+	p.cloud.health[base] = cloudHealth{at: p.clock(), ok: ok}
+	delete(p.cloud.probes, base)
+	pending.ok = ok
+	close(pending.done)
 	p.cloud.healthMu.Unlock()
 	return ok
+}
+
+type cloudProbe struct {
+	done chan struct{}
+	ok   bool
+}
+
+func probeCloudService(base string, timeout time.Duration) (ok, transient bool) {
+	req, err := http.NewRequest(http.MethodGet, base+"/health", nil)
+	if err != nil {
+		return false, false
+	}
+	// /health needs no secret, and gets none.
+	client := &http.Client{
+		Timeout:       timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return false, true
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return false, res.StatusCode == http.StatusBadGateway || res.StatusCode == http.StatusGatewayTimeout
+	}
+	const maxHealthSize = 4096
+	raw, readErr := io.ReadAll(io.LimitReader(res.Body, maxHealthSize+1))
+	var health struct {
+		OK bool `json:"ok"`
+	}
+	return readErr == nil && len(raw) <= maxHealthSize && json.Unmarshal(raw, &health) == nil && health.OK, false
 }
 
 type cloudHealth struct {
@@ -560,6 +599,7 @@ type cloudState struct {
 	// health: each tier URL's last health answer (cloudReachable).
 	healthMu sync.Mutex
 	health   map[string]cloudHealth
+	probes   map[string]*cloudProbe
 }
 
 func (p *Plugin) cloudClient() *http.Client {

@@ -3,13 +3,23 @@ errors get guidance the agent can act on."""
 import json
 import os
 import sys
+import tempfile
+import threading
+from pathlib import Path
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import relay_browser as rb  # noqa: E402
 
 
 class CloudResults(unittest.TestCase):
+    def test_failed_load_is_not_evidence_of_expired_login(self):
+        out = json.loads(rb._format("open", {"ok": False, "error": "action_failed", "navigation_failed": True,
+                                              "runs_on": "cloud"}))
+        self.assertIn("does not establish", out["guidance"])
+        self.assertIn("Do not repeat", out["guidance"])
+
     def test_runs_on_cloud(self):
         out = json.loads(rb._format("snapshot", {"ok": True, "observation": "URL: x", "runs_on": "cloud", "cloud_tier": "reliable"}))
         self.assertEqual(out["runs_on"], "cloud")
@@ -97,12 +107,142 @@ class CloudResults(unittest.TestCase):
 
     def test_versions(self):
         here = os.path.join(os.path.dirname(__file__), "..")
-        self.assertIn("version: 0.38.2", open(os.path.join(here, "relay_browser", "plugin.yaml")).read())
+        self.assertIn("version: 0.38.3", open(os.path.join(here, "relay_browser", "plugin.yaml")).read())
         skill = open(os.path.join(here, "skills", "relay", "SKILL.md")).read()
-        self.assertIn("version: 0.21.2", skill)
+        self.assertIn("version: 0.21.3", skill)
         self.assertIn("cloud browser", skill)
 
 
+
+
+class PasskeyReturn(unittest.TestCase):
+    def setUp(self):
+        self.target = "agent:main:mattermost:dm:thread-A"
+        self.key = "qa-passkey-123"
+        self.answer = {"ok": False, "error": "needs_person", "handover_kind": "passkey",
+                       "handover_id": self.key, "runs_on": "cloud", "cloud_tier": "standard"}
+        self.started = []
+        self.ctx = mock.Mock()
+        self.ctx.inject_message.return_value = True
+        patches = [
+            mock.patch.object(rb, "_ctx", self.ctx),
+            mock.patch.object(rb, "_target", return_value=("u" * 26, "c" * 26, "")),
+            mock.patch.object(rb, "_credentials", return_value=("https://mm.invalid", "synthetic")),
+            mock.patch.object(rb, "_run_v2", side_effect=lambda *a, **k: dict(self.answer)),
+            mock.patch.object(rb, "_session", return_value=self.target),
+            mock.patch.object(rb, "_watches", {}),
+            mock.patch.object(rb, "_named", {}),
+            mock.patch.object(rb, "_watch_file", None),
+            mock.patch.object(rb, "_profile_home", return_value=None),
+            mock.patch.object(rb, "_start_watch_thread", side_effect=self.started.append),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def send(self):
+        return json.loads(rb._format("open", rb._command_result("open", {"url": "https://test.invalid"})))
+
+    def test_return_wakes_original_topic_once_without_replaying_open(self):
+        result = self.send()
+        self.assertTrue(result.get("waiting_for_person"))
+        self.assertNotIn("client_browser_hand_over", result["guidance"])
+        self.assertIn("passkey", result["guidance"])
+        self.assertNotIn("runs in the person's cloud browser", result["where"])
+        self.assertTrue(self.send().get("waiting_for_person"))
+        self.assertEqual(len(self.started), 1)
+        w = self.started[0]
+        self.assertEqual(w["session_key"], self.target)
+        with mock.patch.object(rb, "_request", side_effect=[(202, {"state": "active"}),
+                                                         (200, {"state": "done", "runs_on": "cloud"})]) as poll:
+            rb._watch_loop(w, threading.Event())
+            self.assertEqual(poll.call_count, 2)
+            self.assertIn("/handovers/" + self.key + "?", poll.call_args.args[1])
+        rb._finish_watch(w, "done")
+        self.ctx.inject_message.assert_called_once()
+        (text,), kwargs = self.ctx.inject_message.call_args
+        self.assertEqual(kwargs["session_key"], self.target)
+        self.assertIn("client_browser_snapshot", text)
+        self.assertNotIn(self.key, rb._watches)
+        self.assertEqual(rb._run_v2.call_count, 2)
+
+    def test_pending_delivery_survives_reload_on_the_exact_tab(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(rb, "_profile_home", return_value=Path(home)):
+            result = rb._command_result("open", {"url": "https://test.invalid", "task": "one"})
+            self.assertTrue(result["waiting_for_person"])
+            other = rb._command_result("open", {"url": "https://test.invalid", "task": "two"})
+            self.assertFalse(other["waiting_for_person"])
+            with mock.patch.object(rb, "_session", return_value=self.target + "-other"):
+                self.assertFalse(self.send()["waiting_for_person"])
+            self.assertEqual(len(self.started), 1)
+            w = self.started.pop()
+            w["end_view"] = {"runs_on": "cloud"}
+            self.ctx.inject_message.side_effect = [False, True]
+            self.assertFalse(rb._finish_watch(w, "done"))
+            saved = rb._watch_file.read_text()
+            self.assertNotIn("synthetic", saved)
+            self.assertNotIn("test.invalid", saved)
+            self.assertEqual(json.loads(saved)[self.key]["delivery_state"], "done")
+            self.assertEqual(rb._watch_file.stat().st_mode & 0o777, 0o600)
+            rb._watches.clear()
+            rb._resume_watches()
+            self.assertEqual(len(self.started), 1)
+            with mock.patch.object(rb, "_request") as poll:
+                rb._watch_loop(self.started[0], threading.Event())
+                poll.assert_not_called()
+            self.assertEqual(self.ctx.inject_message.call_count, 2)
+            (text,), kwargs = self.ctx.inject_message.call_args
+            self.assertIn(f"client_browser_snapshot(task={rb._task('one')[0]!r})", text)
+            self.assertIn("back to their cloud browser", text)
+            self.assertEqual(kwargs["session_key"], self.target)
+            self.assertEqual(json.loads(rb._watch_file.read_text()), {})
+            self.assertEqual(rb._run_v2.call_count, 3)
+
+    def test_partial_delivery_retries_only_the_rejected_recipient(self):
+        w = {"id": self.key, "session_key": "thread1", "more_sessions": ["thread2"], "kind": "wake"}
+        rb._watches[self.key] = w
+        self.ctx.inject_message.side_effect = [True, RuntimeError("unavailable"), True]
+        self.assertFalse(rb._finish_watch(w, "present"))
+        self.assertEqual(w["accepted"], ["thread1"])
+        self.assertTrue(rb._finish_watch(w, "present"))
+        self.assertEqual([x.kwargs["session_key"] for x in self.ctx.inject_message.call_args_list],
+                         ["thread1", "thread2", "thread2"])
+        self.assertFalse(rb._watches)
+
+    def test_stale_delivery_times_out_and_never_acts(self):
+        self.send()
+        w = self.started[0]
+        self.ctx.inject_message.return_value = False
+        self.assertFalse(rb._finish_watch(w, "done"))
+        w["delivery_started"] -= 901
+        self.assertTrue(rb._finish_watch(w, "done"))
+        self.ctx.inject_message.assert_called_once()
+        self.assertFalse(rb._watches)
+        self.assertEqual(rb._run_v2.call_count, 1)
+
+    def test_delegated_tab_does_not_wake_parent_as_if_it_owned_the_page(self):
+        for child in ("sa-123", "subagent-456"):
+            out = rb._command_result("open", {"url": "https://test.invalid"}, caller_task_id=child)
+            result = json.loads(rb._format("open", out))
+            self.assertFalse(result["waiting_for_person"])
+            self.assertIn("delegated tab", result["guidance"])
+            self.assertNotIn("will be notified", result["guidance"])
+        self.assertFalse(self.started)
+
+    def test_no_session_no_promise(self):
+        with mock.patch.object(rb, "_ctx", None):
+            result = self.send()
+        self.assertFalse(result.get("waiting_for_person"))
+        self.assertNotIn("client_browser_hand_over", result["guidance"])
+        self.assertFalse(self.started)
+
+    def test_only_wait_when_the_cloud_created_a_passkey_handover(self):
+        for delta in ({"handover_id": None}, {"handover_kind": "login"}, {"runs_on": "phone"},
+                      {"handover_id": "../untrusted"}, {"error": "other"}):
+            with self.subTest(delta=delta):
+                with mock.patch.dict(self.answer, delta):
+                    self.assertFalse(self.send().get("waiting_for_person"))
+        self.assertFalse(self.started)
 
 
 class CloudFirst(unittest.TestCase):

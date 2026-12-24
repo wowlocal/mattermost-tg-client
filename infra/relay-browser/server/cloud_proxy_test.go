@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -409,5 +410,66 @@ func TestCloudProbeRequiresAHealthyResponse(t *testing.T) {
 				t.Fatalf("ticket status=%d", resp.code)
 			}
 		})
+	}
+}
+
+func TestCloudProbeFailureExpiresQuickly(t *testing.T) {
+	api, p, _ := cloudSetup(t)
+	var calls atomic.Int32
+	probe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			http.Error(w, "not ready", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte("{\"ok\":true}"))
+	}))
+	defer probe.Close()
+	api.config.CloudStandardURL = probe.URL
+	at := time.Now()
+	p.now = func() time.Time { return at }
+	if p.cloudReachable(tierStandard) || p.cloudReachable(tierStandard) || calls.Load() != 1 {
+		t.Fatal("negative health must fail closed and coalesce")
+	}
+	at = at.Add(3 * time.Second)
+	if !p.cloudReachable(tierStandard) || calls.Load() != 2 {
+		t.Fatal("a temporary failure blocked a recovered service")
+	}
+	at = at.Add(10 * time.Second)
+	if !p.cloudReachable(tierStandard) || calls.Load() != 2 {
+		t.Fatal("healthy probes should keep the 15 second cache")
+	}
+}
+
+func TestCloudConcurrentStartsShareOneReadOnlyRetry(t *testing.T) {
+	api, p, _ := cloudSetup(t)
+	var calls atomic.Int32
+	first := make(chan struct{})
+	probe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(cloudSecretHeader) != "" || r.Method != http.MethodGet || r.URL.Path != "/health" {
+			t.Error("unexpected health probe")
+		}
+		if calls.Add(1) == 1 {
+			<-first
+			http.Error(w, "transient", http.StatusBadGateway)
+			return
+		}
+		_, _ = w.Write([]byte("{\"ok\":true}"))
+	}))
+	defer probe.Close()
+	api.config.CloudStandardURL = probe.URL
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if !p.cloudReachable(tierStandard) {
+				t.Error("failed to retry transient health failure")
+			}
+		}()
+	}
+	close(first)
+	wg.Wait()
+	if calls.Load() != 2 {
+		t.Fatalf("want two probes total, got %d", calls.Load())
 	}
 }

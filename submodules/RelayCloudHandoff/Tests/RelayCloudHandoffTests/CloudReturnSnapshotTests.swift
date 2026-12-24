@@ -148,10 +148,64 @@ final class CloudReturnSnapshotTests: XCTestCase {
         }
     }
 
-    func testSeparateRatesKeepHardCeiling() {
+    func testLargeReturnUsesConfirmedOffsetsAndOneFinalReceipt() async throws {
+        let factory = FakeFactory()
+        let sync = CloudSync(deviceId: "ios", plugin: FakePlugin(), factory: factory)
+        let source = FakePage()
+        sync.start()
+        defer { sync.stop() }
+        sync.register(page: page, site: site, source: source)
+        try await waitFor { factory.sockets.first.map { self.frames($0).count == 1 } ?? false }
+        let socket = try XCTUnwrap(factory.sockets.first)
+        try self.ack(socket, seq: 1)
+        try await waitFor { sync.isSynced(page: self.page) }
+        source.ls["fixture"] = String(repeating: "界", count: 740_000)
+        var progress: [Int] = []
+        sync.onUpload = { key, receipt, received, total in
+            XCTAssertEqual(key, self.page)
+            XCTAssertEqual(receipt, self.token)
+            XCTAssertGreaterThan(total, CloudBudget.shadowLimit)
+            progress.append(received)
+        }
+        let result = Task { await sync.syncStorage(page: page, within: 20, returnSnapshot: token) }
+        func parts() -> [[String: Any]] { socket.messages.filter { $0["t"] as? String == "sync_part" } }
+        var restored = Data()
+        var offsets = [0]
+        for i in 0 ..< 8 {
+            try await waitFor { parts().count == i + 1 }
+            let part = parts()[i]
+            XCTAssertEqual(part["offset"] as? Int, restored.count)
+            let bytes = try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(part["chunk"] as? String)))
+            restored.append(bytes)
+            offsets.append(restored.count)
+            if restored.count == part["total"] as? Int { break }
+            var reply: [String: Any] = ["t": "synced_part", "seq": 2, "site": site,
+                "page": page, "return_snapshot": token, "received": restored.count - 1]
+            if i == 0 {
+                socket.deliver(String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UTF8.self))
+                try await Task.sleep(nanoseconds: 80_000_000)
+                XCTAssertEqual(progress, [0])
+                XCTAssertEqual(parts().count, 1)
+            }
+            reply["received"] = restored.count
+            socket.deliver(String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UTF8.self))
+        }
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: restored) as? [String: Any])
+        let delta = try XCTUnwrap(payload["d"] as? [String: Any])
+        XCTAssertEqual(delta["returnSnapshot"] as? String, token)
+        XCTAssertLessThan(progress.last ?? 0, restored.count)
+        XCTAssertFalse(sync.confirms(page: page, snapshot: token, url: "https://app.example.com/"))
+        try ack(socket, seq: 2, token: token)
+        let ok = await result.value
+        XCTAssertTrue(ok)
+        XCTAssertEqual(progress, offsets)
+        XCTAssertTrue(sync.confirms(page: page, snapshot: token, url: "https://app.example.com/"))
+    }
+
+    func testOnlyWarmAndInitialSyncHaveShadowCeilings() {
         var budget = CloudBudget()
         let now = Date()
-        for lane in [CloudBudget.Lane.initial, .handback, .warm] {
+        for lane in [CloudBudget.Lane.initial, .warm] {
             XCTAssertFalse(budget.check(origin: origin, bytes: 0, shadowSize: CloudBudget.shadowLimit + 1, now: now, lane: lane).isOK)
         }
         budget.record(origin: origin, bytes: CloudBudget.bytesPerMinute, now: now)
@@ -160,7 +214,7 @@ final class CloudReturnSnapshotTests: XCTestCase {
         XCTAssertFalse(budget.check(origin: origin, bytes: 300_000, shadowSize: 300_000, now: now, lane: .initial).isOK)
         XCTAssertTrue(budget.check(origin: origin, bytes: 300_000, shadowSize: 300_000, now: now, lane: .handback).isOK)
         budget.record(origin: origin, bytes: CloudBudget.shadowLimit * 2, now: now, lane: .handback)
-        XCTAssertFalse(budget.check(origin: origin, bytes: 300_000, shadowSize: 300_000, now: now, lane: .handback).isOK)
+        XCTAssertTrue(budget.check(origin: origin, bytes: 2_500_000, shadowSize: 2_500_000, now: now, lane: .handback).isOK)
         XCTAssertTrue(budget.check(origin: origin, bytes: 300_000, shadowSize: 300_000, now: now.addingTimeInterval(61), lane: .handback).isOK)
     }
     func testAutomaticReturnRequiresMatchingReceiptWithoutInventingAWait() throws {

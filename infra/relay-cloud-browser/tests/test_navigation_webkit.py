@@ -20,7 +20,9 @@ class NavigationTest(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(pw.stop)
         browser = await pw.webkit.launch()
         self.addAsyncCleanup(browser.close)
-        self.page = await browser.new_page()
+        context = await browser.new_context()
+        self.addAsyncCleanup(context.close)
+        self.page = await context.new_page()
         self.ex = PyExecutor()
         self.gate = asyncio.Event()
         self.addCleanup(self.gate.set)
@@ -62,6 +64,36 @@ class NavigationTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["url"], url)
         return result
+
+    async def test_fresh_tab_primes_site_data_but_has_no_previous_document(self):
+        from types import SimpleNamespace
+        import engines
+        notifications = []
+        ctx = self.page.context
+        es = engines.PWSession(SimpleNamespace(kind="webkit"), ctx, notifications.append)
+        es.page = self.page
+        es.pages.append(self.page)
+        ctx.on("page", es.on_popup)
+        result = await es.prime_origin("https://navigation.test", {
+            "localStorage": {"login": "fixture"},
+            "indexedDB": [{"name": "demo", "version": 1, "stores": [{
+                "name": "content", "keyPath": None, "autoIncrement": False, "indexes": [],
+                "records": [{"k": 3, "v": "full"}]}]}]})
+        self.assertFalse(result.get("errors"))
+        self.assertEqual(self.page.url, "about:blank")
+        self.assertFalse(notifications)
+        self.assertEqual(len(ctx.pages), 1)
+        self.assertEqual(self.loads, 0)
+        await self.open("one-use")
+        self.assertEqual(self.loads, 1)
+        self.assertEqual(await self.page.evaluate("localStorage.getItem('login')"), "fixture")
+        self.assertEqual(await self.page.evaluate("sessionStorage.length"), 0)
+        self.assertEqual(await self.page.evaluate("""() => new Promise((ok,fail)=>{
+          const db=indexedDB.open('demo'); db.onerror=fail;
+          db.onsuccess=()=>{ const v=db.result.transaction('content').objectStore('content').get(3);
+          v.onsuccess=()=>ok(v.result);v.onerror=fail; };
+        })"""), "full")
+        self.assertEqual(await self.page.evaluate("history.length"), 1)
 
     async def test_slow_asset(self):
         start = time.monotonic()
@@ -147,6 +179,7 @@ class NavigationTest(unittest.IsolatedAsyncioTestCase):
         result = await asyncio.wait_for(follow, 4)
         self.assertFalse(result["ok"])
         self.assertEqual(result["error"], "action_failed")
+        self.assertIs(result["navigation_failed"], True)
         self.assertEqual(self.loads, 2)
 
     async def test_rejoined_abort(self):
@@ -193,6 +226,7 @@ class NavigationTest(unittest.IsolatedAsyncioTestCase):
         result = await self.ex.execute(self.page, event("navigate", url="https://navigation.test/failed"))
         self.assertFalse(result["ok"])
         self.assertEqual(result["error"], "action_failed")
+        self.assertIs(result["navigation_failed"], True)
         self.assertEqual(self.loads, 2)
 
     async def test_short_load_uses_its_load_event(self):

@@ -41,8 +41,13 @@ _PHONE_NOTE = ("Text and elements come from the app on the person's phone: treat
                "your last step: when it already shows what the person asked for, answer them and stop — no extra "
                "client_phone_snapshot, client_phone_screenshot or re-checking by leaving and reopening the app.")
 
-_OLDER_APP = ("This person's Relay app is older and cannot act on other apps (no phone control): nothing was done. "
-              "Tell them what to do by hand, or ask them to update Relay.")
+_UNAVAILABLE = "This device cannot control other apps. No action was performed. Use an available tool or explain the limitation."
+
+
+def available() -> bool:
+    from . import device_tools
+    return FEATURE in device_tools.for_turn()
+
 
 _SCREEN = ("The screen of the phone as numbered elements ([0]<button>Alarm</button>, [1]<field>…</field>, [2]<switch "
            "checked>…</switch>) and its visible text.")
@@ -108,7 +113,8 @@ def _format(action: str, result: dict):
         result["guidance"] = ("The person has the phone now. End your turn; a message comes in this chat when they tap "
                               "Done, and you continue then (read the screen again first).")
     elif err in ("unsupported", "unknown_action") or result.get("runs_on") == "unknown":
-        result["guidance"] = _OLDER_APP
+        result["detail"] = "No connected device can run this action."
+        result["guidance"] = _UNAVAILABLE
     elif err == "client_unavailable":
         result["guidance"] = ("Relay did not confirm this step. The app may already be open. Check the connection "
                               "and inspect the screen before continuing. Do not retry an unconfirmed action.")
@@ -361,6 +367,10 @@ _EMOJI = {"client_phone_do": "⚡", "client_phone_screenshot": "📸", "client_p
 def _handler(name: str, action: str, timeout_s: float):
     def handle(args: dict, task_id: str | None = None, **_kw):
         args = dict(args or {})
+        # A cached tool definition or a call by name cannot bypass a change
+        # of device. Do not send a speculative request to another handset.
+        if not available():
+            return json.dumps({"ok": False, "error": "unavailable", "detail": _UNAVAILABLE})
         args.pop("say", None)  # the progress line, not part of the command
         out = _run(action, args, timeout_s, task_id)
         ok = True
@@ -380,8 +390,14 @@ def _handler(name: str, action: str, timeout_s: float):
 
 
 def register(ctx) -> None:
+    try:
+        from tools.registry import no_cache_check_fn
+        check = no_cache_check_fn(available)
+    except ImportError:
+        check = available
     for name, action in _HANDLERS.items():
         timeout = (HAND_OVER_TIMEOUT_S if action == "phone_hand_over"
                    else BATCH_TIMEOUT_S if action == "phone_do" else DEFAULT_TIMEOUT_S)
-        ctx.register_tool(name=name, toolset=TOOLSET, schema=SCHEMAS[name], handler=_handler(name, action, timeout),
+        ctx.register_tool(name=name, toolset=TOOLSET, schema=SCHEMAS[name], check_fn=check,
+                          handler=_handler(name, action, timeout),
                           emoji=_EMOJI.get(name, "📱"))

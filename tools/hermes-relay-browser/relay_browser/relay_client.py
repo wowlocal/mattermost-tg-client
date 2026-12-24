@@ -168,7 +168,11 @@ def hint() -> str:
     """The turn's line: the Relay hint and the browser tools' arguments (docs/relay-browser-speed.md: with them in
     view the model calls a browser tool without a tool_describe round trip first)."""
     from . import browser_call_line, genui_hints
-    return RELAY_HINT + "\n" + genui_hints.guide() + "\n" + browser_call_line()
+    return (RELAY_HINT + "\n" + genui_hints.guide() +
+            "\nFor interactive answers, follow the requested format. Use relay_widget_template(name='accordion', "
+            "data={sections:[{title,detail}]}) for expandable text. Use relay_widget_post for custom self-contained "
+            "HTML and QuickJS behavior. Store viewer state in localStorage. Markdown may accompany the widget. "
+            "No network or guaranteed background execution in a chat widget.\n" + browser_call_line())
 
 
 def on_llm_call(platform: str = "", parent_session_id=None, sender_id: str = "", **_kw):

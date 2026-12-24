@@ -60,6 +60,10 @@ public final class RelayAgentBrowserBar: UIView {
     public var onStop: ((_ forget: Bool) -> Void)?
     enum ReturnState { case local, offered, sending, failed, unverified, tooLarge, limited, localUnconfirmed }
     var returnState: (() -> ReturnState)?
+    var cloudUpload: (() -> Int?)?
+    private let uploadBar = UIProgressView(progressViewStyle: .default)
+    private let uploadLabel = UILabel()
+    private let uploadSpinner = UIActivityIndicatorView(style: .medium)
     var onReturnDecision: ((Bool) -> Void)?
     private var showingReturnChoice = false
     public var onDone: (() -> Void)?
@@ -198,6 +202,17 @@ public final class RelayAgentBrowserBar: UIView {
         self.messageLabel.numberOfLines = 5
         self.messageLabel.accessibilityIdentifier = "relay-agent-browser-message"
         self.addSubview(self.messageLabel)
+        self.uploadBar.isHidden = true
+        self.uploadBar.progressTintColor = RelayAgentBrowserBar.accent
+        self.uploadBar.accessibilityIdentifier = "relay-cloud-upload-progress"
+        self.uploadLabel.font = .monospacedDigitSystemFont(ofSize: 14, weight: .medium)
+        self.uploadLabel.textColor = .secondaryLabel
+        self.uploadLabel.isHidden = true
+        self.uploadLabel.accessibilityIdentifier = "relay-cloud-upload-phase"
+        self.uploadSpinner.hidesWhenStopped = true
+        self.addSubview(self.uploadBar)
+        self.addSubview(self.uploadLabel)
+        self.addSubview(self.uploadSpinner)
 
         func circle(_ button: UIButton, _ symbol: String, _ tint: UIColor, _ identifier: String, _ action: @escaping () -> Void) {
             button.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold)), for: .normal)
@@ -469,6 +484,29 @@ public final class RelayAgentBrowserBar: UIView {
 
     func refreshCloudReturn() { self.refresh() }
 
+    // A byte acknowledgement only updates these views, never the height of
+    // the dock or the website viewport.
+    func refreshUpload() {
+        let value = self.mode == .handedOver ? self.cloudUpload?() : nil
+        guard let value else {
+            self.uploadLabel.isHidden = true
+            self.uploadBar.isHidden = true
+            self.uploadSpinner.stopAnimating()
+            return
+        }
+        self.uploadLabel.isHidden = false
+        self.uploadBar.isHidden = value < 0
+        self.uploadBar.setProgress(Float(max(0, value)) / 100, animated: value > 0 && !UIAccessibility.isReduceMotionEnabled)
+        if value < 0 || value == 100 {
+            self.uploadLabel.text = value < 0 ? self.strings.preparingCloud : self.strings.verifyingCloud
+            self.uploadSpinner.startAnimating()
+        } else {
+            self.uploadLabel.text = self.strings.uploadingCloud(value)
+            self.uploadSpinner.stopAnimating()
+        }
+        self.setNeedsLayout()
+    }
+
     private func refresh() {
         let state: ReturnState = (self.mode == .personHasPage || self.mode == .handedOver) ? (self.returnState?() ?? .local) : .local
         self.showingReturnChoice = state == .failed || state == .unverified || state == .tooLarge || state == .limited || state == .localUnconfirmed
@@ -556,6 +594,13 @@ public final class RelayAgentBrowserBar: UIView {
             self.cantButton.isHidden = true
         } else if state == .offered && !confirming {
             self.doneButton.configuration?.title = self.strings.continueCloud
+        }
+        self.refreshUpload()
+        if !self.uploadLabel.isHidden {
+            self.titleLabel.text = self.strings.transferCloud
+            self.titleLabel.textColor = .label
+            self.doneButton.isHidden = true
+            self.cantButton.isHidden = true
         }
         if done {
             self.doneButton.configuration?.title = self.strings.toChat
@@ -715,6 +760,13 @@ public final class RelayAgentBrowserBar: UIView {
         let textHeight = min(self.messageLabel.sizeThatFits(CGSize(width: bounds.width - 2.0 * side, height: .greatestFiniteMagnitude)).height, 5.0 * 20.0)
         self.messageLabel.frame = CGRect(x: side, y: RelayAgentBrowserBar.header - 6.0, width: bounds.width - 2.0 * side, height: textHeight)
         let buttonsY = RelayAgentBrowserBar.header - 6.0 + (textHeight > 0.0 ? textHeight + 12.0 : 0.0)
+        if !self.uploadLabel.isHidden {
+            self.uploadSpinner.frame = CGRect(x: side, y: buttonsY + 3.0, width: 20.0, height: 20.0)
+            let x = side + (self.uploadSpinner.isAnimating ? 28.0 : 0.0)
+            self.uploadLabel.frame = CGRect(x: x, y: buttonsY, width: max(0, bounds.width - x - side), height: 26.0)
+            self.uploadBar.frame = CGRect(x: side, y: buttonsY + 34.0, width: max(0, bounds.width - 2.0 * side), height: 4.0)
+            return
+        }
         let buttons = self.cantButton.isHidden ? [self.doneButton] : (self.mode == .done ? [self.cantButton, self.doneButton] : [self.doneButton, self.cantButton])
         let width = (bounds.width - 2.0 * side - 10.0 * CGFloat(buttons.count - 1)) / CGFloat(buttons.count)
         for (index, button) in buttons.enumerated() {
@@ -735,6 +787,7 @@ public final class RelayAgentBrowserBar: UIView {
             buttons = ["[Close]", "[To chat]"]
         }
         var message = (self.mode == .handedOver || self.mode == .done) ? (self.messageLabel.text ?? "") : ""
+        if !self.uploadLabel.isHidden { message = self.uploadLabel.text ?? "" }
         if let confirm = self.confirm, self.mode == .handedOver {
             message = "confirm: " + confirm.title + " " + confirm.rows.map { "\($0.label)=\($0.value)" }.joined(separator: ", ") + " · " + confirm.effect
         }
