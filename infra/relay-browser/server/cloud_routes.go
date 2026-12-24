@@ -384,6 +384,9 @@ func (p *Plugin) afterRouteChange(old, cur *cloudRoute, failed string) {
 		}
 		p.cloudReconcile(id, f)
 	}
+	if cur.State == routePhone && cur.CloudFirst && (cur.Reason == "idle_end" || cur.Reason == "task_end") {
+		p.liveCloudReleased(cur.User)
+	}
 	if moved == routeCloud && !(cur.CloudFirst && (cur.Origin == reasonStart || cur.Origin == reasonReturn)) {
 		// cloud-first starts and returns are where pages run by default (the person just tapped Готово, or sees the
 		// cloud glyph): no DM each time; the note stays for a page that moved while the person was away

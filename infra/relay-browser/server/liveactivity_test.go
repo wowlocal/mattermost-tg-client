@@ -898,7 +898,7 @@ func TestLivePayloadFits(t *testing.T) {
 	c.Site = strings.Repeat("&", 64)
 	c.Summary = strings.Repeat("<", 64)
 	c.Bot = strings.Repeat("&", 48)
-	payload := livePayload(c.normalized(), 1, false, true, time.Now())
+	payload := livePayload(c.normalized(), 1, false, true, time.Now(), false)
 	if len(payload) > livePayloadLimit || bytes.Contains(payload, []byte("\\u003c")) {
 		t.Fatalf("%d bytes", len(payload))
 	}
@@ -953,5 +953,311 @@ func TestLiveDoneWhileTheAppDrivesDoesNotEnd(t *testing.T) {
 	}
 	if sent, c := pushes[0].decode(t); sent.Aps.Event != "update" || c.State != actDone || h.stored().Ended {
 		t.Fatalf("aps %+v", sent.Aps)
+	}
+}
+
+func liveCloudFixture(t *testing.T, reason string) (*liveHarness, activityContent) {
+	h := newLiveHarness(t)
+	b := baseline()
+	b.State, b.Stopped = actCloud, 0
+	h.p.updateCloudTask(personID, botID, "la", func(task *cloudTask) bool {
+		task.Site = b.Site
+		task.Channel = channelID
+		task.Root = "topic"
+		return true
+	})
+	_, _, ok, err := h.p.updateRoute(personID, b.Site, func(rt *cloudRoute) bool {
+		rt.CloudFirst = true
+		rt.setState(routePhone, "", h.p.clock().UnixMilli())
+		rt.Reason = reason
+		rt.PendingTakeback = true
+		return true
+	})
+	if err != nil || !ok {
+		t.Fatalf("test route: %v", err)
+	}
+	return h, b
+}
+
+func TestLiveIdleCloudEndIsImmediateAndSilent(t *testing.T) {
+	h, b := liveCloudFixture(t, "idle_end")
+	h.register(driverServer, &b)
+	h.settle()
+	h.p.liveRearm()
+	h.settle()
+	pushes := h.pusher.list()
+	if len(pushes) != 1 || !h.stored().Ended {
+		t.Fatalf("retired cloud registration left active (%d pushes)", len(pushes))
+	}
+	p, c := pushes[0].decode(t)
+	if p.Aps.Event != "end" || p.Aps.Alert != nil || c.State != actDone || p.Aps.Dismissal > h.p.clock().Unix() || p.Aps.Dismissal == 0 {
+		t.Fatal("expected a quiet removal at once")
+	}
+	if c.Message != "" || c.Step != "" {
+		t.Fatal("retained stale details")
+	}
+}
+
+func TestLiveIdleCloudSurvivesOnlyWhileActuallyNeeded(t *testing.T) {
+	for _, kind := range []string{"more", "local", "handover", "other", "active", "attention", "background"} {
+		t.Run(kind, func(t *testing.T) {
+			h, b := liveCloudFixture(t, "idle_end")
+			switch kind {
+			case "more":
+				b.More = 1
+			case "background":
+				b.BackgroundTabs = 1
+			case "local":
+				h.p.updateCloudTask(personID, botID, "la", func(task *cloudTask) bool { task.OnPhone = true; return true })
+			case "attention":
+				b.State = actNeeds
+			case "other":
+				b.Task = botID + "/another"
+			case "active", "handover":
+				h.p.updateRoute(personID, b.Site, func(rt *cloudRoute) bool {
+					if kind == "active" {
+						rt.setState(routeCloud, "cloud:standard", h.p.clock().UnixMilli())
+					} else {
+						rt.Reason = "handover"
+					}
+					rt.Tasks = []routeTask{{Bot: botID, Task: "la"}}
+					return true
+				})
+			}
+			h.register(driverServer, &b)
+			h.p.liveRearm()
+			h.settle()
+			if h.stored().Ended || len(h.pusher.list()) > 0 {
+				t.Fatal("ended an unrelated or active task")
+			}
+		})
+	}
+}
+
+func TestLiveIdleCloudRearmAndDriver(t *testing.T) {
+	h, b := liveCloudFixture(t, "idle_end")
+	h.register(driverApp, &b)
+	h.settle()
+	if len(h.pusher.list()) > 0 {
+		t.Fatal("the app controls its own activity")
+	}
+	h.driver(driverServer, &b)
+	h.settle()
+	if !h.stored().Ended || len(h.pusher.list()) != 1 {
+		t.Fatal("ghost after switching to server")
+	}
+	other, b := liveCloudFixture(t, "different")
+	other.register(driverServer, &b)
+	other.settle()
+	other.p.updateRoute(personID, b.Site, func(rt *cloudRoute) bool { rt.Reason = "idle_end"; return true })
+	other.p.liveRearm()
+	other.settle()
+	if !other.stored().Ended || len(other.pusher.list()) != 1 {
+		t.Fatal("ghost after restart")
+	}
+}
+
+func TestLiveIdleCloudIgnoresAnotherTopicAndDoesNotRevive(t *testing.T) {
+	h, b := liveCloudFixture(t, "different")
+	h.register(driverApp, &b)
+	post := &model.Post{Id: model.NewId(), UserId: botID, ChannelId: channelID, RootId: "unrelated"}
+	post.AddProp("relay_progress", map[string]any{"v": 1, "id": "turn-1", "state": "done", "started": b.Started * 1000, "finished": b.Started*1000 + 1000, "updated": b.Started*1000 + 1000})
+	h.p.MessageHasBeenUpdated(nil, post, post)
+	h.settle()
+	if h.stored().Content.State != actCloud || len(h.pusher.list()) != 0 {
+		t.Fatal("another topic closed the activity")
+	}
+	post.RootId = "topic"
+	h.p.MessageHasBeenUpdated(nil, post, post)
+	h.settle()
+	if h.stored().Content.State != actDone || h.stored().Ended {
+		t.Fatal("completion not recorded while app was in charge")
+	}
+	h.driver(driverServer, &b)
+	h.settle()
+	if h.stored().Content.State != actDone || !h.stored().Ended {
+		t.Fatal("background update resurrected completed task")
+	}
+}
+
+func TestLiveIdleCloudWrongGeneration(t *testing.T) {
+	for _, kind := range []string{"site", "started", "more", "active", "options", "front", "protected"} {
+		t.Run(kind, func(t *testing.T) {
+			h, b := liveCloudFixture(t, "different")
+			b.LockDetails = true
+			b.State, b.Stopped = actDone, b.Started+4
+			b.Message = "old answer"
+			h.register(driverApp, &b)
+			b.State, b.Stopped = actCloud, 0
+			b.LockDetails = false
+			b.Message = ""
+			switch kind {
+			case "site":
+				b.Site = "another.com"
+			case "started":
+				b.Started += 5
+			case "more":
+				b.More = 1
+			case "active":
+				h.p.updateRoute(personID, b.Site, func(r *cloudRoute) bool {
+					r.setState(routeCloud, "cloud:standard", h.p.clock().UnixMilli())
+					r.Tasks = []routeTask{{Bot: botID, Task: "la", LastCommandAt: h.p.clock().UnixMilli()}}
+					return true
+				})
+			case "front":
+				b.Task = botID + "/new"
+			case "protected":
+				h.p.kvSet(handOverTaskKey(personID, botID, "la"), nil, []byte("wait-still-active"), time.Hour)
+			}
+			h.driver(driverServer, &b)
+			if kind == "options" {
+				h.driver(driverServer, &b)
+				post := &model.Post{Id: model.NewId(), UserId: botID, ChannelId: channelID, RootId: "topic", Message: "late private reply"}
+				h.p.MessageHasBeenPosted(nil, post)
+			}
+			h.settle()
+			d := h.stored()
+			if d.Content.LockDetails || d.Content.Message != "" {
+				t.Fatal("exposed fields from the old view")
+			}
+			if kind == "options" {
+				if !d.Ended || len(h.pusher.list()) == 0 {
+					t.Fatal("did not end")
+				}
+				_, sent := h.pusher.list()[0].decode(t)
+				if sent.LockDetails || sent.Message != "" || sent.Site != "" || sent.Title != "" {
+					t.Fatal("private detail in push")
+				}
+			} else if d.Ended || d.Content.State != actCloud {
+				t.Fatal("new activity ended by old done")
+			}
+		})
+	}
+}
+func TestLiveIdleCloudDropCachedAnswerAndProgress(t *testing.T) {
+	h, b := liveCloudFixture(t, "different")
+	h.register(driverApp, &b)
+	h.p.updateLive(personID, func(d liveDevices) bool {
+		x := d[liveDevice]
+		x.Progress = 100
+		x.AnswerAt = 95
+		x.Answer = "private A"
+		return true
+	})
+	b.Task = botID + "/topic-b"
+	h.driver(driverApp, &b)
+	if d := h.stored(); d.Answer != "" || d.Progress != 0 || d.AnswerAt != 0 {
+		t.Fatal("driver retained another task's progress")
+	}
+	post := &model.Post{Id: model.NewId(), UserId: botID, ChannelId: channelID, RootId: "unrelated", Message: "private topic"}
+	h.p.MessageHasBeenPosted(nil, post)
+	h.settle()
+	if h.stored().Answer != "" {
+		t.Fatal("accepted unverified topic")
+	}
+	h.p.updateLive(personID, func(d liveDevices) bool {
+		x := d[liveDevice]
+		x.Progress = 100
+		x.AnswerAt = 95
+		x.Answer = "private B"
+		return true
+	})
+	h.command("open", nav("example.com"))
+	h.settle()
+	if d := h.stored(); d.Answer != "" || d.Progress != 0 || d.AnswerAt != 0 {
+		t.Fatal("command retained another task's progress")
+	}
+}
+
+func TestLiveIdleCloudDoesNotAcceptOlderRegister(t *testing.T) {
+	h, b := liveCloudFixture(t, "idle_end")
+	old := b
+	b.Task = botID + "/unrelated"
+	h.register(driverApp, &b)
+	arg := map[string]any{"driver": driverServer, "content": b, "seq": 20}
+	body, _ := json.Marshal(arg)
+	if w := do(h.p, personID, "POST", "/v2/live-activities/"+liveDevice+"/driver", string(body)); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	arg["device_id"], arg["activity_id"], arg["token"], arg["environment"], arg["bundle_id"] = liveDevice, h.stored().ActivityID, liveToken, "sandbox", "org.relaychat.Relay"
+	arg["seq"], arg["content"] = 10, old
+	body, _ = json.Marshal(arg)
+	if w := do(h.p, personID, "POST", "/v2/live-activities", string(body)); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	h.settle()
+	if d := h.stored(); d.Ended || d.Content.Task != b.Task || d.DriverSeq != 20 || len(h.pusher.list()) != 0 {
+		t.Fatal("stale registration took over a newer task")
+	}
+}
+
+type delayedActivityPusher struct {
+	*fakePusher
+	sent, release chan struct{}
+}
+
+func (d *delayedActivityPusher) push(p livePush) (int, string, error) {
+	close(d.sent)
+	<-d.release
+	return d.fakePusher.push(p)
+}
+
+func TestLiveIdleCloudSlowReplyCannotRetireAnotherTask(t *testing.T) {
+	h, b := liveCloudFixture(t, "idle_end")
+	d := &delayedActivityPusher{h.pusher, make(chan struct{}), make(chan struct{})}
+	h.p.live.pusher = d
+	h.register(driverServer, &b)
+	select {
+	case <-d.sent:
+	case <-time.After(time.Second):
+		close(d.release)
+		t.Fatal("no end")
+	}
+	b.Task = botID + "/next"
+	h.driver(driverApp, &b)
+	close(d.release)
+	h.settle()
+	if x := h.stored(); x.Ended || x.Content.Task != b.Task {
+		t.Fatal("late push overwrote a newer view")
+	}
+}
+
+func TestLiveIdleCloudLateGoneKeepsNewTokenTimer(t *testing.T) {
+	h, b := liveCloudFixture(t, "idle_end")
+	d := &delayedActivityPusher{h.pusher, make(chan struct{}), make(chan struct{})}
+	h.pusher.status[liveToken] = http.StatusGone
+	h.p.live.pusher = d
+	h.p.live.doneWait = 150 * time.Millisecond
+	h.register(driverServer, &b)
+	select {
+	case <-d.sent:
+	case <-time.After(time.Second):
+		close(d.release)
+		t.Fatal("no end")
+	}
+	b.Task = botID + "/next"
+	h.p.live.pusher = h.pusher
+	newToken := strings.Repeat("cd", 32)
+	arg := map[string]any{"device_id": liveDevice, "activity_id": "22223333-0000-1111-2222-333344445555", "token": newToken, "environment": "sandbox", "bundle_id": "org.relaychat.Relay", "driver": driverServer, "content": b}
+	body, _ := json.Marshal(arg)
+	if w := do(h.p, personID, "POST", "/v2/live-activities", string(body)); w.Code != 200 {
+		close(d.release)
+		t.Fatal(w.Code)
+	}
+	_, err := h.p.updateLive(personID, func(devices liveDevices) bool {
+		x := devices[liveDevice]
+		x.Content.State = actDone
+		x.Pending = liveDone
+		return true
+	})
+	if err != nil {
+		close(d.release)
+		t.Fatal(err)
+	}
+	h.p.liveSchedule(personID, liveDevice, liveDone)
+	close(d.release)
+	h.settle()
+	if x := h.stored(); x == nil || x.Token != newToken || !x.Ended || len(h.pusher.list()) != 2 {
+		t.Fatal("late APNs error cancelled new activity")
 	}
 }

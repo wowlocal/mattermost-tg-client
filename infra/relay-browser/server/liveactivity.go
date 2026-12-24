@@ -65,6 +65,8 @@ const (
 	liveWanted
 	// liveDone: done (priority 10, whoever drives; ends the activity), after liveDoneWait.
 	liveDone
+	// An idle cloud tab is gone. Retire only that tab's stale activity.
+	liveRetire
 )
 
 // liveActivity: one device's registered activity.
@@ -88,7 +90,8 @@ type liveActivity struct {
 	// Pending: the push class waiting in a timer (done, a step), so a plugin restart sends it (liveRearm).
 	Pending int `json:"pending,omitempty"`
 	// Ended: the plugin pushed the end; nothing more goes to this activity.
-	Ended bool `json:"ended,omitempty"`
+	Ended         bool `json:"ended,omitempty"`
+	RecoveredDone bool `json:"recovered_done,omitempty"`
 	// LastPush (ms) and LastStamp (s, the last aps.timestamp: each push's is later than the one before).
 	LastPush  int64    `json:"last_push,omitempty"`
 	LastStamp int64    `json:"last_stamp,omitempty"`
@@ -333,6 +336,115 @@ func decodeLiveInput(w http.ResponseWriter, r *http.Request) (*liveInput, bool) 
 	return &in, true
 }
 
+func (d *liveActivity) resetTurn() {
+	d.Answer, d.AnswerAt, d.Progress, d.RecoveredDone = "", 0, 0, false
+}
+
+// A device leaving the foreground can repeat a snapshot of a finished
+// cloud task. Retain the completion only for the same generation. Always
+// apply the latest lock screen preferences, including when details go off.
+func (p *Plugin) liveAdoptContent(user string, d *liveActivity, content *activityContent) {
+	if d.Ended || content == nil {
+		return
+	}
+	old := d.Content
+	if old != nil && old.State == actDone && old.Stopped > 0 && old.Task != "" &&
+		content.State == actCloud && old.Task == content.Task && old.Account == content.Account &&
+		old.Site == content.Site && content.Started > 0 && content.Started <= old.Stopped &&
+		old.More == 0 && content.More == 0 && content.BackgroundTabs == 0 && !content.Playing &&
+		p.liveCloudQuiet(user, old, false) {
+		old.LockDetails = content.LockDetails
+		old.Updated = max(old.Updated, content.Updated)
+		old.Playing, old.BackgroundTabs = content.Playing, content.BackgroundTabs
+		if !old.LockDetails {
+			old.Message, old.Step, old.Summary, old.Title = "", "", "", ""
+			d.Answer, d.AnswerAt = "", 0
+		}
+		d.RecoveredDone = true
+		if d.Driver == driverServer {
+			d.Pending = liveDone
+		}
+		return
+	}
+	if old != nil && (old.Account != content.Account || old.Task != content.Task || old.Started != content.Started || old.Site != content.Site) {
+		d.resetTurn()
+		d.Pending = liveNone
+	}
+	d.Content = content
+	d.RecoveredDone = false
+}
+
+// A state-only mailbox may contain cookies even when there are no pages
+// to reopen. Never touch that mailbox. Guard the device state on a KV
+// failure, a new command, another owner, or a request for the person.
+func (p *Plugin) liveCloudQuiet(user string, c *activityContent, idleOnly bool) bool {
+	if c == nil || c.More != 0 || c.BackgroundTabs != 0 || c.Playing {
+		return false
+	}
+	bot, task, ok := strings.Cut(c.Task, "/")
+	if !ok || bot == "" || task == "" {
+		return false
+	}
+	t := p.readCloudTask(user, bot, task)
+	if t == nil || t.OnPhone || t.LocalDevice != "" || t.Site == "" || (c.Site != "" && c.Site != t.Site) {
+		return false
+	}
+	r, _, err := p.rawRoute(user, t.Site)
+	if err != nil || r == nil || !r.CloudFirst {
+		return false
+	}
+	if idleOnly {
+		if r.State != routePhone || len(r.Tasks) > 0 || (r.Reason != "idle_end" && r.Reason != "task_end") {
+			return false
+		}
+	} else {
+		if r.State == routeCloud {
+			idx := r.taskIndex(bot, task)
+			if idx < 0 || r.Since/1000 > c.Stopped || r.Tasks[idx].LastCommandAt/1000 > c.Stopped ||
+				r.Tasks[idx].Handover != nil || r.Tasks[idx].Choice != nil {
+				return false
+			}
+		} else if r.State != routePhone || len(r.Tasks) > 0 || r.Failed != "" {
+			return false
+		}
+	}
+	wait, err := p.kvGet(handOverTaskKey(user, bot, task))
+	if err != nil || len(wait) != 0 {
+		return false
+	}
+	raw, err := p.kvGet(openKey(user, bot, task))
+	var ids []string
+	return err == nil && (raw == nil || (json.Unmarshal(raw, &ids) == nil && len(ids) == 0))
+}
+
+func (p *Plugin) liveIdleCloud(user string, d *liveActivity) bool {
+	return d != nil && !d.Ended && d.Driver == driverServer && d.Content != nil &&
+		d.Content.State == actCloud && p.liveCloudQuiet(user, d.Content, true)
+}
+
+func (p *Plugin) liveCheckDisplay(user, device string, d *liveActivity) {
+	if d == nil || d.Ended || d.Driver != driverServer || d.Content == nil {
+		return
+	}
+	if d.Pending == liveDone && d.Content.State == actDone {
+		p.liveSchedule(user, device, liveDone)
+	} else if d.Content.State == actCloud {
+		p.liveGo(func() { p.liveFlush(user, device, liveRetire) })
+	}
+}
+
+func (p *Plugin) liveCloudReleased(user string) {
+	if !p.hasLive(user) {
+		return
+	}
+	devices, _ := p.readLive(user)
+	for device, d := range devices {
+		if d.Content != nil && d.Content.State == actCloud {
+			p.liveCheckDisplay(user, device, d)
+		}
+	}
+}
+
 // POST /v2/live-activities: a device's activity and its push token (again when the token or the setting changes).
 func (p *Plugin) handleLiveRegister(c *plugin.Context, w http.ResponseWriter, r *http.Request, actor string) {
 	in, ok := decodeLiveInput(w, r)
@@ -350,8 +462,13 @@ func (p *Plugin) handleLiveRegister(c *plugin.Context, w http.ResponseWriter, r 
 		session = c.SessionId
 	}
 	now := p.clock().UnixMilli()
+	stale := false
 	devices, err := p.updateLive(actor, func(devices liveDevices) bool {
 		old := devices[in.DeviceID]
+		stale = old != nil && in.Seq > 0 && in.Seq < old.DriverSeq
+		if stale {
+			return false
+		}
 		d := &liveActivity{ActivityID: in.ActivityID, Token: token, Environment: in.Environment, BundleID: in.BundleID,
 			Driver: driverApp, SessionID: session, Registered: now}
 		if old != nil && old.ActivityID == in.ActivityID {
@@ -367,9 +484,7 @@ func (p *Plugin) handleLiveRegister(c *plugin.Context, w http.ResponseWriter, r 
 			d.Driver = in.Driver
 			d.DriverSeq = max(d.DriverSeq, in.Seq)
 		}
-		if in.Content != nil {
-			d.Content = in.Content
-		}
+		p.liveAdoptContent(actor, d, in.Content)
 		// One registration per token: a device id that changed (a reinstall) leaves no twin.
 		for id, other := range devices {
 			if id != in.DeviceID && other.Token == token {
@@ -392,7 +507,10 @@ func (p *Plugin) handleLiveRegister(c *plugin.Context, w http.ResponseWriter, r 
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the registration could not be stored")
 		return
 	}
-	p.liveCancel(actor, in.DeviceID)
+	if !stale {
+		p.liveCancel(actor, in.DeviceID)
+		p.liveCheckDisplay(actor, in.DeviceID, devices[in.DeviceID])
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "push": p.livePushConfigured(), "driver": devices[in.DeviceID].Driver})
 }
 
@@ -409,7 +527,7 @@ func (p *Plugin) handleLiveDriver(w http.ResponseWriter, r *http.Request, actor,
 	}
 	found, stale := false, false
 	current := in.Driver
-	_, err := p.updateLive(actor, func(devices liveDevices) bool {
+	devices, err := p.updateLive(actor, func(devices liveDevices) bool {
 		d := devices[device]
 		if d == nil || (in.ActivityID != "" && in.ActivityID != d.ActivityID) {
 			return false
@@ -423,8 +541,8 @@ func (p *Plugin) handleLiveDriver(w http.ResponseWriter, r *http.Request, actor,
 		stale, current = false, in.Driver
 		d.DriverSeq = max(d.DriverSeq, in.Seq)
 		d.Driver = in.Driver
+		p.liveAdoptContent(actor, d, in.Content)
 		if in.Content != nil {
-			d.Content = in.Content
 			d.LastStamp = max(d.LastStamp, in.Content.Updated)
 		}
 		return true
@@ -436,6 +554,9 @@ func (p *Plugin) handleLiveDriver(w http.ResponseWriter, r *http.Request, actor,
 	if !found {
 		fail(w, http.StatusNotFound, "not_found", "no such activity on this device")
 		return
+	}
+	if !stale && in.Driver == driverServer {
+		p.liveCheckDisplay(actor, device, devices[device])
 	}
 	if !stale && in.Driver == driverApp {
 		p.liveCancel(actor, device) // the app updates it now: a coalesced step is dropped
@@ -517,6 +638,10 @@ func (p *Plugin) liveApply(user string, change func(d *liveActivity, c *activity
 			before := c
 			answer, answerAt, progress := d.Answer, d.AnswerAt, d.Progress
 			class := change(d, &c)
+			if before.Task != "" && (before.Task != c.Task || before.Account != c.Account ||
+				(before.State == actDone && c.State != actDone)) {
+				d.resetTurn()
+			}
 			c = c.normalized()
 			if d.Answer != answer || d.AnswerAt != answerAt || d.Progress != progress {
 				changed = true
@@ -790,11 +915,24 @@ func (p *Plugin) livePost(post *model.Post) {
 	// Only a bot that drives this person's browser speaks for the activity: its task is the front one (checked per
 	// device), or its browser session in this chat is with this person (bound by a recent command).
 	bound := p.boundPerson(bot.Id, post.ChannelId) == person
+	// An agent DM can contain several turns in independent topics.
+	channelID, rootID := post.ChannelId, post.RootId
+	matches := func(c *activityContent) bool {
+		id, task, ok := strings.Cut(c.Task, "/")
+		if !ok || id != bot.Id || task == "" {
+			return rootID == ""
+		}
+		item := p.readCloudTask(person, id, task)
+		if item == nil || item.Channel == "" {
+			return rootID == ""
+		}
+		return item.Channel == channelID && item.Root == rootID
+	}
 	if pp := parseProgress(post); pp != nil {
 		botName := displayName(bot)
 		p.liveGo(func() {
 			p.liveApply(person, func(d *liveActivity, c *activityContent) int {
-				if c.Task == "" && !bound {
+				if (c.Task == "" && !bound) || !matches(c) {
 					return liveNone
 				}
 				return liveOnProgress(d, c, bot.Id, botName, pp, at)
@@ -808,7 +946,10 @@ func (p *Plugin) livePost(post *model.Post) {
 	}
 	p.liveGo(func() {
 		p.liveApply(person, func(d *liveActivity, c *activityContent) int {
-			if (c.Task == "" && !bound) || (c.Task != "" && botOf(c.Task) != bot.Id) {
+			if (c.Task == "" && !bound) || (c.Task != "" && botOf(c.Task) != bot.Id) || !matches(c) {
+				return liveNone
+			}
+			if d.RecoveredDone && !c.LockDetails {
 				return liveNone
 			}
 			d.Answer, d.AnswerAt = truncateBytes(answer, actLimitMessage), at.UnixMilli()
@@ -976,8 +1117,8 @@ func marshalPlain(v any) []byte {
 
 // livePayload: the APNs payload for content (aps.timestamp: the event's time, later than the last push's), its
 // texts shortened until it fits the 4 KB (escapes can make a text within its byte budget several times longer).
-func livePayload(c activityContent, stamp int64, end bool, alert bool, now time.Time) []byte {
-	payload := livePayloadOnce(c, stamp, end, alert, now)
+func livePayload(c activityContent, stamp int64, end bool, alert bool, now time.Time, immediate bool) []byte {
+	payload := livePayloadOnce(c, stamp, end, alert, now, immediate)
 	for budget := 2; len(payload) > livePayloadLimit && budget <= 64; budget *= 2 {
 		c.Message = truncateBytes(c.Message, actLimitMessage/budget)
 		c.Step = truncateBytes(c.Step, actLimitStep/budget)
@@ -985,16 +1126,19 @@ func livePayload(c activityContent, stamp int64, end bool, alert bool, now time.
 		c.Site = truncateBytes(c.Site, actLimitSite/budget)
 		c.Summary = truncateBytes(c.Summary, actLimitSummary/budget)
 		c.Bot = truncateBytes(c.Bot, actLimitBot/budget)
-		payload = livePayloadOnce(c, stamp, end, alert, now)
+		payload = livePayloadOnce(c, stamp, end, alert, now, immediate)
 	}
 	return payload
 }
 
-func livePayloadOnce(c activityContent, stamp int64, end bool, alert bool, now time.Time) []byte {
+func livePayloadOnce(c activityContent, stamp int64, end bool, alert bool, now time.Time, immediate bool) []byte {
 	aps := map[string]any{"timestamp": stamp, "event": "update", "content-state": c}
 	if end {
 		aps["event"] = "end"
 		aps["dismissal-date"] = now.Add(liveDismissAfter).Unix()
+		if immediate {
+			aps["dismissal-date"] = now.Unix() - 1
+		}
 	} else if c.State == actWorking {
 		aps["stale-date"] = now.Add(liveStaleAfter).Unix()
 	}
@@ -1016,44 +1160,68 @@ func (p *Plugin) liveFlush(user, device string, class int) {
 	if d == nil || d.Ended || d.Content == nil {
 		return
 	}
+	retire := class == liveRetire
+	if retire && !p.liveIdleCloud(user, d) {
+		return
+	}
 	if (class == liveStep || class == liveMove) && d.Driver != driverServer {
 		p.liveClearPending(user, device, d.Token)
 		return
 	}
 	if d.SessionID != "" && !p.liveSessionValid(d.SessionID, user) {
-		p.liveDrop(user, device, d.Token, "session gone")
+		p.liveDrop(user, device, d, "session gone")
 		return
 	}
 	now := p.clock()
-	var c activityContent
+	var c, sentFrom activityContent
+	var seq, registered int64
+	var snapshot liveActivity
 	var stamp int64
 	reserved := false
-	_, _ = p.updateLive(user, func(devices liveDevices) bool {
+	_, reserveErr := p.updateLive(user, func(devices liveDevices) bool {
+		reserved = false
 		x := devices[device]
-		if x == nil || x.Token != d.Token || x.Ended || x.Content == nil {
+		if x == nil || x.Token != d.Token || x.ActivityID != d.ActivityID || x.Ended || x.Content == nil {
 			return false
 		}
+		if retire && !p.liveIdleCloud(user, x) {
+			return false
+		}
+		if class == liveDone && x.RecoveredDone && !p.liveCloudQuiet(user, x.Content, false) {
+			return false
+		}
+		sentFrom, seq, registered = *x.Content, x.DriverSeq, x.Registered
 		c = *x.Content
+		if retire {
+			c.State, c.Updated, c.Stopped = actDone, now.Unix(), max(now.Unix(), c.Started)
+			c.Message, c.Step, c.Icon, c.Summary = "", "", "", ""
+		}
 		stamp = max(c.Updated, x.LastStamp+1)
+		// Retain the site for matching future foreground snapshots. Redact
+		// the outgoing copy even if a late answer updated the stored view.
+		if (x.RecoveredDone || retire) && !c.LockDetails {
+			c.Message, c.Step, c.Title, c.Site, c.Summary = "", "", "", "", ""
+		}
 		x.LastStamp, x.Pending = stamp, 0
+		snapshot = *x
 		d.Driver = x.Driver
 		reserved = true
 		return true
 	})
-	if !reserved {
+	if reserveErr != nil || !reserved {
 		return
 	}
 	// While the app drives, it ends the activity itself from its own tasks (the server's front task may be stale while
 	// others are live): the server's done is an update then.
-	end := class == liveDone && c.State == actDone && c.More == 0 && d.Driver == driverServer
+	end := (retire || class == liveDone) && c.State == actDone && c.More == 0 && d.Driver == driverServer
 	alert := class == liveWanted && d.Driver == driverServer
 	priority := 5
 	expiration := int64(0)
-	if class == liveWanted || class == liveDone {
+	if retire || class == liveWanted || class == liveDone {
 		priority, expiration = 10, now.Add(liveTransitionTT).Unix()
 	}
 	push := livePush{Environment: d.Environment, Token: d.Token, Topic: d.BundleID + ".push-type.liveactivity",
-		Priority: priority, Expiration: expiration, Payload: livePayload(c, stamp, end, alert, now)}
+		Priority: priority, Expiration: expiration, Payload: livePayload(c, stamp, end, alert, now, retire)}
 	status, reason, err := pusher.push(push)
 	kind := c.State
 	if end {
@@ -1066,7 +1234,7 @@ func (p *Plugin) liveFlush(user, device string, class int) {
 	p.API.LogInfo("relay browser: live activity push", "user_id", user, "device_id", device, "content", kind,
 		"priority", priority, "status", result, "reason", reason)
 	if status == http.StatusGone || reason == "BadDeviceToken" || reason == "Unregistered" || reason == "DeviceTokenNotForTopic" {
-		p.liveDrop(user, device, d.Token, reason)
+		p.liveDrop(user, device, &snapshot, reason)
 		return
 	}
 	entry := now.Format("15:04:05") + " p" + strconv.Itoa(priority) + " " + kind + " " + strconv.Itoa(result)
@@ -1075,11 +1243,15 @@ func (p *Plugin) liveFlush(user, device string, class int) {
 	}
 	_, _ = p.updateLive(user, func(devices liveDevices) bool {
 		x := devices[device]
-		if x == nil || x.Token != d.Token {
+		if x == nil || x.Token != d.Token || x.ActivityID != d.ActivityID || x.LastStamp != stamp ||
+			x.DriverSeq != seq || x.Driver != d.Driver || x.Registered != registered || x.Content == nil || *x.Content != sentFrom {
 			return false
 		}
 		x.LastPush = now.UnixMilli()
 		if end && err == nil && status == http.StatusOK {
+			if retire {
+				x.Content = &c
+			}
 			x.Ended = true
 		}
 		x.Pushes = append(x.Pushes, entry)
@@ -1124,6 +1296,8 @@ func (p *Plugin) liveRearm() {
 		for id, d := range devices {
 			if d.Pending != liveNone && !d.Ended && d.Content != nil {
 				p.liveSchedule(user, id, d.Pending)
+			} else if d.Content != nil && d.Content.State == actCloud {
+				p.liveCheckDisplay(user, id, d)
 			}
 		}
 	}
@@ -1141,16 +1315,24 @@ func (p *Plugin) liveUserList() map[string]bool {
 	return out
 }
 
-func (p *Plugin) liveDrop(user, device, token, why string) {
-	p.API.LogInfo("relay browser: live activity registration dropped", "user_id", user, "device_id", device, "why", why)
-	_, _ = p.updateLive(user, func(devices liveDevices) bool {
-		if x := devices[device]; x != nil && x.Token == token {
-			delete(devices, device)
-			return true
+func (p *Plugin) liveDrop(user, device string, expected *liveActivity, why string) {
+	removed := false
+	_, err := p.updateLive(user, func(devices liveDevices) bool {
+		removed = false
+		x := devices[device]
+		if x == nil || x.Token != expected.Token || x.ActivityID != expected.ActivityID ||
+			x.DriverSeq != expected.DriverSeq || x.LastStamp != expected.LastStamp || x.Registered != expected.Registered {
+			return false
 		}
-		return false
+		delete(devices, device)
+		removed = true
+		return true
 	})
-	p.liveCancel(user, device)
+	// The timer is keyed by device, not by token. A flush with no
+	// registration is a no-op. Never cancel a replacement's timer here.
+	if removed && err == nil {
+		p.API.LogInfo("relay browser: live activity registration dropped", "user_id", user, "device_id", device, "why", why)
+	}
 }
 
 // liveSessionValid: the registration's Mattermost session still exists (a server error keeps it).
