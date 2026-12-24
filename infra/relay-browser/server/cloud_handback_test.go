@@ -486,3 +486,155 @@ func checkLoginPublication(t *testing.T, op string, disabled bool) {
 		t.Fatal("late recovery resurrected a closed task")
 	}
 }
+
+func TestHandBackCloseWaitsForDevice(t *testing.T) {
+	for _, step := range []string{"committed", "moving", "cloud", "all", "queued", "queuedAll", "failedAll", "lateDevice", "afterEnd", "otherBot"} {
+		t.Run(step, func(t *testing.T) {
+			api, p, svc := cloudFirstSetup(t)
+			site := "example.com"
+			epoch, ho := cloudHandOver(t, p, site)
+			svcRoute(p, site, epoch, routePhone, "", tierStandard, "")
+			p.cloud.wg.Wait()
+			pageReport(t, p, deviceA, []reportedPage{{Bot: botID, Task: "t1", Site: site}}, nil)
+			early := step == "queued" || step == "queuedAll" || step == "lateDevice" || step == "afterEnd"
+			if early {
+				// The device hasn't claimed a close when the return starts.
+				if step == "queuedAll" {
+					cloudCmd(p, cid(3), "close", "other", map[string]any{"all": true}, 30000)
+				} else {
+					cloudCmd(p, cid(3), "close", "t1", nil, 30000)
+				}
+				if r := recordOf(t, p, cid(3)); r.State != stateSent {
+					t.Fatalf("expected a pending offer: %s", r.State)
+				}
+			}
+			if step == "lateDevice" || step == "afterEnd" {
+				if a := ack(p, cid(3), deviceB); a.code != 200 {
+					t.Fatal(a.raw)
+				}
+			}
+			body, _ := json.Marshal(map[string]any{"device_id": deviceA, "immediate": true, "require_cloud": true, "return_wait": ho, "return_snapshot": "fresh-from-phone",
+				"sites": []map[string]any{{"site": site, "tasks": []map[string]any{{"bot": botID, "task": "t1", "url": "https://www.example.com/account", "note": "Done"}}}}})
+			if v := decode(do(p, personID, "POST", "/v2/cloud/commit", string(body))); v.code != 200 {
+				t.Fatal(v.raw)
+			}
+			p.cloud.wg.Wait()
+			r := routeOf(t, p, site)
+			if r.State != routeCommitted || r.ReturnWait != ho {
+				t.Fatalf("missing active return %+v", r)
+			}
+			if step != "committed" {
+				if v := svcRoute(p, site, r.Epoch, routeMoving, "cloud:standard", tierStandard, ""); v.code != 200 {
+					t.Fatal(v.raw)
+				}
+			}
+			if step == "failedAll" {
+				if v := svcRoute(p, site, r.Epoch+1, routePhone, deviceA, tierStandard, "login_required"); v.code != 200 {
+					t.Fatal(v.raw)
+				}
+				pageReport(t, p, deviceA, nil, nil)
+			} else if step != "committed" && step != "moving" {
+				if v := svcRoute(p, site, r.Epoch+1, routeCloud, "cloud:standard", tierStandard, ""); v.code != 200 {
+					t.Fatal(v.raw)
+				}
+			}
+			p.cloud.wg.Wait()
+			end, _ := json.Marshal(map[string]any{"device_id": deviceA, "state": "done"})
+			if step == "afterEnd" {
+				if response := decode(do(p, personID, "POST", "/v2/handovers/"+ho+"/end", string(end))); response.code != 200 {
+					t.Fatal(response.raw)
+				}
+				result(p, cid(3), deviceB, `{"ok":true,"outcome":"no browser is open"}`)
+				got, _ := get(p, botID, cid(3), "0").body["result"].(map[string]any)
+				if got["error"] != "routed_elsewhere" || routeOf(t, p, site).taskIndex(botID, "t1") < 0 {
+					t.Fatalf("an old phone retired a completed transfer: %v", got)
+				}
+				return
+			}
+			if step == "otherBot" {
+				check := &commandRecord{Action: "close", CloseAll: true, User: personID, Bot: botID + "x", Task: "t1"}
+				if code, _ := p.closeConflict(check); code != "" {
+					t.Fatalf("unrelated bot blocked: %s", code)
+				}
+				check.Bot, check.Task, check.CloseAll = botID, "sibling", false
+				if code, _ := p.closeConflict(check); code != "" {
+					t.Fatalf("independent tab blocked: %s", code)
+				}
+				return
+			}
+			if step == "queuedAll" {
+				if a := ack(p, cid(3), deviceA); a.code != 409 {
+					t.Fatalf("queued bulk close acknowledged %s", a.raw)
+				}
+			} else if step == "lateDevice" {
+				result(p, cid(3), deviceB, `{"ok":true,"outcome":"no browser is open"}`)
+			} else if step == "all" || step == "failedAll" {
+				cloudCmd(p, cid(3), "close", "other", map[string]any{"all": true}, 30000)
+			} else if step != "queued" {
+				cloudCmd(p, cid(3), "close", "t1", nil, 30000)
+			}
+			p.cloud.wg.Wait()
+			v := get(p, botID, cid(3), "0")
+			got, _ := v.body["result"].(map[string]any)
+			if got["error"] != "person_in_control" || got["ok"] == true || svc.forwarded(cid(3)) != 0 || (!early && api.commandEvents(cid(3)) > 0) {
+				t.Fatalf("premature close: %v, forwarded %d, events %d", got, svc.forwarded(cid(3)), api.commandEvents(cid(3)))
+			}
+			if h := p.activeTaskHandOver(personID, botID, "t1"); h == nil || h.ID != ho || (step != "failedAll" && routeOf(t, p, site).taskIndex(botID, "t1") < 0) {
+				t.Fatal("close stole the pending page")
+			}
+			if step == "moving" || step == "committed" || step == "failedAll" {
+				return
+			}
+			if response := decode(do(p, personID, "POST", "/v2/handovers/"+ho+"/end", string(end))); response.code != 200 {
+				t.Fatal(response.raw)
+			}
+			if len(p.readIDList(closeWaitsKey(personID, botID))) > 0 {
+				t.Fatal("completed hand-over still indexed")
+			}
+			if code, _ := p.closeConflict(&commandRecord{Action: "close", CloseAll: true, User: personID, Bot: botID}); code != "" {
+				t.Fatalf("bulk close still blocked after /end: %s", code)
+			}
+			cloudCmd(p, cid(4), "close", "t1", nil, 30000)
+			p.cloud.wg.Wait()
+			if svc.forwarded(cid(4)) != r.Epoch+2 {
+				t.Fatal("normal close blocked after confirmation")
+			}
+		})
+	}
+}
+
+func TestHandBackClaimedBulkCloseBeforeReturn(t *testing.T) {
+	_, p, _ := cloudFirstSetup(t)
+	site := "example.com"
+	epoch, ho := cloudHandOver(t, p, site)
+	svcRoute(p, site, epoch, routePhone, "", tierStandard, "")
+	p.cloud.wg.Wait()
+	pageReport(t, p, deviceA, []reportedPage{{Bot: botID, Task: "t1", Site: site}}, nil)
+	// The device got permission before the person pressed Continue.
+	// The close can still be queued behind other work in a different tab.
+	cloudCmd(p, cid(3), "close", "t2", map[string]any{"all": true}, 30000)
+	if a := ack(p, cid(3), deviceA); a.code != 200 {
+		t.Fatal(a.raw)
+	}
+	body, _ := json.Marshal(map[string]any{"device_id": deviceA, "immediate": true, "require_cloud": true, "return_wait": ho, "return_snapshot": "new-phone-copy",
+		"sites": []map[string]any{{"site": site, "tasks": []map[string]any{{"bot": botID, "task": "t1", "url": "https://www.example.com/account", "note": "Done"}}}}})
+	commit := func() string {
+		v := decode(do(p, personID, "POST", "/v2/cloud/commit", string(body)))
+		if v.code != 200 {
+			t.Fatal(v.raw)
+		}
+		p.cloud.wg.Wait()
+		return v.raw
+	}
+	before := commit()
+	if r := routeOf(t, p, site); r.State != routePhone || !p.pageOnPhone(personID, botID, "t1") || !strings.Contains(before, "refused") {
+		t.Fatalf("return crossed a granted close: %v", before)
+	}
+	if got := result(p, cid(3), deviceA, `{"ok":false,"error":"interrupted"}`); got != 204 {
+		t.Fatalf("legitimate close result %d", got)
+	}
+	after := commit()
+	if r := routeOf(t, p, site); r.State != routeCommitted || r.ReturnWait != ho {
+		t.Fatalf("finished close prevented retry: %v", after)
+	}
+}

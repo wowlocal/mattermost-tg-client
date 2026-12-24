@@ -581,6 +581,9 @@ func (p *Plugin) cloudStartRefusal(cp cloudPerson, rt *cloudRoute, rec *commandR
 // commit, status and close {all} across both sides, and the first reconcile. True when the command must not be
 // published to the devices now.
 func (p *Plugin) cloudDispatch(cmd *newCommand, rec *commandRecord) bool {
+	if p.refuseEarlyClose(rec) {
+		return true
+	}
 	if !rec.Cloud {
 		return false
 	}
@@ -958,6 +961,10 @@ func cloudTaskEntries(tasks []cloudTaskView) []map[string]any {
 // answers it (true), else the phone closes its own pages and answers.
 func (p *Plugin) closeAllInCloud(rec *commandRecord) bool {
 	tasks := p.botCloudTasks(rec.User, rec.Bot)
+	// Check the full scope before removing any sibling.
+	if p.refuseEarlyClose(rec) {
+		return true
+	}
 	for _, t := range tasks {
 		p.endCloudTask(rec.User, rec.Bot, t.Task, "no_browser")
 	}
@@ -1061,6 +1068,9 @@ func (p *Plugin) reconcileStep(rec *commandRecord, rt *cloudRoute, f failedAt) (
 			func(r *commandRecord) map[string]any {
 				return p.withContinues(r, cloudErrorResult(r, code, "executing"))
 			})
+	}
+	if rt.held() && (rec.State == stateHeld || rec.State == stateSent) && p.refuseEarlyClose(rec) {
+		return nil, true
 	}
 	if rt.held() && (rec.State == stateHeld || rec.State == stateSent) && !p.taskAdmitted(rec.User, rec.Bot, rec.Task) {
 		// The cloud runs only bots the person allowed on the phone.
@@ -1560,7 +1570,7 @@ func (p *Plugin) cloudAfterResult(rec *commandRecord, body []byte) {
 	}
 	if rec.Action == "close" && ok {
 		p.endTaskHandOver(rec.User, rec.Bot, rec.Task, "browser_closed", "")
-		if all, _ := commandArgs(json.RawMessage(stringArg(rec.Event, "args")))["all"].(bool); !all {
+		if !rec.closesAll() {
 			if t := p.readCloudTask(rec.User, rec.Bot, rec.Task); t != nil && t.Site != "" {
 				p.leaveRoute(rec.User, rec.Bot, rec.Task, t.Site, false)
 				p.setTaskSite(rec.User, rec.Bot, rec.Task, "", nil)

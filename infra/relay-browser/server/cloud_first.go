@@ -218,6 +218,9 @@ func (p *Plugin) noteTaskHandOver(h *handOverRecord) {
 		_, _ = p.API.KVSetWithOptions(key, []byte(h.ID), model.PluginKVSetOptions{ExpireInSeconds: int64(handOverTTL / time.Second)})
 		return
 	}
+	if h.ReturnDevice != "" {
+		_ = p.indexReturnWait(h)
+	}
 	// only this hand-over's entry: a newer hand-over of the task written meanwhile stays (review 2, #22)
 	_, _ = p.API.KVSetWithOptions(key, nil, model.PluginKVSetOptions{Atomic: true, OldValue: []byte(h.ID)})
 }
@@ -273,7 +276,7 @@ func (p *Plugin) endSpecificHandOver(h *handOverRecord, state, auto string) *han
 }
 
 // handOverAnswer: what the plugin answers for a command of a task whose hand-over is active ("" when the command may
-// go on: close, status and take_back always may). The page on a device: person_in_control, as the device would;
+// go on; protectedReturn separately guards a return). The page on a device: person_in_control, as the device would;
 // not yet on one: needs_person with handover_pending.
 func (p *Plugin) handOverAnswer(rec *commandRecord) (string, map[string]any) {
 	switch rec.Action {
@@ -391,6 +394,9 @@ func (p *Plugin) protectReturn(user, device, site, id string, t routeTask) bool 
 			continue
 		}
 		p.noteTaskHandOver(h)
+		if p.indexReturnWait(h) != nil {
+			return false
+		}
 		live := p.activeTaskHandOver(user, t.Bot, t.Task)
 		return live != nil && live.ID == id && live.ReturnDevice == device
 	}
@@ -400,7 +406,7 @@ func (p *Plugin) protectReturn(user, device, site, id string, t routeTask) bool 
 // Only the owner's retry and an explicit end of this exact wait can release a
 // failed return. This also covers a different task URL and a missing handset.
 func (p *Plugin) protectedReturn(rec *commandRecord, site string) bool {
-	if rec.Action == "close" || rec.Action == "status" || (cloudPhoneOnly[rec.Action] && rec.Action != "take_back") ||
+	if rec.Action == "status" || (cloudPhoneOnly[rec.Action] && rec.Action != "take_back") ||
 		strings.HasPrefix(rec.Action, "relay_app_") || isAgentControl(rec.Action) {
 		return false
 	}
@@ -410,7 +416,7 @@ func (p *Plugin) protectedReturn(rec *commandRecord, site string) bool {
 	}
 	rt, _, err := p.readRoute(rec.User, h.ReturnSite)
 	if err == nil && rt != nil && rt.held() && rt.Origin == reasonReturn && rt.ReturnWait == h.ID && rt.taskIndex(rec.Bot, rec.Task) >= 0 &&
-		site == h.ReturnSite && rec.Action != "take_back" && rec.Action != "hand_over" {
+		site == h.ReturnSite && rec.Action != "take_back" && rec.Action != "hand_over" && rec.Action != "close" {
 		return false
 	}
 	rec.Cloud = true

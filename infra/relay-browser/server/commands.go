@@ -50,6 +50,7 @@ const (
 )
 
 type commandRecord struct {
+	CloseAll bool `json:"close_all,omitempty"`
 	// WebSocket delivery retries for an unclaimed page command. The device must
 	// still claim the same ID before acting. Neither deadline is extended.
 	Rebroadcasts int    `json:"rebroadcasts,omitempty"`
@@ -191,6 +192,9 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 	}
 	rec.Confirm, rec.Lang = confirmArgs(cmd.in.Action, cmd.in.Args)
 	rec.Origin = cmd.origin
+	if rec.Action == "close" {
+		rec.CloseAll, _ = commandArgs(cmd.in.Args)["all"].(bool)
+	}
 	event := commandEvent(cmd, rec)
 	p.cloudPrepare(cmd, rec, event) // the cloud browser: its site, and held when the site is not on the phone
 	if len(rec.Event) == 0 && releasable[rec.Action] {
@@ -368,6 +372,7 @@ func (p *Plugin) settleWith(id string, release bool) (*commandRecord, error) {
 
 // ended tells the person's clients that a command is over (they drop it) and wakes this node's waiters.
 func (p *Plugin) ended(rec *commandRecord) {
+	_ = p.indexDeviceClose(rec, false)
 	p.API.PublishWebSocketEvent("resolved", map[string]any{"id": rec.ID, "reason": rec.Reason},
 		&model.WebsocketBroadcast{UserId: rec.User})
 	p.wake(rec.ID)
@@ -750,6 +755,14 @@ func (p *Plugin) claim(actor, id, device string, contract int, features []string
 			p.wake(id)
 		}
 	}
+	if answer.status == http.StatusOK && rec.Action == "close" {
+		if p.indexDeviceClose(rec, true) != nil {
+			return claimAnswer{status: http.StatusServiceUnavailable, code: "store_failed", detail: "could not reserve the close"}
+		}
+		if p.refuseEarlyClose(rec) {
+			return claimAnswer{status: http.StatusConflict, code: "done", detail: "the close is no longer current"}
+		}
+	}
 	answer.remainingMS = max(0, rec.Deadline-now)
 	answer.cancel = rec.CancelRequested
 	return answer
@@ -853,6 +866,10 @@ func (p *Plugin) handleResult(w http.ResponseWriter, r *http.Request, actor, id,
 		conflict(rec.State, "the bot stopped waiting for this command")
 		return
 	}
+	if p.refuseEarlyClose(rec) {
+		conflict("done", "the close is no longer current")
+		return
+	}
 	// A hand-over the result starts (or a refusal that names one) exists before the bot can read the result.
 	p.startHandOverFromResult(rec, obj)
 	wrote, err := p.kvSet(resultKey(id), nil, body, resultTTL+time.Until(time.UnixMilli(rec.Deadline)))
@@ -878,6 +895,11 @@ func (p *Plugin) handleResult(w http.ResponseWriter, r *http.Request, actor, id,
 
 // afterResult: what a stored result causes once: the eval note, and a closed browser frees the chat's binding.
 func (p *Plugin) afterResult(rec *commandRecord, body []byte) {
+	// A return can start between the device result check and the result
+	// CAS. A stale close must not unbind the chat or retire the new route.
+	if code, _ := p.closeConflict(rec); code != "" {
+		return
+	}
 	if rec.Action == "eval" && p.config().postEvalNotes() {
 		if note := evalNote(rec.EvalLines, body, rec.Lang); note != "" {
 			if _, err := p.createNote(rec.Bot, rec.Channel, rec.RootID, note); err != nil {

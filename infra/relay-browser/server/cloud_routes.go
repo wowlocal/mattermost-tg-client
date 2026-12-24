@@ -756,6 +756,9 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 		}
 		canTransfer := func() bool {
 			for _, task := range tasks {
+				if (in.RequireCloud || sealed) && p.deviceClosing(actor, task.Bot, in.DeviceID, task.Task) {
+					return false
+				}
 				// A background/automatic move can never stand in for the
 				// person's answer to an active wait on this or another tab.
 				if sealed {
