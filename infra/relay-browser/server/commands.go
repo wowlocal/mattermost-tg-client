@@ -196,8 +196,12 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 		rec.CloseAll, _ = commandArgs(cmd.in.Args)["all"].(bool)
 	}
 	event := commandEvent(cmd, rec)
+	rec.CloudOnly = cmd.in.CloudOnly
 	p.cloudPrepare(cmd, rec, event) // the cloud browser: its site, and held when the site is not on the phone
-	if len(rec.Event) == 0 && releasable[rec.Action] {
+	if rec.CloudOnly {
+		p.requireCloudDestination(rec, event)
+	}
+	if !rec.CloudOnly && len(rec.Event) == 0 && releasable[rec.Action] {
 		rec.Reoffer, _ = json.Marshal(event) // kept to publish it again when a device stalls on it (routing.go)
 	}
 	value, err := json.Marshal(rec)
@@ -213,8 +217,10 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 		return existing, err
 	}
 	p.bind(actor, cmd.in.ChannelID, cmd.in.UserID)
-	if p.cloudDispatch(cmd, rec) { // held, forwarded to the cloud, or answered by the plugin (cloud_commands.go)
-		p.liveCommand(cmd, rec)
+	if p.cloudDispatch(cmd, rec) || (rec.CloudOnly && !rec.isReturnControl()) {
+		if !rec.CloudOnly || (rec.cloudRefuse == "" && rec.cloudOK == nil) {
+			p.liveCommand(cmd, rec)
+		}
 		return rec, nil
 	}
 	p.API.PublishWebSocketEvent("command", event, &model.WebsocketBroadcast{UserId: rec.User})
@@ -269,7 +275,7 @@ var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widg
 	// Home Screen lists the phone binds (plugin 0.26.0, docs/relay-location-widgets.md): rows with ids, details,
 	// coordinates and links; bind (sort by distance, filter by row state, show distance/walk); a row action (toggle,
 	// counter) whose ops write fields.row_state
-	"home_list_rows", featureDialogFeedback, "dialog_feedback_voice"}
+	"home_list_rows", featureDialogFeedback, "dialog_feedback_voice", "cloud_only"}
 
 // featureFor names the device feature an action needs (docs/relay-widget-snapshot.md): a device whose ack does not
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's

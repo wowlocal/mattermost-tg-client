@@ -14,7 +14,7 @@ from urllib.parse import unquote, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, ProxyHandler, Request
 
 from . import (_command_result, _format, _interrupt_check, _override, _schema,
-               _SAY_PROPERTY, _target, _task, _TASK_PROPERTY, _wait, TOOLSET)
+               _CLOUD_ONLY, _SAY_PROPERTY, _target, _task, _TASK_PROPERTY, _wait, TOOLSET)
 
 
 NAME = "client_browser_run"
@@ -315,6 +315,8 @@ def _run(args: dict, settings: tuple[str, str, str], task_id: str | None) -> dic
     deadline = time.monotonic() + 120
     stopped = _interrupt_check()
     shared = {"task": args["task"]} if args.get("task") else {}
+    if "cloud_only" in args:
+        shared["cloud_only"] = args["cloud_only"]
 
     def command(action: str, params: dict | None = None) -> dict:
         if stopped() or time.monotonic() >= deadline:
@@ -488,6 +490,7 @@ def register(ctx) -> None:
         "values": {"type": "array", "items": {"type": "string"}, "description": "Search terms already chosen from the request."},
         "max_steps": {"type": "integer", "minimum": 1, "maximum": 24},
         "task": _TASK_PROPERTY,
+        "cloud_only": _CLOUD_ONLY,
         "say": _SAY_PROPERTY,
     }, ["goal", "success"])
     ctx.register_tool(name=NAME, toolset=TOOLSET, schema=schema, handler=_handle, emoji="🌐")

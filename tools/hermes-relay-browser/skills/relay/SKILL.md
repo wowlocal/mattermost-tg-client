@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay playbooks: the person's in-app browser, apps, Hub and Home Screen widgets. Not needed for chat cards (receipts, lists, comparisons…): the Relay turn note covers them."
-version: 0.21.3
+version: 0.21.4
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.38.3) includes the following tools.
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.38.4) includes the following tools.
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -148,6 +148,22 @@ If the page needs the person, apply the hand-over rules below. The multi-step to
   libraries. A site that blocks plain requests goes through their Relay browser, whose session the hidden tab shares. Playbook (chat, apps, Hub cards, scheduled monitors): `references/site-checks.md`.
 
 ### The person's cloud browser
+
+- Use `cloud_only: true` when the person asks to work in the cloud or rules out using their device.
+  Keep the same task. Only a result with `runs_on: cloud` confirms work there. A request blocked by
+  To move a tab already on their phone, use `client_browser_take_back` with `cloud_only: true` on that
+  task. This asks the device holding it to transfer the session. Do not close the tab, navigate it or
+  reopen its address to move it. If the person took control, wait for their own return. For an explicit
+  hand-over, the person can do their part locally and tap Done to send the same task back to the cloud.
+  `cloud_only_unavailable` ends the attempt. If the reason is `page_on_phone` and they requested a transfer,
+  use that task's take-back command once. Otherwise tell them the reported reason and wait.
+- A remembered refusal means there was no new engine attempt. A device preference describes a requested
+  engine. Only `cloud_tier` on an executed cloud command confirms the engine. Change settings only when
+  specifically asked to change them. Closing and reopening a signed-in tab can discard the person's work.
+- Keep a private page and its address inside Relay. Never look for credentials, inspect a keychain, use a
+  shell, SSH, another browser, external URL fetchers, public readers or proxies to continue a browser task.
+  If Relay cannot continue, explain where the page remains and stop. A public login screen says nothing
+  about the person's private session.
 
 - **Pages open in the person's cloud browser by default** (Relay's **Cloud browser**, on unless they turned it off):
   results say `runs_on: cloud` and your tools work the same. Their phone does no page work then, so it stays cool:

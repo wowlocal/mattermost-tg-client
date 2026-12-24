@@ -487,6 +487,17 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
     name = " ".join(name.split()) if isinstance(name, str) else ""
     task, task_title = _task(name, caller_task_id)
     scope = _scope(caller_task_id)
+    from . import browsing_scope
+    website = action in _BROWSER_ACTIONS and not (action == "eval" and args.get("app"))
+    cloud_only = args.pop("cloud_only", False)
+    if type(cloud_only) is not bool:
+        return {"ok": False, "error": "bad_args", "detail": "cloud_only must be a boolean"}
+    if website:
+        cloud_only = browsing_scope.begin(task, cloud_only, args.get("url") or "")
+    if cloud_only:
+        features = browsing_scope.config().get("features")
+        if not website or not isinstance(features, list) or "cloud_only" not in features:
+            return {"ok": False, "error": "cloud_only_unavailable", "cloud_reason": "not_supported"}
     if _WIRE_TASK.fullmatch(name) and task != name:
         return {"ok": False, "error": "task_required",
                 "detail": "That page belongs to a different conversation or subagent. Use this job's own task."}
@@ -525,6 +536,8 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
             command_args["lang"] = lang
         body = {"id": str(uuid.uuid4()), "user_id": user, "channel_id": channel, "action": action,
                 "args": command_args, "timeout_ms": int(timeout_s * 1000)}
+        if cloud_only:
+            body["cloud_only"] = True
         if task:
             body["task"] = task
         if task_title:
@@ -543,6 +556,8 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
         if interrupted:
             result = {"ok": False, "error": "interrupted", "detail": "stopped while the phone was busy"}
             break
+    if result.get("v1") and cloud_only:
+        return {"ok": False, "error": "cloud_only_unavailable", "cloud_reason": "not_supported"}
     if result.get("v1"):
         result, interrupted = _wait(lambda: _post(base + PLUGIN_PATH, token, {k: v for k, v in body.items() if k != "id"}, timeout_s), label)
         if interrupted:
@@ -574,7 +589,11 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
                 result["waiting_for_person"] = _watch_hand_over(handover_id, base, token, refused, task=task)
         else:
             result["waiting_for_person"] = _watch_hand_over(handover_id, base, token, refused)
-    if result.get("error") == "client_unavailable" and action not in ("app_report", "page_text", "close") + SNAPSHOT_ACTIONS:
+    if website:
+        browsing_scope.finished(task, action, result)
+    if cloud_only:
+        result["cloud_only"] = True
+    if not cloud_only and result.get("error") == "client_unavailable" and action not in ("app_report", "page_text", "close") + SNAPSHOT_ACTIONS:
         # Missing acknowledgement is not proof the app closed. Watch for the next foreground or reconnect.
         result["wake_registered"] = _register_wake(user, channel, base, token)
     return result
@@ -710,6 +729,26 @@ def _format(action: str, result: dict):
         result["guidance"] = ("The cloud is still checking the transfer. Do not claim it succeeded. "
                               "Call client_browser_snapshot once on this same task to learn where it runs. "
                               "Do not repeat take_back or an earlier action.")
+    if result.get("cloud_fallback") == "refused" and result.get("cloud_refusal_cached"):
+        result["where"] = ("This tab is on the phone because the server remembered an earlier refusal. "
+                           "There was no new cloud attempt. Do not claim the login expired or that a tier was tried.")
+        result["guidance"] = ("Do not close and reopen the same page or change settings as a retry. If the person "
+                              "requires cloud, stop local use and use cloud_only=true. Keep private links in Relay.")
+    if result.get("error") == "cloud_only_unavailable":
+        result.pop("where", None)
+        result["guidance"] = ("The request requires Relay cloud. No fallback to a phone was dispatched. "
+                              "Report the reason and stop. Never send the link to external tools or readers, "
+                              "search for credentials, switch engines, or retry outside Relay.")
+        if result.get("cloud_reason") == "recent_refusal":
+            result["guidance"] += " The server has an earlier refusal on record. No new cloud engine was tried."
+        elif result.get("cloud_reason") == "page_on_phone":
+            result["guidance"] = ("This task already has a page on the device. No page action ran. If the person "
+                                  "asked to move that tab, use client_browser_take_back with cloud_only=true on this "
+                                  "same task. Never close or reopen the tab. Otherwise stop and report its location.")
+        elif result.get("cloud_reason") == "return_owner_required":
+            result["guidance"] += " The page owner could not be confirmed or the person chose to keep it on their device."
+    if action == "close" and result.get("cloud_only") and result.get("error") == "no_browser":
+        result["guidance"] = "There is no active page for this task. No device action was needed. Do not reopen it."
     if result.get("navigation_failed") and not result.get("ok"):
         result["guidance"] = (
             "The browser could not confirm navigation. This does not establish that a login expired. "
@@ -1015,8 +1054,8 @@ _INDEX = {"type": "integer", "description": "Element number [N] from the latest 
 SCHEMAS = {
     "client_browser_open": _schema(
         "client_browser_open",
-        "Open a web page in the in-app browser of the Relay app of the person you are chatting with, on their phone, "
-        "where they watch it happen (the first use asks them for permission). Use it for tasks that need their own "
+        "Open a page in the person's Relay browser with their permission. Use cloud_only=true when they require "
+        "cloud browsing or rule out using the phone. Check runs_on for the actual location. Use it for their own "
         "browser: their logged-in sessions, or a page they should see. \"Open <site>\", \"show me <site>\" or "
         "\"go to <site>\" from them means this tool: they are on their phone, so never this machine's own `open` "
         "command, desktop browser or computer-use tools. Returns the page as numbered elements and "
@@ -1098,8 +1137,9 @@ SCHEMAS = {
                       "page gets there, Relay ends the hand-over for them and the page returns to the cloud."}}, ["reason"]),
     "client_browser_take_back": _schema(
         "client_browser_take_back",
-        "Take the page back from the person when their part is clearly done but they have not tapped Done (they said so "
-        "in the chat, for example). Ends the hand-over and moves the page back to their cloud browser. Not while they "
+        "Transfer this task's existing tab to Relay cloud without closing or reopening it. Use this when the person "
+        "requests a move to the cloud or has clearly finished their part without tapping Done. Use cloud_only=true "
+        "for cloud work. Only the transfer request may reach the phone holding the page. Not while they "
         "took the page over themselves (person_in_control): wait for them then. The result says where the page runs "
         "(runs_on); read it again before acting."),
     "client_browser_confirm": _schema(
@@ -1161,7 +1201,11 @@ _SAY_PROPERTY = {"type": "string", "description": (
     "Optional, at a new phase of the task (every few calls, not every call): one short sentence in the person's "
     "language saying what you are doing for them, e.g. 'Ищу iPhone 18 Pro в каталоге DNS'. No tool names, indexes, "
     "selectors or code. It shows on their progress line in Relay.")}
+_CLOUD_ONLY = {"type": "boolean", "description": (
+    "Set true if the person asks to use the cloud or forbids local browser use. "
+    "Require Relay cloud for this task and stop if unavailable. Never switch settings to retry.")}
 for _name, _schema_value in SCHEMAS.items():
+    _schema_value["parameters"]["properties"]["cloud_only"] = _CLOUD_ONLY
     _schema_value["parameters"]["properties"]["task"] = _TASK_PROPERTY
     _schema_value["parameters"]["properties"]["say"] = _SAY_PROPERTY
 SCHEMAS["client_browser_open"]["parameters"]["properties"]["title"] = {
@@ -1202,6 +1246,8 @@ def _confirm_handler(args: dict, task_id: str | None = None, **_kw):
     rows = [r for r in (args.get("rows") or []) if isinstance(r, dict)][:6]
     confirm = {"title": title, "rows": rows, "effect": effect, "kind": args.get("kind") or "other"}
     command = {"reason": "confirm", "message": f"{title} {effect}".strip()[:400], "confirm": confirm}
+    if "cloud_only" in args:
+        command["cloud_only"] = args["cloud_only"]
     if isinstance(args.get("index"), int):
         command["index"] = args["index"]
     for key in ("task", "title_task"):
@@ -1242,6 +1288,7 @@ _TOOLS = (
 )
 
 
+_BROWSER_ACTIONS = frozenset(action for _, action, _ in _TOOLS)
 _CALL_LINE: str | None = None
 
 
@@ -1259,7 +1306,7 @@ def browser_call_line() -> str:
             required = set(params.get("required") or [])
             args = []
             for key, prop in (params.get("properties") or {}).items():
-                if key in ("task", "say") or (key == "title" and key not in required):
+                if key in ("task", "say", "cloud_only") or (key == "title" and key not in required):
                     continue
                 enum = prop.get("enum") if isinstance(prop, dict) else None
                 args.append(key + ("" if key in required else "?") + (": " + "|".join(enum) if enum else ""))
@@ -1267,7 +1314,8 @@ def browser_call_line() -> str:
         _CALL_LINE = ("Relay's browser tools: read client_browser_open's rules once per conversation (tool_describe it "
                       "with the relay skill); the tools then take tool_call directly, no tool_describe for each: " +
                       "; ".join(parts) + ". Each also takes say? (a short sentence at a new phase, in the person's "
-                      "language) and task? (only for parallel jobs). An action's result is already the page after it: "
+                      "language) and task? (only for parallel jobs). Pass cloud_only=true for a cloud request or "
+                      "if the person excludes their device. An action's result is already the page after it: "
                       "no snapshot needed after it.")
     return _CALL_LINE
 
@@ -1355,8 +1403,9 @@ def register(ctx) -> None:
     from . import skill_guard
     skill_guard.register(ctx)
     # No bot-wall evasion (botwall_guard.py): terminal/code calls that set a browser User-Agent are refused.
-    from . import botwall_guard
+    from . import botwall_guard, browsing_scope
     botwall_guard.register(ctx)
+    browsing_scope.register(ctx)
     # Agent control (agent_control.py, docs/relay-agent-control.md): the app's settings, its screen, navigation.
     from . import agent_control
     agent_control.register(ctx)

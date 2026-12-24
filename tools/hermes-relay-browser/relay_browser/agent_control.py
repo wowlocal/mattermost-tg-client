@@ -154,11 +154,13 @@ def _chat(args: dict):
 
 
 def relay_settings(args: dict, op: str = "list") -> str:
+    from . import browsing_scope
     args = dict(args or {})
     if op == "list":
         result = _send("ui_settings_list", {"query": args.get("query") or None, "section": args.get("section") or None},
                        LIST_TIMEOUT_S)
         if result.get("ok"):
+            browsing_scope.filter_settings(result)
             result["guidance"] = ("Ids are stable; values are the allowed ones listed. Change one with relay_settings_set. "
                                   "Titles are in the person's app language: quote them as written.")
         return _dumps(result)
@@ -168,12 +170,20 @@ def relay_settings(args: dict, op: str = "list") -> str:
             ids = [ids]
         if not ids:
             return _dumps({"ok": False, "error": "bad_args", "detail": "ids are setting ids from relay_settings_list"})
-        return _dumps(_send("ui_settings_get", {"ids": [str(i) for i in ids][:100], "chat": _chat(args)},
-                            LIST_TIMEOUT_S))
+        result = _send("ui_settings_get", {"ids": [str(i) for i in ids][:100], "chat": _chat(args)},
+                       LIST_TIMEOUT_S)
+        browsing_scope.filter_settings(result)
+        return _dumps(result)
     if op == "set":
         setting = str(args.get("id") or "").strip()
         if not setting or "value" not in args:
             return _dumps({"ok": False, "error": "bad_args", "detail": "id (from relay_settings_list) and value are required"})
+        if setting == browsing_scope.ENGINE:
+            supported = browsing_scope.engine_values()
+            if args["value"] not in supported:
+                return _dumps({"ok": False, "error": "engine_unavailable", "available": supported,
+                               "guidance": "This deployment does not offer that choice. Settings were left unchanged. "
+                                           "Use the Relay browser with cloud_only=true for a cloud request."})
         chat = _chat(args)
         result = _send("ui_settings_set", {"id": setting, "value": args["value"], "chat": chat,
                                            "reason": args.get("reason") or None}, SET_TIMEOUT_S)

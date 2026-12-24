@@ -308,6 +308,8 @@ class BrowserCallLineTests(unittest.TestCase):
             self.assertIn(call, line)
         self.assertNotIn("client_browser_eval", line)
         self.assertIn("read client_browser_open's rules once", line)
+        self.assertEqual(line.count("cloud_only=true"), 1)
+        self.assertNotIn("cloud_only?", line)
 
     def test_the_hint_keeps_the_genui_guide_and_the_new_templates_are_in_the_tool(self):
         # rc-4: when a card is right stays with the GenUI guide (genui_hints.guide(), generated from genui-principles);
