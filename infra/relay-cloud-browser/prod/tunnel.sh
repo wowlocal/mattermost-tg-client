@@ -23,6 +23,40 @@ if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 1048576 ]; then
 fi
 
 echo "$(date '+%F %T') tunnel: $ACCOUNT@$HOST -R 127.0.0.1:$RSTD -> :$STD, 127.0.0.1:$RREL -> :$REL"
-exec ssh -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
+# A second route is optional. Its loopback listener must forward raw TCP
+# to this same SSH server. Only a port is configurable, never a command
+# or a second identity. The dedicated key and host pin stay the same.
+read_fallback() {
+  fallback=${RELAY_TUNNEL_FALLBACK_PORT:-}
+  config=${RELAY_CLOUD_PROD_DIR:-$HOME/relay-builds/cloudhandoff-prod}/tunnel-fallback.port
+  if [ -z "$fallback" ] && [ -f "$config" ] && [ -r "$config" ]; then
+    IFS= read -r fallback < "$config" || :
+  fi
+  case "$fallback" in
+    ""|*[!0-9]*|??????*|0*) fallback= ;;
+    *) if [ "$fallback" -lt 1024 ] || [ "$fallback" -gt 65535 ]; then fallback=; fi ;;
+  esac
+}
+read_fallback
+set -- -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
   -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -N \
-  -R "127.0.0.1:$RSTD:127.0.0.1:$STD" -R "127.0.0.1:$RREL:127.0.0.1:$REL" "$ACCOUNT@$HOST"
+  -R "127.0.0.1:$RSTD:127.0.0.1:$STD" -R "127.0.0.1:$RREL:127.0.0.1:$REL"
+
+if [ -z "$fallback" ]; then
+  exec ssh "$@" -o ConnectTimeout=15 "$ACCOUNT@$HOST"
+fi
+
+# Start with the direct route on every launch. Wait for its SSH process
+# to exit before trying the same two listeners over the alternate path.
+if ssh "$@" -o ConnectTimeout=6 "$ACCOUNT@$HOST"; then
+  exit 0
+else
+  primary_status=$?
+fi
+# The primary may have been up for days. Honour a removed or changed port.
+read_fallback
+if [ -z "$fallback" ]; then
+  exit "$primary_status"
+fi
+echo "$(date '+%F %T') tunnel: retrying the same host via loopback port $fallback"
+exec ssh "$@" -o ConnectTimeout=6 -o HostKeyAlias="$HOST" -p "$fallback" "$ACCOUNT@127.0.0.1"

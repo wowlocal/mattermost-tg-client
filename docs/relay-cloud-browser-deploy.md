@@ -172,6 +172,22 @@ and must log the owner in after a restart (automatic login, or someone logs in):
 login's domain (WebKit needs the window server). OrbStack must start at login (OrbStack › Settings › Start at login);
 the Standard container then comes back by itself (`--restart unless-stopped`).
 
+### Optional backup for the reverse tunnel
+
+The existing launcher tries a direct SSH connection first. If the route fails, it can connect through a
+loopback TCP forward to the **same SSH server**. Both routes use the dedicated tunnel identity, strict
+host key verification and the same two loopback listeners. The fallback sets HostKeyAlias to the primary
+host. Keep the primary host key pinned. The forward carries the encrypted SSH stream.
+
+To opt in, set RELAY_TUNNEL_FALLBACK_PORT or put a single decimal port (1024–65535) in
+`$RELAY_CLOUD_PROD_DIR/tunnel-fallback.port`. Use a private file owned by the service user. The launcher
+uses an existing forward. It does not create one. Leave both settings absent for direct-only operation.
+When both routes fail, the service supervisor retries the primary. To disable the fallback, remove the
+port setting. The script reads the file at launch and checks it again before using a configured backup.
+Set a new fallback before launch. A healthy connection stays up. Before a planned switchover, check active
+tabs and device waits. Afterwards check the private health endpoint from the plugin host and the
+authenticated WebSocket path from a client.
+
 ### The tunnel's account and the stale listener
 
 The tunnel runs unattended, in the same login as the Reliable helper (which is not network-isolated), so its key must
