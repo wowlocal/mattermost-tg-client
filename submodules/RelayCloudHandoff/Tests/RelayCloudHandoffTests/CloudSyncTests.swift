@@ -218,12 +218,12 @@ final class CloudSyncTests: XCTestCase {
         let delegate = FakeDelegate()
         sync.delegate = delegate
         let page = FakePage()
-        page.ls = ["big": String(repeating: "x", count: 300 * 1024)]
+        page.ls = ["big": String(repeating: "x", count: CloudBudget.shadowLimit + 1)]
         sync.start()
         await self.wait("connected") { sync.connected }
         sync.register(page: "b1/t", site: "example.com", source: page)
         await self.wait("over budget") { sync.overBudget(page: "b1/t") != nil }
-        XCTAssertEqual(sync.overBudget(page: "b1/t"), "too much page data (over 256 KB a minute)")
+        XCTAssertEqual(sync.overBudget(page: "b1/t"), "too much page data (over 2 MB)")
         XCTAssertFalse(sync.isSynced(page: "b1/t"))
         XCTAssertFalse(factory.sockets[0].messages.contains { $0["t"] as? String == "sync" }, "nothing over budget goes out")
         sync.stop()

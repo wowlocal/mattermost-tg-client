@@ -7,6 +7,19 @@ domain (eTLD+1) of a page's host, lower case (`github.com`, `127.0.0.1.sslip.io`
 `*.sslip.io`, `*.nip.io`, `localtest.me` subdomains as their own site: the last 3 labels for `sslip.io`/`nip.io` hosts
 of an IP, e.g. `lab.127.0.0.1.sslip.io` → `127.0.0.1.sslip.io`; plain IP hosts are their own site).
 
+## Returning an authenticated tab
+
+Server plugin 0.30.0 and the Standard worker support a fresh return receipt. Deploy the worker and plugin before upgrading the mobile clients.
+
+1. Both `/v1/committed` and `/v1/need` carry the seed wait for a fresh start. The first message starts the clock. A later notice for the same generation keeps the seed and original deadline.
+2. After the person chooses to continue in the cloud, the phone fences the tab, waits for in-flight work and captures all storage. A protected final `sync` uses `full: true` and a new `d.returnSnapshot` for the whole site. Check the acknowledgement's `return_snapshot`, page, site and sequence. A large first copy has a separate 2 MiB allowance per origin per minute. Ordinary deltas retain 256 KiB per minute. Explicit returns have 4 MiB per minute with a hard limit of 2 MiB per origin per snapshot.
+3. The worker stages a complete batch for up to 60 seconds under the authenticated user, site, device and snapshot ID. A rejection never advances the baseline. A sealed return is limited to 3 MiB per page and 8 MiB per batch. A retry uses a new ID. The plugin binds it to the original `return_wait` on `POST /v2/cloud/commit` with `require_cloud: true`. The client checks the task, wait and snapshot again on the final cloud route. Keep the WebView while the route is moving.
+4. The worker checks that the returned URLs still describe the captured pages. For each task it restores its own `sessionStorage`, then verifies the required storage, cookies, draft fields and login state. A missing draft, a visible sign-in challenge, another device's receipt or an expired batch keeps control with the person. A legacy protected return must have a recent signature from its own device. Mailbox pages can carry their own `sessionStorage`. Never apply another tab's session to a page of the same origin.
+5. The explicit local choice posts the task ID, `device_id` and `local_only: true` to `/v2/handovers/{id}/end`. The local queue stays paused until the device receives its own matching terminal receipt. A task retained here cannot be claimed by another phone or silently resumed from an older cloud checkpoint. Close it or transfer it explicitly to release the binding.
+6. If the device holding a command loses its authenticated sync socket, a five-second reconnect grace applies even when another device is online. Report an interrupted execution with an unknown outcome. Never replay a possibly executed action. `device_required` tells the agent to wait for this device without repeating login.
+
+Regression coverage includes a 282,317-byte IndexedDB fixture, stalled WebKit reads, late form mounting, QR sign-in on an unchanged path, unrelated client sessions, simultaneous local tabs and a queued click at the transition.
+
 ## Cloud continuity additions through plugin 0.27.4
 
 The four participants negotiate each change independently.

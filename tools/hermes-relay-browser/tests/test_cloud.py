@@ -52,6 +52,15 @@ class CloudResults(unittest.TestCase):
             self.assertNotIn("is not open", out["guidance"])
             self.assertEqual("wake is registered" in out["guidance"], wake)
 
+    def test_local_owner_loss_never_prompts_another_login(self):
+        for error, phase in (("app_backgrounded", "executing"), ("needs_person", "queued")):
+            out = json.loads(rb._format("click", {"ok": False, "error": error, "phase": phase,
+                                                  "runs_on": "phone", "device_required": True}))
+            self.assertIn("Do not request another hand-over", out["guidance"])
+            self.assertIn("end your turn", out["guidance"])
+            self.assertNotIn("client_browser_hand_over", out["guidance"])
+            self.assertIn("Never repeat" if phase == "executing" else "did not run", out["guidance"])
+
     def test_move_note_kept(self):
         note = "The page moved to the cloud and was reopened at https://x/; read it again before acting."
         out = json.loads(rb._format("snapshot", {"ok": True, "observation": "URL: x", "note": note, "runs_on": "cloud"}))
@@ -75,9 +84,9 @@ class CloudResults(unittest.TestCase):
 
     def test_versions(self):
         here = os.path.join(os.path.dirname(__file__), "..")
-        self.assertIn("version: 0.38.0", open(os.path.join(here, "relay_browser", "plugin.yaml")).read())
+        self.assertIn("version: 0.38.1", open(os.path.join(here, "relay_browser", "plugin.yaml")).read())
         skill = open(os.path.join(here, "skills", "relay", "SKILL.md")).read()
-        self.assertIn("version: 0.21.0", skill)
+        self.assertIn("version: 0.21.1", skill)
         self.assertIn("cloud browser", skill)
 
 

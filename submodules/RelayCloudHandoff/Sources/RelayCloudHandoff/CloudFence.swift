@@ -15,8 +15,13 @@ public struct CloudCommitBudget: Equatable {
 
     public let hide: Date
 
-    public init(hide: Date) {
+    /// A protected foreground transfer sends a complete database and waits for
+    /// its own receipt. Keep the existing shorter budget for a background hide.
+    private let explicitReturn: Bool
+
+    public init(hide: Date, explicitReturn: Bool = false) {
         self.hide = hide
+        self.explicitReturn = explicitReturn
     }
 
     public var graceEnd: Date {
@@ -24,7 +29,7 @@ public struct CloudCommitBudget: Equatable {
     }
 
     public var pagesEnd: Date {
-        return self.hide.addingTimeInterval(CloudCommitBudget.pages)
+        return self.hide.addingTimeInterval(self.explicitReturn ? 12.0 : CloudCommitBudget.pages)
     }
 
     /// Seconds left until `mark` (never below `floor`).

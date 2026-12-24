@@ -113,6 +113,11 @@ func (p *Plugin) storePhoneReport(user, device string, pages *[]reportedPage, vi
 		}
 		value, _ := json.Marshal(all)
 		if ok, err := p.kvSet(phoneReportsKey(user), raw, value, deviceFeaturesFresh); err != nil || ok {
+			if ok && pages != nil {
+				for _, pg := range r.Pages {
+					p.noteOpenedWait(user, device, pg.Bot, pg.Task)
+				}
+			}
 			return
 		}
 	}
@@ -246,6 +251,9 @@ func (p *Plugin) endSpecificHandOver(h *handOverRecord, state, auto string) *han
 		if err != nil || cur == nil || cur.State != handOverActive {
 			return cur
 		}
+		if auto == "agent" && (cur.OpenedDevice != "" || cur.ReturnDevice != "" || p.pageOnPhone(cur.User, cur.Bot, cur.Task)) {
+			return nil
+		}
 		cur.State, cur.Ended, cur.Auto = state, p.clock().UnixMilli(), auto
 		value, _ := json.Marshal(cur)
 		ok, err := p.kvSet(handOverKey(cur.ID), raw, value, handOverTTL)
@@ -370,7 +378,7 @@ func (p *Plugin) protectReturn(user, device, site, id string, t routeTask) bool 
 			h = &handOverRecord{ID: id, State: handOverActive, Kind: kindTakeOver, User: user, Bot: t.Bot, Channel: t.Channel, Task: t.Task, TaskTitle: t.Title, RootID: t.Root, Started: p.clock().UnixMilli()}
 		}
 		if h.State != handOverActive || h.User != user || h.Bot != t.Bot || h.Task != t.Task || h.ChoiceSite != "" ||
-			(h.ReturnDevice != "" && h.ReturnDevice != device) {
+			(h.ReturnDevice != "" && h.ReturnDevice != device) || (h.OpenedDevice != "" && h.OpenedDevice != device) {
 			return false
 		}
 		h.ReturnDevice, h.ReturnSite = device, site

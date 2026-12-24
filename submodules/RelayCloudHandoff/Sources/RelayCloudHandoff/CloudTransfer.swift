@@ -376,7 +376,14 @@ public enum CloudTransfer {
             if cancelled() {
                 return applied
             }
-            let one = await CloudTransfer.applyOrigin(origin, data: data, base: base, into: webView, sessionStorage: true, cancelled: cancelled)
+            var tab = data
+            if var object = data.objectValue, page?.sessionStorage != nil || mailbox.pages.count > 1 {
+                // Storage of a particular tab must never be taken from its sibling.
+                let scoped = origin == finalOrigin ? (page?.sessionStorage ?? [:]) : [:]
+                object["sessionStorage"] = .object(scoped.mapValues { .string($0) })
+                tab = .object(object)
+            }
+            let one = await CloudTransfer.applyOrigin(origin, data: tab, base: base, into: webView, sessionStorage: true, cancelled: cancelled)
             applied.add(one)
         }
         if let url = finalURL, filter.allows(url: url.absoluteString), !cancelled() {
@@ -505,7 +512,9 @@ public final class CloudWebPage: CloudPageSource {
             let now = ProcessInfo.processInfo.systemUptime
             let refresh = big || self.profile?.origin != snapshot.origin || now - (self.profile?.readAt ?? 0) >= 60
             let dump = await CloudTransfer.dump(webView, big: big, deviceProfile: refresh)
-            guard !dump.isEmpty, let currentURL = webView.url, CloudSite.origin(of: currentURL) == snapshot.origin else {
+            let stateURL = (dump["pageState"] as? [String: Any])?["url"] as? String
+            guard !dump.isEmpty, let currentURL = webView.url, currentURL.absoluteString == snapshot.url,
+                  stateURL == nil || stateURL == snapshot.url else {
                 return nil
             }
             if refresh {
@@ -521,6 +530,10 @@ public final class CloudWebPage: CloudPageSource {
                 snapshot.indexedDB = CloudJSON(any: dump["indexedDB"]).arrayValue ?? []
                 snapshot.cacheStorage = CloudJSON(any: dump["cacheStorage"]).arrayValue ?? []
                 snapshot.nonExtractableKeys = dump["nonExtractableKeys"] as? Bool
+                let partial = dump["storageIncomplete"] as? Bool == true || snapshot.nonExtractableKeys == true
+                    || (dump["idbSkipped"] as? [Any])?.isEmpty != true || dump["indexedDB"] == nil
+                    || dump["localStorage"] == nil || dump["sessionStorage"] == nil
+                snapshot.misc["storageIncomplete"] = .bool(partial)
             }
             snapshot.misc["pageState"] = CloudJSON(any: dump["pageState"])
             snapshot.misc["observed"] = CloudJSON(any: observed)
@@ -546,6 +559,7 @@ public final class CloudWebPage: CloudPageSource {
         for cookie in cookies where scope.allows(cookieDomain: cookie.domain) {
             snapshot.cookies[CloudCookieCodec.key(cookie)] = CloudJSON(any: CloudCookieCodec.encode(cookie))
         }
+        guard webView.url?.absoluteString == snapshot.url else { return nil }
         return snapshot
     }
 }

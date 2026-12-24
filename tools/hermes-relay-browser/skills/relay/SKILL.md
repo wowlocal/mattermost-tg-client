@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay playbooks: the person's in-app browser, apps, Hub and Home Screen widgets. Not needed for chat cards (receipts, lists, comparisons…): the Relay turn note covers them."
-version: 0.21.0
+version: 0.21.1
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.38.0) gives you four toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.38.1) gives you four toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect. The fourth toolset, `client_phone_*` (toolset
@@ -162,6 +162,8 @@ If the page needs the person, apply the hand-over rules below. The multi-step to
   what they did, and the `[relay_browser]` message says so: read the page again (`client_browser_snapshot`) before
   using any index; the layout may differ. If they tell you in the chat that they are done but did not tap Done, call
   `client_browser_take_back`.
+- With `device_required`, the person kept the tab on one device. Wait for them to reopen Relay there and end
+  the turn. Do not request a second login, open another tab or repeat a command whose outcome is unknown.
 - `needs_person` with `handover_pending`: you already asked and they have not opened it yet; do not ask again, end the
   turn. A downloaded file stays in the cloud browser: when the person needs the file, hand over for that step.
 - `where` saying the page runs on the phone (`cloud_fallback`): the cloud could not take it (unreachable, full, the

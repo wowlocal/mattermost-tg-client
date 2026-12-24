@@ -58,7 +58,7 @@ public final class RelayAgentBrowserCover: UIView {
 /// page) it floats over the page as before.
 public final class RelayAgentBrowserBar: UIView {
     public var onStop: ((_ forget: Bool) -> Void)?
-    enum ReturnState { case local, offered, sending, failed, unverified }
+    enum ReturnState { case local, offered, sending, failed, unverified, tooLarge, limited, localUnconfirmed }
     var returnState: (() -> ReturnState)?
     var onReturnDecision: ((Bool) -> Void)?
     private var showingReturnChoice = false
@@ -471,11 +471,16 @@ public final class RelayAgentBrowserBar: UIView {
 
     private func refresh() {
         let state: ReturnState = (self.mode == .personHasPage || self.mode == .handedOver) ? (self.returnState?() ?? .local) : .local
-        self.showingReturnChoice = state == .failed || state == .unverified
+        self.showingReturnChoice = state == .failed || state == .unverified || state == .tooLarge || state == .limited || state == .localUnconfirmed
         if self.showingReturnChoice || state == .sending {
             self.mode = .handedOver
             self.confirm = nil
-            self.messageLabel.text = self.showingReturnChoice ? self.strings.returnCloudWhy(state == .unverified) : ""
+            switch state {
+            case .tooLarge: self.messageLabel.text = self.strings.returnCloudSize
+            case .limited: self.messageLabel.text = self.strings.returnCloudRate
+            case .localUnconfirmed: self.messageLabel.text = self.strings.localUnconfirmed
+            default: self.messageLabel.text = self.showingReturnChoice ? self.strings.returnCloudWhy(state == .unverified) : ""
+            }
         }
         switch self.mode {
         case .driving:

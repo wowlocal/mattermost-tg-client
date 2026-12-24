@@ -440,10 +440,12 @@ public struct CloudRoute: Codable, Equatable {
     public var origin: String?
     public var seed: Bool
     public var returnWait: String?
+    public var returnSnapshot: String?
 
     enum CodingKeys: String, CodingKey {
         case site, state, device, epoch, since, tier, tasks, refused, reason, failed, origin, seed
         case returnWait = "return_wait"
+        case returnSnapshot = "return_snapshot"
         case hideAt = "hide_at"
         case pendingTakeback = "pending_takeback"
         case cloudFirst = "cloud_first"
@@ -483,6 +485,15 @@ public struct CloudRoute: Codable, Equatable {
         self.origin = c.optional(.origin)
         self.seed = c.value(.seed, false)
         self.returnWait = c.optional(.returnWait)
+        self.returnSnapshot = c.optional(.returnSnapshot)
+    }
+
+    /// Only the exact final read which this user action authorized may
+    /// close a live phone page. Retries reuse their wait but not their snapshot.
+    public func confirmsReturn(key: String, wait: String?, snapshot: String?) -> Bool {
+        guard self.state == .cloud, self.tasks.contains(where: { $0.key == key }) else { return false }
+        guard let wait else { return true }
+        return self.origin == "return" && self.returnWait == wait && snapshot != nil && self.returnSnapshot == snapshot
     }
 
     /// Cloud-first: a start, a return or an away commit is the cloud's from the commit: the phone never un-fences it.
@@ -626,6 +637,7 @@ public struct CloudCommitRequest: Codable, Equatable {
     /// A failed return must not publish the waiting commands to a phone.
     public var requireCloud: Bool?
     public var returnWait: String?
+    public var returnSnapshot: String?
     /// The device's page report (CloudPageReport), with the commit.
     public var pages: [CloudReportedPage]?
     public var visibleSites: [String]?
@@ -635,6 +647,7 @@ public struct CloudCommitRequest: Codable, Equatable {
         case sites, interrupted, released, immediate, pages, features
         case requireCloud = "require_cloud"
         case returnWait = "return_wait"
+        case returnSnapshot = "return_snapshot"
         case deviceId = "device_id"
         case hideAt = "hide_at"
         case allowedBots = "allowed_bots"
@@ -668,6 +681,7 @@ public struct CloudCommitRequest: Codable, Equatable {
         self.immediate = c.value(.immediate, false)
         self.requireCloud = c.optional(.requireCloud)
         self.returnWait = c.optional(.returnWait)
+        self.returnSnapshot = c.optional(.returnSnapshot)
         self.pages = c.optional(.pages)
         self.visibleSites = c.optional(.visibleSites)
         self.features = c.optional(.features)
@@ -976,6 +990,12 @@ public struct CloudSocketIncoming: Codable, Equatable {
     public var page: String?
     public var seq: Int?
     public var detail: String?
+    public var returnSnapshot: String?
+
+    enum CodingKeys: String, CodingKey {
+        case t, site, page, seq, detail
+        case returnSnapshot = "return_snapshot"
+    }
 
     public init(t: String, site: String? = nil, page: String? = nil, seq: Int? = nil, detail: String? = nil) {
         self.t = t
@@ -991,6 +1011,7 @@ public struct CloudSocketIncoming: Codable, Equatable {
         self.site = c.optional(.site)
         self.page = c.optional(.page)
         self.seq = c.optional(.seq)
+        self.returnSnapshot = c.optional(.returnSnapshot)
         // `detail` may be any JSON: kept as text.
         if let text: String = c.optional(.detail) {
             self.detail = text
@@ -1019,6 +1040,7 @@ public struct CloudMailbox: Codable, Equatable {
         public var task: String
         public var url: String?
         public var pageState: CloudJSON?
+        public var sessionStorage: [String: String]?
         /// The task ended in the cloud (the bot closed it, Stop): its state is in the bundle, its page is never reopened.
         public var ended: Bool
 
@@ -1036,6 +1058,7 @@ public struct CloudMailbox: Codable, Equatable {
             self.task = c.value(.task, "")
             self.url = c.optional(.url)
             self.pageState = c.optional(.pageState)
+            self.sessionStorage = c.optional(.sessionStorage)
             self.ended = c.value(.ended, false)
         }
     }

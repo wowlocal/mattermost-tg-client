@@ -64,10 +64,22 @@ public struct AgentStrings: Hashable, Sendable {
     public var yourTurn: String { t("Ваш ход", "Your turn") }
     public var done: String { t("Готово", "Done") }
     public var continueCloud: String { t("Продолжить в облаке", "Continue in cloud") }
-    public var returnCloudPending: String { t("Возвращаем в облако…", "Returning to cloud…") }
+    public var returnCloudPending: String { t("Передаём управление…", "Transferring control…") }
     public var returnCloudFailed: String { t("Агент ждёт", "Agent paused") }
     public var retryCloud: String { t("Повторить", "Retry") }
     public var allowHere: String { t("Разрешить здесь", "Allow here") }
+    public var localUnconfirmed: String {
+        t("Не удалось подтвердить это устройство. Вкладка у вас. Ещё раз нажмите «Разрешить здесь».",
+          "Couldn’t confirm this device. You still have the tab. Tap Allow here again.")
+    }
+    public var returnCloudSize: String {
+        t("Данные сайта превышают 2 МБ. Вкладка осталась здесь. Агент ждёт вашего разрешения.",
+          "Site data exceeds 2 MB. The tab stayed here. The agent is waiting for your permission.")
+    }
+    public var returnCloudRate: String {
+        t("Превышен лимит передачи. Вкладка осталась здесь. Повторите через минуту.",
+          "Transfer limit reached. The tab stayed here. Retry in a minute.")
+    }
     public func returnCloudWhy(_ auth: Bool) -> String {
         if auth {
             return t("Не удалось подтвердить вход в облаке. Повторите перенос или разрешите агенту работать на этом устройстве.",

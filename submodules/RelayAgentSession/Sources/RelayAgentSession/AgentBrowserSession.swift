@@ -1131,7 +1131,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// `no_browser` (`task_closed: closed`), their queued commands likewise.
     private func closeAllTasks(of command: AgentBrowserCommand, from current: AgentTask) -> AgentBrowserResult {
         var closed = 0
+        var closedTasks: [String] = []
         for task in self.orderedTasks where task.bot.botUserId == command.botUserId {
+            closedTasks.append(task.key.task)
             if !task.pages.isEmpty || task.browser != nil {
                 closed += 1
             }
@@ -1161,7 +1163,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
         self.allowedBots.remove(command.botUserId)
         self.siteGrants[command.botUserId] = nil
         self.updatePresence()
-        return AgentBrowserResult(ok: true, outcome: closed == 0 ? "no browser is open" : "closed \(closed) page\(closed == 1 ? "" : "s") of yours")
+        var result = AgentBrowserResult(ok: true, outcome: closed == 0 ? "no browser is open" : "closed \(closed) page\(closed == 1 ? "" : "s") of yours")
+        result.extra["closed_tasks"] = closedTasks
+        return result
     }
 
     /// `status`'s `tasks`: this bot's tasks on the device (never another bot's, never whether anyone watches).
@@ -2085,6 +2089,42 @@ public final class AgentBrowserSession: AgentBrowserHost {
         return self.resumePersonPage(task)
     }
 
+    /// Keep the person in control while the server binds this exact wait
+    /// to this device. A retry of an acknowledged request is idempotent.
+    private func confirmOnDevice(_ task: AgentTask) {
+        guard task.cloudReturnFailed, !task.returningToCloud, let wait = task.personReturnWait else { return }
+        let state = task.cloudReturnDeclined && task.handOver != nil ? "declined" : "done"
+        let fields: [String: Any] = [
+            "state": state, "kind": task.handOver == nil ? "take_over" : "hand_over",
+            "bot_user_id": task.bot.botUserId, "channel_id": task.channelId,
+            "task": task.key.task, "device_id": self.store.deviceId, "local_only": true
+        ]
+        guard let body = try? JSONSerialization.data(withJSONObject: fields) else { return }
+        task.cloudReturnAttempt += 1
+        let attempt = task.cloudReturnAttempt
+        task.returningToCloud = true
+        task.bar?.refreshCloudReturn()
+        Task { @MainActor [weak self, weak task] in
+            guard let self, let task else { return }
+            let response = await self.plugin.request(method: "POST", path: "v2/handovers/\(wait)/end", body: body, timeout: 10.0)
+            guard task.cloudReturnAttempt == attempt, task.personReturnWait == wait, task.personHas else { return }
+            task.returningToCloud = false
+            guard let response, response.status == 200,
+                  let reply = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any],
+                  reply["local_device"] as? String == self.store.deviceId,
+                  reply["id"] as? String == wait, reply["state"] as? String == state,
+                  reply["bot"] as? String == task.bot.botUserId, reply["channel"] as? String == task.channelId,
+                  (reply["task"] as? String ?? "") == task.key.task else {
+                task.cloudFallback = "local_unconfirmed"
+                task.bar?.refreshCloudReturn()
+                self.updatePresence()
+                return
+            }
+            self.store.removePersonWait(wait)
+            _ = self.resumePersonPage(task, here: true)
+        }
+    }
+
     /// Keep the person's wait open until the worker has restored the authenticated page. The only
     /// local fallback after a failed transfer is a separate choice, scoped to this page and wait.
     @discardableResult
@@ -2115,6 +2155,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
         if !here, task.cloudReturnExpected || self.cloud?.offersReturn(task) == true {
             task.cloudReturnExpected = true
+            // A Take Over may have no command or server wait yet. Persist it
+            // even when we fail locally before sending a commit.
+            if task.handOver == nil, let wait = task.personReturnWait {
+                self.store.addPersonWait(RelayAgentBrowserStore.PersonWait(id: wait, kind: "take_over", bot: task.bot.botUserId, channel: task.channelId, task: task.key.id))
+            }
             task.cloudReturnAttempt += 1
             let attempt = task.cloudReturnAttempt
             task.cloudReturnFailed = false
@@ -2150,13 +2195,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 pending?(verified)
             }
             guard let cloud = self.cloud, cloud.shouldReturn(task, explicit: auto == nil),
-                  let wait = task.personReturnWait else {
+                  task.personReturnWait != nil else {
                 finish(false)
                 return true
-            }
-            // Persist Take Over even when the bot did not send a command while waiting.
-            if task.handOver == nil {
-                self.store.addPersonWait(RelayAgentBrowserStore.PersonWait(id: wait, kind: "take_over", bot: task.bot.botUserId, channel: task.channelId, task: task.key.id))
             }
             cloud.returnToCloud(task, note: String(summary.prefix(400)), then: finish)
             task.bar?.refreshCloudReturn()
@@ -2164,7 +2205,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         guard !task.cloudReturnFailed || here else { pending?(false); return false }
         let held = self.takeHeldCommands(task)
-        self.endPersonControl(task, state: finalState)
+        self.endPersonControl(task, state: finalState, localOnly: here)
         self.resetPersonInput(task)
         task.giveBack = (note: summary, seconds: seconds)
         task.bar?.showDriving()
@@ -2253,7 +2294,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     /// Ends the person's time with the task's page and every hand-over a bot waits on for that task (`done`,
     /// `stopped`, `browser_closed`, `declined`).
-    func endPersonControl(_ task: AgentTask, state: String) {
+    func endPersonControl(_ task: AgentTask, state: String, localOnly: Bool = false) {
         task.cloudReturnAttempt += 1
         task.cloudReturnFailed = false
         task.cloudReturnExpected = false
@@ -2287,7 +2328,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 self.endingWaits.insert(wait.id)
                 task.deferredWaits.append((wait: wait, state: ended))
             } else {
-                self.endPersonWait(wait, state: ended)
+                self.endPersonWait(wait, state: ended, localOnly: localOnly)
             }
         }
         task.handOverMessage = nil
@@ -2304,9 +2345,13 @@ public final class AgentBrowserSession: AgentBrowserHost {
     }
 
     /// `POST /v2/handovers/{id}/end`, again while the network fails (for up to ten minutes).
-    func endPersonWait(_ wait: RelayAgentBrowserStore.PersonWait, state: String, auto: String? = nil) {
+    func endPersonWait(_ wait: RelayAgentBrowserStore.PersonWait, state: String, auto: String? = nil, localOnly: Bool = false) {
         let plugin = self.plugin
         var fields: [String: Any] = ["state": state, "kind": wait.kind, "bot_user_id": wait.bot, "channel_id": wait.channel, "device_id": self.store.deviceId]
+        if let key = wait.task.flatMap(AgentTaskKey.init(id:)), key.bot == wait.bot {
+            fields["task"] = key.task
+            if localOnly { fields["local_only"] = true }
+        }
         if let auto {
             // cloud-first: ended without the person's tap (done_url, the agent's take_back)
             fields["auto"] = auto
@@ -2576,13 +2621,21 @@ public final class AgentBrowserSession: AgentBrowserHost {
         bar.returnState = { [weak self, weak task] in
             guard let self, let task, task.personHas else { return .local }
             if task.returningToCloud { return .sending }
-            if task.cloudReturnFailed { return task.cloudFallback == "refused" ? .unverified : .failed }
+            if task.cloudReturnFailed {
+                switch task.cloudFallback {
+                case "refused": return .unverified
+                case "snapshot_size": return .tooLarge
+                case "snapshot_rate": return .limited
+                case "local_unconfirmed": return .localUnconfirmed
+                default: return .failed
+                }
+            }
             if self.cloud?.offersReturn(task) == true { task.cloudReturnExpected = true }
             return task.cloudReturnExpected ? .offered : .local
         }
         bar.onReturnDecision = { [weak self, weak task] here in
             guard let self, let task, task.cloudReturnFailed else { return }
-            self.resumePersonPage(task, here: here)
+            if here { self.confirmOnDevice(task) } else { self.resumePersonPage(task) }
         }
         bar.onDone = { [weak self, weak task] in
             guard let self, let task else { return }

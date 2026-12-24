@@ -15,6 +15,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/mattermost/mattermost/server/public/model"
@@ -77,6 +78,8 @@ func endNotice(h *handOverRecord) string {
 }
 
 type handOverRecord struct {
+	OpenedDevice string `json:"opened_device,omitempty"`
+	LocalDevice  string `json:"local_device,omitempty"`
 	// Nonempty while a phone is returning a page. An absent page report, disconnection
 	// or a failed worker must not be interpreted as the user giving control back.
 	ReturnDevice string `json:"return_device,omitempty"`
@@ -206,6 +209,8 @@ func (p *Plugin) handleGetHandOver(w http.ResponseWriter, r *http.Request, actor
 // posts the note. A hand-over the plugin has not seen yet (its result is still on the way) is recorded as ended.
 func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor, id string) {
 	var in struct {
+		Task      string `json:"task"`
+		LocalOnly bool   `json:"local_only"`
 		State     string `json:"state"`
 		Kind      string `json:"kind"`
 		DeviceID  string `json:"device_id"`
@@ -215,6 +220,11 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil || !validID(id) {
 		fail(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+		return
+	}
+	if in.LocalOnly && (!routedDevice(in.DeviceID) || !validTaskID(in.Task) || in.Auto != "" ||
+		(in.State != "done" && in.State != "declined")) {
+		fail(w, http.StatusBadRequest, "bad_request", "invalid local hand-over")
 		return
 	}
 	if _, known := handOverEnds[in.State]; !known {
@@ -241,16 +251,30 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 			if kind != kindHandOver {
 				kind = kindTakeOver
 			}
-			h = &handOverRecord{ID: id, Kind: kind, Bot: in.BotUserID, User: actor, Channel: in.ChannelID, Started: now}
+			if in.LocalOnly {
+				t := p.readCloudTask(actor, in.BotUserID, in.Task)
+				if in.Kind != kindTakeOver || !strings.HasPrefix(id, "pc-") || t == nil || t.Channel != in.ChannelID || t.Site == "" {
+					fail(w, http.StatusConflict, "unknown_task", "this wait is not associated with a local page")
+					return
+				}
+			}
+			h = &handOverRecord{ID: id, Kind: kind, Bot: in.BotUserID, User: actor, Channel: in.ChannelID, Started: now, Task: in.Task}
 		} else if h.User != actor {
 			fail(w, http.StatusNotFound, "not_found", "hand-over unknown or expired")
 			return
+		} else if in.LocalOnly && (h.Bot != in.BotUserID || h.Channel != in.ChannelID || h.Task != in.Task || h.Kind != in.Kind || h.ChoiceSite != "") {
+			fail(w, http.StatusConflict, "wrong_task", "a different hand-over is in progress")
+			return
 		} else if h.State != handOverActive {
+			if in.LocalOnly && (h.State != in.State || h.LocalDevice != in.DeviceID || p.localOwner(actor, h.Bot, h.Task) != in.DeviceID) {
+				fail(w, http.StatusConflict, "wrong_device", "this wait is no longer active on this device")
+				return
+			}
 			writeJSON(w, http.StatusOK, h)
 			return
 		}
-		if h.ReturnDevice != "" && h.ReturnDevice != in.DeviceID {
-			fail(w, http.StatusConflict, "wrong_device", "only the device that began the return may settle this wait")
+		if (h.ReturnDevice != "" && h.ReturnDevice != in.DeviceID) || (h.OpenedDevice != "" && h.OpenedDevice != in.DeviceID) {
+			fail(w, http.StatusConflict, "wrong_device", "only the device holding this page may settle this wait")
 			return
 		}
 		if h.ChoiceSite != "" && (in.Auto != "" || (in.State == "done" && !p.choiceCurrent(h))) {
@@ -258,16 +282,22 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 			return
 		}
 		h.State, h.Ended = in.State, now
+		if (in.LocalOnly || raw != nil) && (h.State == "done" || h.State == "declined") && !p.keepLocalAfterWait(h, in.DeviceID, in.LocalOnly) {
+			fail(w, http.StatusConflict, "wrong_device", "only the page owner can resume this task")
+			return
+		}
 		if in.Auto == "done_url" || in.Auto == "agent" {
 			h.Auto = in.Auto
 		}
 		value, _ := json.Marshal(h)
 		ok, err := p.kvSet(handOverKey(id), raw, value, handOverTTL)
 		if err != nil {
+			p.reconcileLocalChoice(h)
 			fail(w, http.StatusServiceUnavailable, "store_failed", "the hand-over could not be stored")
 			return
 		}
 		if !ok {
+			p.reconcileLocalChoice(h)
 			continue
 		}
 		if h.ReturnDevice != "" && (h.State == "stopped" || h.State == "browser_closed") {

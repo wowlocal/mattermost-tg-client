@@ -133,7 +133,7 @@ func (p *Plugin) serveCloudDevice(w http.ResponseWriter, r *http.Request) bool {
 	if ticket == "" {
 		ticket = r.Header.Get("X-Relay-Cloud-Ticket")
 	}
-	user, _, valid := p.verifyTicket(cfg.CloudServiceSecret, ticket)
+	user, device, valid := p.verifyTicket(cfg.CloudServiceSecret, ticket)
 	if !valid {
 		fail(w, http.StatusUnauthorized, "bad_ticket", "the ticket is missing, expired or not this server's")
 		return true
@@ -171,7 +171,7 @@ func (p *Plugin) serveCloudDevice(w http.ResponseWriter, r *http.Request) bool {
 			fail(w, http.StatusForbidden, "wrong_tier", "this ticket's socket belongs to the person's tier ("+cp.tier+")")
 			return true
 		}
-		p.proxySocket(w, r, base, svcPath, ticket)
+		p.proxySocket(w, r, base, svcPath, ticket, user, device)
 	case !ws && r.Method == http.MethodGet && !strings.HasSuffix(svcPath, "/ack") && !strings.HasPrefix(svcPath, "/v1/seed/"):
 		p.proxyHTTP(w, r, base, svcPath, ticket)
 	case !ws && r.Method == http.MethodPost && (strings.HasSuffix(svcPath, "/ack") || strings.HasPrefix(svcPath, "/v1/seed/")):
@@ -229,7 +229,7 @@ func (p *Plugin) proxyHTTP(w http.ResponseWriter, r *http.Request, base, svcPath
 
 // proxySocket: the upgrade is made upstream first (its answer decides); on 101 the device's connection is hijacked,
 // the 101 relayed, and the bytes piped both ways until one side closes or the pipe is idle.
-func (p *Plugin) proxySocket(w http.ResponseWriter, r *http.Request, base, svcPath, ticket string) {
+func (p *Plugin) proxySocket(w http.ResponseWriter, r *http.Request, base, svcPath, ticket, user, device string) {
 	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || !headerHasToken(r.Header, "Connection", "upgrade") ||
 		r.Header.Get("Sec-WebSocket-Key") == "" {
 		fail(w, http.StatusBadRequest, "not_websocket", "a WebSocket upgrade is required")
@@ -318,6 +318,7 @@ func (p *Plugin) proxySocket(w http.ResponseWriter, r *http.Request, base, svcPa
 	if _, err := io.WriteString(client, head.String()); err != nil {
 		return
 	}
+	defer p.trackDeviceSocket(user, device)()
 	pipe(client, clientRW.Reader, upConn, upReader, cloudProxyIdle)
 }
 

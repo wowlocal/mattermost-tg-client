@@ -265,7 +265,7 @@ extension AgentSessionCloud {
 
     /// The commit only reserves the site. Wait for the worker to authenticate and accept this task.
     /// Socket events normally settle it. An unanswered refresh never authorizes local execution.
-    private func verifiedOwner(site: String, key: String, wait: String?) async -> Bool {
+    private func verifiedOwner(site: String, key: String, wait: String?, snapshot: String?) async -> Bool {
         var next = Date().addingTimeInterval(3)
         while !Task.isCancelled, self.session != nil {
             guard let route = self.routes.route(site: site) else { return false }
@@ -273,7 +273,7 @@ extension AgentSessionCloud {
             case .phone:
                 return false
             case .cloud:
-                return (wait == nil || route.returnWait == wait) && route.tasks.contains { $0.key == key }
+                return route.confirmsReturn(key: key, wait: wait, snapshot: snapshot)
             case .committed, .moving:
                 if Date() >= next {
                     _ = await self.refreshRoutes(evaluate: false)
@@ -311,6 +311,7 @@ extension AgentSessionCloud {
         self.lastCommitRefused[site] = nil
         // The person may go Home right after «Готово»: the return finishes in the background (review 2, #3).
         let wait = task.personReturnWait
+        let snapshot = wait == nil ? nil : UUID().uuidString
         let background = CloudReturnBackgroundTask()
         Task { @MainActor in
             // The page stays followed (warm sync) until it closes: the shadow has what the person did.
@@ -322,9 +323,9 @@ extension AgentSessionCloud {
                 then(false)
                 return
             }
-            await self.commit(tasks, hideAt: hideAt, debugForce: false, returning: notes) { [self] acknowledged in
+            await self.commit(tasks, hideAt: hideAt, debugForce: false, returning: notes, returnSnapshot: snapshot) { [self] acknowledged in
                 Task { @MainActor in
-                    let received = acknowledged ? await self.verifiedOwner(site: site, key: task.key.id, wait: wait) : false
+                    let received = acknowledged ? await self.verifiedOwner(site: site, key: task.key.id, wait: wait, snapshot: snapshot) : false
                     let verified = received && task.personReturnWait == wait
                     defer { background.end() }
                     for item in tasks { item.task.returningToCloud = false }

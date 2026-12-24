@@ -19,10 +19,65 @@ import (
 const cloudGoneGrace = 2 * time.Second
 
 type cloudWSState struct {
+	devices   map[[2]string]deviceConnection
 	mu        sync.Mutex
 	conns     map[string]map[string]bool // user -> live Mattermost connection IDs
 	gone      map[string]time.Time
 	lastSweep time.Time
+}
+
+// The cloud sync socket is authenticated with a per-device ticket. Another
+// desktop session must not conceal the loss of the phone holding a command.
+// Count overlapping sockets so rotation and quick reconnects do not fire.
+type deviceConnection struct {
+	live   int
+	closed time.Time
+}
+
+const deviceDisconnectGrace = 5 * time.Second
+
+func (p *Plugin) trackDeviceSocket(user, device string) func() {
+	if !routedDevice(device) {
+		return func() {}
+	}
+	ws := &p.cloudWS
+	key := [2]string{user, device}
+	ws.mu.Lock()
+	if ws.devices == nil {
+		ws.devices = make(map[[2]string]deviceConnection)
+	}
+	t := p.clock()
+	for other, state := range ws.devices {
+		if state.live == 0 && t.Sub(state.closed) > time.Hour {
+			delete(ws.devices, other)
+		}
+	}
+	ws.devices[key] = deviceConnection{live: ws.devices[key].live + 1}
+	ws.mu.Unlock()
+	return sync.OnceFunc(func() {
+		ws.mu.Lock()
+		defer ws.mu.Unlock()
+		current := ws.devices[key]
+		current.live--
+		if current.live == 0 {
+			current.closed = p.clock()
+		}
+		ws.devices[key] = current
+	})
+}
+
+func (p *Plugin) deviceGone(r *commandRecord) bool {
+	if r == nil || !r.Cloud || r.Site == "" || r.State != stateClaimed || !routedDevice(r.Device) ||
+		r.Target != "" || r.CancelRequested || len(r.Event) == 0 || r.Claimed == 0 {
+		return false
+	}
+	ws := &p.cloudWS
+	ws.mu.Lock()
+	state, ok := ws.devices[[2]string{r.User, r.Device}]
+	ws.mu.Unlock()
+	now := p.clock()
+	return ok && state.live == 0 && !state.closed.IsZero() && state.closed.UnixMilli() >= max(r.Claimed, r.ProgressAt) &&
+		now.Sub(state.closed) >= deviceDisconnectGrace && now.UnixMilli() < r.Deadline
 }
 
 // A reconnect invalidates the last disconnect, even if the device uses a different connection ID.
@@ -88,8 +143,15 @@ func (p *Plugin) lostPhoneClaim(r *commandRecord) bool {
 // Move the site only while the same phone still owns an unanswered command. The command itself is
 // never replayed: its side effects are unknown, so the bot must observe the page before continuing.
 func (p *Plugin) cloudLostClaim(rec *commandRecord) bool {
-	if !p.lostPhoneClaim(rec) {
+	allGone := p.lostPhoneClaim(rec)
+	if !allGone && !p.deviceGone(rec) {
 		return false
+	}
+	// A disconnected device can still have completed the action. Never
+	// release that command for another client to execute. The HTTP result
+	// wins if it was already recorded. A local handback stays local.
+	if !allGone || rec.LocalDevice != "" || p.localOwner(rec.User, rec.Bot, rec.Task) != "" {
+		return p.unansweredLocal(rec, true)
 	}
 	cp := p.cloudPersonFor(rec.User)
 	if !cp.active() || cp.keptOnPhone(rec.Site) || !p.cloudReachable(cp.tier) {

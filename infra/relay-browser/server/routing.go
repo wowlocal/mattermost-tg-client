@@ -380,6 +380,9 @@ func (p *Plugin) holdForPreferred(ctx context.Context, user, id, device string) 
 		}
 		routes, _ := p.readRoutes(user)
 		now := p.clock().UnixMilli()
+		if rec.LocalDevice != "" {
+			return
+		}
 		best := routes.preferred(rec, now)
 		if best == "" || best == device {
 			return
@@ -426,6 +429,9 @@ func (p *Plugin) stallWindowFor(r *commandRecord) time.Duration {
 
 // releaseDue: when a claimed record may be released (0: never). The page holder is checked by the caller.
 func (p *Plugin) releaseDue(r *commandRecord) int64 {
+	if r.LocalDevice != "" {
+		return 0
+	}
 	if r.State != stateClaimed || r.Target != "" || !releasable[r.Action] || !routedDevice(r.Device) || r.Claimed == 0 ||
 		r.Progress == phaseRunning || r.CancelRequested || len(r.Released) >= maxReleases || len(reofferEvent(r)) == 0 {
 		return 0

@@ -646,6 +646,14 @@ def _format(action: str, result: dict):
                 "A reconnect wake is registered. End your turn and wait. On wake read the page before continuing."
                 if result.get("wake_registered") else
                 "Ask the person to check the connection and return to Relay if needed. Read the page before continuing."))
+    if result.get("device_required") and not result.get("ok"):
+        # A local handback is pinned to one phone. Do not send the user
+        # through a second sign-in or try another device after a disconnect.
+        certainty = ("Whether the previous action completed is unknown. Never repeat it. "
+                     if result.get("phase") == "executing" else "The queued action did not run. ")
+        result["guidance"] = (certainty + "Only the device holding this tab can continue. Ask the person to "
+                              "reopen Relay there and end your turn. Do not request another hand-over or login. "
+                              "When they return, inspect the existing page before acting.")
     if not result.get("note"):
         result.pop("note", None)
     text = json.dumps(result, ensure_ascii=False)
@@ -824,7 +832,8 @@ def _where_after(state: str, view: dict) -> str:
         out += (" The page has gone back to their cloud browser with what they did (their sign-ins included): read it "
                 "again with client_browser_snapshot before acting; the layout may differ.")
     elif state in ("done", "declined") and view.get("runs_on") == "phone":
-        out += " The page stays on their phone this time (the cloud browser could not take it back); your tools work the same."
+        out += (" The page stays on their phone this time. Use that tab only. If the device goes away, "
+                "wait for it to return. Do not open a second copy or ask for another login.")
     return out
 
 

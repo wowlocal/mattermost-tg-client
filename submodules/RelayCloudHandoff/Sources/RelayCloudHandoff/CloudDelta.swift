@@ -29,6 +29,17 @@ public struct CloudPageSnapshot: Equatable {
         self.misc = misc
     }
 
+    // A server receipt only covers the data read before the send. Compare
+    // locally once more before a protected return, including writes from
+    // workers and other tabs that cannot trigger the page's JS hooks.
+    func sameReturnState(as current: CloudPageSnapshot) -> Bool {
+        return self.url == current.url && self.origin == current.origin && self.cookies == current.cookies
+            && self.localStorage == current.localStorage && self.sessionStorage == current.sessionStorage
+            && self.indexedDB == current.indexedDB && self.cacheStorage == current.cacheStorage
+            && current.nonExtractableKeys != true && current.misc["storageIncomplete"] != .bool(true)
+            && self.misc["pageState"]?["fields"] == current.misc["pageState"]?["fields"]
+    }
+
     /// The hosts in play the snapshot named (`misc.hosts`).
     public var hosts: [String] {
         return self.misc["hosts"]?.arrayValue?.compactMap { $0.stringValue } ?? []
@@ -273,7 +284,27 @@ public struct CloudBudget: Equatable {
         }
     }
 
+    /// Background edits, initial sync and a person's explicit transfer have
+    /// separate rate limits. All three use the same hard per-origin cap.
+    public enum Lane: Equatable {
+        case warm, initial, handback
+
+        public static func forFrame(full: Bool, returning: Bool, bytes: Int) -> Lane {
+            if returning { return .handback }
+            return full && bytes > CloudBudget.bytesPerMinute ? .initial : .warm
+        }
+
+        fileprivate var limit: Int {
+            switch self {
+            case .warm: return CloudBudget.bytesPerMinute
+            case .initial: return CloudBudget.shadowLimit
+            case .handback: return CloudBudget.shadowLimit * 2
+            }
+        }
+    }
+
     struct Sent: Equatable {
+        var lane: Lane
         var at: Date
         var bytes: Int
     }
@@ -284,28 +315,28 @@ public struct CloudBudget: Equatable {
     }
 
     /// What the origin sent within the window before `now`.
-    public func sentInWindow(origin: String, now: Date) -> Int {
-        return (self.sent[origin] ?? []).filter { now.timeIntervalSince($0.at) < CloudBudget.window }.reduce(0) { $0 + $1.bytes }
+    public func sentInWindow(origin: String, now: Date, lane: Lane = .warm) -> Int {
+        return (self.sent[origin] ?? []).filter { $0.lane == lane && now.timeIntervalSince($0.at) < CloudBudget.window }.reduce(0) { $0 + $1.bytes }
     }
 
     /// May a delta of `bytes` for `origin` go out, with the shadow then holding `shadowSize` of it.
-    public func check(origin: String, bytes: Int, shadowSize: Int, now: Date) -> Verdict {
-        if shadowSize > CloudBudget.shadowLimit {
-            return .overSize(shadowSize)
+    public func check(origin: String, bytes: Int, shadowSize: Int, now: Date, lane: Lane = .warm) -> Verdict {
+        if max(bytes, shadowSize) > CloudBudget.shadowLimit {
+            return .overSize(max(bytes, shadowSize))
         }
-        let total = self.sentInWindow(origin: origin, now: now) + bytes
-        if total > CloudBudget.bytesPerMinute {
+        let total = self.sentInWindow(origin: origin, now: now, lane: lane) + bytes
+        if total > lane.limit {
             return .overRate(total)
         }
         return .ok
     }
 
-    public mutating func record(origin: String, bytes: Int, now: Date) {
+    public mutating func record(origin: String, bytes: Int, now: Date, lane: Lane = .warm) {
         guard bytes > 0 else {
             return
         }
         var list = (self.sent[origin] ?? []).filter { now.timeIntervalSince($0.at) < CloudBudget.window }
-        list.append(Sent(at: now, bytes: bytes))
+        list.append(Sent(lane: lane, at: now, bytes: bytes))
         self.sent[origin] = list
     }
 }

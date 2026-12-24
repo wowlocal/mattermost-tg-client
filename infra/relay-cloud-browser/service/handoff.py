@@ -33,6 +33,27 @@ const links = [...document.querySelectorAll('a,button,[role=button]')].map(e => 
 s.logoutAffordance = /(log ?out|sign ?out|logout|signout)/i.test(links);
 s.loginAffordance = /(^|\\n)\\s*(log ?in|sign ?in)\\b/i.test(links) || /\\b(log ?in|sign ?in)\\b/i.test(links.slice(0, 4000));
 s.signedOutText = /\\b(signed out|logged out|session (has )?expired|please (log|sign) ?in|you are not (logged|signed) in)\\b/i.test(txt.slice(0, 5000));
+// A passwordless login can occupy the same SPA address as the signed-in page.
+// Look at visible login controls, never conversation text or field values.
+const shown = e => {
+  if (!e || !e.getClientRects || !e.getClientRects().length || (e.closest && e.closest('[hidden],[aria-hidden=true]'))) return false;
+  const css = getComputedStyle(e);
+  return css.visibility !== 'hidden' && css.display !== 'none' && css.opacity !== '0';
+};
+const visible = q => [...document.querySelectorAll(q)].some(shown);
+const labels = [...document.querySelectorAll('h1,h2,h3,[role=heading],button,[role=button],form label')].filter(shown)
+  .map(e => (e.innerText || e.getAttribute('aria-label') || '').trim().slice(0, 160));
+const loginAction = /^(?:(?:log[ -]?in|sign[ -]?in|войти|вход)(?:\\s|$)|авторизац)/i;
+const challenge = /(?:\\bqr(?:[ -]?code)?\\b|qr[- ]?код|phone number|номер(?:у|ом)? телефона|одноразов|one[- ]time|verification code)/i;
+const gateControl = labels.some(v => loginAction.test(v) && challenge.test(v));
+const authForm = visible('input[autocomplete=one-time-code],form input[type=tel],form input[autocomplete=username]');
+s.authGate = gateControl || (authForm && labels.some(v => loginAction.test(v)));
+if (/^web\\.telegram\\.org(?::443)?$/i.test(s.host || '') && /^\\/(?:a|k)(?:\\/|$)/.test(s.path || '')) {
+  const loggedOut = visible('#auth-pages,#auth-qr-form,.is-auth .auth-form,.auth-form .auth-button,.page-signQR.active');
+  const inside = visible('#Main #LeftColumn,#Main #MiddleColumn,#main-columns #column-left,#main-columns #column-center,.page-chats.active .chatlist');
+  s.authGate = loggedOut || (!inside && s.authGate);
+  s.clientReady = inside && !s.authGate;
+}
 const c = globalThis.__relayObs ? globalThis.__relayObs.counts() : {authFailures: 0, apiCalls: 0};
 s.authFailures = c.authFailures; s.apiCalls = c.apiCalls; s.lastAuth = c.lastAuth || null;
 const html = ((document.title || '') + ' ' + (document.documentElement.outerHTML || '').slice(0, 60000)).toLowerCase();
@@ -126,6 +147,15 @@ def page_url_in_site(url, site):
 MISSING_SIGN_OUT = "the phone's page offers sign-out, the cloud's does not"
 
 
+AUTH_SCREEN = "the destination requires sign-in"
+APP_NOT_READY = "the signed-in application is not ready"
+
+
+def telegram_app(host, path):
+    return str(host or "").lower() in ("web.telegram.org", "web.telegram.org:443") and (
+        (path or "").split("/")[:2] in (["", "a"], ["", "k"]))
+
+
 def generic_verdict(phone_sig, cloud_sig):
     """Whether the cloud page is as signed in as the phone's. Every comparison uses a signal only when the phone
     reported it: the devices send transfer.js's pageSignature() (passwordField, loginPath, path, host, title), not
@@ -138,6 +168,11 @@ def generic_verdict(phone_sig, cloud_sig):
     has = lambda k: k in ps                                                  # noqa: E731
     if cloud_sig.get("wall") and not ps.get("wall"):
         return False, f"the site served the cloud a challenge or block page the phone did not get ({cloud_sig['wall']})"
+    if cloud_sig.get("authGate"):
+        return False, AUTH_SCREEN
+    if ((telegram_app(ps.get("host"), ps.get("path")) or
+         telegram_app(cloud_sig.get("host"), cloud_sig.get("path"))) and cloud_sig.get("clientReady") is not True):
+        return False, APP_NOT_READY
     if has("lastAuth") and cloud_sig.get("lastAuth") == "denied" and ps.get("lastAuth") == "ok":
         return False, "the cloud page's latest API call was refused (401/403); the phone's latest succeeded"
     if has("authFailures") and (cloud_sig.get("authFailures") or 0) > (ps.get("authFailures") or 0):
@@ -193,7 +228,23 @@ async def import_state(es, bundle, page_url, page_state=None, site=None, play_ho
             restored = await es.restore_state(page_state)
         except Exception as e:
             restored = {"error": type(e).__name__}
-    return {"cookies": len(cookies), "cookie_failed": (res or {}).get("failed", []), "origins": len(seeded), "nav": nav,
+    # A browser can draw a normal-looking page despite a failed IndexedDB
+    # transaction. Keep errors at the worker, only return a completeness bit.
+    required = E.origin_of(page_url)
+    source = (bundle.get("origins") or {}).get(required)
+    report = seeded.get(required)
+    fields = page_state.get("fields") if isinstance(page_state, dict) else None
+    incomplete = (not isinstance(res, dict) or bool(res.get("failed")) or
+                  not isinstance(source, dict) or not isinstance(report, dict) or
+                  bool(report.get("errors") or report.get("error")) or
+                  bool(source.get("error") or source.get("idbSkipped") or source.get("nonExtractableKeys")) or
+                  (bool(page_state) and (not isinstance(restored, dict) or bool(restored.get("error")))) or
+                  (bool(fields) and (restored.get("changedDocument") or restored.get("missing") or
+                                     restored.get("fields") != len(fields))) or
+                  not isinstance(nav, dict) or bool(nav.get("blocked")) or
+                  (isinstance(nav.get("status"), int) and nav["status"] >= 400) or
+                  str(nav.get("status")).startswith("error"))
+    return {"incomplete": incomplete, "cookies": len(cookies), "cookie_failed": (res or {}).get("failed", []), "origins": len(seeded), "nav": nav,
             "restored": restored, "partitions": {cookie_key(c): c["partition"] for c in cookies if c.get("partition")},
             "timings": {"cookies_ms": ms(t0, t_ck), "storage_ms": ms(t_ck, t_st), "load_ms": ms(t_st, t_ld),
                         "state_ms": ms(t_ld, time.time())}}
@@ -262,8 +313,10 @@ async def check(es, phone_sig=None):
         ok, why = generic_verdict(phone_sig, sig)
         # A late account menu can be the only missing signal on a signed-in SPA.
         # Re-read the same document. Never replay a navigation or weaken a verdict.
-        for delay in (1.0, 0.8, 1.2):
-            if ok or not sig or (delay != 1.0 and why != MISSING_SIGN_OUT):
+        for delay in (1.0, 0.8, 1.2, 1.4, 1.6):
+            if ok or not sig or (delay != 1.0 and why not in (MISSING_SIGN_OUT, APP_NOT_READY, AUTH_SCREEN)):
+                break
+            if (delay > 1.2 and why == MISSING_SIGN_OUT) or (delay > 1.0 and why == AUTH_SCREEN):
                 break
             await asyncio.sleep(delay)
             try:
@@ -271,5 +324,10 @@ async def check(es, phone_sig=None):
                 ok, why = generic_verdict(phone_sig, sig)
             except Exception:
                 break
-        r = {"signedIn": ok, "detail": why, "method": "generic detector"}
+        # A visible login prompt must also fail a background recovery for
+        # which the server has no current phone signature. A genuinely new
+        # navigation is unaffected (the worker handles fresh pages separately).
+        r = {"signedIn": ok, "detail": why, "method": "generic detector",
+             "requiresSignIn": why in (AUTH_SCREEN, APP_NOT_READY) or
+             (not ok and telegram_app(urlparse(u.get("url") or "").netloc, urlparse(u.get("url") or "").path))}
     return r

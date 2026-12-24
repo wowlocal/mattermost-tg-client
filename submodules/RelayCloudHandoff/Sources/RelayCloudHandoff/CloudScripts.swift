@@ -200,14 +200,32 @@ public enum CloudScripts {
   };
 
   T.dump = async function (opts = {}) {
-    const ls = {}, ss = {};
-    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); } } catch (e) {}
-    try { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); ss[k] = sessionStorage.getItem(k); } } catch (e) {}
+    const startUrl = location.href;
+    let storageIncomplete = false;
+    const readStorage = name => {
+      const out = Object.create(null);
+      try {
+        const area = globalThis[name];
+        for (let i = 0; i < area.length; i++) {
+          const key = area.key(i);
+          if (key !== null) out[key] = area.getItem(key);
+        }
+      } catch (e) { storageIncomplete = true; }
+      return out;
+    };
+    const before = [readStorage('localStorage'), readStorage('sessionStorage')];
     const idb = opts.idb === false ? {out: [], skipped: [], nonExtractable: false} : await dumpIDB();
     const cs = opts.cache === false ? {out: [], skipped: []} : await dumpCaches();
+    // A redirect, or the completion of a sign-in while IndexedDB was
+    // pending, must not combine the new page with an older login.
+    const ls = readStorage('localStorage'), ss = readStorage('sessionStorage');
+    if (location.href !== startUrl || JSON.stringify(before) !== JSON.stringify([ls, ss])) {
+      if (!opts.rechecked) return await T.dump({...opts, rechecked: true});
+      storageIncomplete = true;
+    }
     const observed = globalThis.__relayObs ? globalThis.__relayObs.report({ls, ss, idb: idb.out, cache: cs.out}) : {origins: []};
     // (embedded frames are not hosts in play: the page must not choose which of the person's sessions leave the phone)
-    return {localStorage: ls, sessionStorage: ss, indexedDB: idb.out, idbSkipped: idb.skipped, nonExtractableKeys: idb.nonExtractable,
+    return {localStorage: ls, sessionStorage: ss, storageIncomplete, indexedDB: idb.out, idbSkipped: idb.skipped, nonExtractableKeys: idb.nonExtractable,
             cacheStorage: cs.out, cacheSkipped: cs.skipped, pageState: opts.page === false ? null : pageState(), observed};
   };
 
@@ -266,11 +284,27 @@ public enum CloudScripts {
   T.restoreState = async function (ps) {
     if (!ps) return {fields: 0};
     if (ps.url && ps.url !== location.href) return {fields: 0, changedDocument: true};
-    let filled = 0, missing = 0;
-    for (const f of (ps.fields || [])) {
+    const fields = ps.fields || [];
+    const control = f => {
       const el = document.querySelector(f.sel);
       if (!el || el.disabled || isSecret(el) || !['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) ||
-          ['submit', 'button', 'reset', 'file', 'image'].includes(el.type)) { missing++; continue; }
+          ['submit', 'button', 'reset', 'file', 'image'].includes(el.type)) return null;
+      const kind = el.type === 'checkbox' || el.type === 'radio' ? el.type : el.tagName.toLowerCase();
+      return kind === f.kind ? el : null;
+    };
+    // A SPA can mount fields after load. Wait for the whole form before
+    // dispatching any edits. Never replay input/change to retry a partial form.
+    const deadline = Date.now() + 2400;
+    while (fields.length && fields.some(f => !control(f))) {
+      if (ps.url && ps.url !== location.href) return {fields: 0, changedDocument: true};
+      if (Date.now() >= deadline) return {fields: 0, missing: fields.length};
+      await new Promise(r => setTimeout(r, 65));
+    }
+    let filled = 0, missing = 0;
+    for (const f of fields) {
+      if (ps.url && ps.url !== location.href) return {fields: filled, changedDocument: true};
+      const el = control(f);
+      if (!el) { missing++; continue; }
       if (f.kind === 'checkbox' || f.kind === 'radio') el.checked = f.checked;
       else {
         const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
@@ -290,6 +324,13 @@ public enum CloudScripts {
       await new Promise(r => setTimeout(r, 200));
     }
     if (ps.focused) { const el = document.querySelector(ps.focused); if (el && el.focus) el.focus({preventScroll: true}); }
+    if (fields.length) {
+      if (ps.url && ps.url !== location.href) return {fields: filled, changedDocument: true};
+      for (const f of fields) {
+        const el = control(f);
+        if (!el || (f.kind === 'checkbox' || f.kind === 'radio' ? el.checked !== f.checked : el.value !== f.value)) missing++;
+      }
+    }
     return {fields: filled, missing, scrollY: scrollY};
   };
 
@@ -411,13 +452,19 @@ public enum CloudScripts {
   let paused = false, release = null, gate = null;
   if (sync && !cloud) {
     let timer = null;
-    const post = (kind, delay) => { clearTimeout(timer); timer = setTimeout(() => { try { sync.postMessage(kind); } catch (e) {} }, delay); };
+    const post = (kind, delay) => {
+      // A scroll must not coalesce away a write between snapshot and commit.
+      if (paused && kind !== 'state') { try { sync.postMessage(kind); } catch (e) {} return; }
+      clearTimeout(timer);
+      timer = setTimeout(() => { try { sync.postMessage(kind); } catch (e) {} }, delay);
+    };
     const S = Storage.prototype;
     for (const m of ['setItem', 'removeItem', 'clear']) { const o = S[m]; S[m] = function () { const r = o.apply(this, arguments); post('storage', 0); return r; }; }
     if (globalThis.IDBObjectStore) for (const m of ['put', 'add', 'delete', 'clear']) { const o = IDBObjectStore.prototype[m]; if (o) IDBObjectStore.prototype[m] = function () { const r = o.apply(this, arguments); post('big', 150); return r; }; }
     if (globalThis.Cache) for (const m of ['put', 'add', 'addAll', 'delete']) { const o = Cache.prototype[m]; if (o) Cache.prototype[m] = function () { const p = o.apply(this, arguments); Promise.resolve(p).then(() => post('big', 150), () => {}); return p; }; }
     addEventListener('scroll', () => post('state', 300), {passive: true, capture: true});
-    addEventListener('input', () => post('state', 300), {capture: true});
+    addEventListener('input', () => post(paused ? 'input' : 'state', 300), {capture: true});
+    addEventListener('storage', () => post('storage', 0));
     // paused: new network calls wait (a refresh-token rotation must not happen behind the cloud's back)
     globalThis.__relayPause = (on) => {
       paused = !!on;
@@ -519,6 +566,27 @@ const links = [...document.querySelectorAll('a,button,[role=button]')].map(e => 
 s.logoutAffordance = /(log ?out|sign ?out|logout|signout)/i.test(links);
 s.loginAffordance = /(^|\n)\s*(log ?in|sign ?in)\b/i.test(links) || /\b(log ?in|sign ?in)\b/i.test(links.slice(0, 4000));
 s.signedOutText = /\b(signed out|logged out|session (has )?expired|please (log|sign) ?in|you are not (logged|signed) in)\b/i.test(txt.slice(0, 5000));
+// A passwordless login can occupy the same SPA address as the signed-in page.
+// Look at visible login controls, never conversation text or field values.
+const shown = e => {
+  if (!e || !e.getClientRects || !e.getClientRects().length || (e.closest && e.closest('[hidden],[aria-hidden=true]'))) return false;
+  const css = getComputedStyle(e);
+  return css.visibility !== 'hidden' && css.display !== 'none' && css.opacity !== '0';
+};
+const visible = q => [...document.querySelectorAll(q)].some(shown);
+const labels = [...document.querySelectorAll('h1,h2,h3,[role=heading],button,[role=button],form label')].filter(shown)
+  .map(e => (e.innerText || e.getAttribute('aria-label') || '').trim().slice(0, 160));
+const loginAction = /^(?:(?:log[ -]?in|sign[ -]?in|войти|вход)(?:\s|$)|авторизац)/i;
+const challenge = /(?:\bqr(?:[ -]?code)?\b|qr[- ]?код|phone number|номер(?:у|ом)? телефона|одноразов|one[- ]time|verification code)/i;
+const gateControl = labels.some(v => loginAction.test(v) && challenge.test(v));
+const authForm = visible('input[autocomplete=one-time-code],form input[type=tel],form input[autocomplete=username]');
+s.authGate = gateControl || (authForm && labels.some(v => loginAction.test(v)));
+if (/^web\.telegram\.org(?::443)?$/i.test(s.host || '') && /^\/(?:a|k)(?:\/|$)/.test(s.path || '')) {
+  const loggedOut = visible('#auth-pages,#auth-qr-form,.is-auth .auth-form,.auth-form .auth-button,.page-signQR.active');
+  const inside = visible('#Main #LeftColumn,#Main #MiddleColumn,#main-columns #column-left,#main-columns #column-center,.page-chats.active .chatlist');
+  s.authGate = loggedOut || (!inside && s.authGate);
+  s.clientReady = inside && !s.authGate;
+}
 const c = globalThis.__relayObs ? globalThis.__relayObs.counts() : {authFailures: 0, apiCalls: 0};
 s.authFailures = c.authFailures; s.apiCalls = c.apiCalls; s.lastAuth = c.lastAuth || null;
 const html = ((document.title || '') + ' ' + (document.documentElement.outerHTML || '').slice(0, 60000)).toLowerCase();

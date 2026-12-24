@@ -35,15 +35,16 @@ const (
 
 // cloudCommand: the cloud fields of a command record (embedded in commandRecord).
 type cloudCommand struct {
-	Cloud      bool            `json:"cloud,omitempty"`
-	Site       string          `json:"site,omitempty"`
-	Target     string          `json:"target,omitempty"`
-	RouteEpoch int64           `json:"route_epoch,omitempty"`
-	TimeoutMS  int64           `json:"timeout_ms,omitempty"`
-	HeldAt     int64           `json:"held_at,omitempty"`
-	Event      json.RawMessage `json:"event,omitempty"`
-	MoveNote   string          `json:"move_note,omitempty"`
-	Forwards   int             `json:"forwards,omitempty"`
+	LocalDevice string          `json:"local_device,omitempty"`
+	Cloud       bool            `json:"cloud,omitempty"`
+	Site        string          `json:"site,omitempty"`
+	Target      string          `json:"target,omitempty"`
+	RouteEpoch  int64           `json:"route_epoch,omitempty"`
+	TimeoutMS   int64           `json:"timeout_ms,omitempty"`
+	HeldAt      int64           `json:"held_at,omitempty"`
+	Event       json.RawMessage `json:"event,omitempty"`
+	MoveNote    string          `json:"move_note,omitempty"`
+	Forwards    int             `json:"forwards,omitempty"`
 	// Fallback: published to the phone because a cloud-first move failed (docs/relay-cloud-first.md, review #1): a
 	// missed ack never commits it away again, and a later reconcile publishes it as it is.
 	Fallback bool `json:"fallback,omitempty"`
@@ -72,12 +73,15 @@ func isCloudDevice(device string) bool { return strings.HasPrefix(device, cloudD
 // MARK: the task
 
 type cloudTask struct {
-	Site    string `json:"site,omitempty"`
-	Channel string `json:"channel,omitempty"`
-	Root    string `json:"root,omitempty"`
-	Title   string `json:"title,omitempty"`
-	BotName string `json:"bot_name,omitempty"`
-	URL     string `json:"url,omitempty"`
+	LocalDevice string `json:"local_device,omitempty"`
+	LocalAt     int64  `json:"local_at,omitempty"`
+	LocalWait   string `json:"local_wait,omitempty"`
+	Site        string `json:"site,omitempty"`
+	Channel     string `json:"channel,omitempty"`
+	Root        string `json:"root,omitempty"`
+	Title       string `json:"title,omitempty"`
+	BotName     string `json:"bot_name,omitempty"`
+	URL         string `json:"url,omitempty"`
 	// MovedTo: "cloud" or "phone" after its page moved; commands sent there carry the move note until a result.
 	MovedTo string `json:"moved_to,omitempty"`
 	// OnPhone: the task's page is on a phone (its last page command ran there, or its route came back to the phone and
@@ -154,6 +158,9 @@ func (p *Plugin) markTaskOnPhone(user, bot, task string, on bool) {
 }
 
 func (p *Plugin) taskOnPhone(user, bot, task string) bool {
+	if p.localOwner(user, bot, task) != "" {
+		return true
+	}
 	if p.cloudPersonFor(user).cloudFirst() && p.cloudFirstDevice(user) {
 		// cloud-first: the devices' reports are the truth (docs/relay-cloud-first.md, review #2)
 		return p.pageOnPhone(user, bot, task)
@@ -326,7 +333,24 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 	}
 	cp := p.cloudPersonFor(rec.User)
 	if !cp.active() {
-		p.protectedReturn(rec, "")
+		if p.protectedReturn(rec, "") {
+			rec.Cloud = true
+			return
+		}
+		// A per-task choice also applies when the account opted out or
+		// the administrator disabled the tier after the hand-over.
+		t := p.readCloudTask(rec.User, rec.Bot, rec.Task)
+		if t != nil && t.LocalDevice != "" {
+			args := commandArgs(cmd.in.Args)
+			site, opens := cloudCommandSite(rec.Action, args, t.Site)
+			if p.localResume(rec, t, site) {
+				rec.Cloud, rec.TimeoutMS, rec.opens = true, cmd.timeout.Milliseconds(), opens
+				if opens {
+					rec.openURL, _ = args["url"].(string)
+				}
+				rec.Event, _ = json.Marshal(event)
+			}
+		}
 		return
 	}
 	rec.Cloud, rec.TimeoutMS, rec.cloudTier = true, cmd.timeout.Milliseconds(), cp.tier
@@ -349,6 +373,12 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 	if p.waitingForChoice(rec) {
 		return
 	}
+	if p.localResume(rec, t, site) {
+		if code, extra := p.handOverAnswer(rec); code != "" {
+			rec.cloudRefuse, rec.cloudRefuseExtra = code, extra
+		}
+		return
+	}
 	if rec.Action == "take_back" && taskSite != "" {
 		// The page is the cloud's already, or on its way there (a return the phone committed): nothing to move.
 		h := p.activeTaskHandOver(rec.User, rec.Bot, rec.Task)
@@ -362,13 +392,28 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 				"outcome": "the page already runs in the person's cloud browser (or is on its way there): read it before acting"}
 			return
 		}
+		if hold := p.activeTaskHandOver(rec.User, rec.Bot, rec.Task); hold != nil && hold.OpenedDevice != "" {
+			// An acknowledged handover remains the person's even if their
+			// latest page report expired. Only that device can send it back.
+			rec.Site, rec.LocalDevice, rec.Origin = taskSite, hold.OpenedDevice, hold.OpenedDevice
+			if !p.pageOnPhone(rec.User, rec.Bot, rec.Task) {
+				rec.cloudRefuse = "person_in_control"
+				rec.cloudRefuseExtra = map[string]any{"handover_id": hold.ID, "handover_kind": hold.Kind,
+					"outcome": "The person has opened this request. Wait for them to return the authenticated page."}
+			}
+			return
+		}
+
 	}
 	phoneThere := func() bool { online, _ := p.cloudPresence(rec.User); return online }
 	if rec.Action == "take_back" && cp.cloudFirst() && p.activeTaskHandOver(rec.User, rec.Bot, rec.Task) != nil &&
 		(!p.pageOnPhone(rec.User, rec.Bot, rec.Task) || !phoneThere()) {
 		// The person never opened the request (or the phone with the page is not there to return it): it ends, and the
 		// task starts in the cloud again from its last state; a phone that has a copy closes it when it wakes.
-		p.endTaskHandOver(rec.User, rec.Bot, rec.Task, "done", "agent")
+		if ended := p.endTaskHandOver(rec.User, rec.Bot, rec.Task, "done", "agent"); ended == nil || ended.Auto != "agent" || ended.State != "done" {
+			rec.cloudRefuse = "person_in_control"
+			return
+		}
 		moved := p.restartInCloud(rec.User, rec.Bot, rec.Task)
 		rec.cloudOK = map[string]any{"ok": true, "runs_on": routeCloud, "moved": moved, "handover_ended": true,
 			"outcome": "the person had not opened your request; it is ended and the page runs in the cloud again: read it before acting"}
@@ -466,6 +511,9 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 // another task's page is on a phone on the site (one holder), the person has not allowed the bot, or the tier does not
 // answer.
 func (p *Plugin) cloudStartRefusal(cp cloudPerson, rt *cloudRoute, rec *commandRecord, now time.Time) string {
+	if p.localOwner(rec.User, rec.Bot, rec.Task) != "" {
+		return "site_on_phone"
+	}
 	ms := now.UnixMilli()
 	switch {
 	case rt != nil && rt.refusedRecently(ms):
@@ -571,6 +619,9 @@ func (p *Plugin) noteTask(rec *commandRecord, cmd *newCommand) string {
 
 // joinRoute puts the command's task on its site's route while the site is not on the phone.
 func (p *Plugin) joinRoute(rec *commandRecord) {
+	if rec.LocalDevice != "" {
+		return
+	}
 	entry := p.routeTaskFor(rec.User, rec.Bot, rec.Task, rec.TaskTitle, "")
 	now := p.clock().UnixMilli()
 	allowedBot := p.botAllowed(rec.User, rec.Bot) // only a bot that may start tasks lends its grant to a new one
@@ -639,7 +690,7 @@ func (p *Plugin) tryAwayCommit(rec *commandRecord, eligible func(*cloudRoute) bo
 	// the bot's last grant from a phone commit, while it may start tasks (trusted only on an EvalAllowedSites site)
 	entry.Eval = p.botGrant(rec.User, rec.Bot, rec.Site, entry.URL)
 	old, cur, changed, err := p.updateRoute(rec.User, rec.Site, func(rt *cloudRoute) bool {
-		if rt.State != routePhone || (eligible != nil && !eligible(rt)) {
+		if rt.State != routePhone || rec.LocalDevice != "" || p.localOwner(rec.User, rec.Bot, rec.Task) != "" || (eligible != nil && !eligible(rt)) {
 			return false
 		}
 		prev := rt.Device
@@ -678,7 +729,7 @@ func (p *Plugin) startCommit(rec *commandRecord) bool {
 	entry.Eval = p.botGrant(rec.User, rec.Bot, rec.Site, entry.URL) // trusted only on an EvalAllowedSites site
 	key := rec.Bot + "/" + rec.Task
 	old, cur, changed, err := p.updateRoute(rec.User, rec.Site, func(rt *cloudRoute) bool {
-		if rt.State != routePhone || rt.handOverPending() {
+		if rt.State != routePhone || rt.handOverPending() || p.localOwner(rec.User, rec.Bot, rec.Task) != "" {
 			return false // held, or about to be a phone's for a hand-over
 		}
 		if rec.ConsentDevice != "" && !p.consentStartStillHeld(rec, rt) {
@@ -703,9 +754,6 @@ func (p *Plugin) startCommit(rec *commandRecord) bool {
 	}
 	p.markTaskOnPhone(rec.User, rec.Bot, rec.Task, false)
 	body := p.committedBody(cur, true)
-	if online {
-		body["seed_wait_ms"] = seedWaitMS
-	}
 	start := *cur
 	p.afterRouteChange(old, cur, "")
 	p.cloudSendOr(start.Tier, "/v1/committed", body, func() {
@@ -726,14 +774,22 @@ func (p *Plugin) cloudMissedAck(rec *commandRecord) bool {
 		rec.CancelRequested || len(rec.Event) == 0 || now.UnixMilli() < rec.AckBy || now.UnixMilli() >= rec.Deadline || rec.Fallback {
 		return false
 	}
+	if rec.LocalDevice != "" {
+		return p.unansweredLocal(rec, false)
+	}
+	if p.localOwner(rec.User, rec.Bot, rec.Task) != "" {
+		return false
+	}
 	if hold := p.activeTaskHandOver(rec.User, rec.Bot, rec.Task); hold != nil {
-		if hold.ReturnDevice != "" || rec.Action != "take_back" || !p.cloudPersonFor(rec.User).cloudFirst() {
+		if hold.ReturnDevice != "" || hold.OpenedDevice != "" || rec.Action != "take_back" || !p.cloudPersonFor(rec.User).cloudFirst() {
 			return false // the person has the page (or is about to): it never moves back under them
 		}
 		// The agent takes the page back and the phone that has it does not answer (asleep, gone): the request ends and
 		// the task starts in the cloud again from its last state; the phone closes its copy when it wakes (the site is
 		// committed by a start).
-		p.endTaskHandOver(rec.User, rec.Bot, rec.Task, "done", "agent")
+		if ended := p.endTaskHandOver(rec.User, rec.Bot, rec.Task, "done", "agent"); ended == nil || ended.Auto != "agent" || ended.State != "done" {
+			return false
+		}
 		moved := p.restartInCloud(rec.User, rec.Bot, rec.Task)
 		return p.cloudAnswer(rec.ID, func(r *commandRecord) bool { return r.State == stateSent && r.Target == "" },
 			func(r *commandRecord) map[string]any {
@@ -870,6 +926,10 @@ func (p *Plugin) cloudReconcile(id string, f failedAt) {
 		}
 		if rec.terminal() {
 			p.unindexCommand(rec)
+			return
+		}
+		if rec.LocalDevice != "" {
+			p.cancelLocalOffer(rec)
 			return
 		}
 		if !rec.Cloud || rec.Site == "" {
@@ -1163,6 +1223,14 @@ func (p *Plugin) releaseCommand(user, device, id string) {
 			func(r *commandRecord) map[string]any { return cloudErrorResult(r, code, "queued") })
 		return
 	}
+	if rec.LocalDevice != "" {
+		p.cloudAnswer(id, func(r *commandRecord) bool {
+			return r.State == stateClaimed && r.Device == device && r.LocalDevice == device && r.Claimed == rec.Claimed
+		}, func(r *commandRecord) map[string]any {
+			return map[string]any{"ok": false, "error": "taken_over", "phase": "queued", "outcome": "The task left the device. Nothing ran. Read the current page before acting."}
+		})
+		return
+	}
 	now := p.clock()
 	if _, changed, _ := p.updateCommand(id, func(r *commandRecord) bool {
 		if r.State != stateClaimed || r.Device != device {
@@ -1261,6 +1329,9 @@ func (p *Plugin) cloudAnswer(id string, cond func(r *commandRecord) bool, build 
 // cloudClaimRefusal (hook in claim): a command forwarded to a tier is claimed only by that tier, one published to the
 // devices only by a device.
 func cloudClaimRefusal(r *commandRecord, device string) string {
+	if r.LocalDevice != "" && r.LocalDevice != device {
+		return "routed_elsewhere"
+	}
 	if isCloudDevice(device) != (r.Target != "") || (r.Target != "" && r.Target != device) {
 		return "routed_elsewhere"
 	}
@@ -1291,13 +1362,28 @@ func (p *Plugin) cloudCancelRequested(rec *commandRecord) {
 // cloudAfterResult (hook in afterResult): the move note is delivered, a cloud result updates its route's task, a
 // closed task leaves its route, and a hand-over in the cloud is announced in the DM.
 func (p *Plugin) cloudAfterResult(rec *commandRecord, body []byte) {
-	if !rec.Cloud {
+	if !rec.Cloud && rec.Action != "close" {
 		return
 	}
 	res := map[string]any{}
 	_ = json.Unmarshal(body, &res)
 	ok, _ := res["ok"].(bool)
 	fromCloud := isCloudDevice(rec.Device)
+	if rec.Action == "close" && ok && routedDevice(rec.Device) {
+		if tasks, ok := res["closed_tasks"].([]any); ok && len(tasks) <= 128 {
+			for _, value := range tasks {
+				if task, ok := value.(string); ok && validTaskID(task) {
+					p.releaseLocalOwner(rec.User, rec.Bot, task, rec.Device, rec.Created)
+				}
+			}
+		}
+	}
+	if !rec.Cloud {
+		return
+	}
+	if rec.LocalDevice != "" && rec.Device == rec.LocalDevice && ((rec.Action == "close" && ok) || res["task_closed"] != nil || res["error"] == "no_browser") {
+		p.releaseLocalOwner(rec.User, rec.Bot, rec.Task, rec.LocalDevice, rec.Created)
+	}
 	if rec.MoveNote != "" {
 		side := routePhone
 		if fromCloud {

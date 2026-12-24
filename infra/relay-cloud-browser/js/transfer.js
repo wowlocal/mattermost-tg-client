@@ -168,15 +168,33 @@
   };
 
   T.dump = async function (opts = {}) {
-    const ls = {}, ss = {};
-    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); } } catch (e) {}
-    try { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); ss[k] = sessionStorage.getItem(k); } } catch (e) {}
+    const startUrl = location.href;
+    let storageIncomplete = false;
+    const readStorage = name => {
+      const out = Object.create(null);
+      try {
+        const area = globalThis[name];
+        for (let i = 0; i < area.length; i++) {
+          const key = area.key(i);
+          if (key !== null) out[key] = area.getItem(key);
+        }
+      } catch (e) { storageIncomplete = true; }
+      return out;
+    };
+    const before = [readStorage('localStorage'), readStorage('sessionStorage')];
     const idb = opts.idb === false ? {out: [], skipped: [], nonExtractable: false} : await dumpIDB();
     const cs = opts.cache === false ? {out: [], skipped: []} : await dumpCaches();
+    // A redirect, or the completion of a sign-in while IndexedDB was
+    // pending, must not combine the new page with an older login.
+    const ls = readStorage('localStorage'), ss = readStorage('sessionStorage');
+    if (location.href !== startUrl || JSON.stringify(before) !== JSON.stringify([ls, ss])) {
+      if (!opts.rechecked) return await T.dump({...opts, rechecked: true});
+      storageIncomplete = true;
+    }
     const observed = globalThis.__relayObs ? globalThis.__relayObs.report({ls, ss, idb: idb.out, cache: cs.out}) : {origins: []};
     // embedded frames are hosts in play too (third-party sign-ins, CHIPS)
     for (const f of document.querySelectorAll('iframe[src]')) { try { const o = new URL(f.src, location.href).origin; if (o.startsWith('http') && !observed.origins.includes(o)) observed.origins.push(o); } catch (e) {} }
-    return {localStorage: ls, sessionStorage: ss, indexedDB: idb.out, idbSkipped: idb.skipped, nonExtractableKeys: idb.nonExtractable,
+    return {localStorage: ls, sessionStorage: ss, storageIncomplete, indexedDB: idb.out, idbSkipped: idb.skipped, nonExtractableKeys: idb.nonExtractable,
             cacheStorage: cs.out, cacheSkipped: cs.skipped, pageState: opts.page === false ? null : pageState(), observed};
   };
 
@@ -236,11 +254,27 @@
     if (!ps) return {fields: 0};
     // A redirect or a changed login screen must never receive the previous document's saved input.
     if (ps.url && ps.url !== location.href) return {fields: 0, changedDocument: true};
-    let filled = 0, missing = 0;
-    for (const f of (ps.fields || [])) {
+    const fields = ps.fields || [];
+    const control = f => {
       const el = document.querySelector(f.sel);
       if (!el || el.disabled || isSecret(el) || !['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) ||
-          ['submit', 'button', 'reset', 'file', 'image'].includes(el.type)) { missing++; continue; }
+          ['submit', 'button', 'reset', 'file', 'image'].includes(el.type)) return null;
+      const kind = el.type === 'checkbox' || el.type === 'radio' ? el.type : el.tagName.toLowerCase();
+      return kind === f.kind ? el : null;
+    };
+    // A SPA can mount fields after load. Wait for the whole form before
+    // dispatching any edits. Never replay input/change to retry a partial form.
+    const deadline = Date.now() + 2400;
+    while (fields.length && fields.some(f => !control(f))) {
+      if (ps.url && ps.url !== location.href) return {fields: 0, changedDocument: true};
+      if (Date.now() >= deadline) return {fields: 0, missing: fields.length};
+      await new Promise(r => setTimeout(r, 65));
+    }
+    let filled = 0, missing = 0;
+    for (const f of fields) {
+      if (ps.url && ps.url !== location.href) return {fields: filled, changedDocument: true};
+      const el = control(f);
+      if (!el) { missing++; continue; }
       if (f.kind === 'checkbox' || f.kind === 'radio') el.checked = f.checked;
       else {
         const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
@@ -260,6 +294,13 @@
       await new Promise(r => setTimeout(r, 200));
     }
     if (ps.focused) { const el = document.querySelector(ps.focused); if (el && el.focus) el.focus({preventScroll: true}); }
+    if (fields.length) {
+      if (ps.url && ps.url !== location.href) return {fields: filled, changedDocument: true};
+      for (const f of fields) {
+        const el = control(f);
+        if (!el || (f.kind === 'checkbox' || f.kind === 'radio' ? el.checked !== f.checked : el.value !== f.value)) missing++;
+      }
+    }
     return {fields: filled, missing, scrollY: scrollY};
   };
 

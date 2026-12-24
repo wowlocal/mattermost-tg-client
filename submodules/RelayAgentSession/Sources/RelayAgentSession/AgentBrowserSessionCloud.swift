@@ -500,7 +500,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// now, Relay open: no background task, no abandon on becoming active, `immediate` with each task's note, no
     /// notification. `done` gets whether the sites were committed (false: refused, or not known yet: the pages stay
     /// here).
-    func commit(_ tasks: [(task: AgentTask, site: String)], hideAt: Int64, debugForce: Bool, returning: [String: String]?, done: ((Bool) -> Void)? = nil) async {
+    func commit(_ tasks: [(task: AgentTask, site: String)], hideAt: Int64, debugForce: Bool, returning: [String: String]?, returnSnapshot: String? = nil, done: ((Bool) -> Void)? = nil) async {
         guard let session = self.session else {
             done?(false)
             return
@@ -521,7 +521,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         // (a backgrounded page's JavaScript may not answer at all). Each phase's time goes into the log and lastCommit.
         let guarded = tasks.first { returning?[$0.task.key.id] != nil && $0.task.personHas }?.task
         let waitId = guarded?.personReturnWait
-        let budget = CloudCommitBudget(hide: Date(timeIntervalSince1970: Double(hideAt) / 1000.0))
+        guard (waitId == nil) == (returnSnapshot == nil) else { return }
+        let budget = CloudCommitBudget(hide: Date(timeIntervalSince1970: Double(hideAt) / 1000.0), explicitReturn: returnSnapshot != nil)
         var phases: [String: Int] = [:]
         var mark = Date()
         let lap: (String) -> Void = { name in
@@ -566,7 +567,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         let jobs: [@MainActor (Int, CloudRace.Progress) async -> String] = keys.map { key in
             return { [weak self] index, progress in
                 guard let self else { return "gone" }
-                return await self.finalDelta(key, budget: budget, index: index, progress: progress)
+                return await self.finalDelta(key, budget: budget, index: index, progress: progress, returnSnapshot: returnSnapshot)
             }
         }
         let race = await CloudRace.run(deadline: budget.pagesEnd, jobs: jobs)
@@ -579,7 +580,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             self.note("commit: \(keys[index]) hit the deadline at \(step); its warm sync stands")
         }
         lap("pages")
-        if returning != nil {
+        if returning != nil && (guarded == nil || outcomes["storage"] == tasks.count) {
             // The return has no 10 s cushion before the takeover: the final delta must have reached the shadow (up to 3 s).
             let syncEnd = Date().addingTimeInterval(3.0)
             while Date() < syncEnd, keys.contains(where: { !self.sync.isSynced(page: $0) }) {
@@ -591,13 +592,22 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             // Require a successful storage delta for THIS pass. isSynced by itself
             // also describes a successful older pass if the last read timed out.
             let ready = outcomes["storage"] == tasks.count && keys.allSatisfy { self.sync.isSynced(page: $0) }
-            guard ready, waitId != nil, guarded.personReturnWait == waitId, guarded.returningToCloud,
+            guard ready, let returnSnapshot, waitId != nil, guarded.personReturnWait == waitId, guarded.returningToCloud,
                   self.isCloudFirst, !self.cache.settings.keptOnPhone.contains(tasks[0].site),
                   tasks.allSatisfy({ item in
-                      session.task(id: item.task.key.id) === item.task &&
-                      item.task.browser?.agentPageWebView?.url.flatMap { CloudSite.site(of: $0) } == item.site
+                      guard let url = item.task.browser?.agentPageWebView?.url else { return false }
+                      return session.task(id: item.task.key.id) === item.task && CloudSite.site(of: url) == item.site &&
+                          self.sync.confirms(page: item.task.key.id, snapshot: returnSnapshot, url: url.absoluteString)
                   }) else {
                 self.note("return: no confirmed final state or the person stopped the task (\(outcomes))")
+                for (task, site) in tasks {
+                    guard let why = self.sync.overBudget(page: task.key.id) else { continue }
+                    if why.contains("2 MB") || why.contains("2 MiB") {
+                        self.lastCommitRefused[site] = "snapshot_size"
+                    } else if why.contains("minute") || why.contains("rate limit") {
+                        self.lastCommitRefused[site] = "snapshot_rate"
+                    }
+                }
                 self.putBack(taken.filter { session.task(id: $0.task.key.id) === $0.task && $0.task.browser != nil }, why: "return not sent")
                 for (task, site) in tasks where self.routes.isPhones(site: site, deviceId: self.deviceId) {
                     self.unfence(task.key.id)
@@ -639,6 +649,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         if let waitId {
             request.requireCloud = true
             request.returnWait = waitId
+            request.returnSnapshot = returnSnapshot
         }
         let started = Date()
         phases["toRequest"] = Int(started.timeIntervalSince(budget.hide) * 1000)
@@ -888,13 +899,14 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// One page's last word before the commit, by the budget's pages mark: the pause; then, if the page's script
     /// answered, the settle and the storage-and-cookie delta (the cookie delta alone when that one does not go
     /// through); if not, the cookie delta alone. What happened, for the log.
-    private func finalDelta(_ key: String, budget: CloudCommitBudget, index: Int, progress: CloudRace.Progress) async -> String {
+    private func finalDelta(_ key: String, budget: CloudCommitBudget, index: Int, progress: CloudRace.Progress, returnSnapshot: String?) async -> String {
         guard let webView = self.webView(key) else {
             return "no page"
         }
         progress.step(index, "pause")
-        let awake = await CloudTransfer.pause(webView, true, within: min(CloudCommitBudget.pauseAnswer, budget.left(until: budget.pagesEnd)))
+        let awake = await CloudTransfer.pause(webView, true, within: min(returnSnapshot == nil ? CloudCommitBudget.pauseAnswer : 1.0, budget.left(until: budget.pagesEnd)))
         guard awake else {
+            if returnSnapshot != nil { return "page did not answer" }
             progress.step(index, "cookies (script asleep)")
             let cookies = await self.sync.syncCookies(page: key, within: budget.left(until: budget.pagesEnd))
             return cookies ? "cookies (script asleep)" : "nothing (script asleep)"
@@ -906,9 +918,10 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             settled = await CloudTransfer.settle(webView, limit: settleLimit, quiet: 0.2)
         }
         progress.step(index, "storage")
-        if await self.sync.syncStorage(page: key, within: budget.left(until: budget.pagesEnd)) {
+        if await self.sync.syncStorage(page: key, within: budget.left(until: budget.pagesEnd), returnSnapshot: returnSnapshot) {
             return settled ? "storage" : "storage (unsettled)"
         }
+        if returnSnapshot != nil { return "storage not confirmed" }
         progress.step(index, "cookies")
         let cookies = await self.sync.syncCookies(page: key, within: budget.left(until: budget.pagesEnd))
         return cookies ? "cookies" : "nothing"
@@ -1092,8 +1105,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         case .stay:
             // The cloud has the site: the phone's copy of its pages is stale; they close (their mirror kept), and the
             // tasks show as remote ones.
-            if route?.state == .cloud {
-                self.closeLocalPages(site: site)
+            if let route, route.state == .cloud {
+                self.closeLocalPages(on: route)
             }
         case .elsewhere:
             break
@@ -1128,18 +1141,19 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         }
     }
 
-    /// Closes the phone's pages of a site the cloud holds (they come back with Bring back).
-    func closeLocalPages(site: String) {
+    /// Route events are account-wide. A local tab on another device can
+    /// share this site without participating in this transfer.
+    func closeLocalPages(on route: CloudRoute) {
+        let site = route.site
         guard let session = self.session else {
             return
         }
-        for key in self.localKeys(site: site) {
+        for key in self.localKeys(site: site) where route.confirmsReturn(key: key, wait: nil, snapshot: nil) {
             guard let task = session.task(id: key) else {
                 continue
             }
             // The button still owns its wait. Finish it before disposing of the source page.
-            if task.personHas && (task.returningToCloud || task.cloudReturnFailed ||
-                self.routes.route(site: site)?.tasks.contains(where: { $0.key == key }) != true) { continue }
+            if task.personHas { continue }
             if let mirror = self.sync.mirror(page: key) {
                 self.mirrors[key] = mirror
             }

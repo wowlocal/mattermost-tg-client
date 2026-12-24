@@ -312,7 +312,7 @@ func TestCloudFirstHandOverPending(t *testing.T) {
 		t.Fatalf("in control %s", g.raw)
 	}
 	// Done: the hand-over ends; the next command is not refused.
-	b, _ := json.Marshal(map[string]any{"state": "done"})
+	b, _ := json.Marshal(map[string]any{"state": "done", "device_id": deviceA})
 	if v := decode(do(p, personID, "POST", "/v2/handovers/"+ho+"/end", string(b))); v.code != 200 {
 		t.Fatalf("end %d %s", v.code, v.raw)
 	}

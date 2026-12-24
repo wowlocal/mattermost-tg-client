@@ -94,7 +94,7 @@ final class CloudSignatureTests: XCTestCase {
         let encoded = String(data: try JSONSerialization.data(withJSONObject: sig), encoding: .utf8) ?? ""
         XCTAssertFalse(encoded.contains("12,345"))
         XCTAssertFalse(encoded.contains("9988"))
-        XCTAssertEqual(Set(sig.keys), ["passwordField", "loginPath", "path", "host", "title", "logoutAffordance", "loginAffordance", "signedOutText", "authFailures", "apiCalls", "lastAuth", "wall"])
+        XCTAssertEqual(Set(sig.keys), ["passwordField", "loginPath", "path", "host", "title", "authGate", "logoutAffordance", "loginAffordance", "signedOutText", "authFailures", "apiCalls", "lastAuth", "wall"])
     }
 
     /// A page that throws (no document) gives null, not a failed dump.
