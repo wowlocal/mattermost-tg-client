@@ -13,6 +13,49 @@ import executor_py as executor  # noqa: E402
 
 
 class BrowserContractTest(unittest.IsolatedAsyncioTestCase):
+    async def test_slow_load_probes_stay_on_the_committed_request(self):
+        browser = executor.PyExecutor()
+        view = SimpleNamespace()
+        original = object()
+        page = executor.AgentPage(browser, view)
+        load = SimpleNamespace(request=original, is_loading=True)
+        browser.loads[id(view)] = load
+        nav = asyncio.get_running_loop().create_future()
+        page.call = AsyncMock(return_value={"doc": "new-doc", "parsed": True, "quiet": 1500})
+        self.assertFalse(await page._usable_document(nav, 1))
+        nav.set_result(SimpleNamespace(request=object()))
+        self.assertIsNone(await page._usable_document(nav, 1))
+        page.call.assert_not_called()
+        nav.result().request = original
+        self.assertTrue(await page._usable_document(nav, 1))
+
+        async def change(*_):
+            load.request = object()
+            return {"doc": "new-doc", "parsed": True, "quiet": 1500}
+
+        page.call = change
+        self.assertIsNone(await page._usable_document(nav, 1))
+
+    async def test_slow_load_probe_timeout_does_not_freeze_or_cancel(self):
+        browser = executor.PyExecutor()
+        view = SimpleNamespace()
+        page = executor.AgentPage(browser, view)
+        request = object()
+        browser.loads[id(view)] = SimpleNamespace(request=request, is_loading=True)
+        nav = asyncio.get_running_loop().create_future()
+        nav.set_result(SimpleNamespace(request=request))
+
+        async def busy(*_):
+            await asyncio.sleep(10)
+
+        view.evaluate = busy
+        self.assertIsNone(await page._usable_document(nav, 0.05))
+        self.assertFalse(page.frozen)
+        self.assertFalse(nav.cancelled())
+        self.assertTrue(page.is_loading)
+        view.evaluate = AsyncMock(return_value={"doc": "ready", "parsed": True, "quiet": 1000})
+        self.assertTrue(await page._usable_document(nav, 1))
+
     def test_seed_languages_and_untrusted_options(self):
         raw = {"ua": "webview", "languages": ["ru", "ru-RU", "en-US", "ru\r\nX: bad"],
                "tz": "invalid/zone", "dpr": True, "extra_http_headers": {"X": "bad"}}

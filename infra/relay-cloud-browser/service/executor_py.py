@@ -613,11 +613,39 @@ try {{
 
 # ------------------------------------------------------------------------------------------------ the page
 
+class OpenNavigation:
+    """One explicit open. A cancelled command can leave its navigation in flight."""
+
+    def __init__(self, url, navigation):
+        self.url = url
+        self.started = self.failed = False
+        self.task = asyncio.create_task(self._commit(navigation))
+
+    def matches(self, url, current, request):
+        if url == self.url or url == getattr(request, "url", None):
+            return True
+        # The old document is still visible until a successful commit.
+        return self.task.done() and not self.failed and url == current
+
+    async def _commit(self, navigation):
+        try:
+            response = await navigation
+        except Exception:
+            self.failed = True
+            return None
+        # A same-document change can legitimately have no response.
+        self.failed = getattr(response, "status", None) in (204, 205)
+        return response
+
+
 class LoadState:
-    """WKWebView.isLoading for a Playwright page: a main-frame document load from its request to its load event."""
+    """Main-frame requests that still block commands. A usable document can finish the wait before window.load."""
 
     def __init__(self, page):
         self.page, self.loading, self.request, self.since = page, False, None, 0.0
+        # Kept across command cancellation until the next open observes
+        # the outcome, or a different main-frame navigation starts.
+        self.pending_open = None
         page.on("request", self._request)
         page.on("load", self._done)
         page.on("requestfailed", self._failed)
@@ -628,6 +656,12 @@ class LoadState:
     def _request(self, r):
         try:
             if r.is_navigation_request() and r.frame == self.page.main_frame:
+                if self.pending_open:
+                    if not self.pending_open.started:
+                        self.pending_open.started = True
+                    elif r.redirected_from is None:
+                        # An independent navigation superseded the old one.
+                        self.pending_open = None
                 self.loading, self.request, self.since = True, r, time.time()
         except Exception:
             pass
@@ -656,6 +690,7 @@ class AgentPage:
 
     def __init__(self, ex, page):
         self.ex, self.page, self.frozen = ex, page, False
+        self.open_navigation = None
 
     @property
     def url(self):
@@ -751,19 +786,69 @@ class AgentPage:
     async def wait_for_settle(self, quiet_ms=350, timeout=8.0):
         start = time.time()
         await asyncio.sleep(0.08)
-        while time.time() - start < timeout and not self.frozen:
+        while time.time() - start < timeout and not self.frozen and not self.ex.host.interruption:
             if not self.is_loading and (await self.call("isSettled", quiet_ms)) is True:
                 return True
             await asyncio.sleep(0.12)
         return False
 
-    async def wait_for_load(self, timeout):
-        start = time.time()
-        while not self.is_loading and time.time() - start < 1.0:
+    async def _usable_document(self, navigation, remaining):
+        # The command's own main-frame request must have committed. A
+        # quiet document left on screen by a slow navigation is not it.
+        if not navigation.done():
+            return False
+        if navigation.cancelled() or self.frozen:
+            return None
+        response = navigation.result()
+        load = self.ex.loads.get(id(self.page))
+        if response is None or load is None or load.request is not response.request:
+            return None
+        try:
+            # A probe timing out during a redirect must not freeze the page.
+            state = await asyncio.wait_for(self.call("loadState"), min(remaining, 1.5))
+        except asyncio.TimeoutError:
+            return None
+        if not isinstance(state, dict) or not state.get("doc") or load.request is not response.request:
+            return None
+        quiet = state.get("quiet")
+        return (load.is_loading and state.get("parsed") is True
+                and isinstance(quiet, (int, float)) and 1000 <= quiet < math.inf)
+
+    @property
+    def navigation_failed(self):
+        return self.open_navigation is not None and self.open_navigation.failed
+
+    async def wait_for_load(self, timeout, navigation=None):
+        start = time.monotonic()
+        while not self.is_loading and time.monotonic() - start < 1.0:
+            if self.ex.host.interruption or self.navigation_failed:
+                return False
             await asyncio.sleep(0.05)
-        while self.is_loading and time.time() - start < timeout:
+        # Match the mobile slow-load rule. After three seconds the new
+        # document may be ready even when an image still delays window.load.
+        # Leave every request running and retain the normal wait when unsure.
+        probe_at = start + 3.0
+        while self.is_loading or (navigation is not None and not navigation.done()):
+            if self.ex.host.interruption or self.navigation_failed:
+                return False
+            now = time.monotonic()
+            remaining = start + timeout - now
+            if remaining <= 0:
+                break
+            if navigation is not None and now >= probe_at:
+                ready = await self._usable_document(navigation, remaining)
+                if ready:
+                    # Complete only the executor's wait, not the network request.
+                    # A second open must navigate and a click must be able to
+                    # settle even while the outstanding resource downloads.
+                    self.ex.loads[id(self.page)]._done()
+                    return True
+                # A missing script, changed request or unresponsive context
+                # disables probes for this wait. No repeated script installs.
+                probe_at = math.inf if ready is None else time.monotonic() + 0.25
             await asyncio.sleep(0.1)
         await self.wait_for_settle(timeout=5.0)
+        return False
 
     def _navigate(self, coro):
         """Starts a navigation as WKWebView does (load, goBack, reload return at once); its errors are the page's."""
@@ -777,13 +862,23 @@ class AgentPage:
         return asyncio.ensure_future(run())
 
     async def load(self, url, timeout=25.0):
-        if self.url is None and self.page.url == "about:blank" and urlsplit(url).scheme in ("http", "https"):
-            from engines import replace_bootstrap
-            navigation = replace_bootstrap(self.page, url, wait_until="commit", timeout=timeout * 1000)
-        else:
-            navigation = self.page.goto(url, wait_until="commit", timeout=timeout * 1000)
-        self._navigate(navigation)
-        await self.wait_for_load(timeout)
+        load = self.ex.loads[id(self.page)]
+        pending = load.pending_open
+        if pending is None or not pending.matches(url, self.url, load.request):
+            if self.url is None and self.page.url == "about:blank" and urlsplit(url).scheme in ("http", "https"):
+                from engines import replace_bootstrap
+                navigation = replace_bootstrap(self.page, url, wait_until="commit", timeout=timeout * 1000)
+            else:
+                navigation = self.page.goto(url, wait_until="commit", timeout=timeout * 1000)
+            self.ex.navigated[id(self.page)] = True
+            pending = load.pending_open = OpenNavigation(url, navigation)
+        # Rejoin the original commit, including its failure or redirect. A
+        # load event alone cannot establish that the address was opened.
+        self.open_navigation = pending
+        early = await self.wait_for_load(timeout, pending.task)
+        if not self.ex.host.interruption and (not pending.task.done() or pending.task.cancelled()):
+            pending.failed = True
+        return early
 
     # -- actions by index
 
@@ -1228,14 +1323,24 @@ class PyExecutor:
         if a in ("open", "navigate"):
             if open_url:
                 host.activity(f"Opening {urlsplit(open_url).hostname or open_url}")
-                current = ap.url
-                if current is not None and (current == open_url or (ap.is_loading and a == "open")):
-                    await ap.wait_for_load(25.0)
-                elif current is None and ap.is_loading:
+                if host.interruption:
+                    return failure("stopped", host.interruption)
+                current, early = ap.url, False
+                load = self.loads[id(page)]
+                reuse = current == open_url or (ap.is_loading and (a == "open" or current is None))
+                if reuse and load.pending_open is None:
                     await ap.wait_for_load(25.0)
                 else:
-                    await ap.load(open_url)
+                    early = await ap.load(open_url)
+                if host.interruption:
+                    return failure("stopped", host.interruption)
+                if ap.navigation_failed:
+                    if load.pending_open is ap.open_navigation:
+                        load.pending_open = None
+                    return failure("action_failed", "Navigation was not confirmed. Read the current page before retrying.")
                 outcome = f"loaded {ap.url or open_url}"
+                if early:
+                    outcome += " (document ready, background resources still loading)"
             else:
                 outcome = "the browser is open"
         elif a in ("snapshot", "status"):
@@ -1480,6 +1585,10 @@ class PyExecutor:
         for k, v in extra.items():
             result.setdefault(k, v)
         host.activity("")
+        if opens and host.interruption:
+            return failure("stopped", host.interruption)
+        if opens and open_url and load.pending_open is ap.open_navigation:
+            load.pending_open = None
         return result
 
     async def _go(self, ap, direction):
