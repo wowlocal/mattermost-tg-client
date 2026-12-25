@@ -445,6 +445,26 @@ class PWSession(EngineSession):
                 pass
         return n
 
+    async def dump(self, opts=None):
+        # Playwright's object transport recursively walks every IndexedDB
+        # record in both processes. For many small records even an already
+        # cancelled checkpoint could keep the next action waiting for seconds.
+        # The transfer library encodes structured clones into JSON-safe tags.
+        # Preserve its object transport for exceptional numeric values.
+        raw = await self.eval(TRANSFER_JS + """
+const state = await __relayT.dump(opts);
+let legacy = false;
+const text = JSON.stringify(state, (_, v) => {
+  if (typeof v === 'number' && (!Number.isFinite(v) || Object.is(v, -0))) legacy = true;
+  return v === undefined ? null : v;
+});
+return legacy ? state : text;
+""", {"opts": opts or {}})
+        result = await asyncio.to_thread(json.loads, raw) if isinstance(raw, str) else raw
+        if not isinstance(result, dict):
+            raise ValueError("invalid page export")
+        return result
+
     async def seed_origin(self, origin, data, replace=False):
         # A handback also restores per-tab storage, so use the actual tab.
         return await self._seed_page(self.page, origin, data, replace)
@@ -477,8 +497,15 @@ class PWSession(EngineSession):
                 await p.goto(seed_url)
             if p is self.page:
                 self.bootstrap_url = seed_url
-            r = await p.evaluate(body_fn(TRANSFER_JS + "\nreturn await __relayT.seed(data, opts);", {"data": 1, "opts": 1}),
-                                 {"data": data, "opts": {"replace": replace}})
+            # Pass the value as an argument, never as JavaScript source.
+            # JSON.parse also keeps a literal "__proto__" property as data.
+            try:
+                payload = await asyncio.to_thread(json.dumps, data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+            except ValueError:
+                payload = data  # preserve nonfinite JS numbers on the legacy path
+            code = TRANSFER_JS + "\nreturn await __relayT.seed(typeof data === 'string' ? JSON.parse(data) : data, opts);"
+            r = await p.evaluate(body_fn(code, {"data": 1, "opts": 1}),
+                                 {"data": payload, "opts": {"replace": replace}})
         finally:
             await p.unroute(seed_url)
         return r

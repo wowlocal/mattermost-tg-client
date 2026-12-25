@@ -459,9 +459,24 @@ public enum CloudScripts {
       timer = setTimeout(() => { try { sync.postMessage(kind); } catch (e) {} }, delay);
     };
     const S = Storage.prototype;
-    for (const m of ['setItem', 'removeItem', 'clear']) { const o = S[m]; S[m] = function () { const r = o.apply(this, arguments); post('storage', 0); return r; }; }
+    const readItem = S.getItem;
+    for (const m of ['setItem', 'removeItem', 'clear']) {
+      const o = S[m];
+      S[m] = function () {
+        // Sites refresh unchanged preferences on timers. Do not invalidate an
+        // in-progress transfer for an idempotent write. Keep native exceptions
+        // and avoid a second coercion for non-string keys and values.
+        let unchanged = false;
+        if (paused && m === 'setItem' && typeof arguments[0] === 'string' && typeof arguments[1] === 'string') {
+          try { unchanged = readItem.call(this, arguments[0]) === arguments[1]; } catch (_) {}
+        }
+        const r = o.apply(this, arguments);
+        if (!unchanged) post('storage', 0);
+        return r;
+      };
+    }
     if (globalThis.IDBObjectStore) for (const m of ['put', 'add', 'delete', 'clear']) { const o = IDBObjectStore.prototype[m]; if (o) IDBObjectStore.prototype[m] = function () { const r = o.apply(this, arguments); post('big', 150); return r; }; }
-    if (globalThis.Cache) for (const m of ['put', 'add', 'addAll', 'delete']) { const o = Cache.prototype[m]; if (o) Cache.prototype[m] = function () { const p = o.apply(this, arguments); Promise.resolve(p).then(() => post('big', 150), () => {}); return p; }; }
+    if (globalThis.Cache) for (const m of ['put', 'add', 'addAll', 'delete']) { const o = Cache.prototype[m]; if (o) Cache.prototype[m] = function () { const p = o.apply(this, arguments); Promise.resolve(p).then(() => post('cache', 150), () => {}); return p; }; }
     addEventListener('scroll', () => post('state', 300), {passive: true, capture: true});
     addEventListener('input', () => post(paused ? 'input' : 'state', 300), {capture: true});
     addEventListener('storage', () => post('storage', 0));

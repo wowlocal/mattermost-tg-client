@@ -51,6 +51,46 @@ class ReturnTests(unittest.IsolatedAsyncioTestCase):
                      total=len(raw), offset=i, chunk=base64.b64encode(raw[i:i + RC.RETURN_CHUNK]).decode())
                 for i in range(0, len(raw), RC.RETURN_CHUNK)]
 
+    async def test_attempt_correlation_contains_only_counts_and_fixed_codes(self):
+        self.assertEqual(RC.transfer_tag("fresh-attempt-01"), "353b932d31250acc")
+        self.assertIsNone(RC.transfer_tag("https://example.invalid/a"))
+        self.assertIsNone(RC.transfer_tag(None))
+        self.assertEqual(RC.return_reason("details with arbitrary page data"), "unknown")
+        self.assertEqual(RC.return_reason("the cloud landed on a sign-in path (/private)"), "sign_in")
+        self.assertEqual(RC.return_reason("page changed during transfer"), "page_changed")
+        self.assertEqual(RC.return_reason("required page state was not fully imported"), "incomplete")
+        self.assertEqual(RC.return_reason("the cloud page's own API calls got 1 401/403 answers"), "api_auth_error")
+        ws = SimpleNamespace(closed=False)
+        parts = self.chunks(frame(size=2_200_000))
+        tag = RC.transfer_tag(TOKEN)
+        await self.c.accept_part(USER, PHONE, ws, parts[0])
+        self.c.discard_uploads(ws)
+        self.assertEqual([x.get("code") for x in self.c.events], ["progress", "socket_closed"])
+        self.assertEqual(self.c.events[-1]["received"], RC.RETURN_CHUNK)
+        self.assertEqual(self.c.events[-1]["bytes"], parts[0]["total"])
+        await self.c.accept_part(USER, PHONE, ws, parts[1])
+        self.assertEqual(self.c.events[-1]["code"], "sequence")
+        for part in parts:
+            result = await self.c.accept_part(USER, PHONE, ws, part)
+        self.assertEqual(result["t"], "synced")
+        self.assertEqual(self.c.events[-1]["kind"], "return_synced")
+        self.c.prune_returns(time.time() + 200)
+        self.assertEqual(self.c.events[-1]["code"], "expired")
+        for event in self.c.events:
+            self.assertEqual(event["attempt"], tag)
+            self.assertFalse({"detail", "url", "site", "device", "page", "chunk", "token", "return_snapshot"} & set(event))
+            for sensitive in [TOKEN, KEY, PHONE, ORIGIN]:
+                self.assertNotIn(sensitive, json.dumps(event))
+
+    async def test_outcome_tags_are_separate_from_site_events(self):
+        self.assertEqual(self.send(frame())["t"], "synced")
+        await self.move()
+        outcomes = [ev for ev in self.c.events if ev.get("attempt")]
+        self.assertTrue(any(ev.get("phase") == "owner" and ev["code"] == "confirmed" for ev in outcomes))
+        for ev in outcomes:
+            self.assertFalse({"detail", "site", "url", "page", "task", "device", "token"} & set(ev))
+            self.assertNotIn(TOKEN, json.dumps(ev))
+
     async def test_return_is_not_a_background_delta(self):
         ws = SimpleNamespace(closed=False)
         f = frame(size=2_200_000)

@@ -224,6 +224,62 @@ class BrowserScopeTests(unittest.TestCase):
         self.env["HERMES_SESSION_MESSAGE_ID"] = "post-c"
         self.assertFalse(gate.begin(rb._task()[0], False))
 
+    def test_website_fallback_cannot_change_cloud_routing_for_other_topics(self):
+        switch = {"id": "relay.cloud_browser", "value": False}
+        self.assertIsNone(gate.pre_tool_call("relay_settings_set", switch))
+        rb._command_result("open", {"url": "https://private.example/a"})
+        no_text = json.loads(rb._format("page_text", {"ok": False, "error": "unsupported", "runs_on": "cloud"}))
+        self.assertIn("client_browser_extract", no_text["guidance"])
+        for setting in (switch, {"id": " relay.cloud_browser ", "value": True},
+                        {"id": gate.ENGINE, "value": "standard"}):
+            self.assertEqual(gate.pre_tool_call("relay_settings_set", setting)["action"], "block")
+            envelope = {"calls": [{"name": "relay_settings_set", "arguments": json.dumps(setting)}]}
+            self.assertEqual(gate.pre_tool_call("tool_call", envelope)["action"], "block")
+        self.assertIsNone(gate.pre_tool_call("relay_settings_get", switch))
+        self.assertIsNone(gate.pre_tool_call("relay_settings_set", {"id": "appearance.night_mode", "value": True}))
+        with mock.patch.dict(self.env, {"HERMES_SESSION_THREAD_ID": "independent"}):
+            self.assertIsNone(gate.pre_tool_call("relay_settings_set", switch))
+        self.env["HERMES_SESSION_MESSAGE_ID"] = "resume"
+        self.assertEqual(gate.pre_tool_call("relay_settings_set", switch)["action"], "block")
+        rb._command_result("close", {})
+        self.assertEqual(gate.pre_tool_call("relay_settings_set", switch)["action"], "block")
+        self.env["HERMES_SESSION_MESSAGE_ID"] = "after"
+        self.assertIsNone(gate.pre_tool_call("relay_settings_set", switch))
+
+    def test_routing_after_reload_only_trusts_correlated_open_and_close(self):
+        def event(key, tool):
+            args = {"url": "https://private.example/a"} if tool == "open" else {}
+            entry = {"name": "client_browser_" + tool, "arguments": json.dumps(args)}
+            return {"role": "assistant", "tool_calls": [{"id": key, "function": {
+                "name": "tool_call", "arguments": json.dumps({"calls": [entry]})}}]}
+
+        def reply(key, ok, task=None):
+            data = {"ok": ok, "runs_on": "cloud", "task": task}
+            return {"role": "tool", "tool_call_id": key, "name": "tool_call", "content": json.dumps(data)}
+
+        switch = {"id": "relay.cloud_browser", "value": False}
+        def challenge(ident):
+            handover = {"ok": False, "error": "needs_person", "handover_kind": "passkey",
+                        "handover_id": ident, "runs_on": "cloud", "cloud_only": True}
+            return {"role": "tool", "tool_call_id": "start", "content": json.dumps(handover)}
+
+        start = [event("start", "open"), reply("start", True)]
+        closed = start + [event("end", "close")]
+        for history, blocked in ((start[:1] + [challenge("verified-credential-wait")], True),
+                                 (start[:1] + [challenge("")], False),
+                                 (start, True), (start[:1], False), (start[:1] + [reply("other", True)], False),
+                                 (start[:1] + [reply("start", False)], False), (closed, True),
+                                 (closed + [reply("end", False)], True),
+                                 (closed + [reply("end", True, "other")], True),
+                                 (closed + [reply("end", True)], False)):
+            with self.subTest(history=history):
+                gate.on_stopped(session_key=self.env["HERMES_SESSION_KEY"])
+                self.env["HERMES_SESSION_MESSAGE_ID"] = "resume"
+                gate.on_turn(conversation_history=history)
+                self.assertEqual(bool(gate.pre_tool_call("relay_settings_set", switch)), blocked)
+                with mock.patch.dict(self.env, {"HERMES_SESSION_THREAD_ID": "topic-b"}):
+                    self.assertIsNone(gate.pre_tool_call("relay_settings_set", switch))
+
     def test_engine_choices_follow_server_capability(self):
         item = {"id": gate.ENGINE, "value": "standard", "settable": False, "values": [{"value": v} for v in ("auto", "standard", "reliable")]}
         with mock.patch.object(control, "_send", return_value={"ok": True, "settings": [item]}) as send:

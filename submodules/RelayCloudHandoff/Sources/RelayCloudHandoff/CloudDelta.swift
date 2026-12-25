@@ -13,6 +13,8 @@ public struct CloudPageSnapshot: Equatable, Sendable {
     public var indexedDB: [CloudJSON]?
     public var cacheStorage: [CloudJSON]?
     public var nonExtractableKeys: Bool?
+    /// Local diagnosis only. Never include a database name or data in this field.
+    var captureIssue: CloudTransferDiagnostics.Code?
     /// `pageState`, `hosts`, `history`, `observed`, `viewport`, `phoneSignature`, `phoneProbe`, … (the wire's delta
     /// fields besides cookies and origins; `url` is added from `url`).
     public var misc: [String: CloudJSON]

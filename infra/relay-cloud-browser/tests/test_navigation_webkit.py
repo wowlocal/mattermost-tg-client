@@ -95,6 +95,51 @@ class NavigationTest(unittest.IsolatedAsyncioTestCase):
         })"""), "full")
         self.assertEqual(await self.page.evaluate("history.length"), 1)
 
+    async def test_compact_checkpoint_round_trips_structured_site_state(self):
+        from types import SimpleNamespace
+        import engines
+        ctx = self.page.context
+        es = engines.PWSession(SimpleNamespace(kind="webkit"), ctx, lambda *_: None)
+        es.page = self.page
+        es.pages.append(self.page)
+        await self.open("one-use")
+        await self.page.evaluate("""() => new Promise((ok,fail) => {
+          localStorage.setItem("session", "x\\n</script>🔖");
+          sessionStorage.setItem("draft", "test\\\\value");
+          const q = indexedDB.open('sample', 1);
+          q.onupgradeneeded = () => q.result.createObjectStore('entries');
+          q.onerror = fail;
+          q.onsuccess = () => {
+            const db = q.result, tx = db.transaction('entries', 'readwrite');
+            const store = tx.objectStore('entries');
+            for (let i=0; i<128; ++i) {
+              store.put({ id:i, tag: {__t: 'value'}, value: 'sample'.repeat(20),
+                meta: new Map([[1, new Set([true, null, undefined])]]),
+                binary: new Uint8Array([0,5,255]), num: 9007199254740993n, timestamp: new Date(i) },i);
+            }
+            tx.oncomplete=()=>{db.close();ok(true);};tx.onerror=fail;
+          };
+        })""")
+        expected = await engines.EngineSession.dump(es)
+        actual = await es.dump()
+        self.assertEqual(expected["indexedDB"], actual["indexedDB"])
+        self.assertEqual(128, len(actual["indexedDB"][0]["stores"][0]["records"]))
+        self.assertEqual(expected["localStorage"], actual["localStorage"])
+        self.assertEqual(expected["sessionStorage"], actual["sessionStorage"])
+        self.assertEqual(expected["pageState"], actual["pageState"])
+        # Install into an independent profile to ensure the fast path
+        # doesn't merely see the source page's storage again.
+        dest = await self.page.context.browser.new_context()
+        self.addAsyncCleanup(dest.close)
+        other = engines.PWSession(SimpleNamespace(kind="webkit"), dest, lambda *_: None)
+        other.page = await dest.new_page()
+        other.pages.append(other.page)
+        seeded = await other.seed_origin("https://navigation.test", actual, replace=True)
+        self.assertFalse(seeded.get("errors"))
+        final = await other.dump()
+        for field in ("indexedDB", "localStorage", "sessionStorage"):
+            self.assertEqual(actual[field], final[field], field)
+
     async def test_slow_asset(self):
         start = time.monotonic()
         task = asyncio.create_task(self.open("slow"))

@@ -541,7 +541,10 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         // (a backgrounded page's JavaScript may not answer at all). Each phase's time goes into the log and lastCommit.
         let guarded = tasks.first { returning?[$0.task.key.id] != nil && $0.task.personHas }?.task
         let waitId = guarded?.personReturnWait
-        guard (returning == nil) == (returnSnapshot == nil), guarded == nil || waitId != nil else { return }
+        guard (returning == nil) == (returnSnapshot == nil), guarded == nil || waitId != nil else {
+            CloudTransferDiagnostics.record(returnSnapshot, .eligibility, .userControl)
+            return
+        }
         let budget = CloudCommitBudget(hide: Date(timeIntervalSince1970: Double(hideAt) / 1000.0), explicitReturn: returnSnapshot != nil)
         var phases: [String: Int] = [:]
         var mark = Date()
@@ -595,6 +598,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         for (_, result) in race.finished {
             outcomes[result, default: 0] += 1
         }
+        if !race.timedOut.isEmpty {
+            CloudTransferDiagnostics.record(returnSnapshot, .capture, .timeout, pages: race.timedOut.count)
+        }
         for (index, step) in race.timedOut.sorted(by: { $0.key < $1.key }) {
             outcomes["deadline at \(step)", default: 0] += 1
             self.note("commit: \(keys[index]) hit the deadline at \(step); its warm sync stands")
@@ -610,6 +616,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             for (task, site) in tasks where self.routes.isPhones(site: site, deviceId: self.deviceId) {
                 self.unfence(task.key.id)
             }
+            CloudTransferDiagnostics.record(returnSnapshot, .commit, .notSaved)
             self.note("commit: could not persist merge base or the session closed")
             return
         }
@@ -633,7 +640,32 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                           self.sync.confirms(page: item.task.key.id, snapshot: returnSnapshot, url: url.absoluteString)
                   }) else {
                 self.note("return: no confirmed final state or the person stopped the task (\(outcomes))")
+                CloudTransferDiagnostics.record(returnSnapshot, .commit, ready ? .stale : .notConfirmed,
+                    pages: tasks.count, elapsedMs: Int(max(0, Date().timeIntervalSince(budget.hide)) * 1000))
                 for (task, site) in tasks {
+                    if let issue = self.sync.returnFailure(page: task.key.id, snapshot: returnSnapshot) {
+                        switch issue {
+                        case .changedCookies, .changedStorage, .changedDatabase, .changedCache, .changedInput, .changedPage,
+                             .wrongDocument, .verificationMismatch:
+                            self.lastCommitRefused[site] = "snapshot_changed"
+                        case .storageIncomplete, .nonPortableKeys, .skippedDatabase, .missingStorage:
+                            self.lastCommitRefused[site] = "snapshot_incomplete"
+                        case .offline, .disconnected:
+                            self.lastCommitRefused[site] = "snapshot_connection"
+                        case .timeout, .busy, .pageAsleep:
+                            self.lastCommitRefused[site] = "snapshot_busy"
+                        case .tooLarge:
+                            self.lastCommitRefused[site] = "snapshot_size"
+                        case .rateLimit:
+                            self.lastCommitRefused[site] = "snapshot_rate"
+                        default: break
+                        }
+                        continue
+                    }
+                    if outcomes["page did not answer"] != nil || outcomes["storage (unsettled)"] != nil || !race.timedOut.isEmpty {
+                        self.lastCommitRefused[site] = "snapshot_busy"
+                        continue
+                    }
                     guard let why = self.sync.overBudget(page: task.key.id) else { continue }
                     if why.contains("too large") || why.contains("exceeds") {
                         self.lastCommitRefused[site] = "snapshot_size"
@@ -686,8 +718,11 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         request.returnSnapshot = returnSnapshot
         let started = Date()
         phases["toRequest"] = Int(started.timeIntervalSince(budget.hide) * 1000)
+        CloudTransferDiagnostics.record(returnSnapshot, .commit, .started, pages: tasks.count)
         let response = await self.plugin.request(method: "POST", path: CloudPaths.commit, body: JSONEncoder.cloud(request), timeout: 4.0)
         lap("request")
+        CloudTransferDiagnostics.record(returnSnapshot, .commit, response == nil ? .offline : .ready,
+            status: response?.status, elapsedMs: phases["request"])
         var committedSites: [String] = []
         if let response, response.status == 200, let answer = try? JSONDecoder().decode(CloudRoutesResponse.self, from: response.body) {
             // The plugin has the released commands: it publishes them again with the same ids (a return within 10 s
@@ -706,6 +741,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 if let refused = route.refused {
                     // Not committable on the server's side: the route stays phone and the page here goes on.
                     self.note("commit: \(route.site) refused (\(refused))")
+                    CloudTransferDiagnostics.record(returnSnapshot, .commit, .refusal(refused))
                     self.lastCommitRefused[route.site] = refused
                     for (task, site) in tasks where site == route.site {
                         self.unfence(task.key.id)
@@ -766,6 +802,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         // 7. Queue the merge bases before releasing the committed pages.
         let moved = tasks.filter { committedSites.contains($0.site) }
         landed = !moved.isEmpty && moved.count == tasks.count
+        CloudTransferDiagnostics.record(returnSnapshot, .commit, awaitingRoutes ? .pending : landed ? .success : .failed,
+            pages: moved.count)
         self.saveMirrors(moved.map { $0.task.key.id })
         // 8. One notification for what moved (not for a return: the person is looking).
         if !moved.isEmpty, returning == nil {
@@ -937,12 +975,17 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// through); if not, the cookie delta alone. What happened, for the log.
     private func finalDelta(_ key: String, budget: CloudCommitBudget, index: Int, progress: CloudRace.Progress, returnSnapshot: String?) async -> String {
         guard let webView = self.webView(key) else {
+            CloudTransferDiagnostics.record(returnSnapshot, .fence, .noPage)
             return "no page"
         }
+        CloudTransferDiagnostics.record(returnSnapshot, .fence, .started)
         progress.step(index, "pause")
         let awake = await CloudTransfer.pause(webView, true, within: min(returnSnapshot == nil ? CloudCommitBudget.pauseAnswer : 1.0, budget.left(until: budget.pagesEnd)))
         guard awake else {
-            if returnSnapshot != nil { return "page did not answer" }
+            if returnSnapshot != nil {
+                CloudTransferDiagnostics.record(returnSnapshot, .fence, .pageAsleep)
+                return "page did not answer"
+            }
             progress.step(index, "cookies (script asleep)")
             let cookies = await self.sync.syncCookies(page: key, within: budget.left(until: budget.pagesEnd))
             return cookies ? "cookies (script asleep)" : "nothing (script asleep)"
@@ -953,6 +996,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             progress.step(index, "settle")
             settled = await CloudTransfer.settle(webView, limit: settleLimit, quiet: 0.2)
         }
+        CloudTransferDiagnostics.record(returnSnapshot, .settle, settled ? .ready : .notSettled)
         progress.step(index, "storage")
         if await self.sync.syncStorage(page: key, within: budget.left(until: budget.pagesEnd), returnSnapshot: returnSnapshot) {
             return settled ? "storage" : "storage (unsettled)"

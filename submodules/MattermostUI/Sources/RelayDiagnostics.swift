@@ -12,6 +12,7 @@ import ItemListUI
 import PresentationDataUtils
 import OverlayStatusController
 import MattermostKit
+import RelayCloudHandoff
 import MattermostSyncCore
 import MattermostSync
 
@@ -43,6 +44,11 @@ public final class RelayDiagnostics: NSObject, MXMetricManagerSubscriber {
             return
         }
         self.isStarted = true
+        CloudTransferDiagnostics.install { line in
+            if Logger.shared.logToFile {
+                Logger.shared.log(CloudTransferDiagnostics.tag, line)
+            }
+        }
         MXMetricManager.shared.add(self)
         DispatchQueue.global(qos: .utility).async {
             self.store.prune()
@@ -102,6 +108,9 @@ public final class RelayDiagnostics: NSObject, MXMetricManagerSubscriber {
                 }
             }
 
+            CloudTransferDiagnostics.flush()
+            Logger.shared.sync()
+            var handoffs = CloudTransferDiagnostics.Export()
             var logFiles: [(directory: String, url: URL, date: Date)] = []
             for directoryName in RelayDiagnostics.logDirectories {
                 let directory = URL(fileURLWithPath: input.rootPath).appendingPathComponent("logs").appendingPathComponent(directoryName)
@@ -120,13 +129,19 @@ public final class RelayDiagnostics: NSObject, MXMetricManagerSubscriber {
                 }
                 let directory = folder.appendingPathComponent("logs", isDirectory: true).appendingPathComponent(file.directory, isDirectory: true)
                 try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-                let text = redactor.redact(String(decoding: data, as: UTF8.self))
+                let source = String(decoding: data, as: UTF8.self)
+                if file.directory == "app-logs" { handoffs.add(log: source) }
+                let text = redactor.redact(source)
                 let name = file.url.lastPathComponent.hasSuffix(".txt") ? file.url.lastPathComponent : file.url.lastPathComponent + ".txt"
                 try Data(text.utf8).write(to: directory.appendingPathComponent(name))
                 logBytes += data.count
                 exportedLogs += 1
             }
 
+            let trace = handoffs.jsonLines
+            if !trace.isEmpty {
+                try trace.write(to: folder.appendingPathComponent("handoff.jsonl"))
+            }
             let summary = RelayDiagnostics.summary(input, reports: reports, logFiles: exportedLogs, redactor: redactor)
             try Data(summary.utf8).write(to: folder.appendingPathComponent("summary.txt"))
         } catch {

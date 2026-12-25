@@ -26,7 +26,12 @@ final class CloudSettleTests: XCTestCase {
         globalThis.addEventListener = () => {};
         globalThis.posted = [];
         globalThis.webkit = {messageHandlers: {relayCloudSync: {postMessage: (k) => posted.push(k)}}};
-        globalThis.Storage = function () {}; Storage.prototype.setItem = function () {}; Storage.prototype.removeItem = function () {}; Storage.prototype.clear = function () {};
+        globalThis.Storage = function () { this.data = new Map(); };
+        Storage.prototype.getItem = function (k) { return this.data.get(String(k)) ?? null; };
+        Storage.prototype.setItem = function (k,v) { if (k === 'deny') throw Error('unavailable'); this.data.set(String(k),String(v)); };
+        Storage.prototype.removeItem = function () {}; Storage.prototype.clear = function () {};
+        globalThis.IDBObjectStore = function () {}; IDBObjectStore.prototype.put = function () {};
+        globalThis.Cache = function () {}; Cache.prototype.put = function () {return Promise.resolve()};
         globalThis.Headers = function () {};
         // fetch(url, {delay}): answered after delay ms; delay < 0: never.
         globalThis.fetch = (url, init) => new Promise(r => { const d = (init && init.delay) || 0; if (d >= 0) setTimeout(() => r({status: 200}), d); });
@@ -53,6 +58,24 @@ final class CloudSettleTests: XCTestCase {
             }
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
+    }
+
+    func testPausedWritesOnlyIgnoreIdenticalStorageStringsAndPreserveNativeErrors() async throws {
+        let c = try self.page()
+        let value = c.evaluateScript("""
+        __relayPause(true);
+        const area = new Storage();
+        area.setItem('test','a'); area.setItem('test','a'); area.setItem('test','b');
+        let calls = 0, threw = false;
+        area.setItem({toString(){calls++;return 'other'}},22);
+        try { area.setItem('deny','value'); } catch (_) { threw = true; }
+        new IDBObjectStore().put('x');
+        new Cache().put('x');
+        [calls,threw,area.getItem('test')].join(':');
+        """)
+        XCTAssertEqual(value?.toString(), "1:true:b")
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(c.evaluateScript("posted.join(',')")?.toString(), "storage,storage,storage,big,cache")
     }
 
     func testHooksCountRequestsInFlight() async throws {

@@ -145,8 +145,12 @@ final class CloudPageSync {
     var transmission = UUID()
     var confirmedReturn: (id: String, url: String)?
     var returnRevision: UInt64 = 0
+    var lastChange: CloudTransferDiagnostics.Code = .changedPage
+    var receiptIssue: CloudTransferDiagnostics.Code?
+    var failure: (receipt: String, code: CloudTransferDiagnostics.Code)?
 
-    func invalidateReturn() {
+    func invalidateReturn(_ why: CloudTransferDiagnostics.Code = .changedPage) {
+        self.lastChange = why
         self.returnRevision &+= 1
         self.confirmedReturn = nil
     }
@@ -488,7 +492,7 @@ public final class CloudSync {
     private func dropConnection() {
         for page in self.pages.values {
             page.stopWarm()
-            page.invalidateReturn()
+            page.invalidateReturn(.disconnected)
             page.cancelRead?()
         }
         self.connection?.cancel()
@@ -532,13 +536,16 @@ public final class CloudSync {
             if let page = message.page, self.pages[page]?.pendingOffset == nil, let seq = message.seq,
                let continuation = self.acks.removeValue(forKey: "\(page)#\(seq)") {
                 let current = self.pages[page]
-                continuation.resume(returning: current?.seq == seq && current?.site == message.site &&
-                    current?.pendingSnapshot == message.returnSnapshot)
+                let matches = current?.seq == seq && current?.site == message.site &&
+                    current?.pendingSnapshot == message.returnSnapshot
+                if !matches { current?.receiptIssue = .wrongAttempt }
+                continuation.resume(returning: matches)
             }
         case .needFull:
             if let key = message.page, let page = self.pages[key] {
                 guard message.seq == nil || message.seq == page.seq else { return }
                 self.acks.removeValue(forKey: "\(key)#\(page.seq)")?.resume(returning: false)
+                page.receiptIssue = .stale
                 page.needFull = true
                 self.schedule(page, delay: 0.0)
             }
@@ -546,6 +553,7 @@ public final class CloudSync {
             if let key = message.page, let page = self.pages[key] {
                 guard message.seq == nil || message.seq == page.seq else { return }
                 self.acks.removeValue(forKey: "\(key)#\(page.seq)")?.resume(returning: false)
+                page.receiptIssue = .refusal(message.detail)
                 let reason = "too much page data" + (message.detail.map { " (\($0.prefix(80)))" } ?? "")
                 page.overBudget = reason
                 page.needFull = true
@@ -658,14 +666,20 @@ public final class CloudSync {
         guard let page = self.pages[key] else {
             return
         }
-        if kind != "state" {
-            page.invalidateReturn()
+        switch kind {
+        case "state": break
+        case "cookies": page.invalidateReturn(.changedCookies)
+        case "big": page.invalidateReturn(.changedDatabase)
+        case "cache": page.invalidateReturn(.changedCache)
+        case "storage": page.invalidateReturn(.changedStorage)
+        case "input": page.invalidateReturn(.changedInput)
+        default: page.invalidateReturn(.changedPage)
         }
         if kind == "navigation" {
             page.document &+= 1
             page.cancelRead?()
         }
-        if kind == "big" || kind == "navigation" {
+        if kind == "big" || kind == "cache" || kind == "navigation" {
             page.bigDirty = true
         }
         self.schedule(page, delay: kind == "state" ? 0.3 : (kind == "big" ? 0.15 : 0.03))
@@ -689,6 +703,12 @@ public final class CloudSync {
             return false
         }
         return page.everSynced && !page.needFull && page.overBudget == nil && self.connected
+    }
+
+    /// Only the current receipt is allowed to explain this return.
+    public func returnFailure(page key: String, snapshot: String) -> CloudTransferDiagnostics.Code? {
+        guard let failure = self.pages[key]?.failure, failure.receipt == snapshot else { return nil }
+        return failure.code
     }
 
     public func confirms(page key: String, snapshot: String, url: String) -> Bool {
@@ -787,12 +807,28 @@ public final class CloudSync {
     /// False at once when another delta of the page is still in flight after `waitLimit`.
     @discardableResult
     func syncOnce(_ page: CloudPageSync, storage: Bool, big: Bool, waitLimit: TimeInterval = CloudSync.inFlightWait, returnSnapshot: String? = nil, warm: Bool = false) async -> Bool {
-        guard self.connected, let source = page.source else {
+        let began = ProcessInfo.processInfo.systemUptime
+        let waitEnd = Date().addingTimeInterval(waitLimit)
+        func record(_ phase: CloudTransferDiagnostics.Phase, _ code: CloudTransferDiagnostics.Code,
+                    bytes: Int? = nil, received: Int? = nil) {
+            guard let receipt = returnSnapshot else { return }
+            CloudTransferDiagnostics.record(receipt, phase, code, bytes: bytes, received: received,
+                elapsedMs: Int((ProcessInfo.processInfo.systemUptime - began) * 1000))
+        }
+        func failed(_ phase: CloudTransferDiagnostics.Phase, _ code: CloudTransferDiagnostics.Code,
+                    bytes: Int? = nil, received: Int? = nil) -> Bool {
+            if let receipt = returnSnapshot {
+                page.failure = (receipt, code)
+                record(phase, code, bytes: bytes, received: received)
+            }
             return false
         }
-        let waitEnd = Date().addingTimeInterval(waitLimit)
-        guard !page.returning, returnSnapshot != nil || !page.warmPaused else { return false }
+        guard self.connected, let source = page.source else {
+            return failed(.capture, self.connected ? .missingSource : .offline)
+        }
+        guard !page.returning, returnSnapshot != nil || !page.warmPaused else { return failed(.capture, .busy) }
         if returnSnapshot != nil {
+            page.failure = nil
             page.returning = true
             page.invalidateReturn()
             page.cancelRead?()
@@ -808,12 +844,14 @@ public final class CloudSync {
         while page.inFlight {
             if Date() >= waitEnd || Task.isCancelled {
                 self.note("sync: \(page.key) gave up waiting for the delta in flight")
-                return false
+                return failed(.capture, Task.isCancelled ? .cancelled : .timeout)
             }
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
         guard (!page.returning || returnSnapshot != nil), self.pages[page.key] === page,
-              self.connected, page.source === source, !Task.isCancelled else { return false }
+              self.connected, page.source === source, !Task.isCancelled else {
+            return failed(.capture, !self.connected ? .disconnected : Task.isCancelled ? .cancelled : .wrongDocument)
+        }
         page.inFlight = true
         defer {
             page.inFlight = false
@@ -823,7 +861,19 @@ public final class CloudSync {
         let full = page.needFull || returnSnapshot != nil
         let site = page.site
         let socket = self.connection
+        func issue(_ fallback: CloudTransferDiagnostics.Code) -> CloudTransferDiagnostics.Code {
+            if Task.isCancelled { return .cancelled }
+            if self.connection !== socket || !self.connected { return .disconnected }
+            if self.pages[page.key] !== page || page.source !== source || generation != page.document || page.site != site {
+                return .wrongDocument
+            }
+            if page.returnRevision != revision { return page.lastChange }
+            if Date() >= waitEnd { return .timeout }
+            return fallback
+        }
         if returnSnapshot != nil { page.overBudget = nil }
+        record(.capture, .started)
+        let readStarted = Date()
         let readLimit = min(returnSnapshot == nil ? 4.0 : 20.0, waitEnd.timeIntervalSinceNow)
         if big || full { page.bigDirty = false }
         guard readLimit > 0,
@@ -833,7 +883,7 @@ public final class CloudSync {
               returnSnapshot != nil || !page.warmPaused,
               !warm || (!page.returning && self.canWarm(page)) else {
             if big || full { page.bigDirty = true }
-            return false
+            return failed(.capture, issue(Date().timeIntervalSince(readStarted) >= readLimit ? .timeout : .invalidSnapshot))
         }
         if snapshot.misc["storageTooLarge"] == .bool(true) {
             let reason = returnSnapshot != nil ? "return page too large" : CloudBudget.Verdict.overSize(CloudBudget.shadowLimit + 1).reason
@@ -843,12 +893,13 @@ public final class CloudSync {
             }
             page.needFull = true
             self.deferWarm(page, rate: false)
-            return false
+            return failed(.capture, .tooLarge)
         }
         if returnSnapshot != nil && snapshot.misc["storageIncomplete"] == .bool(true) {
             self.note("return: page storage is not portable")
-            return false
+            return failed(.capture, snapshot.captureIssue ?? .storageIncomplete)
         }
+        record(.capture, .ready)
         let base = page.seq
         let result = await CloudPreparedFrame.prepare(snapshot, mirror: page.mirror, budget: page.budget,
             site: site, key: page.key, base: base, full: full, receipt: returnSnapshot)
@@ -858,7 +909,9 @@ public final class CloudSync {
               self.connection === socket, self.connected, !Task.isCancelled, page.seq == base,
               generation == page.document, returnSnapshot != nil || !page.warmPaused,
               (!warm || (!page.returning && self.canWarm(page))),
-              returnSnapshot == nil || page.returnRevision == revision else { return false }
+              returnSnapshot == nil || page.returnRevision == revision else {
+            return failed(.encode, issue(.stale), bytes: result.originBytes)
+        }
         let verdict = result.verdict
         if !verdict.isOK {
             let reason = verdict.reason
@@ -870,9 +923,11 @@ public final class CloudSync {
             page.needFull = true
             if case .overRate = verdict { self.deferWarm(page, rate: true) }
             else { self.deferWarm(page, rate: false) }
-            return false
+            return failed(.encode, .refusal(reason), bytes: result.originBytes)
         }
-        guard result.text != nil || result.upload != nil else { return true }
+        guard result.text != nil || result.upload != nil else {
+            return returnSnapshot == nil ? true : failed(.encode, .invalidSnapshot)
+        }
         page.seq += 1
         let seq = page.seq
         page.pendingSnapshot = returnSnapshot
@@ -881,6 +936,8 @@ public final class CloudSync {
         let bytes = result.upload?.bytes.count ?? result.text?.utf8.count ?? 0
         if let returnSnapshot { self.onUpload?(page.key, returnSnapshot, 0, bytes) }
         var acked = false
+        var received = 0
+        record(.upload, .started, bytes: bytes, received: 0)
         if let upload = result.upload {
             var offset = 0
             while offset < bytes {
@@ -890,7 +947,11 @@ public final class CloudSync {
                       page.returnRevision == revision, Date() < waitEnd else { break }
                 page.pendingOffset = part.end < bytes ? part.end : nil
                 guard await self.sendAndWait(part.text, page: page.key, seq: seq) else { break }
+                if part.end < bytes && (offset == 0 || part.end * 4 / bytes != offset * 4 / bytes) {
+                    record(.upload, .progress, bytes: bytes, received: part.end)
+                }
                 offset = part.end
+                received = offset
                 if offset < bytes { self.onUpload?(page.key, upload.token, offset, bytes) }
             }
             acked = offset == bytes
@@ -900,7 +961,7 @@ public final class CloudSync {
         guard self.pages[page.key] === page, page.site == site, page.source === source,
               self.connection === socket, self.connected, page.document == generation else {
             page.needFull = true
-            return false
+            return failed(.upload, issue(.disconnected), bytes: bytes, received: received)
         }
         page.bytesSent += bytes
         page.syncs += 1
@@ -921,20 +982,37 @@ public final class CloudSync {
             page.needFull = true
             self.note("sync: \(page.key) #\(seq) not acknowledged")
         }
+        if !acked && returnSnapshot != nil {
+            return failed(.upload, issue(page.receiptIssue ?? .badReply), bytes: bytes, received: received)
+        }
         if acked, let returnSnapshot {
+            record(.upload, .success, bytes: bytes, received: bytes)
             self.onUpload?(page.key, returnSnapshot, bytes, bytes)
             let left = min(20.0, waitEnd.timeIntervalSinceNow)
-            guard left > 0, page.returnRevision == revision, page.source === source,
-                  let current = await self.read(page, from: source, storage: true, big: true, limit: left, returning: true),
-                  self.pages[page.key] === page, page.site == site, self.connection === socket, self.connected,
+            guard left > 0, page.returnRevision == revision, page.source === source else {
+                return failed(.verify, issue(.timeout), bytes: bytes, received: bytes)
+            }
+            let checkStart = ProcessInfo.processInfo.systemUptime
+            guard let current = await self.read(page, from: source, storage: true, big: true, limit: left, returning: true) else {
+                let elapsed = ProcessInfo.processInfo.systemUptime - checkStart
+                return failed(.verify, issue(elapsed >= left ? .timeout : .invalidSnapshot), bytes: bytes, received: bytes)
+            }
+            if current.misc["storageTooLarge"] == .bool(true) {
+                return failed(.verify, .tooLarge, bytes: bytes, received: bytes)
+            }
+            if current.misc["storageIncomplete"] == .bool(true) || current.nonExtractableKeys == true {
+                return failed(.verify, current.captureIssue ?? .storageIncomplete, bytes: bytes, received: bytes)
+            }
+            guard self.pages[page.key] === page, page.site == site, self.connection === socket, self.connected,
                   !Task.isCancelled, page.returnRevision == revision, page.source === source,
                   await CloudPreparedFrame.matches(snapshot, current),
                   self.pages[page.key] === page, page.site == site, page.source === source,
                   self.connection === socket, self.connected, !Task.isCancelled,
                   page.returnRevision == revision, Date() < waitEnd else {
                 self.note("return: page changed during confirmation")
-                return false
+                return failed(.verify, issue(.verificationMismatch), bytes: bytes, received: bytes)
             }
+            record(.verify, .success, bytes: bytes, received: bytes)
             page.confirmedReturn = (returnSnapshot, snapshot.url)
         }
         return acked
@@ -949,19 +1027,22 @@ public final class CloudSync {
         // A late timeout or send error belongs only to its own write.
         let transmission = UUID()
         self.pages[page]?.transmission = transmission
+        self.pages[page]?.receiptIssue = nil
         let timeout = self.pages[page]?.pendingSnapshot == nil ? self.ackTimeout : max(self.ackTimeout, 15.0)
         return await withCheckedContinuation { continuation in
             self.acks[key] = continuation
             connection.send(text) { [weak self] error in
                 guard error != nil else { return }
                 Task { @MainActor in
-                    guard self?.pages[page]?.transmission == transmission else { return }
-                    self?.acks.removeValue(forKey: key)?.resume(returning: false)
+                    guard self?.pages[page]?.transmission == transmission, let pending = self?.acks.removeValue(forKey: key) else { return }
+                    self?.pages[page]?.receiptIssue = .disconnected
+                    pending.resume(returning: false)
                 }
             }
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 guard let self, self.pages[page]?.transmission == transmission, let continuation = self.acks.removeValue(forKey: key) else { return }
+                self.pages[page]?.receiptIssue = .timeout
                 continuation.resume(returning: false)
             }
         }
@@ -981,11 +1062,17 @@ public final class CloudSync {
     /// The final storage delta after the commit, if time allows; false after `within` seconds.
     public func syncStorage(page key: String, within: TimeInterval = CloudSync.commitWait, returnSnapshot: String? = nil) async -> Bool {
         guard let page = self.pages[key] else {
+            CloudTransferDiagnostics.record(returnSnapshot, .capture, .missingSource)
             return false
         }
-        return await CloudSync.bounded(within) {
+        let complete = await CloudSync.bounded(within) {
             await self.syncOnce(page, storage: true, big: returnSnapshot != nil, waitLimit: within, returnSnapshot: returnSnapshot)
         }
+        if !complete, let receipt = returnSnapshot, page.failure?.receipt != receipt {
+            page.failure = (receipt, .timeout)
+            CloudTransferDiagnostics.record(receipt, .verify, .timeout)
+        }
+        return complete
     }
 
     /// `work`'s answer, or false once `limit` seconds passed (the work goes on; only the caller stops waiting).

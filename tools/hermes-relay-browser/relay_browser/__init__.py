@@ -755,6 +755,10 @@ def _format(action: str, result: dict):
             "Read this tab once. If it is blank or still shows the previous document, report the load failure. "
             "Do not repeat a link, ask for a new sign-in, or transfer an empty page. "
             "Do not use a different tool to access private site data.")
+    if action == "page_text" and result.get("error") == "unsupported" and result.get("runs_on") == "cloud":
+        result["guidance"] = ("This cloud tab has no saved phone reading. Use client_browser_snapshot on the same "
+                              "task to check the URL, then client_browser_extract for its live text. Do not change "
+                              "account settings, switch devices or open the link elsewhere.")
     if result.get("error") == "open_pending":
         result["guidance"] = "One open is already in progress. Do not send another. Wait for its result."
     if not result.get("note"):

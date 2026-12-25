@@ -58,7 +58,10 @@ public final class RelayAgentBrowserCover: UIView {
 /// page) it floats over the page as before.
 public final class RelayAgentBrowserBar: UIView {
     public var onStop: ((_ forget: Bool) -> Void)?
-    enum ReturnState { case local, offered, sending, failed, unverified, tooLarge, limited, localUnconfirmed }
+    enum ReturnState {
+        case local, offered, sending, failed, unverified, tooLarge, limited, localUnconfirmed
+        case changed, incomplete, connection, busy
+    }
     var returnState: (() -> ReturnState)?
     var cloudUpload: (() -> Int?)?
     private let uploadBar = UIProgressView(progressViewStyle: .default)
@@ -509,7 +512,11 @@ public final class RelayAgentBrowserBar: UIView {
 
     private func refresh() {
         let state: ReturnState = (self.mode == .personHasPage || self.mode == .handedOver) ? (self.returnState?() ?? .local) : .local
-        self.showingReturnChoice = state == .failed || state == .unverified || state == .tooLarge || state == .limited || state == .localUnconfirmed
+        switch state {
+        case .local, .offered, .sending: self.showingReturnChoice = false
+        case .failed, .unverified, .tooLarge, .limited, .localUnconfirmed, .changed, .incomplete, .connection, .busy:
+            self.showingReturnChoice = true
+        }
         if self.showingReturnChoice || state == .sending {
             self.mode = .handedOver
             self.confirm = nil
@@ -517,6 +524,10 @@ public final class RelayAgentBrowserBar: UIView {
             case .tooLarge: self.messageLabel.text = self.strings.returnCloudSize
             case .limited: self.messageLabel.text = self.strings.returnCloudRate
             case .localUnconfirmed: self.messageLabel.text = self.strings.localUnconfirmed
+            case .changed: self.messageLabel.text = self.strings.returnCloudChanged
+            case .connection: self.messageLabel.text = self.strings.returnCloudConnection
+            case .incomplete: self.messageLabel.text = self.strings.returnCloudIncomplete
+            case .busy: self.messageLabel.text = self.strings.returnCloudBusy
             default: self.messageLabel.text = self.showingReturnChoice ? self.strings.returnCloudWhy(state == .unverified) : ""
             }
         }

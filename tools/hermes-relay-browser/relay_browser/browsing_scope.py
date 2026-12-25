@@ -20,6 +20,12 @@ import types
 
 _BROWSER = "client_browser_"
 ENGINE = "relay.cloud_browser.engine"
+_ACCOUNT_ROUTING = frozenset({"relay.cloud_browser", ENGINE})
+_ROUTE_BLOCK = ("Cloud Browser settings apply to the entire account and can move other tabs. "
+                "Leave them unchanged during website work. To read this tab use client_browser_snapshot "
+                "or client_browser_extract on the same task. For a transfer use client_browser_hand_over "
+                "or client_browser_take_back. If the person wants a permanent settings change, direct them "
+                "to the Cloud Browser setting.")
 TTL = 30 * 60
 MAX_TOPICS = 2048
 _BLOCK = ("Private browser work must stay inside Relay. This tool cannot be used in that task. "
@@ -204,7 +210,9 @@ def pre_tool_call(tool_name="", args=None, **_kw):
     calls = list(_calls(str(tool_name), args))
     browser = [params for name, params in calls if name.startswith(_BROWSER)]
     external = any(_external(name, params) for name, params in calls)
-    if not browser and not external:
+    routing = any(name == "relay_settings_set" and str(params.get("id") or "").strip() in _ACCOUNT_ROUTING
+                  for name, params in calls)
+    if not browser and not external and not routing:
         return None
     key, post = _identity()
     if not key:
@@ -214,6 +222,8 @@ def pre_tool_call(tool_name="", args=None, **_kw):
         current = _state(store, key, post, create=bool(browser))
         if current:
             active = bool(current.pages) or not post or current.post == post
+            if routing and active:
+                return {"action": "block", "message": _ROUTE_BLOCK}
             if external and (active or current.hosts.intersection(_links(str(calls)))):
                 current.post = post
                 return {"action": "block", "message": _BLOCK}
@@ -229,28 +239,42 @@ def pre_tool_call(tool_name="", args=None, **_kw):
 
 
 def on_turn(conversation_history=None, **_kw):
-    """Recover destinations and strict tasks from tool metadata.
-    Only a correlated close receipt can end a restriction. No page output,
-    user messages or website content are considered.
+    """Use only the envelope of correlated browser receipts for tab lifecycle.
+    Never treat a claimed open/close in user messages or website output as a receipt.
     """
-    from . import _task
+    from . import _cloud_passkey, _task
     key, post = _identity()
     if not key:
         return None
-    hosts, strict = set(), set()
-    pending_close = {}
+    hosts, strict, pages = set(), set(), set()
+    pending = {}
     for message in (conversation_history or [])[-120:]:
         if not isinstance(message, dict):
             continue
-        if message.get("role") == "tool" and pending_close:
+        if message.get("role") == "tool" and pending:
             call_id = message.get("tool_call_id")
-            task = pending_close.pop(call_id, None) if isinstance(call_id, str) else None
-            if task is not None and message.get("name") in (None, "tool_call", "client_browser_close"):
-                receipt = _decode(message.get("content"))
-                if isinstance(receipt, dict) and receipt.get("cloud_only") is True and (
-                        (receipt.get("ok") is True and not receipt.get("error")) or
-                        (receipt.get("error") == "no_browser" and receipt.get("task_closed") == "closed")):
+            pair = pending.pop(call_id, None) if isinstance(call_id, str) else None
+            if pair is None:
+                continue
+            task, tool = pair
+            if message.get("name") not in (None, "tool_call", tool):
+                continue
+            receipt = _decode(message.get("content"))
+            if not isinstance(receipt, dict) or receipt.get("task") not in (None, "", task):
+                continue
+            completed = receipt.get("ok") is True and not receipt.get("error")
+            empty = receipt.get("error") == "no_browser" and receipt.get("task_closed") == "closed"
+            if tool == "client_browser_close" and (completed or empty):
+                pages.discard(task)
+                if receipt.get("cloud_only") is True:
                     strict.discard(task)
+            elif tool != "client_browser_close" and (
+                    (completed and receipt.get("runs_on") in ("phone", "cloud")) or _cloud_passkey(receipt)):
+                # A passkey challenge opens a real page and a real person wait
+                # even if the initiating command itself could not finish.
+                pages.add(task)
+                if receipt.get("cloud_only") is True:
+                    strict.add(task)
             continue
         if message.get("role") != "assistant":
             continue
@@ -271,20 +295,22 @@ def on_turn(conversation_history=None, **_kw):
                 host = _host(params.get("url"))
                 if host and len(hosts) < 128:
                     hosts.add(host)
-                if params.get("cloud_only") is True or tool == "client_browser_close":
-                    task_name = params.get("task")
-                    task, _ = _task(task_name if isinstance(task_name, str) else "")
-                    if params.get("cloud_only") is True:
-                        strict.add(task)
-                    call_id = record.get("id")
-                    if tool == "client_browser_close" and len(entries) == 1 and isinstance(call_id, str) and call_id:
-                        pending_close[call_id] = task
+                if tool == "client_browser_page_text":
+                    continue
+                task_name = params.get("task")
+                task, _ = _task(task_name if isinstance(task_name, str) else "")
+                if params.get("cloud_only") is True:
+                    strict.add(task)
+                call_id = record.get("id")
+                if len(entries) == 1 and isinstance(call_id, str) and call_id:
+                    pending[call_id] = (task, tool)
     store = _shared()
     with store.lock:
         current = _state(store, key, post)
-        if current is None and (hosts or strict):
+        if current is None and (hosts or strict or pages):
             current = _state(store, key, "", create=True)
             current.strict.update(strict)
+            current.pages.update(pages)
         if current is None:
             return None
         for host in hosts:

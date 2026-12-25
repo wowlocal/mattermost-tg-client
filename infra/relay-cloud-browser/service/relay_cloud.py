@@ -58,6 +58,51 @@ SHADOWS_PER_PERSON = 32       # sites a person's phone may keep shadows of; the 
 ROUTE_TRIES = 6               # a route call is tried again while the plugin cannot be reached (1 s, doubling)
 
 
+def transfer_tag(token):
+    """Correlate a receipt with the optional device log without logging the receipt."""
+    if not isinstance(token, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{8,64}", token):
+        return None
+    return hashlib.sha256(("relay.handoff.v1|" + token).encode()).hexdigest()[:16]
+
+
+def return_reason(detail):
+    # The detail may include a URL, a response, or a string supplied by the
+    # page. The emitted vocabulary must remain independent of those values.
+    if not isinstance(detail, str):
+        return "unknown"
+    if detail in ("navigation not confirmed", "no page"):
+        return "navigation"
+    if detail == "page changed during transfer":
+        return "page_changed"
+    if detail in ("no recent snapshot from the returning device", "the returned page has no current device snapshot"):
+        return "missing_snapshot"
+    if detail == "required page state was not fully imported":
+        return "incomplete"
+    if detail == H.MISSING_SIGN_OUT:
+        return "missing_sign_out"
+    if (detail.startswith("the cloud landed on a sign-in path") or
+            detail in ("the cloud landed on a page with a password field",
+                       "the cloud page says it is signed out; the phone's did not")):
+        return "sign_in"
+    if detail in (H.AUTH_SCREEN, H.APP_NOT_READY):
+        return "sign_in" if detail == H.AUTH_SCREEN else "app_not_ready"
+    if detail.startswith("the cloud page's own API calls got ") or detail.startswith("the cloud page's latest API call"):
+        return "api_auth_error"
+    if detail.startswith("the site served the cloud a challenge"):
+        return "site_block"
+    if detail in ("invalid upload size", "origin exceeds 2 MiB", "return page too large", "return batch too large"):
+        return "size"
+    if detail in ("return capacity", "sync rate limit"):
+        return "capacity"
+    if detail in ("upload out of order", "duplicate upload", "return mismatch"):
+        return "sequence"
+    if detail in ("page changed", "incomplete return", "invalid origin", "invalid return"):
+        return "incomplete"
+    if detail in ("invalid upload part", "invalid upload length"):
+        return "invalid_part"
+    return "unknown"
+
+
 def now():
     return time.time()
 
@@ -548,6 +593,14 @@ class Cloud:
         who = {"u": hashlib.sha256(user.encode()).hexdigest()[:8]} if user else {}
         log(f"{kind} {json.dumps({**who, **{k: v for k, v in kw.items() if k not in ('detail',)}}, default=str)[:260]}")
 
+    def transfer_note(self, user, token, phase, code, *, total=None, received=None):
+        tag = transfer_tag(token)
+        if not tag:
+            return
+        sizes = {k: v for k, v in (("bytes", total), ("received", received))
+                 if type(v) is int and 0 <= v <= (1 << 31)}
+        self.note("transfer", user=user, attempt=tag, phase=phase, code=code, **sizes)
+
     def hold(self, user, site):
         k = (user, site)
         if k not in self.holds:
@@ -770,7 +823,14 @@ class Cloud:
             failed = failed or "unavailable"
             await self.route_until_answered(h.user, h.site, h.epoch, "phone", h.device, failed, failed=failed)
             h.state = "idle"
-            self.note("kept_on_phone", user=h.user, site=h.site, failed=failed, detail=why or "nothing to open", ms=int((now() - t0) * 1000))
+            # Keep the existing status field for static reasons. Dynamic
+            # text can contain a sign-in path and is not suitable for logs.
+            code = return_reason(why)
+            safe_detail = why if why in ("navigation not confirmed", H.AUTH_SCREEN, H.APP_NOT_READY,
+                                         "required page state was not fully imported") else code
+            self.transfer_note(h.user, h.return_snapshot, "owner", code)
+            self.note("kept_on_phone", user=h.user, site=h.site, failed=failed, code=code, detail=safe_detail,
+                      ms=int((now() - t0) * 1000))
             return False
         h.imported = {H.cookie_wire_key(c) for c in bundle.get("cookies", []) if H.cookie_in_play(c, h.site, bundle.get("play_hosts") or ())}
         h.play_hosts = set(bundle.get("play_hosts") or ())
@@ -808,7 +868,9 @@ class Cloud:
         h.epoch = (r.get("route") or {}).get("epoch", h.epoch + 1)
         h.state = "cloud"
         h.last_command = now()
-        self.note("takeover", user=h.user, site=h.site, reason=reason, pages=len(h.pages), ms=int((now() - t0) * 1000),
+        self.transfer_note(h.user, h.return_snapshot, "owner", "confirmed")
+        self.note("takeover", user=h.user, site=h.site, reason=reason,
+                  pages=len(h.pages), ms=int((now() - t0) * 1000),
                   since_hide_ms=int((now() - h.hide_at) * 1000) if h.hide_at else None,
                   timings=[imp["timings"] for _, _, imp in opened],
                   cookie_failed=[len(imp.get("cookie_failed") or []) for _, _, imp in opened])
@@ -931,7 +993,7 @@ class Cloud:
             try:
                 states.append((key, await self.capture_page(h, key, p), False))
             except Exception as e:
-                self.note("export_failed", user=h.user, site=h.site, page=key, error=type(e).__name__)
+                self.note("export_failed", user=h.user, site=h.site, epoch=h.epoch, error=type(e).__name__)
         for key, st, ended in states:
             st = self.current_origin(h, key, st)
             bot, task = key.split("/", 1)
@@ -1258,7 +1320,7 @@ class Cloud:
                         st = await asyncio.wait_for(self.capture_page(h, key, p), 15)
                         h.closed[key] = {"state": st, "last": p.get("last") or now()}
                     except (Exception, asyncio.TimeoutError) as e:
-                        self.note("export_failed", user=h.user, site=h.site, page=key, error=type(e).__name__)
+                        self.note("export_failed", user=h.user, site=h.site, epoch=h.epoch, error=type(e).__name__)
             finally:
                 try:
                     await self.safe_close(p["es"])
@@ -1277,9 +1339,13 @@ class Cloud:
         p = h.pages.get(key)
         if not p:
             return
+        began = time.monotonic()
         try:
             st = await self.capture_page(h, key, p, initial=initial is not None)
-        except Exception:
+        except Exception as exc:
+            self.transfer_note(h.user, h.return_snapshot, "checkpoint", "capture_failed")
+            self.note("capture_failed", user=h.user, epoch=h.epoch, error=type(exc).__name__,
+                      ms=int((time.monotonic() - began) * 1000))
             if initial is not None:
                 raise
             return
@@ -1436,6 +1502,7 @@ class Cloud:
         h.cloud_first = bool(b.get("cloud_first"))
         h.require_cloud = bool(b.get("require_cloud"))
         h.return_snapshot = b.get("return_snapshot")
+        self.transfer_note(h.user, h.return_snapshot, "commit", "received")
         h.fresh = set(b.get("fresh") or [])
         wait = int(b.get("seed_wait_ms") or 0)
         h.seed_from = now()
@@ -1871,10 +1938,14 @@ class Cloud:
                 res["outcome"] = "the person can confirm this choice on the phone; wait for their answer before acting"
             # A second step or an immediate service restart can follow the result. Take the snapshot
             # under the page lock first. An unresponsive page must not suppress a completed result.
+            check_started = time.monotonic()
             try:
                 await asyncio.wait_for(self.checkpoint(h, key), 2)
             except Exception as e:
-                self.note("checkpoint_error", user=h.user, site=h.site, error=type(e).__name__)
+                self.transfer_note(h.user, h.return_snapshot, "checkpoint",
+                                   "timeout" if isinstance(e, asyncio.TimeoutError) else "failed")
+                self.note("checkpoint_error", user=h.user, site=h.site, error=type(e).__name__, epoch=h.epoch,
+                          ms=int((time.monotonic() - check_started) * 1000))
         st, _ = await self.plugin.result(cid, res)
         self.note("command", user=h.user, site=h.site, action=cmd.get("action"), ok=res.get("ok"), error=res.get("error"),
                   ms=int((now() - t0) * 1000), delivered=st)
@@ -1914,6 +1985,7 @@ class Cloud:
             return None
         info = {"site": site, "page": key, "seq": seq, "return_snapshot": token}
         def refused(detail):
+            self.transfer_note(user, token, "upload", return_reason(detail), total=total)
             return {**info, "t": "over_budget", "detail": detail}
         data = msg.get("chunk")
         if (type(total) is not int or not 0 < total <= RETURN_PAGE_LIMIT
@@ -1936,6 +2008,8 @@ class Cloud:
                 return refused("duplicate upload")
             if previous is not None:
                 self.uploads.pop(k)
+                self.transfer_note(user, previous.token, "upload", "superseded", total=previous.total,
+                                   received=len(previous.data))
             abandoned = batch if batch and batch.device == device and batch.token != token else None
             if (len(self.uploads) >= CAP_PER_SERVICE or sum(u == user for u, *_ in self.uploads) >= CAP_PER_PERSON
                     or not self.can_stage(user, total, superseding=abandoned)):
@@ -1946,6 +2020,8 @@ class Cloud:
                 or upload.total != total or len(upload.data) != offset):
             return refused("upload out of order")
         upload.data.extend(part)
+        if not offset or (offset * 4 // total != len(upload.data) * 4 // total and len(upload.data) < total):
+            self.transfer_note(user, token, "upload", "progress", total=total, received=len(upload.data))
         upload.expires = at + RETURN_IDLE
         if batch and batch.token == token and batch.device == device:
             batch.touch(at)
@@ -1971,12 +2047,17 @@ class Cloud:
         for key, upload in list(self.uploads.items()):
             if upload.socket is socket:
                 self.uploads.pop(key)
+                self.transfer_note(key[0], upload.token, "upload", "socket_closed", total=upload.total,
+                                   received=len(upload.data))
 
     def accept_sync(self, user, device, msg, *, uploaded=False):
         """Apply one socket frame. A refusal must neither advance seq nor acknowledge stale storage."""
         site, key, seq = msg.get("site"), msg.get("page"), msg.get("seq")
         info = {"site": site, "page": key, "seq": seq}
         def refused(detail):
+            body = msg.get("d")
+            if isinstance(body, dict):
+                self.transfer_note(user, body.get("returnSnapshot"), "seal", return_reason(detail))
             return {**info, "t": "over_budget", "detail": detail}
         if (not isinstance(site, str) or not 1 <= len(site) <= 253 or not isinstance(key, str)
                 or not 1 <= len(key) <= 180 or type(seq) is not int or seq <= 0):
@@ -2052,7 +2133,7 @@ class Cloud:
             self.returns[(user, site)] = batch
             # Transfer diagnostics are counts only. No raw session values,
             # browser task IDs, page URLs or receipt tokens leave the worker.
-            self.note("return_synced", user=user, site=site, origin_bytes=cost, tabs=len(batch.data))
+            self.note("return_synced", user=user, attempt=transfer_tag(token), origin_bytes=cost, tabs=len(batch.data))
             info["return_snapshot"] = token
         # A background full snapshot can supersede an encrypted login even
         # if the site uses no cookies. An incomplete or different writer
@@ -2091,9 +2172,11 @@ class Cloud:
         for k, upload in list(self.uploads.items()):
             if t >= upload.expires:
                 self.uploads.pop(k, None)
+                self.transfer_note(k[0], upload.token, "upload", "idle_timeout", total=upload.total, received=len(upload.data))
         for k, batch in list(self.returns.items()):
             if t >= batch.expires:
                 self.returns.pop(k, None)
+                self.transfer_note(k[0], batch.token, "commit", "expired")
 
     @staticmethod
     def compatible_cookies(pages, site, required=None):

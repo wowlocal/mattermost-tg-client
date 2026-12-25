@@ -92,6 +92,22 @@ public struct AgentStrings: Hashable, Sendable {
         t("Превышен лимит передачи. Вкладка осталась здесь. Повторите через минуту.",
           "Transfer limit reached. The tab stayed here. Retry in a minute.")
     }
+    public var returnCloudChanged: String {
+        t("Данные страницы изменились во время переноса. Вкладка осталась у вас. Повторите, когда она обновится.",
+          "Page data changed during transfer. The tab stayed here. Retry when the page settles.")
+    }
+    public var returnCloudConnection: String {
+        t("Нет связи с облаком. Вкладка осталась у вас. Проверьте соединение и повторите.",
+          "Cloud connection lost. The tab stayed here. Check your connection and retry.")
+    }
+    public var returnCloudIncomplete: String {
+        t("Не удалось скопировать все данные сайта. Вкладка осталась у вас.",
+          "Some site data could not be copied. The tab stayed here.")
+    }
+    public var returnCloudBusy: String {
+        t("Не дождались подтверждения переноса. Вкладка осталась у вас. Попробуйте ещё раз.",
+          "Transfer confirmation took too long. The tab stayed here. Please retry.")
+    }
     public func returnCloudWhy(_ auth: Bool) -> String {
         if auth {
             return t("Не удалось подтвердить вход в облаке. Повторите перенос или разрешите агенту работать на этом устройстве.",

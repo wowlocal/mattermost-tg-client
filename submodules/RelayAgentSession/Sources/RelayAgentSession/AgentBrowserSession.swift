@@ -1,5 +1,6 @@
 import Foundation
 import RelayBrowserKit
+import RelayCloudHandoff
 import UIKit
 import WebKit
 import RelayAgentBrowser
@@ -2166,6 +2167,12 @@ public final class AgentBrowserSession: AgentBrowserHost {
             }
             task.cloudReturnAttempt += 1
             let attempt = task.cloudReturnAttempt
+            let receipt = UUID().uuidString
+            let origin: CloudTransferDiagnostics.Code
+            if task.cloudReturnFailed { origin = .retry }
+            else if auto == "agent" { origin = .agent }
+            else if auto != nil { origin = .automatic }
+            else { origin = .manual }
             task.cloudReturnFailed = false
             let finish: @MainActor (Bool) -> Void = { [weak self, weak task] verified in
                 guard let self, let task, task.cloudReturnAttempt == attempt, task.personHas else {
@@ -2198,12 +2205,16 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 self.updatePresence()
                 pending?(verified)
             }
-            guard let cloud = self.cloud, cloud.shouldReturn(task, explicit: auto == nil),
-                  task.personReturnWait != nil else {
+            let reason = self.cloud?.returnBlock(task, explicit: auto == nil)
+            guard let cloud = self.cloud, reason == nil, task.personReturnWait != nil else {
+                let code = reason ?? (self.cloud == nil ? .disabled : .userControl)
+                CloudTransferDiagnostics.record(receipt, .start, origin)
+                CloudTransferDiagnostics.record(receipt, .eligibility, code)
+                CloudTransferDiagnostics.record(receipt, .finish, .failed)
                 finish(false)
                 return true
             }
-            cloud.returnToCloud(task, note: String(summary.prefix(400)), then: finish)
+            cloud.returnToCloud(task, note: String(summary.prefix(400)), receipt: receipt, origin: origin, then: finish)
             task.bar?.refreshCloudReturn()
             return true
         }
@@ -2635,6 +2646,10 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 case "snapshot_size": return .tooLarge
                 case "snapshot_rate": return .limited
                 case "local_unconfirmed": return .localUnconfirmed
+                case "snapshot_changed": return .changed
+                case "snapshot_incomplete": return .incomplete
+                case "snapshot_connection": return .connection
+                case "snapshot_busy": return .busy
                 default: return .failed
                 }
             }

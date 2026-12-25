@@ -40,6 +40,7 @@ swift_library(
         "//submodules/TelegramUIPreferences:TelegramUIPreferences",
         "//submodules/MattermostSyncCore:MattermostSyncCore",
         "//submodules/MattermostKit:MattermostKit",
+        "//submodules/RelayCloudHandoff:RelayCloudHandoff",
         "//submodules/MattermostSync:MattermostSync",
         # Phase 3A: the debug remote's simulated push delivery.
         "//submodules/MattermostPush:MattermostPush",

@@ -42,6 +42,17 @@ enum CloudStorageCodec {
                         || (dump["idbSkipped"] as? [Any])?.isEmpty != true || snapshot.indexedDB == nil
                         || snapshot.cacheStorage == nil
                     snapshot.misc["storageIncomplete"] = .bool(partial)
+                    if partial {
+                        if snapshot.nonExtractableKeys == true {
+                            snapshot.captureIssue = .nonPortableKeys
+                        } else if let skipped = dump["idbSkipped"] as? [Any], !skipped.isEmpty {
+                            snapshot.captureIssue = .skippedDatabase
+                        } else if snapshot.indexedDB == nil || snapshot.cacheStorage == nil {
+                            snapshot.captureIssue = .missingStorage
+                        } else {
+                            snapshot.captureIssue = .storageIncomplete
+                        }
+                    }
                 }
                 snapshot.misc["pageState"] = CloudJSON(any: dump["pageState"])
                 var observed = dump["observed"] as? [String: Any] ?? [:]

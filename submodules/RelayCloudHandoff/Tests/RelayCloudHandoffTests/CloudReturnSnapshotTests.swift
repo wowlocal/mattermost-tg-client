@@ -82,7 +82,7 @@ final class CloudReturnSnapshotTests: XCTestCase {
     }
 
     func testSameURLAccountChangeWhileAwaitingReceipt() async throws {
-        for kind in ["storage", "big", "cookies", "silent", "state"] {
+        for kind in ["storage", "big", "cache", "cookies", "silent", "state"] {
             let factory = FakeFactory()
             let sync = CloudSync(deviceId: "ios", plugin: FakePlugin(), factory: factory)
             let source = FakePage()
@@ -104,6 +104,12 @@ final class CloudReturnSnapshotTests: XCTestCase {
             let ok = await result.value
             let url = "https://app.example.com/"
             XCTAssertEqual(ok, kind == "state", kind)
+            let expected: [String: CloudTransferDiagnostics.Code] = [
+                "big": .changedDatabase, "storage": .changedStorage, "cache": .changedCache,
+                "cookies": .changedCookies, "silent": .verificationMismatch
+            ]
+            XCTAssertEqual(sync.returnFailure(page: page, snapshot: token), expected[kind])
+            XCTAssertNil(sync.returnFailure(page: page, snapshot: "unrelated"))
             XCTAssertEqual(sync.confirms(page: page, snapshot: token, url: url), kind == "state", kind)
             sync.pageChanged(page, kind: "big")
             XCTAssertFalse(sync.confirms(page: page, snapshot: token, url: url))
@@ -144,8 +150,35 @@ final class CloudReturnSnapshotTests: XCTestCase {
             try self.ack(socket, seq: i + 2, token: response)
             let accepted = await result.value
             XCTAssertFalse(accepted)
+            XCTAssertEqual(sync.returnFailure(page: page, snapshot: token), .wrongAttempt)
             XCTAssertFalse(sync.isSynced(page: page))
         }
+    }
+
+    func testChangedDatabaseAtZeroPercentRecordsWhyAndKeepsSource() async throws {
+        let factory = FakeFactory()
+        let sync = CloudSync(deviceId: "ios", plugin: FakePlugin(), factory: factory)
+        let source = FakePage()
+        sync.start()
+        defer { sync.stop() }
+        sync.register(page: page, site: site, source: source)
+        try await waitFor { factory.sockets.first.map { self.frames($0).count == 1 } ?? false }
+        let socket = try XCTUnwrap(factory.sockets.first)
+        try self.ack(socket, seq: 1)
+        try await waitFor { sync.isSynced(page: self.page) }
+        source.ls["fixture"] = String(repeating: "a", count: 2_500_000)
+        var received: [Int] = []
+        sync.onUpload = { [weak sync] key, _, sent, _ in
+            received.append(sent)
+            sync?.pageChanged(key, kind: "big")
+        }
+        let accepted = await sync.syncStorage(page: page, within: 15, returnSnapshot: token)
+        XCTAssertFalse(accepted)
+        XCTAssertEqual(received, [0])
+        XCTAssertEqual(sync.returnFailure(page: page, snapshot: token), .changedDatabase)
+        XCTAssertFalse(sync.confirms(page: page, snapshot: token, url: "https://app.example.com/"))
+        XCTAssertEqual(source.ls["fixture"]?.utf8.count, 2_500_000)
+        XCTAssertFalse(socket.messages.contains { $0["t"] as? String == "sync_part" })
     }
 
     func testLargeReturnUsesConfirmedOffsetsAndOneFinalReceipt() async throws {

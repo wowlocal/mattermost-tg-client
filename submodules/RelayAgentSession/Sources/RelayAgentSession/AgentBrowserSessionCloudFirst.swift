@@ -246,21 +246,24 @@ extension AgentSessionCloud {
     }
 
     func shouldReturn(_ task: AgentTask, explicit: Bool = false) -> Bool {
-        guard self.isCloudFirst, !task.returningToCloud, let page = task.browser, page.agentPageApp == nil, let url = page.agentPageWebView?.url, let site = CloudSite.site(of: url) else {
-            return false
-        }
-        if self.cache.settings.keptOnPhone.contains(site) {
-            return false
-        }
+        return self.returnBlock(task, explicit: explicit) == nil
+    }
+
+    func returnBlock(_ task: AgentTask, explicit: Bool) -> CloudTransferDiagnostics.Code? {
+        guard self.isCloudFirst else { return .disabled }
+        guard !task.returningToCloud else { return .busy }
+        guard let page = task.browser, page.agentPageApp == nil, let url = page.agentPageWebView?.url,
+              let site = CloudSite.site(of: url) else { return .noPage }
+        if self.cache.settings.keptOnPhone.contains(site) { return .keptLocal }
         if !explicit, let refused = self.refusedAt[site], Date().timeIntervalSince(refused) < CloudFence.refusalMemory {
-            return false
+            return .refused
         }
         if let session = self.session, session.liveTasks().contains(where: { other in
             other !== task && other.personHas && other.browser?.agentPageWebView?.url.flatMap { CloudSite.site(of: $0) } == site
         }) {
-            return false // another page of the site is the person's: one holder per site (review 2, #5)
+            return .userControl
         }
-        return self.committing.isEmpty
+        return self.committing.isEmpty ? nil : .busy
     }
 
     /// The commit only reserves the site. Wait for the worker to authenticate and accept this task.
@@ -287,8 +290,12 @@ extension AgentSessionCloud {
     }
 
     /// Keep the source fenced and its hand-over open through the site's sign-in check.
-    func returnToCloud(_ task: AgentTask, note: String?, then: @escaping @MainActor (Bool) -> Void) {
+    func returnToCloud(_ task: AgentTask, note: String?, receipt snapshot: String = UUID().uuidString,
+                       origin: CloudTransferDiagnostics.Code = .consent, then: @escaping @MainActor (Bool) -> Void) {
+        let began = ProcessInfo.processInfo.systemUptime
+        CloudTransferDiagnostics.record(snapshot, .start, origin)
         guard let session = self.session, let url = task.browser?.agentPageWebView?.url, let site = CloudSite.site(of: url) else {
+            CloudTransferDiagnostics.record(snapshot, .finish, .noPage)
             then(false)
             return
         }
@@ -313,7 +320,7 @@ extension AgentSessionCloud {
         let wait = task.personReturnWait
         // The automatic return after permission must also prove a fresh,
         // complete upload. Only an actual person wait needs a wait ID.
-        let snapshot = UUID().uuidString
+        CloudTransferDiagnostics.record(snapshot, .eligibility, .ready, pages: tasks.count)
         let keys = Set(tasks.map { $0.task.key.id })
         for item in tasks {
             item.task.returningSnapshot = snapshot
@@ -338,6 +345,7 @@ extension AgentSessionCloud {
             // The page stays followed (warm sync) until it closes: the shadow has what the person did.
             self.followPages()
             guard wait == nil || task.personReturnWait == wait else {
+                CloudTransferDiagnostics.record(snapshot, .finish, .cancelled)
                 background.end()
                 self.committing.removeAll()
                 if task.returningSnapshot == snapshot { self.sync.onUpload = nil }
@@ -352,6 +360,12 @@ extension AgentSessionCloud {
                 Task { @MainActor in
                     let received = acknowledged ? await self.verifiedOwner(site: site, key: task.key.id, wait: wait, snapshot: snapshot) : false
                     let verified = received && task.personReturnWait == wait
+                    if acknowledged {
+                        let outcome: CloudTransferDiagnostics.Code = received ? .success : .refusal(self.lastCommitRefused[site])
+                        CloudTransferDiagnostics.record(snapshot, .owner, outcome)
+                    }
+                    CloudTransferDiagnostics.record(snapshot, .finish, verified ? .success : .failed, pages: tasks.count,
+                        elapsedMs: Int((ProcessInfo.processInfo.systemUptime - began) * 1000))
                     defer { background.end() }
                     if task.returningSnapshot == snapshot { self.sync.onUpload = nil }
                     for item in tasks where item.task.returningSnapshot == snapshot {
@@ -408,7 +422,7 @@ extension AgentSessionCloud {
             return
         }
         let note = task.giveBack.map { String($0.note.prefix(400)) }
-        self.returnToCloud(task, note: note) { landed in
+        self.returnToCloud(task, note: note, origin: pending == nil ? .automatic : .agent) { landed in
             if landed {
                 // The cloud's first result says what the person did; the phone's own note would never be read.
                 task.giveBack = nil
@@ -485,7 +499,7 @@ extension AgentSessionCloud {
                     resume(false)
                 }
             } else {
-                self.returnToCloud(task, note: nil) { landed in resume(landed) }
+                self.returnToCloud(task, note: nil, origin: .agent) { landed in resume(landed) }
             }
         }
         if landed {
