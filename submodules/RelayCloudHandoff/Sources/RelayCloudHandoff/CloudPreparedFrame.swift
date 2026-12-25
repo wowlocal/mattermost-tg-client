@@ -5,6 +5,15 @@ import Foundation
 struct CloudReturnUpload: Sendable {
     static let chunkBytes = 512 * 1024
     static let maximumBytes = 32 * 1024 * 1024
+    /// What the page's stores may take of it: the rest is for cookies, the form and what is written meanwhile.
+    private static let storageBytes = 30 * 1024 * 1024
+    /// The service takes 40 MiB for all the tabs of one return.
+    private static let batchStorageBytes = 38 * 1024 * 1024
+
+    static func storageRoom(tabs: Int) -> Int {
+        return min(Self.storageBytes, Self.batchStorageBytes / max(1, tabs))
+    }
+
     let bytes: Data
     let site: String
     let key: String
@@ -62,13 +71,6 @@ struct CloudPreparedFrame: Sendable {
                 }
                 return Self(text: text, upload: upload, mirror: delta.mirror, originBytes: bytes, lane: lane, verdict: verdict)
             }
-        }.value
-    }
-
-    static func matches(_ sent: CloudPageSnapshot, _ current: CloudPageSnapshot) async -> Bool {
-        return await Task.detached(priority: .userInitiated) {
-            assert(!Thread.isMainThread)
-            return sent.sameReturnState(as: current)
         }.value
     }
 }

@@ -587,10 +587,11 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         // logged.
         let keys = tasks.map { $0.task.key.id }
         phases["bgLeftAtPages"] = Int(min(UIApplication.shared.backgroundTimeRemaining, 999.0) * 1000)
+        let gate = returnSnapshot == nil ? nil : CloudTabGate(tabs: keys.count)
         let jobs: [@MainActor (Int, CloudRace.Progress) async -> String] = keys.map { key in
             return { [weak self] index, progress in
                 guard let self else { return "gone" }
-                return await self.finalDelta(key, budget: budget, index: index, progress: progress, returnSnapshot: returnSnapshot)
+                return await self.finalDelta(key, budget: budget, index: index, progress: progress, returnSnapshot: returnSnapshot, tabs: keys.count, gate: gate)
             }
         }
         let race = await CloudRace.run(deadline: budget.pagesEnd, jobs: jobs)
@@ -973,7 +974,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// One page's last word before the commit, by the budget's pages mark: the pause; then, if the page's script
     /// answered, the settle and the storage-and-cookie delta (the cookie delta alone when that one does not go
     /// through); if not, the cookie delta alone. What happened, for the log.
-    private func finalDelta(_ key: String, budget: CloudCommitBudget, index: Int, progress: CloudRace.Progress, returnSnapshot: String?) async -> String {
+    private func finalDelta(_ key: String, budget: CloudCommitBudget, index: Int, progress: CloudRace.Progress, returnSnapshot: String?, tabs: Int, gate: CloudTabGate?) async -> String {
+        // A tab that gives up before its read must not hold the others.
+        defer { gate?.arrive(index) }
         guard let webView = self.webView(key) else {
             CloudTransferDiagnostics.record(returnSnapshot, .fence, .noPage)
             return "no page"
@@ -997,8 +1000,13 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             settled = await CloudTransfer.settle(webView, limit: settleLimit, quiet: 0.2)
         }
         CloudTransferDiagnostics.record(returnSnapshot, .settle, settled ? .ready : .notSettled)
+        if let gate {
+            progress.step(index, "tabs")
+            gate.arrive(index)
+            guard await gate.everyone(until: budget.pagesEnd) else { return "other tabs not settled" }
+        }
         progress.step(index, "storage")
-        if await self.sync.syncStorage(page: key, within: budget.left(until: budget.pagesEnd), returnSnapshot: returnSnapshot) {
+        if await self.sync.syncStorage(page: key, within: budget.left(until: budget.pagesEnd), returnSnapshot: returnSnapshot, returnTabs: tabs) {
             return settled ? "storage" : "storage (unsettled)"
         }
         if returnSnapshot != nil { return "storage not confirmed" }
@@ -1037,6 +1045,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     }
 
     func unfence(_ key: String) {
+        self.sync.releaseReturn(page: key)
         guard self.fenced.removeValue(forKey: key) != nil else {
             return
         }
@@ -1157,6 +1166,11 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         let action = CloudFence.returnAction(route: route, deviceId: self.deviceId, now: Date(), personAsked: personAsked)
         switch action {
         case .resumeHere:
+            if self.isReturning(site: site) {
+                // The site is still this phone's while its pages upload. Letting them go here (the 15 s timer) would
+                // cancel the upload; the return lets them go itself when it fails.
+                break
+            }
             if self.routesKnown, self.pending.entry(site: site) != nil, !self.bringingBack.contains(site) {
                 if self.pending.due(in: self.routes, deviceId: self.deviceId).contains(site) {
                     // The site came back to this device without a Bring back from here (a give-back while Relay was
@@ -1192,6 +1206,13 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             break
         }
         self.session?.updatePresence()
+    }
+
+    /// The person's part is over and the site's pages are on their way to the cloud.
+    private func isReturning(site: String) -> Bool {
+        return self.localKeys(site: site).contains { key in
+            self.committing.contains(key) && self.session?.task(id: key)?.returningSnapshot != nil
+        }
     }
 
     /// `POST /v2/cloud/unfence`: committed sites the cloud has not taken over come back as they are.

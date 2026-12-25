@@ -39,6 +39,19 @@ with the same identifiers and cumulative byte count in `received`. A part acknow
 progress bar only. The worker validates the complete frame and replies to the final part with the usual
 `synced` receipt. The client then checks the original document again and waits for cloud verification.
 
+On iOS that check covers what the person can change: the address, the form fields and the site's cookies
+(their lifetimes aside). Writes to `localStorage`, IndexedDB and Cache Storage do not cancel the transfer.
+A live page keeps writing through its open sockets, workers and timers, so the cloud gets one copy read
+behind the network fence. Later local writes are not in it. The worker checks the sign-in before it takes
+over, and a refusal leaves the tab on the phone.
+
+Cache Storage fills what the databases and storage leave of the size limit: 30 MiB for one tab, 38 MiB
+divided between several. Entries that do not fit are left out, and the site can fetch them again. All
+tabs of the site finish their requests before the first one is read. Tabs of
+one origin send the same `localStorage`, IndexedDB and Cache Storage, read once per attempt, because the
+worker accepts them together only when they agree. From the confirmed check until the page is released or
+closed, warm sync stays off and the merge base describes the uploaded copy.
+
 A socket change or 25 seconds without a part discards the incomplete upload. The browser never opens
 a page from partial bytes. All pending uploads and unclaimed receipts share 128 MiB of staging capacity.
 One account can reserve 40 MiB at a time. One serialized page fits the service's 32 MiB request envelope.
@@ -52,7 +65,7 @@ An absent value from an older server provides no safe match for a topic's progre
 Server plugin 0.30.0 and the Standard worker support a fresh return receipt. Deploy the worker and plugin before upgrading the mobile clients.
 
 1. Both `/v1/committed` and `/v1/need` carry the seed wait for a fresh start. The first message starts the clock. A later notice for the same generation keeps the seed and original deadline.
-2. After the person chooses to continue in the cloud, the phone fences the tab, waits for in-flight work and captures all storage. A protected final `sync` uses `full: true` and a new `d.returnSnapshot` for the whole site. Check the acknowledgement's `return_snapshot`, page, site and sequence. A large first copy has a separate 2 MiB allowance per origin per minute. Ordinary deltas retain 256 KiB per minute. Protected returns have their own transient upload pool. The warm shadow limits never apply to them.
+2. After the person chooses to continue in the cloud, the phone fences the tab, waits for in-flight work and captures its storage (Cache Storage up to the size limit). A protected final `sync` uses `full: true` and a new `d.returnSnapshot` for the whole site. Check the acknowledgement's `return_snapshot`, page, site and sequence. A large first copy has a separate 2 MiB allowance per origin per minute. Ordinary deltas retain 256 KiB per minute. Protected returns have their own transient upload pool. The warm shadow limits never apply to them.
 3. The worker stages a batch under the authenticated user, site, device and snapshot ID. Matching parts extend the 60-second inactivity window for up to 150 seconds from the first accepted page. A rejection never advances the baseline. The worker reserves space before accepting a large upload. A refusal leaves the device in control. A retry uses a new ID. The plugin binds it to the original `return_wait` on `POST /v2/cloud/commit` with `require_cloud: true`. The client checks the task, wait and snapshot again on the final cloud route. Keep the WebView while the route is moving.
 4. The worker checks that the returned URLs still describe the captured pages. For each task it restores its own `sessionStorage`, then verifies the required storage, cookies, draft fields and login state. A missing draft, a visible sign-in challenge, another device's receipt or an expired batch keeps control with the person. A legacy protected return must have a recent signature from its own device. Mailbox pages can carry their own `sessionStorage`. Never apply another tab's session to a page of the same origin.
 5. The explicit local choice posts the task ID, `device_id` and `local_only: true` to `/v2/handovers/{id}/end`. The local queue stays paused until the device receives its own matching terminal receipt. A task retained here cannot be claimed by another phone or silently resumed from an older cloud checkpoint. Close it or transfer it explicitly to release the binding.

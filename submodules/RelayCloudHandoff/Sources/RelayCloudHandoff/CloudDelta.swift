@@ -31,16 +31,30 @@ public struct CloudPageSnapshot: Equatable, Sendable {
         self.misc = misc
     }
 
-    // A server receipt only covers the data read before the send. Compare
-    // locally once more before a protected return, including writes from
-    // workers and other tabs that cannot trigger the page's JS hooks.
-    func sameReturnState(as current: CloudPageSnapshot) -> Bool {
-        return self.url == current.url && self.origin == current.origin && self.cookies == current.cookies
-            && self.localStorage == current.localStorage && self.sessionStorage == current.sessionStorage
-            && self.indexedDB == current.indexedDB && self.cacheStorage == current.cacheStorage
-            && current.misc["storageTooLarge"] != .bool(true)
-            && current.nonExtractableKeys != true && current.misc["storageIncomplete"] != .bool(true)
-            && self.misc["pageState"]?["fields"] == current.misc["pageState"]?["fields"]
+    /// Why the page read again after a protected upload is no longer the one that was sent (nil: it still is): another
+    /// address, other cookies, or an edited form. The page's stores are left out on purpose: they are sent as one copy
+    /// taken behind the network fence, a live page never stops writing to them, and the cloud checks the sign-in
+    /// before it takes the page over (a refusal leaves the tab here).
+    func returnChange(to current: CloudPageSnapshot) -> CloudTransferDiagnostics.Code? {
+        if self.url != current.url || self.origin != current.origin {
+            return .changedPage
+        }
+        if Self.signIn(self.cookies) != Self.signIn(current.cookies) {
+            return .changedCookies
+        }
+        if self.misc["pageState"]?["fields"] != current.misc["pageState"]?["fields"] {
+            return .changedInput
+        }
+        return nil
+    }
+
+    /// The cookies without their lifetimes: sites renew those on a timer, and the sign-in stays the same.
+    private static func signIn(_ cookies: [String: CloudJSON]) -> [String: CloudJSON] {
+        return cookies.mapValues { cookie in
+            guard case var .object(fields) = cookie else { return cookie }
+            fields["expires"] = nil
+            return .object(fields)
+        }
     }
 
     /// The hosts in play the snapshot named (`misc.hosts`).

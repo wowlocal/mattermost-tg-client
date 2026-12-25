@@ -37,7 +37,7 @@ public enum CloudTransfer {
     }
 
     fileprivate static func dumpText(_ webView: WKWebView, big: Bool, pageState: Bool = true, deviceProfile: Bool = false,
-                                     returning: Bool = false) async -> String? {
+                                     returning: Bool = false, tabs: Int = 1) async -> String? {
         var options: [String: Any] = [:]
         if !big {
             options["idb"] = false
@@ -45,6 +45,9 @@ public enum CloudTransfer {
         }
         if !pageState {
             options["page"] = false
+        }
+        if returning && big {
+            options["room"] = CloudReturnUpload.storageRoom(tabs: tabs)
         }
         // The signature is the signed-in check's: pageSignature() plus the generic signals the cloud computes the same
         // way (CloudScripts.genericSignalsBody, handoff.py's GENERIC_SIGNALS), so the takeover compares like with like.
@@ -503,11 +506,15 @@ public final class CloudWebPage: CloudPageSource {
         await self.snapshot(storage: storage, big: big, returning: false)
     }
 
-    public func snapshotForReturn() async -> CloudPageSnapshot? {
-        await self.snapshot(storage: true, big: true, returning: true)
+    public func snapshotForReturn(tabs: Int) async -> CloudPageSnapshot? {
+        await self.snapshot(storage: true, big: true, returning: true, tabs: tabs)
     }
 
-    private func snapshot(storage: Bool, big: Bool, returning: Bool) async -> CloudPageSnapshot? {
+    public func snapshotForReturnCheck() async -> CloudPageSnapshot? {
+        await self.snapshot(storage: true, big: false, returning: true)
+    }
+
+    private func snapshot(storage: Bool, big: Bool, returning: Bool, tabs: Int = 1) async -> CloudPageSnapshot? {
         guard let webView = self.webView, let url = webView.url, let host = url.host, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             return nil
         }
@@ -522,7 +529,7 @@ public final class CloudWebPage: CloudPageSource {
         if storage {
             let now = ProcessInfo.processInfo.systemUptime
             let refresh = big || self.profile?.origin != origin || now - (self.profile?.readAt ?? 0) >= 60
-            guard let text = await CloudTransfer.dumpText(webView, big: big, deviceProfile: refresh, returning: returning),
+            guard let text = await CloudTransfer.dumpText(webView, big: big, deviceProfile: refresh, returning: returning, tabs: tabs),
                   webView.url?.absoluteString == url.absoluteString, !Task.isCancelled,
                   let capture = await CloudStorageCodec.capture(text, url: url.absoluteString, origin: origin, big: big, phoneOnly: self.phoneOnly),
                   self.webView === webView, webView.url?.absoluteString == url.absoluteString,

@@ -81,8 +81,8 @@ final class CloudReturnSnapshotTests: XCTestCase {
         XCTAssertNil(sync.overBudget(page: page))
     }
 
-    func testSameURLAccountChangeWhileAwaitingReceipt() async throws {
-        for kind in ["storage", "big", "cache", "cookies", "silent", "state"] {
+    func testOnlyThePersonsChangesStopATransferAwaitingItsReceipt() async throws {
+        for kind in ["storage", "big", "cache", "cookies", "state", "silent storage", "silent cookie", "input", "navigation"] {
             let factory = FakeFactory()
             let sync = CloudSync(deviceId: "ios", plugin: FakePlugin(), factory: factory)
             let source = FakePage()
@@ -95,42 +95,148 @@ final class CloudReturnSnapshotTests: XCTestCase {
             try await waitFor { sync.isSynced(page: self.page) }
             let result = Task { await sync.syncStorage(page: page, within: 3, returnSnapshot: token) }
             try await waitFor { self.frames(socket).count == 2 }
-            if kind == "silent" {
-                source.ls["member"] = "other"
+            if kind == "silent storage" {
+                source.ls["seen"] = "now"
+            } else if kind == "silent cookie" {
+                source.cookie = "2"
             } else {
                 sync.pageChanged(page, kind: kind)
             }
             try self.ack(socket, seq: 2, token: token)
             let ok = await result.value
             let url = "https://app.example.com/"
-            XCTAssertEqual(ok, kind == "state", kind)
             let expected: [String: CloudTransferDiagnostics.Code] = [
-                "big": .changedDatabase, "storage": .changedStorage, "cache": .changedCache,
-                "cookies": .changedCookies, "silent": .verificationMismatch
+                "silent cookie": .changedCookies, "input": .changedInput, "navigation": .changedPage
             ]
-            XCTAssertEqual(sync.returnFailure(page: page, snapshot: token), expected[kind])
+            XCTAssertEqual(ok, expected[kind] == nil, kind)
+            let failure = sync.returnFailure(page: page, snapshot: token)
+            if kind == "navigation" {
+                XCTAssertNotNil(failure, kind)
+            } else {
+                XCTAssertEqual(failure, expected[kind], kind)
+            }
             XCTAssertNil(sync.returnFailure(page: page, snapshot: "unrelated"))
-            XCTAssertEqual(sync.confirms(page: page, snapshot: token, url: url), kind == "state", kind)
+            XCTAssertEqual(sync.confirms(page: page, snapshot: token, url: url), expected[kind] == nil, kind)
+            // A write between the check and the commit changes nothing; the person's own step does.
             sync.pageChanged(page, kind: "big")
+            XCTAssertEqual(sync.confirms(page: page, snapshot: token, url: url), expected[kind] == nil, kind)
+            sync.pageChanged(page, kind: "input")
             XCTAssertFalse(sync.confirms(page: page, snapshot: token, url: url))
         }
     }
 
-    func testAccountDataAndDraftMustStillMatchButScrollMayChange() {
+    func testAConfirmedPageKeepsTheMergeBaseOfItsUploadUntilItIsReleased() async throws {
+        let factory = FakeFactory()
+        let sync = CloudSync(deviceId: "ios", plugin: FakePlugin(), factory: factory)
+        let source = FakePage()
+        sync.start()
+        defer { sync.stop() }
+        sync.register(page: page, site: site, source: source)
+        try await waitFor { factory.sockets.first.map { self.frames($0).count == 1 } ?? false }
+        let socket = try XCTUnwrap(factory.sockets.first)
+        try self.ack(socket, seq: 1)
+        try await waitFor { sync.isSynced(page: self.page) }
+        let result = Task { await sync.syncStorage(page: page, within: 3, returnSnapshot: token) }
+        try await waitFor { self.frames(socket).count == 2 }
+        // Written during the upload and again after the check, as a live page does.
+        source.ls["a"] = "2"
+        sync.pageChanged(page, kind: "storage")
+        try self.ack(socket, seq: 2, token: token)
+        let ok = await result.value
+        XCTAssertTrue(ok)
+        let base = sync.mirror(page: page)
+        source.ls["a"] = "3"
+        sync.pageChanged(page, kind: "big")
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(self.frames(socket).count, 2)
+        XCTAssertEqual(sync.mirror(page: page), base)
+        XCTAssertTrue(sync.confirms(page: page, snapshot: token, url: "https://app.example.com/"))
+        // The cloud did not take the page: it goes on here, and the shadow gets all of it again.
+        sync.releaseReturn(page: page)
+        try await waitFor { self.frames(socket).count == 3 }
+        XCTAssertEqual(self.frames(socket)[2]["full"] as? Bool, true)
+        XCTAssertFalse(sync.confirms(page: page, snapshot: token, url: "https://app.example.com/"))
+    }
+
+    func testTabsOfOneOriginSendOneCopyOfTheirStores() async throws {
+        let factory = FakeFactory()
+        let sync = CloudSync(deviceId: "ios", plugin: FakePlugin(), factory: factory)
+        let sources = ["fixture/one": FakePage(), "fixture/two": FakePage()]
+        let keys = sources.keys.sorted()
+        sync.start()
+        defer { sync.stop() }
+        try await waitFor { sync.connected }
+        let socket = try XCTUnwrap(factory.sockets.first)
+        func reply(_ message: [String: Any], receipt: String?) throws {
+            var body: [String: Any] = ["t": "synced", "page": message["page"] ?? "", "seq": message["seq"] ?? 0, "site": self.site]
+            if let receipt { body["return_snapshot"] = receipt }
+            socket.deliver(String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self))
+        }
+        for key in keys {
+            sync.register(page: key, site: site, source: try XCTUnwrap(sources[key]))
+        }
+        try await waitFor { self.frames(socket).count == 2 }
+        for message in self.frames(socket) {
+            try reply(message, receipt: nil)
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        try await waitFor { keys.allSatisfy { sync.isSynced(page: $0) } }
+        for (attempt, expected) in [("attempt-aaaa-01", "1"), ("attempt-bbbb-02", "2")] {
+            for (index, key) in keys.enumerated() {
+                let count = self.frames(socket).count
+                let result = Task { await sync.syncStorage(page: key, within: 3, returnSnapshot: attempt, returnTabs: 2) }
+                try await waitFor { self.frames(socket).count == count + 1 }
+                let sent = try XCTUnwrap(self.frames(socket).last)
+                let origins = (sent["d"] as? [String: Any])?["origins"] as? [String: [String: Any]]
+                let stores = origins?["https://app.example.com"]?["localStorage_full"] as? [String: String]
+                XCTAssertEqual(stores?["a"], expected, "\(attempt) \(key)")
+                try reply(sent, receipt: attempt)
+                let ok = await result.value
+                XCTAssertTrue(ok, key)
+                // The page writes before the next tab is read. A new attempt reads everything again.
+                if index == 0 { sources.values.forEach { $0.ls["a"] = "2" } }
+            }
+            XCTAssertTrue(keys.allSatisfy { sync.confirms(page: $0, snapshot: attempt, url: "https://app.example.com/") })
+        }
+    }
+
+    func testNoTabIsReadUntilEveryTabHasFinishedItsRequests() async {
+        let gate = CloudTabGate(tabs: 2)
+        gate.arrive(0)
+        let early = await gate.everyone(until: Date().addingTimeInterval(0.1))
+        XCTAssertFalse(early)
+        let waiting = Task { await gate.everyone(until: Date().addingTimeInterval(3)) }
+        gate.arrive(1)
+        let all = await waiting.value
+        XCTAssertTrue(all)
+    }
+
+    func testRenewingACookiesLifetimeIsNotAnotherSignIn() {
+        func page(_ value: String, expires: Double) -> CloudPageSnapshot {
+            return CloudPageSnapshot(url: origin, origin: origin, cookies: ["sid": CloudJSON(any: ["value": value, "expires": expires] as [String: Any])])
+        }
+        XCTAssertNil(page("1", expires: 100).returnChange(to: page("1", expires: 200)))
+        XCTAssertEqual(page("1", expires: 100).returnChange(to: page("2", expires: 100)), .changedCookies)
+    }
+
+    func testAddressCookiesAndDraftMustStillMatchButStoresAndScrollMayChange() {
         var before = CloudPageSnapshot(url: origin, origin: origin, localStorage: [:],
                                        sessionStorage: ["id": "1"], indexedDB: [.string("1")], cacheStorage: [])
         before.misc["pageState"] = CloudJSON(any: ["fields": ["text"], "scrollY": 0] as [String: Any])
         var after = before
         after.misc["pageState"] = CloudJSON(any: ["fields": ["text"], "scrollY": 20] as [String: Any])
-        XCTAssertTrue(before.sameReturnState(as: after))
         after.indexedDB = [.string("2")]
-        XCTAssertFalse(before.sameReturnState(as: after))
-        after = before
+        after.cacheStorage = nil
         after.sessionStorage?["id"] = "2"
-        XCTAssertFalse(before.sameReturnState(as: after))
+        XCTAssertNil(before.returnChange(to: after))
+        after.cookies["sid"] = .string("2")
+        XCTAssertEqual(before.returnChange(to: after), .changedCookies)
+        after = before
+        after.url += "/other"
+        XCTAssertEqual(before.returnChange(to: after), .changedPage)
         after = before
         after.misc["pageState"] = CloudJSON(any: ["fields": ["edited"]])
-        XCTAssertFalse(before.sameReturnState(as: after))
+        XCTAssertEqual(before.returnChange(to: after), .changedInput)
     }
 
     func testMissingOrStaleReceiptNeverCompletesAnExplicitTransfer() async throws {
@@ -155,7 +261,7 @@ final class CloudReturnSnapshotTests: XCTestCase {
         }
     }
 
-    func testChangedDatabaseAtZeroPercentRecordsWhyAndKeepsSource() async throws {
+    func testTypingAtZeroPercentRecordsWhyAndKeepsSource() async throws {
         let factory = FakeFactory()
         let sync = CloudSync(deviceId: "ios", plugin: FakePlugin(), factory: factory)
         let source = FakePage()
@@ -170,12 +276,12 @@ final class CloudReturnSnapshotTests: XCTestCase {
         var received: [Int] = []
         sync.onUpload = { [weak sync] key, _, sent, _ in
             received.append(sent)
-            sync?.pageChanged(key, kind: "big")
+            sync?.pageChanged(key, kind: "input")
         }
         let accepted = await sync.syncStorage(page: page, within: 15, returnSnapshot: token)
         XCTAssertFalse(accepted)
         XCTAssertEqual(received, [0])
-        XCTAssertEqual(sync.returnFailure(page: page, snapshot: token), .changedDatabase)
+        XCTAssertEqual(sync.returnFailure(page: page, snapshot: token), .changedInput)
         XCTAssertFalse(sync.confirms(page: page, snapshot: token, url: "https://app.example.com/"))
         XCTAssertEqual(source.ls["fixture"]?.utf8.count, 2_500_000)
         XCTAssertFalse(socket.messages.contains { $0["t"] as? String == "sync_part" })

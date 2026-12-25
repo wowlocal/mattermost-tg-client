@@ -12,12 +12,19 @@ public protocol CloudPageSource: AnyObject {
     /// The page's state now; `storage`: localStorage and sessionStorage (else cookies and the address only); `big`:
     /// IndexedDB and Cache Storage too. Nil when the page shows no web page.
     func snapshot(storage: Bool, big: Bool) async -> CloudPageSnapshot?
-    func snapshotForReturn() async -> CloudPageSnapshot?
+    /// Everything, for a protected return that moves `tabs` tabs together.
+    func snapshotForReturn(tabs: Int) async -> CloudPageSnapshot?
+    /// After a protected upload: the address, cookies and form fields alone, for `CloudPageSnapshot.returnChange`.
+    func snapshotForReturnCheck() async -> CloudPageSnapshot?
 }
 
 extension CloudPageSource {
-    public func snapshotForReturn() async -> CloudPageSnapshot? {
+    public func snapshotForReturn(tabs: Int) async -> CloudPageSnapshot? {
         await self.snapshot(storage: true, big: true)
+    }
+
+    public func snapshotForReturnCheck() async -> CloudPageSnapshot? {
+        await self.snapshot(storage: true, big: false)
     }
 }
 
@@ -144,6 +151,9 @@ final class CloudPageSync {
     var pendingOffset: Int?
     var transmission = UUID()
     var confirmedReturn: (id: String, url: String)?
+    /// The return was confirmed: warm sync stays off until `CloudSync.releaseReturn`, so the mirror (the base of the
+    /// take-back's merge) keeps describing the uploaded copy.
+    var returnHeld = false
     var returnRevision: UInt64 = 0
     var lastChange: CloudTransferDiagnostics.Code = .changedPage
     var receiptIssue: CloudTransferDiagnostics.Code?
@@ -234,6 +244,15 @@ public final class CloudSync {
     private var acks: [String: CheckedContinuation<Bool, Never>] = [:]
     /// Page key, return attempt, bytes acknowledged by the worker, total bytes.
     public var onUpload: ((String, String, Int, Int) -> Void)?
+    /// The stores of each origin as the current return read them first. Its tabs share one storage, and the service
+    /// takes them together only when they agree, while a live page writes between two reads.
+    private struct ReturnStores {
+        let receipt: String
+        /// The tabs that read or took them: once one of them is released or gone, so is the attempt.
+        var pages: Set<String> = []
+        var origins: [String: (local: [String: String]?, databases: [CloudJSON]?, caches: [CloudJSON]?)] = [:]
+    }
+    private var returnStores: ReturnStores?
     // Never reuse a sequence while a previous callback can still arrive.
     private var lastSequence: [String: Int] = [:]
     /// Recent events (DEBUG state). Never values.
@@ -634,6 +653,7 @@ public final class CloudSync {
                 existing.cancelRead?()
             }
             existing.source = source
+            existing.returnHeld = false
             if existing.site != site {
                 existing.site = site
                 existing.needFull = true
@@ -652,6 +672,7 @@ public final class CloudSync {
         if let page = self.pages.removeValue(forKey: key) {
             page.running?.cancel()
             page.cancelRead?()
+            self.dropReturnStores(of: key)
             self.lastSequence[key] = page.seq
             self.acks.removeValue(forKey: "\(key)#\(page.seq)")?.resume(returning: false)
         }
@@ -667,11 +688,11 @@ public final class CloudSync {
             return
         }
         switch kind {
-        case "state": break
-        case "cookies": page.invalidateReturn(.changedCookies)
-        case "big": page.invalidateReturn(.changedDatabase)
-        case "cache": page.invalidateReturn(.changedCache)
-        case "storage": page.invalidateReturn(.changedStorage)
+        case "state", "storage", "big", "cache", "cookies":
+            // A protected return moves the page as it was when it was read, after the network fence. A live page goes
+            // on writing (open sockets, workers, timers), so its writes never stop the transfer: they only make the
+            // next warm delta. The cookie signal names no site: the check after the upload compares this page's own.
+            break
         case "input": page.invalidateReturn(.changedInput)
         default: page.invalidateReturn(.changedPage)
         }
@@ -750,7 +771,38 @@ public final class CloudSync {
 
     private func canWarm(_ page: CloudPageSync) -> Bool {
         self.pages[page.key] === page && self.connected &&
-            (self.appState != .background || self.inBackgroundTask) && !page.warmPaused
+            (self.appState != .background || self.inBackgroundTask) && !page.warmPaused && !page.returnHeld
+    }
+
+    /// The confirmed return did not move the page: it goes on here, and so does its warm sync. The service keeps no
+    /// base from a return, so the next delta is a full one.
+    public func releaseReturn(page key: String) {
+        self.dropReturnStores(of: key)
+        guard let page = self.pages[key], page.returnHeld else { return }
+        page.returnHeld = false
+        page.needFull = true
+        self.schedule(page, delay: 0.3)
+    }
+
+    private func dropReturnStores(of key: String) {
+        if self.returnStores?.pages.contains(key) == true { self.returnStores = nil }
+    }
+
+    /// The tabs of one return on one origin send the same stores: the ones read first.
+    private func sharingStores(_ snapshot: CloudPageSnapshot, page key: String, receipt: String) -> CloudPageSnapshot {
+        var stores = self.returnStores ?? ReturnStores(receipt: receipt)
+        if stores.receipt != receipt { stores = ReturnStores(receipt: receipt) }
+        stores.pages.insert(key)
+        var shared = snapshot
+        if let first = stores.origins[snapshot.origin] {
+            shared.localStorage = first.local
+            shared.indexedDB = first.databases
+            shared.cacheStorage = first.caches
+        } else {
+            stores.origins[snapshot.origin] = (snapshot.localStorage, snapshot.indexedDB, snapshot.cacheStorage)
+        }
+        self.returnStores = stores
+        return shared
     }
 
     /// The site did not accept this session. Keep the local tab intact,
@@ -783,7 +835,7 @@ public final class CloudSync {
     /// Waiting on an old document's JavaScript is not a cancellable operation
     /// in WebKit. Release the sync slot independently. A late value has no
     /// continuation and can never send a frame, advance seq or update the mirror.
-    private func read(_ page: CloudPageSync, from source: CloudPageSource, storage: Bool, big: Bool, limit: TimeInterval, returning: Bool) async -> CloudPageSnapshot? {
+    private func read(_ page: CloudPageSync, limit: TimeInterval, _ work: @escaping @MainActor () async -> CloudPageSnapshot?) async -> CloudPageSnapshot? {
         return await withCheckedContinuation { continuation in
             let once = CloudOnce()
             let finish: @MainActor (CloudPageSnapshot?) -> Void = { [weak page] result in
@@ -793,8 +845,7 @@ public final class CloudSync {
             }
             page.cancelRead = { finish(nil) }
             Task { @MainActor in
-                let value = returning ? await source.snapshotForReturn() : await source.snapshot(storage: storage, big: big)
-                finish(value)
+                finish(await work())
             }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(max(0.01, limit) * 1_000_000_000))
@@ -806,7 +857,7 @@ public final class CloudSync {
     /// One delta of the page: read, diff, budget, send, wait for the acknowledgement. True when the shadow has it.
     /// False at once when another delta of the page is still in flight after `waitLimit`.
     @discardableResult
-    func syncOnce(_ page: CloudPageSync, storage: Bool, big: Bool, waitLimit: TimeInterval = CloudSync.inFlightWait, returnSnapshot: String? = nil, warm: Bool = false) async -> Bool {
+    func syncOnce(_ page: CloudPageSync, storage: Bool, big: Bool, waitLimit: TimeInterval = CloudSync.inFlightWait, returnSnapshot: String? = nil, returnTabs: Int = 1, warm: Bool = false) async -> Bool {
         let began = ProcessInfo.processInfo.systemUptime
         let waitEnd = Date().addingTimeInterval(waitLimit)
         func record(_ phase: CloudTransferDiagnostics.Phase, _ code: CloudTransferDiagnostics.Code,
@@ -830,6 +881,7 @@ public final class CloudSync {
         if returnSnapshot != nil {
             page.failure = nil
             page.returning = true
+            page.returnHeld = false
             page.invalidateReturn()
             page.cancelRead?()
         }
@@ -877,7 +929,9 @@ public final class CloudSync {
         let readLimit = min(returnSnapshot == nil ? 4.0 : 20.0, waitEnd.timeIntervalSinceNow)
         if big || full { page.bigDirty = false }
         guard readLimit > 0,
-              let snapshot = await self.read(page, from: source, storage: storage || full, big: big || full, limit: readLimit, returning: returnSnapshot != nil),
+              var snapshot = await self.read(page, limit: readLimit, {
+                  returnSnapshot != nil ? await source.snapshotForReturn(tabs: returnTabs) : await source.snapshot(storage: storage || full, big: big || full)
+              }),
               self.pages[page.key] === page, page.site == site, self.connection === socket, self.connected,
               generation == page.document, page.source === source, !Task.isCancelled,
               returnSnapshot != nil || !page.warmPaused,
@@ -899,6 +953,7 @@ public final class CloudSync {
             self.note("return: page storage is not portable")
             return failed(.capture, snapshot.captureIssue ?? .storageIncomplete)
         }
+        if let returnSnapshot { snapshot = self.sharingStores(snapshot, page: page.key, receipt: returnSnapshot) }
         record(.capture, .ready)
         let base = page.seq
         let result = await CloudPreparedFrame.prepare(snapshot, mirror: page.mirror, budget: page.budget,
@@ -993,27 +1048,20 @@ public final class CloudSync {
                 return failed(.verify, issue(.timeout), bytes: bytes, received: bytes)
             }
             let checkStart = ProcessInfo.processInfo.systemUptime
-            guard let current = await self.read(page, from: source, storage: true, big: true, limit: left, returning: true) else {
+            guard let current = await self.read(page, limit: left, { await source.snapshotForReturnCheck() }) else {
                 let elapsed = ProcessInfo.processInfo.systemUptime - checkStart
                 return failed(.verify, issue(elapsed >= left ? .timeout : .invalidSnapshot), bytes: bytes, received: bytes)
             }
-            if current.misc["storageTooLarge"] == .bool(true) {
-                return failed(.verify, .tooLarge, bytes: bytes, received: bytes)
-            }
-            if current.misc["storageIncomplete"] == .bool(true) || current.nonExtractableKeys == true {
-                return failed(.verify, current.captureIssue ?? .storageIncomplete, bytes: bytes, received: bytes)
-            }
+            let change = snapshot.returnChange(to: current)
             guard self.pages[page.key] === page, page.site == site, self.connection === socket, self.connected,
                   !Task.isCancelled, page.returnRevision == revision, page.source === source,
-                  await CloudPreparedFrame.matches(snapshot, current),
-                  self.pages[page.key] === page, page.site == site, page.source === source,
-                  self.connection === socket, self.connected, !Task.isCancelled,
-                  page.returnRevision == revision, Date() < waitEnd else {
+                  change == nil, Date() < waitEnd else {
                 self.note("return: page changed during confirmation")
-                return failed(.verify, issue(.verificationMismatch), bytes: bytes, received: bytes)
+                return failed(.verify, issue(change ?? .verificationMismatch), bytes: bytes, received: bytes)
             }
             record(.verify, .success, bytes: bytes, received: bytes)
             page.confirmedReturn = (returnSnapshot, snapshot.url)
+            page.returnHeld = true
         }
         return acked
     }
@@ -1060,13 +1108,13 @@ public final class CloudSync {
     }
 
     /// The final storage delta after the commit, if time allows; false after `within` seconds.
-    public func syncStorage(page key: String, within: TimeInterval = CloudSync.commitWait, returnSnapshot: String? = nil) async -> Bool {
+    public func syncStorage(page key: String, within: TimeInterval = CloudSync.commitWait, returnSnapshot: String? = nil, returnTabs: Int = 1) async -> Bool {
         guard let page = self.pages[key] else {
             CloudTransferDiagnostics.record(returnSnapshot, .capture, .missingSource)
             return false
         }
         let complete = await CloudSync.bounded(within) {
-            await self.syncOnce(page, storage: true, big: returnSnapshot != nil, waitLimit: within, returnSnapshot: returnSnapshot)
+            await self.syncOnce(page, storage: true, big: returnSnapshot != nil, waitLimit: within, returnSnapshot: returnSnapshot, returnTabs: returnTabs)
         }
         if !complete, let receipt = returnSnapshot, page.failure?.receipt != receipt {
             page.failure = (receipt, .timeout)
@@ -1111,6 +1159,31 @@ public final class CloudSync {
             "fencedBySocket": self.fencedBySocket, "routesChecked": self.routesChecked, "appState": self.appState.rawValue,
             "heartbeats": self.heartbeatCounts, "pages": pages, "log": Array(self.log.suffix(40))
         ]
+    }
+}
+
+/// The tabs of one return wait for each other before any of them is read: a tab whose requests are still finishing
+/// (a token refresh) may write the storage that every tab of the site shares.
+@MainActor
+public final class CloudTabGate {
+    private var missing: Set<Int>
+
+    public init(tabs: Int) {
+        self.missing = Set(0 ..< tabs)
+    }
+
+    /// The tab made its last requests, or gave up.
+    public func arrive(_ tab: Int) {
+        self.missing.remove(tab)
+    }
+
+    /// False when a tab has not arrived by `limit`.
+    public func everyone(until limit: Date) async -> Bool {
+        while !self.missing.isEmpty {
+            if Date() >= limit || Task.isCancelled { return false }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return true
     }
 }
 

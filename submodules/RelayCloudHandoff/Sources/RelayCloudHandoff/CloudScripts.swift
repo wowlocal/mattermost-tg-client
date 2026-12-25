@@ -139,7 +139,16 @@ public enum CloudScripts {
     return {out, skipped, nonExtractable};
   }
 
-  async function dumpCaches() {
+  // The bytes `s` takes in the sync frame, never fewer: UTF-8, with "/" escaped as JSONSerialization writes it, and
+  // room after every "." for the digits it adds to a decimal (0.1 becomes 0.10000000000000001).
+  function weigh(s) {
+    let n = s.length;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c === 46) n += 17; else if (c === 47 || (c > 127 && c < 2048)) n++; else if (c > 2047) n += 2; }
+    return n;
+  }
+
+  // `room`: the bytes the entries may take. The site can fetch them again, so what does not fit stays behind.
+  async function dumpCaches(room = Infinity) {
     const out = [], skipped = [];
     if (typeof caches === 'undefined') return {out, skipped};
     for (const name of await caches.keys()) {
@@ -150,10 +159,16 @@ public enum CloudScripts {
         if (!r || r.type === 'opaque' || r.type === 'opaqueredirect') { partial = true; continue; }
         const body = new Uint8Array(await r.clone().arrayBuffer());
         if (body.length > MAX_BODY) { partial = true; continue; }
-        entries.push({url: rq.url, method: rq.method, status: r.status, headers: [...r.headers.entries()], b: b64(body)});
+        const entry = {url: rq.url, method: rq.method, status: r.status, headers: [...r.headers.entries()], b: b64(body)};
+        if (room !== Infinity) {
+          const size = weigh(JSON.stringify(entry)) + 1;
+          if (size > room) { partial = true; break; }
+          room -= size;
+        }
+        entries.push(entry);
       }
       out.push({name, entries});
-      if (partial) skipped.push({cache: name, reason: 'opaque or over 1 MB entries left out'});
+      if (partial) skipped.push({cache: name, reason: 'opaque, over 1 MB or over the transfer limit: entries left out'});
     }
     return {out, skipped};
   }
@@ -215,13 +230,17 @@ public enum CloudScripts {
     };
     const before = [readStorage('localStorage'), readStorage('sessionStorage')];
     const idb = opts.idb === false ? {out: [], skipped: [], nonExtractable: false} : await dumpIDB();
-    const cs = opts.cache === false ? {out: [], skipped: []} : await dumpCaches();
+    // A return has one size limit for everything: the databases and storage take their part first.
+    const room = opts.room ? Math.max(0, opts.room - weigh(JSON.stringify(idb.out)) - weigh(JSON.stringify(before))) : Infinity;
+    const cs = opts.cache === false ? {out: [], skipped: []} : await dumpCaches(room);
     // A redirect, or the completion of a sign-in while IndexedDB was
     // pending, must not combine the new page with an older login.
     const ls = readStorage('localStorage'), ss = readStorage('sessionStorage');
     if (location.href !== startUrl || JSON.stringify(before) !== JSON.stringify([ls, ss])) {
       if (!opts.rechecked) return await T.dump({...opts, rechecked: true});
-      storageIncomplete = true;
+      // A live page may write its storage on every tick, so a second pass can find it changed again. The storage read
+      // last is the newest there is. Only another address means another document.
+      if (location.href !== startUrl) storageIncomplete = true;
     }
     const observed = globalThis.__relayObs ? globalThis.__relayObs.report({ls, ss, idb: idb.out, cache: cs.out}) : {origins: []};
     // (embedded frames are not hosts in play: the page must not choose which of the person's sessions leave the phone)
