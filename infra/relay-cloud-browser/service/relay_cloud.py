@@ -37,6 +37,7 @@ import handoff as H
 MIN_SINCE_HIDE_S = 10.0       # no takeover sooner than this after the hide (Notification Center, a quick switch)
 NO_NEED_TAKEOVER_S = 60.0     # a committed site with no command waiting is taken over after this anyway
 IDLE_GIVEBACK_S = 180.0       # a cloud site with no command for this long goes back to the phone
+EXPORT_LIMIT_S = 15.0         # reading a page before it closes: a stuck page never answers, its checkpoint stands in
 CLOUD_FIRST_IDLE_S = 900.0    # cloud-first (docs/relay-cloud-first.md): a site idle this long closes in the cloud and its
                               # state goes back without its pages (idle_end); idle in the cloud costs the phone nothing
 HB_TIMEOUT_S = 3.0            # the phone's heartbeat on the device socket
@@ -498,6 +499,7 @@ class Hold:
         # Browser contexts are independent. Reads and closes of a stale
         # sibling must not become writes to the persistent login.
         self.origin_versions = {}      # (bot, origin) -> latest observed persistent revision
+        self.lost = {}                 # page -> its last state: it froze and was closed, and is not open again yet
         self.closed = {}               # page key -> {"state": export_state(...), "last"}: a task's page that ended in the
                                        # cloud (the bot's close, a Stop), for the give-back's mailbox
         # cloud-first (docs/relay-cloud-first.md)
@@ -549,6 +551,7 @@ class Cloud:
         self.devices = {}          # (user, device) -> Device
         self.engine = None
         self.events = []
+        self.closing = set()       # frozen pages being closed
 
     # ---- lifecycle
 
@@ -573,7 +576,10 @@ class Cloud:
         try:
             for h in list(self.holds.values()):
                 for key in list(h.pages):
-                    await self.checkpoint(h, key)
+                    try:
+                        await asyncio.wait_for(self.checkpoint(h, key), 5)
+                    except asyncio.TimeoutError:
+                        self.note("checkpoint_error", user=h.user, site=h.site, error="TimeoutError", epoch=h.epoch)
                     await self.close_page(h, key)
         finally:
             if getattr(self.plugin, "http", None) is not None:
@@ -924,7 +930,7 @@ class Cloud:
                     if ck and ck.get("pages"):
                         final = self.final_of_checkpoint(h.site, ck, h.epoch)
                         for page in final["pages"]:
-                            if f"{page.get('bot')}/{page.get('task')}" not in h.pages:
+                            if f"{page.get('bot')}/{page.get('task')}" not in (h.pages.keys() | h.lost.keys()):
                                 page["ended"] = True
                 if reason == "idle_end":
                     for page in final["pages"]:
@@ -951,6 +957,7 @@ class Cloud:
             h.passkey = {}
             h.closed = {}
             h.origin_versions.clear()
+            h.lost.clear()
             # the shadow starts over from the final state the phone takes back (the cloud's latest cookies and storage):
             # a cloud start before the phone syncs again must not use what the phone had before the commit (a refresh
             # token the cloud has spent since). No page has a base: the phone's next delta is asked for a full sync.
@@ -990,11 +997,17 @@ class Cloud:
         for key, c in sorted(h.closed.items(), key=lambda kv: kv[1].get("last") or 0):
             if key not in h.pages:
                 states.append((key, c["state"], True))
-        for key, p in sorted(h.pages.items(), key=lambda kv: kv[1].get("last") or 0):
+        last_read = [(c["last"], key, c["state"]) for key, c in h.lost.items() if key not in h.pages]
+        for key, p in list(h.pages.items()):
             try:
-                states.append((key, await self.capture_page(h, key, p), False))
+                st, at = await asyncio.wait_for(self.capture_page(h, key, p), EXPORT_LIMIT_S), p.get("last") or 0
             except Exception as e:
                 self.note("export_failed", user=h.user, site=h.site, epoch=h.epoch, error=type(e).__name__)
+                st, at = p.get("state"), p.get("state_at") or 0        # its state after the last command
+            st = self.reopened_state(h, key, st)
+            if st:
+                last_read.append((max(at, h.lost.get(key, {}).get("last") or 0), key, st))
+        states += [(key, st, False) for _, key, st in sorted(last_read, key=lambda x: x[0])]
         for key, st, ended in states:
             st = self.current_origin(h, key, st)
             bot, task = key.split("/", 1)
@@ -1290,9 +1303,10 @@ class Cloud:
                 min_revision = revision
             latest = h.origin_versions[scope] = {"revision": revision, "fingerprint": fp, "identity": identity,
                                                "cookies": cookies, "data": data, "min_revision": min_revision}
-        elif fp != latest["fingerprint"] and before and fp != before[0] and not latest.get("conflict"):
+        elif base is not None and fp != latest["fingerprint"] and before and fp != before[0] and not latest.get("conflict"):
             # Divergent writes from two old documents cannot prove either
             # identity. A fresh task must start without those credentials.
+            # A page that never had this login (no base) says nothing about it.
             revision = latest["revision"] + 1
             latest = h.origin_versions[scope] = {"revision": revision, "fingerprint": None, "identity": {},
                                                "cookies": [], "data": {}, "min_revision": revision, "conflict": True}
@@ -1318,15 +1332,87 @@ class Cloud:
             try:
                 if keep:
                     try:
-                        st = await asyncio.wait_for(self.capture_page(h, key, p), 15)
+                        st = await asyncio.wait_for(self.capture_page(h, key, p), EXPORT_LIMIT_S)
                         h.closed[key] = {"state": st, "last": p.get("last") or now()}
                     except (Exception, asyncio.TimeoutError) as e:
                         self.note("export_failed", user=h.user, site=h.site, epoch=h.epoch, error=type(e).__name__)
+                        if p.get("state"):
+                            h.closed[key] = {"state": p["state"], "last": p["state_at"]}
             finally:
                 try:
                     await self.safe_close(p["es"])
                 finally:
                     h.transient_slots -= 1
+
+    async def drop_frozen(self, h, key):
+        """A page whose engine stopped answering: out of the hold at once, closed without reading it. Its last state
+        stays, for the next open or the way back to the phone."""
+        p = h.pages.pop(key)
+        before = h.lost.pop(key, None)
+        last = {"state": p["state"], "last": p["state_at"]} if p.get("state") else before
+        if before and last and last is not before and self.shared_scope(h, key, last["state"]) is None:
+            last = before                                # reopened, but never got back to the site
+        if last:
+            (h.closed if p.get("closing") else h.lost)[key] = last      # closing: the person stopped the task
+        h.transient_slots += 1
+
+        async def close():
+            try:
+                await asyncio.wait_for(self.safe_close(p["es"]), 20)
+            except asyncio.TimeoutError:
+                self.note("close_timeout", user=h.user, site=h.site)
+            finally:
+                h.transient_slots -= 1
+        task = asyncio.create_task(close())
+        self.closing.add(task)
+        task.add_done_callback(self.closing.discard)
+
+    @staticmethod
+    def end_lost(h, key):
+        """The task of a frozen page is over: its state still goes back, its page is not reopened."""
+        last = h.lost.pop(key, None)
+        if last:
+            h.closed[key] = last
+        return last is not None
+
+    def reopened_state(self, h, key, st):
+        """A page opened again after a freeze that is not on the site (yet): the site's data is still the lost page's."""
+        lost = h.lost.get(key)
+        if not lost or (st and self.shared_scope(h, key, st) is not None):
+            return st
+        old = self.current_origin(h, key, lost["state"])
+        if not st or not str(st.get("url") or "").startswith("http"):
+            return old
+        cookies = {H.cookie_wire_key(c): c for c in [*old["cookies"], *st["cookies"]]}
+        return {**st, "cookies": list(cookies.values()), "origins": {**old["origins"], **st["origins"]}}
+
+    async def lost_login(self, h, key, bundle, origin):
+        """For the page a bot opens after one of its pages froze: (cookies, {origin: storage}, {origin: revision}), or
+        None when it has no frozen page. The phone's shadow has only what the site had before the cloud used it.
+        Everything is this bot's own (each bot may be signed in to its own account): the latest storage of every origin,
+        and the cookies of its live and frozen pages, the newest winning. A page another tab signed out or refreshed
+        after brings that tab's cookies (`current_origin`): cookies and storage are always of one login."""
+        bot = key.split("/", 1)[0]
+        if not any(k.split("/", 1)[0] == bot for k in h.lost):
+            return None
+        jars = []
+        live = [p for k, p in h.pages.items() if k.split("/", 1)[0] == bot and not p.get("closing")]
+        if live:                         # first: it reads the live tab again, which may have refreshed the login since
+            try:
+                jars.append((max(p.get("last") or 0 for p in live),
+                             await self.cookies_for_new_page(h, key, bundle, origin=origin, shared={}, versions={})))
+            except asyncio.TimeoutError:                     # stuck too: as it was after its last command
+                jars += [(p["state_at"], self.current_origin(h, k, p["state"])["cookies"]) for k, p in h.pages.items()
+                         if p in live and p.get("state")]
+        jars += [(c["last"], self.current_origin(h, k, c["state"])["cookies"]) for k, c in h.lost.items()
+                 if k.split("/", 1)[0] == bot]
+        cookies = {}
+        for _, jar in sorted(jars, key=lambda x: x[0]):
+            cookies.update({H.cookie_wire_key(c): c for c in jar
+                            if H.unexpired(c) and H.cookie_in_play(c, h.site, h.play_hosts)})
+        known = {o: v for (b, o), v in h.origin_versions.items() if b == bot}
+        return (list(cookies.values()), {o: v["data"] for o, v in known.items() if v["data"]},
+                {o: v["revision"] for o, v in known.items()})      # it continues these logins: no stale tab
 
     @staticmethod
     async def safe_close(es):
@@ -1354,6 +1440,11 @@ class Cloud:
         if h.pages.get(key) is not p:
             return
         st = self.current_origin(h, key, st)
+        if key in h.lost:
+            if self.shared_scope(h, key, st) is None:
+                return                                   # reopened, but not on the site yet: the lost state stays the latest
+            h.lost.pop(key)
+        p["state"], p["state_at"] = st, now()
         if fp == p.get("fp") and not self.stale_tab(h, key, p):
             return
         ck = initial if initial is not None else self.store.get("ckpt", h.user, h.site)
@@ -1500,6 +1591,7 @@ class Cloud:
         h.passkey = {}
         h.closed = {}
         h.origin_versions.clear()
+        h.lost.clear()
         h.cloud_first = bool(b.get("cloud_first"))
         h.require_cloud = bool(b.get("require_cloud"))
         h.return_snapshot = b.get("return_snapshot")
@@ -1598,6 +1690,10 @@ class Cloud:
                 stopped = key
                 if not h.pages and h.state == "cloud":
                     asyncio.create_task(self.give_back(h, "task_end"))
+            elif self.end_lost(h, key):
+                stopped = key
+                if not h.pages and h.state == "cloud":
+                    asyncio.create_task(self.give_back(h, "task_end"))
             elif had_task:
                 stopped = key
         return web.json_response({"ok": True, "stopped": stopped})
@@ -1613,8 +1709,14 @@ class Cloud:
             pass
         got = await self.take_lock(p, 5.0)
         try:
-            await self.checkpoint(h, key)
+            try:
+                await asyncio.wait_for(self.checkpoint(h, key), EXPORT_LIMIT_S)
+            except asyncio.TimeoutError:
+                self.note("checkpoint_error", user=h.user, site=h.site, error="TimeoutError", epoch=h.epoch)
+                if h.pages.get(key) is p:
+                    await self.drop_frozen(h, key)
             await self.close_page(h, key, keep=True)
+            self.end_lost(h, key)
         finally:
             if got:
                 p["lock"].release()
@@ -1810,6 +1912,17 @@ class Cloud:
         if cid in h.cancelled:
             await self.cancelled_open(h, cid)
             return
+        if key not in h.pages and cmd.get("action") == "close" and self.end_lost(h, key):
+            await self.plugin.result(cid, {"ok": True, "outcome": "the page had stopped responding and is closed",
+                                           "runs_on": "cloud", "cloud_tier": self.tier})
+            if not h.pages:
+                asyncio.create_task(self.give_back(h, "task_end"))
+            return
+        if key in h.lost and key not in h.pages and cmd.get("action") not in ("open", "navigate"):
+            await self.plugin.result(cid, {"ok": False, "error": "page_frozen",
+                                           "outcome": "the page stopped responding; the browser was closed: open it again",
+                                           "runs_on": "cloud", "cloud_tier": self.tier})
+            return
         if key not in h.pages and cmd.get("action") == "close":
             # never a page opened only to be closed: the cloud holds no page of this task (its page may be on a phone)
             await self.plugin.result(cid, {"ok": False, "error": "no_browser", "outcome": "the cloud holds no page of this task",
@@ -1841,16 +1954,35 @@ class Cloud:
                         and urlparse(url).username is None and urlparse(url).password is None):
                     origin = E.origin_of(url)
                 shared, versions = {}, {}
-                cookies = await self.cookies_for_new_page(h, key, bundle, origin=origin, shared=shared, versions=versions)
+                lost = await self.lost_login(h, key, bundle, origin)
+                if lost:
+                    cookies, storage, versions = lost
+                else:
+                    storage = {}
+                    cookies = await self.cookies_for_new_page(h, key, bundle, origin=origin, shared=shared, versions=versions)
                 installed = await es.set_cookies(cookies)
                 if not isinstance(installed, dict) or installed.get("failed"):
                     raise RuntimeError("session cookies not accepted")
                 if shared:
                     await self.prime_shared(es, origin, shared)
+                for o, data in storage.items():
+                    try:
+                        # read while the page was writing: still its latest login
+                        if hasattr(es, "prime_origin") and not await self.prime_shared(es, o, {**data, "storageIncomplete": False}) \
+                                and any(data.get(k) for k in ("error", "idbSkipped", "nonExtractableKeys")):
+                            versions.pop(o)   # it cannot be copied: the page starts without it, and is no newer login
+                    except Exception:
+                        if o == origin:
+                            raise
+                        versions.pop(o)       # another address of the site: its own storage waits for the give-back
+                if lost and origin and origin not in versions:
+                    # it froze before it was ever read: as a new task, from the site's saved login
+                    await self.prime_fresh(es, h, {"bot": key.split("/", 1)[0], "url": url},
+                                           h.jar or self.store.get("jar", h.user, h.site) or {}, cookies)
                 if cid in h.cancelled:
                     await self.cancelled_open(h, cid)
                     return
-                if origin in versions and h.origin_versions.get((cmd["bot_user_id"], origin), {}).get("revision") != versions[origin]:
+                if any(h.origin_versions.get((cmd["bot_user_id"], o), {}).get("revision") != r for o, r in versions.items()):
                     raise RuntimeError("the active login changed while opening another tab")
                 if h.state == "cloud" and h.epoch == epoch and key not in h.pages:
                     h.imported |= {H.cookie_wire_key(c) for c in cookies}
@@ -1940,8 +2072,14 @@ class Cloud:
             # A second step or an immediate service restart can follow the result. Take the snapshot
             # under the page lock first. An unresponsive page must not suppress a completed result.
             check_started = time.monotonic()
+            frozen = res.get("error") == "page_frozen"
+            if frozen and h.pages.get(key) is p:
+                # The answer says the browser was closed: close it before the answer goes out, or the next open runs on
+                # the same stuck page. Nothing can be read from it; its last checkpoint opens the next page signed in.
+                await self.drop_frozen(h, key)
             try:
-                await asyncio.wait_for(self.checkpoint(h, key), 2)
+                if not frozen:
+                    await asyncio.wait_for(self.checkpoint(h, key), 2)
             except Exception as e:
                 self.transfer_note(h.user, h.return_snapshot, "checkpoint",
                                    "timeout" if isinstance(e, asyncio.TimeoutError) else "failed")
@@ -1955,6 +2093,7 @@ class Cloud:
             asyncio.create_task(self.give_back(h, "handover"))
         elif cmd.get("action") == "close" and res.get("ok"):
             await self.close_page(h, key, keep=True)
+            self.end_lost(h, key)                        # reopened after a freeze, and never got to the site
             if not h.pages:
                 asyncio.create_task(self.give_back(h, "task_end"))
 

@@ -25,6 +25,10 @@ OBSERVER_JS = (ROOT / "js/observer.js").read_text()
 SPKI = Path(os.environ.get("RELAY_CLOUD_LAB_SPKI", str(Path.home() / "relay-builds/cloud-handoff/lab-tls/spki.txt")))
 LAB_SUFFIXES = (".127.0.0.1.sslip.io", ".127.0.0.1.nip.io", ".localtest.me")
 CLOUD_PRELUDE = "globalThis.__relayCloud = true;"
+# WPE's media engine (GStreamer 1.22 and 1.26) can deadlock the page's main thread when a playing video seeks, and every
+# round of a looped video is a seek: a page of animated stickers froze within minutes. Nobody watches a silent loop
+# here, so it plays once and keeps its last frame.
+PLAY_LOOPS_ONCE = """addEventListener("play", (e) => { const v = e.target; if (v && v.loop && v.muted) v.loop = false; }, true);"""
 # Scope (2026-12-05, kept 2026-12-21): the cloud engine is honest about what it is. No automation-flag hiding, no
 # posing as the phone's hardware: no navigator/WebGL/canvas/audio/plugins/worker patches, no UA-CH metadata. When the
 # phone reports its page's device profile, the context takes only ordinary device emulation from it (device_context):
@@ -109,6 +113,36 @@ class EngineSession:
 
 
 # ------------------------------------------------------------------------------------------------ Playwright
+
+CLOSE_TIMEOUT_S = 10
+
+
+def profile_processes(profile):
+    """The browser started for this profile and the processes it started. Every session has its own."""
+    import psutil
+    found = {}
+    for proc in psutil.process_iter():
+        try:
+            if any(str(profile) in arg for arg in proc.cmdline()):
+                for one in [proc, *proc.children(recursive=True)]:
+                    found[one.pid] = one
+        except psutil.Error:
+            pass
+    return list(found.values())
+
+
+def kill_processes(procs):
+    import psutil
+    left = 0
+    for proc in procs:
+        try:
+            proc.kill()                                  # psutil checks the start time: never a reused pid
+            left += 1
+        except psutil.Error:
+            pass
+    if left:
+        time.sleep(0.3)                                  # let them go before their profile folder is removed
+
 
 def profiles_dir():
     return Path(os.environ.get("CH_PROFILES") or tempfile.gettempdir())
@@ -356,6 +390,8 @@ class PlaywrightEngine:
             await ctx.expose_binding("__relayNotifyBinding", lambda src, body: notify({"page": 0, "body": body}))
             await ctx.add_init_script(CLOUD_PRELUDE + "globalThis.__relayNotify = (x) => globalThis.__relayNotifyBinding(x);")
             await ctx.add_init_script(OBSERVER_JS)
+            if self.kind == "webkit":
+                await ctx.add_init_script(PLAY_LOOPS_ONCE)
             # a persistent context opens with its first page (closing it would end the browser): use that one
             s.page = ctx.pages[0] if (profile and ctx.pages) else await ctx.new_page()
         except Exception:
@@ -580,7 +616,7 @@ return legacy ? state : text;
     async def url(self):
         p = self.top
         try:
-            title = await p.title()
+            title = await asyncio.wait_for(p.title(), 3)     # a stuck page never answers
         except Exception:
             title = ""
         return {"url": p.url, "title": title, "pages": len(self.pages)}
@@ -604,10 +640,15 @@ return legacy ? state : text;
         return None
 
     async def close(self):
+        # listed first: the browser can exit and leave a stuck page process behind, with no parent to find it by
+        profile = getattr(self, "profile", None)
+        procs = await asyncio.to_thread(profile_processes, profile) if profile else []
         try:
-            await self.ctx.close()
+            await asyncio.wait_for(self.ctx.close(), CLOSE_TIMEOUT_S)     # a page whose engine is stuck never closes
         except Exception:
             pass
+        if procs:
+            await asyncio.to_thread(kill_processes, procs)
         if getattr(self, "profile", None):
             shutil.rmtree(self.profile, ignore_errors=True)
 

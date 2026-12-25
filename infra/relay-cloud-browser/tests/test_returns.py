@@ -25,6 +25,12 @@ def frame(seq=1, key=KEY, token=TOKEN, size=282317, tab="mine"):
     return {"site": SITE, "page": key, "full": True, "seq": seq, "d": d}
 
 
+def es_state(cloud, es):
+    """What the worker keeps of a page after a command."""
+    return {"url": es.cur, "title": "t", "cookies": list(es.jar.values()), "extra_site": None, "pageState": {"url": es.cur},
+            "origins": {ORIGIN: {"localStorage": dict(es.ls), "sessionStorage": {}, "pageState": {"url": es.cur}}}}
+
+
 class ReturnTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.c = make_cloud()
@@ -817,6 +823,359 @@ class ReturnTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(start, self.h.seed_until)
         self.assertTrue(self.h.seeded)
         self.assertTrue(self.h.need)
+
+    async def test_frozen_page_is_closed_and_the_next_open_keeps_the_login(self):
+        cookie = {"name": "sid", "value": "new", "domain": "app.example.com", "path": "/"}
+        for closes in (True, False):
+            with self.subTest(closes=closes):
+                self.send(frame())
+                await self.move()
+                self.assertEqual(self.h.state, "cloud")
+                stuck = self.h.pages[KEY]["es"]
+                stuck.jar[("sid", "app.example.com", "/")] = cookie
+                stuck.ls = {"account": "signed in on the cloud page"}
+                command = dict(id="read", action="snapshot", bot_user_id="bot", task="tab",
+                               deadline=(time.time() + 60) * 1000)
+                await self.c.run_command(self.h, command, self.h.epoch)
+                self.assertTrue(self.c.plugin.results["read"]["ok"])
+
+                async def no_answer(*a, **k):
+                    await asyncio.Event().wait()
+                stuck.exec_command = AsyncMock(return_value={"ok": False, "error": "page_frozen"})
+                stuck.dump = stuck.cookies = no_answer
+                if not closes:
+                    stuck.close = no_answer
+                began = time.monotonic()
+                await asyncio.wait_for(self.c.run_command(self.h, dict(command, id="stuck"), self.h.epoch), 2)
+                self.assertLess(time.monotonic() - began, 1)
+                self.assertEqual(self.c.plugin.results["stuck"]["error"], "page_frozen")
+                self.assertNotIn(KEY, self.h.pages)
+                self.assertEqual(self.h.state, "cloud")
+
+                opened = []
+                make = self.c.engine.open
+
+                async def fresh(*a, **k):
+                    es = await make(*a, **k)
+                    es.prime_origin = AsyncMock(return_value={})
+                    opened.append(es)
+                    return es
+                with patch.object(self.c.engine, "open", fresh):
+                    await self.c.run_command(self.h, dict(command, id="again", action="open",
+                                                          args={"url": ORIGIN + "/app"}), self.h.epoch)
+                self.assertTrue(self.c.plugin.results["again"]["ok"], self.c.plugin.results["again"])
+                self.assertIsNot(self.h.pages[KEY]["es"], stuck)
+                self.assertEqual(opened[0].jar[("sid", "app.example.com", "/")]["value"], "new")
+                origin, data = opened[0].prime_origin.await_args.args
+                self.assertEqual((origin, data["localStorage"]), (ORIGIN, stuck.ls))
+                self.assertFalse(self.c.stale_tab(self.h, KEY, self.h.pages[KEY]))
+
+                # another bot never gets this bot's storage
+                with patch.object(self.c.engine, "open", fresh):
+                    await self.c.run_command(self.h, dict(command, id="other", bot_user_id="bot2", action="open",
+                                                          args={"url": ORIGIN + "/app"}), self.h.epoch)
+                opened[1].prime_origin.assert_not_awaited()
+                for task in list(self.c.closing):
+                    task.cancel()
+                self.setUp()
+
+    async def stuck_page(self):
+        """A cloud page read once (its state is in the checkpoint) that then stops answering."""
+        self.send(frame())
+        await self.move()
+        es = self.h.pages[KEY]["es"]
+        es.ls = {"account": "signed in on the cloud page"}
+        self.h.pages[KEY]["fp"] = None
+        await self.c.checkpoint(self.h, KEY)
+
+        async def no_answer(*a, **k):
+            await asyncio.Event().wait()
+        es.dump = es.cookies = no_answer
+        return es
+
+    async def test_a_stuck_page_still_goes_back_to_the_phone(self):
+        for dropped in (False, True):
+            with self.subTest(dropped=dropped), patch.object(RC, "EXPORT_LIMIT_S", 0.05):
+                es = await self.stuck_page()
+                if dropped:
+                    await self.c.drop_frozen(self.h, KEY)
+                await asyncio.wait_for(self.c.give_back(self.h, "person"), 2)
+                await asyncio.gather(*self.c.closing)
+                self.assertTrue(es.closed)
+                self.assertEqual((self.h.state, self.c.plugin.routes[SITE]["state"]), ("idle", "phone"))
+                mail = self.c.store.get("mail", USER, SITE)
+                self.assertEqual(mail["origins"][ORIGIN]["localStorage"], {"account": "signed in on the cloud page"})
+                self.assertFalse(mail["pages"][0].get("ended"))      # the phone reopens it
+                self.setUp()
+
+    async def frozen_command(self, key=KEY, cid="stuck", action="snapshot", **args):
+        bot, task = key.split("/")
+        await self.c.run_command(self.h, dict(id=cid, action=action, args=args, bot_user_id=bot, task=task,
+                                              deadline=(time.time() + 60) * 1000), self.h.epoch)
+        return self.c.plugin.results.get(cid)
+
+    async def two_pages(self, other):
+        """The stuck page, signed in on the cloud page, and another tab (`other`) with an account of its own."""
+        es = await self.stuck_page()
+        es.jar[("sid", "app.example.com", "/")] = {"name": "sid", "value": "MINE", "domain": "app.example.com", "path": "/"}
+        es.dump, es.cookies = type(es).dump.__get__(es), type(es).cookies.__get__(es)
+        await self.c.checkpoint(self.h, KEY)
+        tab = await self.c.engine.open(None, None, lambda e: None)
+        tab.cur, tab.ls = ORIGIN + "/app", {"account": "the other tab's"}
+        tab.jar[("sid", "app.example.com", "/")] = {"name": "sid", "value": "OTHER", "domain": "app.example.com", "path": "/"}
+        self.h.pages[other] = {"es": tab, "lock": asyncio.Lock(), "partitions": {}, "fp": None, "last": time.time() - 60,
+                               "origin_versions": {}, "ck_keys": set()}
+        await self.c.checkpoint(self.h, other)
+        es.exec_command = AsyncMock(return_value={"ok": False, "error": "page_frozen"})
+        return es, tab
+
+    async def reopen(self, key=KEY, url=ORIGIN + "/app"):
+        opened, make = [], self.c.engine.open
+
+        async def fresh(*a, **k):
+            es = await make(*a, **k)
+            es.prime_origin = AsyncMock(return_value={})
+            opened.append(es)
+            return es
+        with patch.object(self.c.engine, "open", fresh):
+            result = await self.frozen_command(key, "open-" + key, "open", url=url)
+        return result, opened[0]
+
+    async def test_only_an_open_brings_a_frozen_page_back(self):
+        es = await self.stuck_page()
+        es.exec_command = AsyncMock(return_value={"ok": False, "error": "page_frozen"})
+        await self.frozen_command()
+        for action in ("snapshot", "click", "hand_over"):
+            self.assertEqual((await self.frozen_command(cid=action, action=action))["error"], "page_frozen")
+        self.assertFalse(self.h.pages)
+        # another address of the site first: the login of the page's own origin is there when it leads back to it
+        result, page = await self.reopen(url="https://www.example.com/")
+        self.assertTrue(result["ok"], result)
+        origin, data = page.prime_origin.await_args.args
+        self.assertEqual((origin, data["localStorage"]), (ORIGIN, {"account": "signed in on the cloud page"}))
+        # the open did not get to the site: the lost page is still the latest state of the login
+        for blank in ("about:blank", "https://accounts.example.net/login"):
+            page.cur = blank
+            self.h.lost[KEY] = {"state": es_state(self.c, es), "last": time.time()}
+            final = await self.c.final_state(self.h)
+            self.assertEqual(final["origins"][ORIGIN]["localStorage"], {"account": "signed in on the cloud page"})
+            self.assertEqual(len(final["pages"]), 1)
+
+    async def test_a_reopened_page_never_gets_another_bots_account(self):
+        await self.two_pages("bot2/tab")
+        await self.frozen_command()
+        result, page = await self.reopen()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(page.jar[("sid", "app.example.com", "/")]["value"], "MINE")
+        self.assertEqual([c.args[1]["localStorage"] for c in page.prime_origin.await_args_list],
+                         [{"account": "signed in on the cloud page"}])
+
+    async def test_a_frozen_page_goes_back_beside_a_live_one(self):
+        for noticed in (True, False):
+            with self.subTest(noticed=noticed), patch.object(RC, "EXPORT_LIMIT_S", 0.05):
+                es, _ = await self.two_pages("bot2/tab")
+                if noticed:
+                    await self.frozen_command()
+                else:
+                    async def no_answer(*a, **k):
+                        await asyncio.Event().wait()
+                    es.dump = es.cookies = no_answer
+                await asyncio.wait_for(self.c.give_back(self.h, "person"), 2)
+                mail = self.c.store.get("mail", USER, SITE)
+                self.assertEqual({(p["bot"], bool(p.get("ended"))) for p in mail["pages"]}, {("bot", False), ("bot2", False)})
+                self.assertEqual(mail["origins"][ORIGIN]["localStorage"], {"account": "signed in on the cloud page"})
+                self.assertEqual([c["value"] for c in mail["cookies"] if c["name"] == "sid"], ["MINE"])
+                self.setUp()
+
+    async def test_a_page_that_froze_before_it_was_read_reopens_on_the_saved_login(self):
+        es = await self.stuck_page()
+        saved = {ORIGIN: {"localStorage": {"account": "SAVED"}}}
+        self.h.jar = {"cookies": list(es.jar.values()), "origins": saved, "t": time.time()}
+        # what the first read of a new task's page has: cookies, and no storage of the site
+        self.h.origin_versions.clear()
+        self.h.pages[KEY]["state"] = dict(es_state(self.c, es), url="about:blank", origins={}, pageState=None)
+        es.exec_command = AsyncMock(return_value={"ok": False, "error": "page_frozen"})
+        await self.frozen_command()
+        with patch.object(self.c, "prime_fresh", AsyncMock()) as prime:
+            result, _ = await self.reopen()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(prime.await_args.args[3]["origins"], saved)
+
+    async def test_a_reopened_page_has_the_newest_login_of_its_bot(self):
+        # the bot's other tab was used before the stuck one, and has older cookies
+        es, _ = await self.two_pages("bot/older")
+        self.assertIn(KEY, self.h.pages)
+        await self.frozen_command()
+        self.h.pages["bot/older"]["last"] = self.h.lost[KEY]["last"] - 60
+        result, page = await self.reopen()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(page.jar[("sid", "app.example.com", "/")]["value"], "MINE")
+
+    async def test_a_reopened_page_never_has_cookies_and_storage_of_two_logins(self):
+        """The bot's other tab signs out or refreshes the login after the page froze."""
+        for read, sid, account in ((True, None, {}), (True, "RT2", {"account": "RT2"}), (False, "RT2", {"account": "RT2"})):
+            with self.subTest(read=read, sid=sid):
+                es, tab = await self.two_pages("bot/other")
+                slot = ("sid", "app.example.com", "/")
+                tab.jar, tab.ls = dict(es.jar), dict(es.ls)             # one login in both tabs
+                self.h.pages["bot/other"].update(origin_versions={}, observed_logins={})
+                await self.c.checkpoint(self.h, "bot/other")
+                self.assertFalse(self.c.stale_tab(self.h, "bot/other", self.h.pages["bot/other"]))
+                await self.frozen_command()
+                if sid:
+                    tab.jar[slot] = {"name": "sid", "value": sid, "domain": "app.example.com", "path": "/"}
+                else:
+                    tab.jar.pop(slot)
+                tab.ls = dict(account)
+                if read:
+                    await self.c.checkpoint(self.h, "bot/other")
+                result, page = await self.reopen()
+                self.assertTrue(result["ok"], result)
+                self.assertEqual((page.jar.get(slot) or {}).get("value"), sid)
+                stored = [c.args[1]["localStorage"] for c in page.prime_origin.await_args_list if c.args[0] == ORIGIN]
+                self.assertEqual(stored or [{}], [account])
+                self.setUp()
+
+    async def test_the_newest_login_stays_newest_when_its_reopened_page_is_stuck(self):
+        with patch.object(RC, "EXPORT_LIMIT_S", 0.05):
+            await self.two_pages("bot2/tab")
+            await self.frozen_command()
+            stuck = await self.c.engine.open(None, None, lambda e: None)
+
+            async def no_answer(*a, **k):
+                await asyncio.Event().wait()
+            stuck.dump = stuck.cookies = no_answer
+            self.h.pages[KEY] = {"es": stuck, "lock": asyncio.Lock(), "partitions": {}, "fp": None, "last": time.time(),
+                                 "origin_versions": {}, "ck_keys": set()}
+            final = await self.c.final_state(self.h)
+            self.assertEqual([c["value"] for c in final["cookies"] if c["name"] == "sid"], ["MINE"])
+
+    async def test_a_login_read_while_the_page_was_writing_is_restored(self):
+        for field, value in (("storageIncomplete", True), ("idbSkipped", ["big"]), ("nonExtractableKeys", 1)):
+            with self.subTest(field=field):
+                es = await self.stuck_page()
+                self.h.origin_versions["bot", ORIGIN]["data"][field] = value
+                es.exec_command = AsyncMock(return_value={"ok": False, "error": "page_frozen"})
+                await self.frozen_command()
+                with patch.object(self.c, "prime_fresh", AsyncMock()):
+                    result, page = await self.reopen()
+                self.assertTrue(result["ok"], result)
+                if field == "storageIncomplete":
+                    self.assertEqual(page.prime_origin.await_args.args[1]["localStorage"], {"account": "signed in on the cloud page"})
+                    self.assertIn(ORIGIN, self.h.pages[KEY]["origin_versions"])
+                else:                  # it starts signed out, and that never replaces the login
+                    page.cur = ORIGIN + "/app"
+                    for n in range(3):
+                        page.ls = {"visit": str(n)}
+                        await self.c.checkpoint(self.h, KEY)
+                    final = await self.c.final_state(self.h)
+                    self.assertEqual(final["origins"][ORIGIN]["localStorage"], {"account": "signed in on the cloud page"})
+                self.setUp()
+
+    async def test_a_login_that_could_not_be_restored_survives_a_later_visit(self):
+        www = "https://www.example.com"
+        es = await self.stuck_page()
+        self.h.origin_versions["bot", www] = {"revision": 7, "min_revision": 7, "fingerprint": "w", "identity": {"localStorage": {"w": "1"}},
+                                              "cookies": list(es.jar.values()), "data": {"localStorage": {"w": "1"}}}
+        es.exec_command = AsyncMock(return_value={"ok": False, "error": "page_frozen"})
+        await self.frozen_command()
+        prime = self.c.prime_shared
+
+        async def refuse(es, origin, data):
+            if origin == www:
+                raise RuntimeError("persistent storage import incomplete")
+            return await prime(es, origin, data)
+        with patch.object(self.c, "prime_shared", refuse):
+            _, page = await self.reopen()
+        page.cur = www + "/"
+        for n in range(3):
+            page.ls = {"visit": str(n)}
+            await self.c.checkpoint(self.h, KEY)
+        self.assertEqual(self.h.origin_versions["bot", www]["data"]["localStorage"], {"w": "1"})
+        self.assertFalse(self.h.origin_versions["bot", www].get("conflict"))
+
+    async def test_two_stuck_tabs_of_a_bot_still_reopen(self):
+        _, tab = await self.two_pages("bot/other")
+        await self.frozen_command()
+
+        async def too_slow(*a, **k):
+            raise asyncio.TimeoutError
+        with patch.object(self.c, "cookies_for_new_page", too_slow):
+            result, page = await self.reopen()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(page.jar[("sid", "app.example.com", "/")]["value"], "MINE")
+
+    async def test_another_address_that_cannot_be_restored_does_not_block_the_open(self):
+        es = await self.stuck_page()
+        self.h.origin_versions["bot", "https://www.example.com"] = {"revision": 7, "min_revision": 7, "cookies": [],
+                                                                    "data": {"localStorage": {"w": "1"}}}
+        es.exec_command = AsyncMock(return_value={"ok": False, "error": "page_frozen"})
+        await self.frozen_command()
+        prime = self.c.prime_shared
+
+        async def refuse(es, origin, data):
+            if origin != ORIGIN:
+                raise RuntimeError("persistent storage import incomplete")
+            return await prime(es, origin, data)
+        with patch.object(self.c, "prime_shared", refuse):
+            result, _ = await self.reopen()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(set(self.h.pages[KEY]["origin_versions"]), {ORIGIN})
+
+    async def test_a_reopened_page_continues_every_origin_it_had(self):
+        es = await self.stuck_page()
+        www = "https://www.example.com"
+        self.h.origin_versions["bot", www] = {"revision": 7, "min_revision": 7, "cookies": [], "data": {"localStorage": {"w": "1"}}}
+        es.exec_command = AsyncMock(return_value={"ok": False, "error": "page_frozen"})
+        await self.frozen_command()
+        result, page = await self.reopen(url=www + "/")
+        self.assertTrue(result["ok"], result)
+        self.assertEqual({c.args[0]: c.args[1]["localStorage"] for c in page.prime_origin.await_args_list},
+                         {ORIGIN: {"account": "signed in on the cloud page"}, www: {"w": "1"}})
+        self.assertEqual(set(self.h.pages[KEY]["origin_versions"]), {ORIGIN, www})
+
+    async def test_closing_a_reopened_page_that_never_loaded_ends_the_task_once(self):
+        es = await self.stuck_page()
+        es.exec_command = AsyncMock(return_value={"ok": False, "error": "page_frozen"})
+        await self.frozen_command()
+        _, page = await self.reopen()
+        page.cur = "about:blank"
+        self.h.lost[KEY] = {"state": es_state(self.c, es), "last": time.time()}
+        await self.frozen_command(cid="close", action="close")
+        for _ in range(20):
+            await asyncio.sleep(0.01)
+        pages = self.c.store.get("mail", USER, SITE)["pages"]
+        self.assertEqual([(p["task"], bool(p.get("ended"))) for p in pages], [("tab", True)])
+
+    async def test_stop_or_close_after_a_freeze_ends_the_task(self):
+        for how in ("stop", "close"):
+            with self.subTest(how=how):
+                es = await self.stuck_page()
+                es.exec_command = AsyncMock(return_value={"ok": False, "error": "page_frozen"})
+                await self.frozen_command()
+                self.assertIn(KEY, self.h.lost)
+                if how == "stop":
+                    self.c.body = AsyncMock(side_effect=lambda req: req)
+                    await self.c.h_stop({"user_id": USER, "bot": "bot", "task": "tab"})
+                else:
+                    self.assertTrue((await self.frozen_command(cid="close", action="close"))["ok"])
+                for _ in range(20):
+                    await asyncio.sleep(0.01)
+                self.assertEqual((self.h.state, self.h.lost), ("idle", {}))      # back at once, not after the idle limit
+                self.assertTrue(self.c.store.get("mail", USER, SITE)["pages"][0]["ended"])
+                self.setUp()
+
+    async def test_stop_ends_a_stuck_page(self):
+        with patch.object(RC, "EXPORT_LIMIT_S", 0.05):
+            es = await self.stuck_page()
+            await asyncio.wait_for(self.c.stop_page(self.h, KEY), 2)
+            await asyncio.gather(*self.c.closing)
+            self.assertTrue(es.closed)
+            self.assertFalse(self.h.pages)
+            await asyncio.wait_for(self.c.give_back(self.h, "task_end"), 2)
+            mail = self.c.store.get("mail", USER, SITE)
+            self.assertEqual(mail["origins"][ORIGIN]["localStorage"], {"account": "signed in on the cloud page"})
+            self.assertTrue(mail["pages"][0]["ended"])
 
     def test_same_path_login_and_ordinary_sign_in_link(self):
         logged_in = {"path": "/app", "passwordField": False, "loginAffordance": False}

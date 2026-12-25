@@ -2484,46 +2484,46 @@ let setupFontFunctions = """
 })();
 """
 
+// Relay: WebKit on iPhone opens a video full screen by itself when it starts without `playsinline`, even with
+// `allowsInlineMediaPlayback`. Marking videos once they were in the document was too late for one that starts before
+// the page inserts it, and missed those in a shadow root. A page's own full screen (`webkitEnterFullscreen`, the
+// player's button) still works.
 private let videoSource = """
-document.addEventListener('DOMContentLoaded', () => {
-function tgBrowserDisableWebkitEnterFullscreen(videoElement) {
-  if (videoElement && videoElement.webkitEnterFullscreen) {
-    videoElement.setAttribute('playsinline', '');
-  }
-}
-
-function tgBrowserDisableFullscreenOnExistingVideos() {
-  document.querySelectorAll('video').forEach(tgBrowserDisableWebkitEnterFullscreen);
-}
-
-function tgBrowserHandleMutations(mutations) {
-  mutations.forEach((mutation) => {
-    if (mutation.addedNodes && mutation.addedNodes.length > 0) {
-      mutation.addedNodes.forEach((newNode) => {
-        if (newNode.tagName === 'VIDEO') {
-          tgBrowserDisableWebkitEnterFullscreen(newNode);
-        }
-        if (newNode.querySelectorAll) {
-          newNode.querySelectorAll('video').forEach(tgBrowserDisableWebkitEnterFullscreen);
-        }
+(() => {
+  const media = window.HTMLMediaElement && HTMLMediaElement.prototype;
+  if (!media) { return; }
+  const set = Element.prototype.setAttribute, has = Element.prototype.hasAttribute;
+  const inline = (v) => { if (!has.call(v, 'playsinline')) { set.call(v, 'playsinline', ''); } };
+  const create = Document.prototype.createElement;
+  Document.prototype.createElement = function (name) {
+    const element = create.apply(this, arguments);
+    if (element instanceof HTMLVideoElement) { inline(element); }
+    return element;
+  };
+  const play = media.play;
+  media.play = function () {
+    if (this instanceof HTMLVideoElement) { inline(this); }
+    return play.apply(this, arguments);
+  };
+  const search = Element.prototype.querySelectorAll;
+  const mark = (node, find) => find.call(node, 'video:not([playsinline])').forEach(inline);
+  const watch = (root) => {
+    new MutationObserver((changes) => {
+      const added = changes.flatMap((change) => [...change.addedNodes]).filter((node) => node instanceof Element);
+      if (added.length > 100) { mark(root, root.querySelectorAll); return; }
+      added.forEach((node) => {
+        if (node instanceof HTMLVideoElement) { inline(node); } else { mark(node, search); }
       });
-    }
-  });
-}
-
-tgBrowserDisableFullscreenOnExistingVideos();
-
-const _tgbrowser_observer = new MutationObserver(tgBrowserHandleMutations);
-
-_tgbrowser_observer.observe(document.body, {
-  childList: true,
-  subtree: true
-});
-
-function tgBrowserDisconnectObserver() {
-  _tgbrowser_observer.disconnect();
-}
-});
+    }).observe(root, { childList: true, subtree: true });
+  };
+  watch(document);
+  const attach = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (options) {
+    const root = attach.apply(this, arguments);
+    watch(root);
+    return root;
+  };
+})();
 """
 
 let setupTouchObservers =
