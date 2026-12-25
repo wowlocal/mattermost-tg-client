@@ -187,6 +187,8 @@ def relay_settings(args: dict, op: str = "list") -> str:
         chat = _chat(args)
         result = _send("ui_settings_set", {"id": setting, "value": args["value"], "chat": chat,
                                            "reason": args.get("reason") or None}, SET_TIMEOUT_S)
+        if result.get("ok"):
+            browsing_scope.setting_changed(setting, result)
         if result.get("ok") and result.get("unchanged"):
             result["guidance"] = "It already had that value: nothing changed, no toast. Say so briefly."
         elif result.get("ok"):

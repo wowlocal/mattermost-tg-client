@@ -19,8 +19,10 @@ import time
 import types
 
 _BROWSER = "client_browser_"
+CLOUD_BROWSER = "relay.cloud_browser"
 ENGINE = "relay.cloud_browser.engine"
-_ACCOUNT_ROUTING = frozenset({"relay.cloud_browser", ENGINE})
+RESTORE_FOR_S = 3600
+_ACCOUNT_ROUTING = frozenset({CLOUD_BROWSER, ENGINE})
 _ROUTE_BLOCK = ("Cloud Browser settings apply to the entire account and can move other tabs. "
                 "Leave them unchanged during website work. To read this tab use client_browser_snapshot "
                 "or client_browser_extract on the same task. For a transfer use client_browser_hand_over "
@@ -134,7 +136,7 @@ def _record_host(current, url):
         current.hosts.add(host)
 
 
-def begin(task: str, require_cloud: bool, url="") -> bool:
+def begin(task: str, require_cloud: bool, url="", action="") -> bool:
     key, post = _identity()
     if not key:
         return require_cloud
@@ -144,6 +146,9 @@ def begin(task: str, require_cloud: bool, url="") -> bool:
         _record_host(current, url)
         if require_cloud:
             current.strict.add(task)
+        elif action == "open" and store.__dict__.get("consent", OrderedDict()).pop((key, task), False):
+            # The cloud needs the person's Allow first. Only an ordinary open can show them the prompt.
+            return False
         return task in current.strict
 
 
@@ -155,6 +160,13 @@ def finished(task, action, result):
     with store.lock:
         current = _state(store, key, post, create=True)
         _record_host(current, result.get("url") or result.get("last_url") or "")
+        consent = store.__dict__.setdefault("consent", OrderedDict())
+        if result.get("cloud_reason") == "permission_required":
+            consent[(key, task)] = True
+            while len(consent) > MAX_TOPICS:
+                consent.popitem(last=False)
+        else:
+            consent.pop((key, task), None)
         if action == "page_text":  # reading an existing snapshot opens no tab
             return
         if (action == "close" and result.get("ok")) or result.get("task_closed") or result.get("error") == "no_browser":
@@ -173,6 +185,33 @@ def _decode(value):
         return json.loads(value)
     except (ValueError, RecursionError):
         return None
+
+
+def setting_changed(setting, result):
+    """Remember that this topic switched Cloud Browser off, so that it can put it back during website work."""
+    if setting != CLOUD_BROWSER:
+        return
+    key, _ = _identity()
+    if not key:
+        return
+    store = _shared()
+    with store.lock:
+        switched_off = store.__dict__.setdefault("switched_off", OrderedDict())
+        if result.get("previous") is True and result.get("value") is False:
+            switched_off[key] = time.monotonic()
+            while len(switched_off) > MAX_TOPICS:
+                switched_off.popitem(last=False)
+        else:
+            switched_off.pop(key, None)
+
+
+def _restores(store, key, calls):
+    """Whether every routing change only undoes this topic's own switch-off."""
+    at = store.__dict__.get("switched_off", {}).get(key)
+    return at is not None and time.monotonic() - at < RESTORE_FOR_S and all(
+        str(params.get("id") or "").strip() == CLOUD_BROWSER and params.get("value") is True
+        for name, params in calls
+        if name == "relay_settings_set" and str(params.get("id") or "").strip() in _ACCOUNT_ROUTING)
 
 
 def _calls(name, args):
@@ -222,7 +261,7 @@ def pre_tool_call(tool_name="", args=None, **_kw):
         current = _state(store, key, post, create=bool(browser))
         if current:
             active = bool(current.pages) or not post or current.post == post
-            if routing and active:
+            if routing and active and not _restores(store, key, calls):
                 return {"action": "block", "message": _ROUTE_BLOCK}
             if external and (active or current.hosts.intersection(_links(str(calls)))):
                 current.post = post

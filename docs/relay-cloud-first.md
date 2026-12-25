@@ -265,6 +265,10 @@ task moved; its next command runs in the cloud; the strip shows the cloud glyph 
 
 ## Wire additions (all additive)
 
+- A command with `cloud_only` ignores `refused_at` after one minute: it has no phone to fall back to, and the person
+  asked again. A login screen in the cloud is `login_required`, never `refused`, so it leaves no memory. A close of a
+  task with no page anywhere answers `no_browser` and starts nothing. A page opened while the person's cloud browser
+  was off keeps its site in the task record, so `take_back` finds it after they turn it on.
 - Route: `cloud_first` (bool), `refused_at` (ms), `phone_tasks` (`[{bot, task, at}]`), `seed` (bool, committed only).
 - `POST /v2/cloud/commit`: `immediate` (bool); task `note` (string, ≤ 500).
 - Command event: `cloud_first` (bool), `cloud_fallback` (string).

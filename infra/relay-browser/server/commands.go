@@ -217,6 +217,7 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 		return existing, err
 	}
 	p.bind(actor, cmd.in.ChannelID, cmd.in.UserID)
+	p.noteLocalOpen(rec, cmd)
 	if p.cloudDispatch(cmd, rec) || (rec.CloudOnly && !rec.isReturnControl()) {
 		if !rec.CloudOnly || (rec.cloudRefuse == "" && rec.cloudOK == nil) {
 			p.liveCommand(cmd, rec)

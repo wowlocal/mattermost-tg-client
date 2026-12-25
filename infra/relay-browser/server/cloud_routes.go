@@ -119,6 +119,8 @@ type cloudRoute struct {
 const (
 	// refusedMemory: a site that refused the cloud starts its new tasks on the phone this long.
 	refusedMemory = 24 * time.Hour
+	// refusedRetry: a request that requires the cloud tries such a site again after this long.
+	refusedRetry = time.Minute
 	// fullBackoff: after cloud_full, new tasks of the site start on the phone this long.
 	fullBackoff = time.Minute
 	// Route reasons of the plugin's cloud-first commits.
@@ -1326,9 +1328,7 @@ func (p *Plugin) handleSvcRoute(w http.ResponseWriter, r *http.Request) {
 				conflict = "bad_transition"
 				return false
 			}
-			if rt.RequireCloud || rt.ReturnSnapshot != "" {
-				rt.RefusedAt, rt.FullAt = 0, 0
-			}
+			rt.RefusedAt, rt.FullAt = 0, 0 // the site runs in the cloud: an earlier failure says nothing any more
 			rt.setState(routeCloud, cloudDevicePrefix+in.Tier, now)
 			rt.Tier = in.Tier
 		case routePhone:

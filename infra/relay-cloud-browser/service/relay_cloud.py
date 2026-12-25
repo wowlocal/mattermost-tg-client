@@ -811,8 +811,9 @@ class Cloud:
             es = None
             if not chk.get("signedIn") and (h.require_cloud or chk.get("requiresSignIn") or pg.get("phoneSignature") is not None):
                 why = chk.get("detail")
-                # A login screen on a verified transfer can be retried after sign-in.
-                failed = ("login_required" if h.return_snapshot and why in (H.AUTH_SCREEN, H.APP_NOT_READY)
+                # A login screen is about this session. Only a refusal of the cloud itself starts the site's
+                # 24-hour memory, which would also block the transfer of a signed-in tab.
+                failed = ("login_required" if why in (H.AUTH_SCREEN, H.APP_NOT_READY)
                           else "refused")
                 break
         if es is not None:

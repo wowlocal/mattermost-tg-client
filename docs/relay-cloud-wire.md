@@ -344,7 +344,8 @@ reaches a site being given back is released, not acked; one that reaches a site 
 restarted) sends the route to the phone (`cloud_restarted`).
 
 **Failure codes of a takeover** (`failed` on the route → phone): `refused` only when the site would not continue in
-the cloud (the signed-in check failed, or its address is one a cloud page may not load); `unavailable` for an engine
+the cloud (its address is one a cloud page may not load, or the signed-in check failed for another reason than a
+sign-in screen); `login_required` when the cloud showed a sign-in screen (no site memory); `unavailable` for an engine
 error or crash, or nothing it could open (transient, like `cloud_full`); `cloud_restarted` for a restart, the Mac
 helper's exit (it restarts itself) or a takeover the plugin timed out. Devices keep only `refused` for 24 hours.
 | `GET /v1/status?user_id=` | | `{"pages": [{"site", "bot", "task", "url", "title", "tier", "since"}], "holds", "events"}`; each event carries its person's `user`, and `events` is filtered by `user_id` when given (`n` = how many, default 50) |

@@ -742,6 +742,16 @@ class ReturnTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.c.plugin.routes[SITE].get("failed"), "login_required")
         self.assertFalse(self.h.pages)
 
+    async def test_login_screen_without_a_transfer_is_not_a_site_refusal(self):
+        self.send(frame(token=None))
+        check = {"signedIn": False, "requiresSignIn": True, "detail": RC.H.AUTH_SCREEN}
+        start = dict(self.request(token=None), require_cloud=False)
+        with patch.object(RC.H, "check", AsyncMock(return_value=check)):
+            self.c.adopt(self.h, start)
+            await self.c.takeover(self.h, "start")
+        self.assertEqual(self.c.plugin.routes[SITE].get("failed"), "login_required")
+        self.assertFalse(self.h.pages)
+
     async def test_challenge_is_still_refused_for_the_site(self):
         self.send(frame())
         with patch.object(RC.H, "check", AsyncMock(return_value={"signedIn": False, "detail": "site refused"})):

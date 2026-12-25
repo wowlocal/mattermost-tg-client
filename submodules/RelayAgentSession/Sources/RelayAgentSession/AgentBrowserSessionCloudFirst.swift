@@ -415,7 +415,7 @@ extension AgentSessionCloud {
         }
         let pending = task.pendingTakeBack
         task.pendingTakeBack = nil
-        guard self.shouldReturn(task) else {
+        guard self.shouldReturn(task, explicit: pending != nil) else {
             endAll("here")
             pending?(false)
             session.runNext(task)
@@ -479,11 +479,16 @@ extension AgentSessionCloud {
         guard self.isCloudFirst else {
             return .failure("not_moved", "the person's cloud browser is off: the page stays on their phone")
         }
+        if task.returningToCloud, !session.personHasPage(task) {
+            // The page left by itself after the person's Allow: nobody has it.
+            return .failure("return_pending", "the page is already on its way to the person's cloud browser")
+        }
         if task.cloudReturnFailed || task.returningToCloud || (task.takenOverSince != nil && task.handOver == nil) {
             return .failure("person_in_control", "the person took the page over themselves; wait for them to give it back")
         }
-        guard self.shouldReturn(task) else {
-            return .failure("not_moved", "this page stays on the person's phone (the site is kept there or refused the cloud)")
+        // A requested transfer is a new attempt. An earlier refusal only stops the automatic returns.
+        guard self.shouldReturn(task, explicit: true) else {
+            return .failure("not_moved", "this page stays on the person's phone (the site is kept there, or another page of it is in use)")
         }
         let landed: Bool = await withCheckedContinuation { continuation in
             var resumed = false

@@ -84,11 +84,14 @@ type cloudTask struct {
 	LocalAt      int64  `json:"local_at,omitempty"`
 	LocalWait    string `json:"local_wait,omitempty"`
 	Site         string `json:"site,omitempty"`
-	Channel      string `json:"channel,omitempty"`
-	Root         string `json:"root,omitempty"`
-	Title        string `json:"title,omitempty"`
-	BotName      string `json:"bot_name,omitempty"`
-	URL          string `json:"url,omitempty"`
+	// LocalSite: the site of a page opened on a phone while the person's cloud browser was off. Only the task's
+	// take_back reads it. Site and URL would let a later command start the site in the cloud.
+	LocalSite string `json:"local_site,omitempty"`
+	Channel   string `json:"channel,omitempty"`
+	Root      string `json:"root,omitempty"`
+	Title     string `json:"title,omitempty"`
+	BotName   string `json:"bot_name,omitempty"`
+	URL       string `json:"url,omitempty"`
 	// MovedTo: "cloud" or "phone" after its page moved; commands sent there carry the move note until a result.
 	MovedTo string `json:"moved_to,omitempty"`
 	// OnPhone: the task's page is on a phone (its last page command ran there, or its route came back to the phone and
@@ -515,6 +518,14 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 			event["cloud_choice"] = true
 		}
 		p.holdFields(rec, now)
+	case cloudFirst && rec.Action == "close" && !onPhone && rt != nil && !rt.PendingTakeback && (rec.CloudOnly || !phoneThere()) &&
+		(t == nil || (!t.OnPhone && t.LocalDevice == "" && t.LocalSite == "")) && p.activeTaskHandOver(rec.User, rec.Bot, rec.Task) == nil:
+		// The page is neither in the cloud nor on a phone. Starting a cloud page only to close it can fail its
+		// sign-in check and leave the site with a refusal.
+		rec.cloudRefuse = "no_browser"
+		rec.cloudRefuseExtra = map[string]any{"phase": "queued", "outcome": "There is no browser page of this task. No page was closed."}
+	case cloudFirst && rec.Action == "close" && !onPhone && p.activeTaskHandOver(rec.User, rec.Bot, rec.Task) == nil:
+		// A phone may still have the page (its last result says so, or it is there to ask): only it can close it.
 	case cloudFirst && (opens || taskSite != "") && !onPhone:
 		why := p.cloudStartRefusal(cp, rt, rec, now)
 		if why == "" {
@@ -573,7 +584,9 @@ func (p *Plugin) cloudStartRefusal(cp cloudPerson, rt *cloudRoute, rec *commandR
 	}
 	ms := now.UnixMilli()
 	switch {
-	case rt != nil && rt.refusedRecently(ms):
+	case rt != nil && rt.refusedRecently(ms) && (!rec.CloudOnly || ms-rt.RefusedAt < refusedRetry.Milliseconds()):
+		// The day-long memory only picks where ordinary tasks start. A request that requires the cloud has no
+		// phone to fall back to, so it makes a new attempt, at most one a minute.
 		return "refused"
 	case rt != nil && rt.fullRecently(ms):
 		return "cloud_full"
@@ -595,8 +608,15 @@ func (p *Plugin) cloudReturnOwner(r *commandRecord) string {
 	}
 	t := p.readCloudTask(r.User, r.Bot, r.Task)
 	cp := p.cloudPersonFor(r.User)
-	if t == nil || t.Site == "" || t.Channel != r.Channel || t.Root != r.RootID ||
-		!cp.cloudFirst() || cp.keptOnPhone(t.Site) || !p.taskAdmitted(r.User, r.Bot, r.Task) {
+	if t == nil {
+		return ""
+	}
+	site := t.Site
+	if t.LocalSite != "" {
+		site = t.LocalSite
+	}
+	if site == "" || t.Channel != r.Channel || t.Root != r.RootID ||
+		!cp.cloudFirst() || cp.keptOnPhone(site) || !p.taskAdmitted(r.User, r.Bot, r.Task) {
 		return ""
 	}
 	// A deliberate "continue on this device" needs a new person-initiated
@@ -619,7 +639,7 @@ func (p *Plugin) cloudReturnOwner(r *commandRecord) string {
 	if !routedDevice(owner) {
 		return ""
 	}
-	r.Site = t.Site
+	r.Site = site
 	return owner
 }
 
@@ -634,8 +654,15 @@ func (p *Plugin) noCloudPage(r *commandRecord) bool {
 	if r.Action != "close" || r.CloseAll || r.Task == "" || r.Site != "" || r.LocalDevice != "" {
 		return false
 	}
-	if raw, err := p.kvGet(cloudTaskKey(r.User, r.Bot, r.Task)); err != nil || len(raw) != 0 {
+	raw, err := p.kvGet(cloudTaskKey(r.User, r.Bot, r.Task))
+	if err != nil {
 		return false
+	}
+	if len(raw) != 0 {
+		var t cloudTask
+		if json.Unmarshal(raw, &t) != nil || t.Site != "" || t.LocalSite != "" || t.LocalDevice != "" || t.OnPhone {
+			return false
+		}
 	}
 	if p.pageOnPhone(r.User, r.Bot, r.Task) || p.activeTaskHandOver(r.User, r.Bot, r.Task) != nil {
 		return false
@@ -718,6 +745,9 @@ func (p *Plugin) cloudDispatch(cmd *newCommand, rec *commandRecord) bool {
 	if rec.cloudRefuse != "" {
 		// Answered at once, never held and never on the route.
 		code, extra := rec.cloudRefuse, rec.cloudRefuseExtra
+		if code == "no_browser" && rec.Action == "close" && rec.Site != "" {
+			p.setTaskSite(rec.User, rec.Bot, rec.Task, "", nil) // closed: a later command does not reopen the site
+		}
 		p.cloudAnswer(rec.ID, func(r *commandRecord) bool { return r.State == stateSent && r.Target == "" },
 			func(r *commandRecord) map[string]any {
 				res := cloudErrorResult(r, code, "")
@@ -806,12 +836,53 @@ func (p *Plugin) noteTask(rec *commandRecord, cmd *newCommand) string {
 				t.ConsentOffer, changed = offer, true
 			}
 		}
+		if rec.opens && t.LocalSite != "" {
+			t.LocalSite, changed = "", true
+		}
 		if rec.opens && (t.Site != rec.Site || t.URL != rec.openURL) {
 			t.Site, t.URL, changed = rec.Site, trimRunes(rec.openURL, 2048), true
 		}
 		return changed
 	})
 	return prev
+}
+
+// noteLocalOpen keeps the site of a page opened while the person's cloud browser is off. When they turn it on, the
+// task's own take_back must still recognize the page.
+func (p *Plugin) noteLocalOpen(rec *commandRecord, cmd *newCommand) {
+	if rec.Cloud || rec.CloudOnly || rec.Task == "" {
+		return
+	}
+	cp := p.cloudPersonFor(rec.User)
+	if !cp.available || !cp.allowed || cp.active() {
+		return
+	}
+	args := commandArgs(cmd.in.Args)
+	site, opens := cloudCommandSite(rec.Action, args, "")
+	if !opens || site == "" {
+		return
+	}
+	p.updateCloudTask(rec.User, rec.Bot, rec.Task, func(t *cloudTask) bool {
+		if t.LocalSite == site && t.Site == "" && t.Channel == rec.Channel && t.Root == rec.RootID {
+			return false
+		}
+		// The task left its earlier site: a later command must not start that one in the cloud either.
+		t.LocalSite, t.Site, t.URL, t.Channel, t.Root = site, "", "", rec.Channel, rec.RootID
+		return true
+	})
+}
+
+func (p *Plugin) forgetLocalOpen(user, bot, task string) {
+	if t := p.readCloudTask(user, bot, task); t == nil || t.LocalSite == "" {
+		return
+	}
+	p.updateCloudTask(user, bot, task, func(t *cloudTask) bool {
+		if t.LocalSite == "" {
+			return false
+		}
+		t.LocalSite = ""
+		return true
+	})
 }
 
 // joinRoute puts the command's task on its site's route while the site is not on the phone.
@@ -1005,6 +1076,12 @@ func (p *Plugin) cloudMissedAck(rec *commandRecord) bool {
 	rt, _, _ := p.readRoute(rec.User, rec.Site)
 	if rt == nil || rt.handOverPending() || rt.refusedRecently(now.UnixMilli()) || rt.fullRecently(now.UnixMilli()) {
 		return false
+	}
+	if rec.Action == "close" && rt.State == routePhone && cp.cloudFirst() {
+		return false // no cloud page starts only to be closed
+	}
+	if rt.State == routePhone && rt.Failed == "login_required" && now.UnixMilli()-rt.Since < refusedRetry.Milliseconds() {
+		return false // the cloud showed a sign-in screen just now
 	}
 	after, changed, _ := p.updateCommand(rec.ID, func(r *commandRecord) bool {
 		if r.State != stateSent || r.Target != "" || len(r.Released) > 0 || now.UnixMilli() < r.AckBy || now.UnixMilli() >= r.Deadline {
@@ -1486,6 +1563,7 @@ var cloudOutcomes = map[string]string{
 	"cloud_restarted":        "the cloud browser restarted and the page went back to the person's phone; whether this command took effect is not known",
 	"cloud_full":             "the cloud browser is full: the page stays on the person's phone until they open Relay",
 	"refused":                "the site would not continue in the cloud: the page stays on the person's phone until they open Relay",
+	"login_required":         "the cloud showed a sign-in screen for this page: the page stays on the person's phone until they open Relay",
 	"stopped":                "the person stopped this task",
 	"no_browser":             "the page of this task was closed",
 	"cancelled":              "the bot cancelled it",
@@ -1607,9 +1685,13 @@ func (p *Plugin) cloudAfterResult(rec *commandRecord, body []byte) {
 			for _, value := range tasks {
 				if task, ok := value.(string); ok && validTaskID(task) {
 					p.releaseLocalOwner(rec.User, rec.Bot, task, rec.Device, rec.Created)
+					p.forgetLocalOpen(rec.User, rec.Bot, task)
 				}
 			}
 		}
+	}
+	if rec.Action == "close" && ok && rec.Task != "" && routedDevice(rec.Device) {
+		p.forgetLocalOpen(rec.User, rec.Bot, rec.Task)
 	}
 	if !rec.Cloud {
 		return

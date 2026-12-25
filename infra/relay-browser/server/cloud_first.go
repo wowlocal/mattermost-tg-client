@@ -320,6 +320,9 @@ func (p *Plugin) restartInCloud(user, bot, task string) bool {
 	rec := &commandRecord{User: user, Bot: bot, Task: task, TaskTitle: t.Title}
 	rec.Site, rec.cloudTier = t.Site, cp.tier
 	rt, _, _ := p.readRoute(user, t.Site)
+	if rt != nil && rt.held() && rt.CloudFirst && rt.taskIndex(bot, task) >= 0 {
+		return true // ending the hand-over already started it
+	}
 	if p.cloudStartRefusal(cp, rt, rec, p.clock()) != "" {
 		return false // refused, full, another page of the site on a phone, the bot not allowed (review 2, #14)
 	}

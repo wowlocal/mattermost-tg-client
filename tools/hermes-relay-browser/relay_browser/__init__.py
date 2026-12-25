@@ -493,7 +493,7 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
     if type(cloud_only) is not bool:
         return {"ok": False, "error": "bad_args", "detail": "cloud_only must be a boolean"}
     if website:
-        cloud_only = browsing_scope.begin(task, cloud_only, args.get("url") or "")
+        cloud_only = browsing_scope.begin(task, cloud_only, args.get("url") or "", action)
     if cloud_only:
         features = browsing_scope.config().get("features")
         if not website or not isinstance(features, list) or "cloud_only" not in features:
@@ -694,6 +694,12 @@ def _format(action: str, result: dict):
         if result.get("ok") and result.get("runs_on") == "cloud":
             result["guidance"] = ("The page is back in the person's cloud browser. Read it again (client_browser_snapshot) "
                                   "before acting; continue the task.")
+        elif result.get("error") == "person_in_control" and not result.get("handover_id"):
+            # Also what Relay up to build 33162 answers while the page moves by itself after the person's Allow.
+            result["guidance"] = ("The page is already on its way to the cloud, or the person took it over themselves: do not take it from them. "
+                                  "Call client_browser_snapshot once on this same task: if it runs in the cloud, "
+                                  "continue. If it is still on the phone, tell the person where it is, ask them to "
+                                  "write when they are done with it, and end your turn. Do not repeat take_back.")
         elif result.get("error") == "person_in_control":
             result["guidance"] = ("The person took the page over themselves: do not take it from them. End your turn; a "
                                   "message comes in this chat when they give it back.")
@@ -733,14 +739,23 @@ def _format(action: str, result: dict):
         result["where"] = ("This tab is on the phone because the server remembered an earlier refusal. "
                            "There was no new cloud attempt. Do not claim the login expired or that a tier was tried.")
         result["guidance"] = ("Do not close and reopen the same page or change settings as a retry. If the person "
-                              "requires cloud, stop local use and use cloud_only=true. Keep private links in Relay.")
+                              "requires cloud, stop local use and move this tab with client_browser_take_back "
+                              "and cloud_only=true. Keep private links in Relay.")
     if result.get("error") == "cloud_only_unavailable":
         result.pop("where", None)
         result["guidance"] = ("The request requires Relay cloud. No fallback to a phone was dispatched. "
                               "Report the reason and stop. Never send the link to external tools or readers, "
                               "search for credentials, switch engines, or retry outside Relay.")
         if result.get("cloud_reason") == "recent_refusal":
-            result["guidance"] += " The server has an earlier refusal on record. No new cloud engine was tried."
+            result["guidance"] += (" The cloud refused this site less than a minute ago. If the person asks again "
+                                   "later, call the same command again: it makes a new attempt.")
+        elif result.get("cloud_reason") == "permission_required":
+            result["guidance"] = (
+                "The person has not allowed you to use their browser now (their permission ends when your last page "
+                "closes). Nothing ran. Unless they ruled out their phone, call client_browser_open once on this same "
+                "task with the page's url and without cloud_only: Relay asks them there and moves the page to the "
+                "cloud after they allow it. If the result says runs_on phone, the move has started by itself: read the "
+                "page once with client_browser_snapshot before acting. Tell them to tap Allow in Relay, or Always Allow to skip this next time.")
         elif result.get("cloud_reason") == "page_on_phone":
             result["guidance"] = ("This task already has a page on the device. No page action ran. If the person "
                                   "asked to move that tab, use client_browser_take_back with cloud_only=true on this "

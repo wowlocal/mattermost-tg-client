@@ -2205,7 +2205,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 self.updatePresence()
                 pending?(verified)
             }
-            let reason = self.cloud?.returnBlock(task, explicit: auto == nil)
+            let reason = self.cloud?.returnBlock(task, explicit: auto == nil || auto == "agent")
             guard let cloud = self.cloud, reason == nil, task.personReturnWait != nil else {
                 let code = reason ?? (self.cloud == nil ? .disabled : .userControl)
                 CloudTransferDiagnostics.record(receipt, .start, origin)

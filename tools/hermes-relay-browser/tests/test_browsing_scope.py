@@ -246,6 +246,61 @@ class BrowserScopeTests(unittest.TestCase):
         self.env["HERMES_SESSION_MESSAGE_ID"] = "after"
         self.assertIsNone(gate.pre_tool_call("relay_settings_set", switch))
 
+    def test_topic_can_restore_cloud_browser_it_switched_off(self):
+        on = {"id": gate.CLOUD_BROWSER, "value": True}
+        def change(previous, value):
+            with mock.patch.object(control, "_send", return_value={"ok": True, "previous": previous, "value": value}):
+                control.relay_settings_set({"id": gate.CLOUD_BROWSER, "value": value})
+
+        change(True, False)
+        rb._command_result("open", {"url": "https://private.example/a"})
+        self.assertIsNone(gate.pre_tool_call("relay_settings_set", on))
+        envelope = {"calls": [{"name": "relay_settings_set", "arguments": json.dumps(on)}]}
+        self.assertIsNone(gate.pre_tool_call("tool_call", envelope))
+        for other in ({"id": gate.CLOUD_BROWSER, "value": False}, {"id": gate.ENGINE, "value": "standard"}):
+            self.assertEqual(gate.pre_tool_call("relay_settings_set", other)["action"], "block")
+        envelope["calls"].append({"name": "relay_settings_set", "arguments": {"id": gate.ENGINE, "value": "standard"}})
+        self.assertEqual(gate.pre_tool_call("tool_call", envelope)["action"], "block")
+        change(False, True)
+        self.assertEqual(gate.pre_tool_call("relay_settings_set", on)["action"], "block")
+        # Off again by someone else: the topic's own change is over once it sees the setting unchanged.
+        change(True, False)
+        with mock.patch.object(control, "_send", return_value={"ok": True, "unchanged": True, "value": False}):
+            control.relay_settings_set({"id": gate.CLOUD_BROWSER, "value": False})
+        self.assertEqual(gate.pre_tool_call("relay_settings_set", on)["action"], "block")
+        change(True, False)
+        with mock.patch.object(gate, "RESTORE_FOR_S", 0):
+            self.assertEqual(gate.pre_tool_call("relay_settings_set", on)["action"], "block")
+        # The person had it off: this topic may not turn it on.
+        change(False, False)
+        self.assertEqual(gate.pre_tool_call("relay_settings_set", on)["action"], "block")
+
+    def test_missing_permission_allows_one_ordinary_open(self):
+        url = "https://private.example/a"
+        def sent(action, args):
+            rb._command_result(action, args)
+            return "cloud_only" in rb._run_v2.call_args.args[2]
+
+        self.answers = {"ok": False, "error": "cloud_only_unavailable", "cloud_reason": "permission_required"}
+        self.assertTrue(sent("open", {"url": url, "cloud_only": True}))
+        self.answers = {"ok": True, "runs_on": "cloud"}
+        self.assertFalse(sent("open", {"url": url}))
+        self.assertTrue(sent("open", {"url": url}))
+        self.assertTrue(sent("snapshot", {}))
+        # Another task and another refusal reason get no such open.
+        self.answers = {"ok": False, "error": "cloud_only_unavailable", "cloud_reason": "permission_required"}
+        self.assertTrue(sent("open", {"url": url, "cloud_only": True}))
+        self.answers = {"ok": False, "error": "cloud_only_unavailable", "cloud_reason": "cloud_unavailable"}
+        self.assertTrue(sent("snapshot", {}))
+        self.assertTrue(sent("open", {"url": url}))
+        text = json.loads(rb._format("open", {"ok": False, "error": "cloud_only_unavailable",
+                                               "cloud_reason": "permission_required"}))["guidance"]
+        self.assertIn("without cloud_only", text)
+        # Nobody has the page and no message will come: the agent looks once instead of waiting.
+        text = json.loads(rb._format("take_back", {"ok": False, "error": "person_in_control"}))["guidance"]
+        self.assertIn("client_browser_snapshot once", text)
+        self.assertNotIn("a message comes", text)
+
     def test_routing_after_reload_only_trusts_correlated_open_and_close(self):
         def event(key, tool):
             args = {"url": "https://private.example/a"} if tool == "open" else {}
@@ -300,6 +355,6 @@ class BrowserScopeTests(unittest.TestCase):
     def test_prior_refusal_is_not_a_new_engine_attempt(self):
         result = json.loads(rb._format("open", {"ok": False, "error": "cloud_only_unavailable",
                                                  "cloud_reason": "recent_refusal"}))
-        self.assertIn("No new cloud engine was tried", result["guidance"])
+        self.assertIn("it makes a new attempt", result["guidance"])
         self.assertNotIn("where", result)
         self.assertIn("cloud_only", rb.SCHEMAS["client_browser_open"]["parameters"]["properties"])
