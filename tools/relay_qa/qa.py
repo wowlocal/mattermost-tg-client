@@ -84,10 +84,22 @@ def rex(*args, timeout=600):
 
 
 def mojo_sh(command, timeout=600):
-    """A shell command on Mojo (its exit status only; output is not returned by `rex run`)."""
+    """A shell command on Mojo (its exit status only; what a failed one printed goes to stderr)."""
     m = load_config()["mojo"]
-    return rex("run", "-s", m["session"], "--focus=false", "--wait", "--shell=none", "--", "/bin/bash", "-lc",
-               command, timeout=timeout).returncode
+    r = rex("run", "-s", m["session"], "--focus=false", "--wait", "--json", "--shell=none", "--", "/bin/bash", "-lc",
+            command, timeout=timeout)
+    if r.returncode:
+        # Rex keeps the window of a command that failed, and a `test` that answers no is one. The session holds 64.
+        try:
+            pane = json.loads(r.stdout)
+        except ValueError:  # no window was made
+            sys.stderr.write(r.stderr)
+            return r.returncode
+        said = rex("block", "capture", "-b", pane["block_ids"][0], timeout=30).stdout.strip()
+        if said:
+            sys.stderr.write("\n".join(said.splitlines()[-20:]) + "\n")
+        rex("window", "close", "-s", m["session"], pane["window_id"], timeout=30)
+    return r.returncode
 
 
 def port_open(port, host="127.0.0.1"):
