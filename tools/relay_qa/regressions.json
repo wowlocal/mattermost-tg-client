@@ -161,6 +161,14 @@
    "bad": "1c4cbfc29",
    "stage_should_have_caught": "3 (black-box QA of rc-1)"
   },
+  "CHAT-030": {
+   "title": "A chat that rises to the top of the chat list is hidden behind the header (no Archive row or pinned chat above it)",
+   "found_by": "slim experiment's QA",
+   "platform": "ios",
+   "scenario": "chat/risen-chat-visible",
+   "bad": "533ae8670f",
+   "stage_should_have_caught": "3 (the phone lanes have an Archive row, which hides it)"
+  },
   "CHAT-025": {
    "title": "Russian: the Apps pill menu cuts update times and clips the «НОВОЕ» badge",
    "found_by": "qa-rc1",

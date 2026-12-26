@@ -437,7 +437,12 @@ final class ChatListContainerItemNode: ASDisplayNode {
         }
         
         let (duration, curve) = listViewAnimationDurationAndCurve(transition: transition)
-        let updateSizeAndInsets = ListViewUpdateSizeAndInsets(size: size, insets: listInsets, duration: duration, curve: curve)
+        // MATTERMOST CHAT-030: `listInsets.top` is under the open search field, but the list rests with the field scrolled
+        // away, its first row that much higher. Without this the list counts as scrolled there, and a chat that rises to
+        // the top goes in above the visible area. A list scrolled any further still keeps its place.
+        var itemOffsetInsets = listInsets
+        itemOffsetInsets.top -= ChatListNavigationBar.searchScrollHeight + UIScreenPixel
+        let updateSizeAndInsets = ListViewUpdateSizeAndInsets(size: size, insets: listInsets, itemOffsetInsets: itemOffsetInsets, duration: duration, curve: curve)
         
         transition.updateFrame(node: self.listNode, frame: CGRect(origin: CGPoint(), size: size))
         self.listNode.updateLayout(transition: transition, updateSizeAndInsets: updateSizeAndInsets, visibleTopInset: visualNavigationHeight + additionalTopInset, originalTopInset: originalNavigationHeight + additionalTopInset, storiesInset: storiesInset, inlineNavigationLocation: inlineNavigationLocation, inlineNavigationTransitionFraction: inlineNavigationTransitionFraction)
