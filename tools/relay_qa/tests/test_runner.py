@@ -78,6 +78,24 @@ class Strips(unittest.TestCase):
         self.assertEqual(1, len(device.inside_strip([t(860, 14)], 720, 874, 874)))
 
 
+class Pace(unittest.TestCase):
+    def test_scenario_sleep_adds_once_to_the_remaining_settle(self):
+        for delay, seconds in ((0, 3), (2, 1), (2, 5)):
+            with self.subTest(delay=delay, seconds=seconds):
+                q = q_with(Seeder(0))
+                now = [100.0]
+
+                def advance(t):
+                    now[0] += t
+
+                with patch.object(device.time, "time", lambda: now[0]), patch.object(device, "_sleep", advance):
+                    q.d.clock.owe(delay)
+                    qa.scenario_sleep(q, advance, seconds)
+                    self.assertEqual(100 + seconds, now[0])
+                    q.d.clock.pay()
+                    self.assertEqual(100 + delay + seconds, now[0])
+
+
 class Guard(unittest.TestCase):
     CALM = {"load": 2, "free": 70, "swap": 5, "swapout": 0, "booted": []}
 

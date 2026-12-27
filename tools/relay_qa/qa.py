@@ -471,6 +471,13 @@ def now_on_agent():
     return Device("-").op("health").get("time") or time.time()
 
 
+def scenario_sleep(q, sleep, seconds):
+    # Reserve the interval before sleeping. Doing it afterwards adds the same time a second
+    # time whenever the previous settle has already elapsed (particularly expensive in polls).
+    q.slept(seconds)
+    sleep(seconds)
+
+
 def run_one(mod, meta, d, variant, out_dir, dc=None):
     q = Q(d, out_dir, variant)
     waited = d.clock.waited
@@ -492,7 +499,7 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
         real_sleep = time.sleep
         try:
             # A scenario's own sleep comes on top of what the runner owes after an input (device.py, «Pace»).
-            time.sleep = lambda s: (real_sleep(s), q.slept(s))[0]
+            time.sleep = lambda s: scenario_sleep(q, real_sleep, s)
             mod.run(q)
         finally:
             time.sleep = real_sleep
