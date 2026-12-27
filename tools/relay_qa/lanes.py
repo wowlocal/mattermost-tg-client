@@ -69,8 +69,9 @@ class Queue:
                 fits = [l for l in lanes if l["kind"] == kind and not unfit(meta, l)]
                 if fits:
                     placed = True
-                    known = (seconds or {}).get("%s|%s" % (meta["id"], kind))
-                    self.jobs.append(Job(meta, kind, known if known else DEFAULT_SECONDS))
+                    timing = meta.get("timing_id", meta["id"])
+                    known = (seconds or {}).get("%s|%s" % (timing, kind))
+                    self.jobs.append(Job(meta, kind, known or meta.get("estimate_seconds", DEFAULT_SECONDS)))
             if not placed and any(not unfit(meta, l) for l in lanes):
                 self.left_out.append(meta["id"])
             elif not placed:
@@ -194,7 +195,8 @@ def durations(runs):
             dev = s.get("device") or {}
             if s.get("status") == "pass" and s.get("duration") and s.get("device_kind") != "emulator":
                 kind = "ipad" if "iPad" in (dev.get("model") or "") or "ipad" in (dev.get("name") or "") else "phone"
-                seen.setdefault("%s|%s" % (s["id"], kind), []).append(s["duration"])
+                timing = s.get("timing_id", s["id"])
+                seen.setdefault("%s|%s" % (timing, kind), []).append(s["duration"])
     return {k: statistics.median(v[-8:]) for k, v in seen.items()}
 
 

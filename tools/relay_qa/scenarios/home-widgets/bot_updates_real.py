@@ -8,6 +8,8 @@ from _bot_updates import REAL_WAIT, updates  # noqa: E402
 
 META = {
     "id": "home-widgets/bot-updates-real",
+    "timing_id": "home-widgets/bot-updates",  # this was the original scenario before the debug hook
+    "estimate_seconds": 70 * 60,
     "title": "The bot updates the card while Relay is suspended and terminated: iOS's own 30-min timelines",
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F4", "HOME-F19"],

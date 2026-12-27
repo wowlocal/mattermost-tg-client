@@ -92,6 +92,9 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
   (no lane could take it), PARTIAL (a part not covered) and warnings. The gate stays as strict as before: a flaky
   scenario blocks until a later run passes on the lane it failed on. A same-lane retry keeps separate pictures and
   trees under `attempt-2/`. Lanes must hold one build and have different people.
+- Queue durations are estimates from the last eight passing timings per device kind. Set `RELAY_QA_HISTORY` to
+  use a separate directory of runs. A scenario can supply `estimate_seconds` until it has measurements, and a
+  separate `timing_id` when its wait policy changes. Old 30-minute widget waits inform the release run only.
 - Lane health (`health.py`): text recognition reads a known picture, no iOS question over the app, Relay reaches its
   chat list, its person is online. Checked at the start, after each failure and every 10 scenarios; a lane that stays
   unfit after one repair is taken out and its work goes to the others. The failure before it still counts.

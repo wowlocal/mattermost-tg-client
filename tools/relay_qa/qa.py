@@ -553,6 +553,7 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
         "id": meta["id"], "file": meta["file"], "sha256": meta["sha256"], "spec": meta.get("spec"),
         "flows": meta["flows"], "tags": meta["tags"], "bugs": meta["bugs"], "surfaces": meta.get("surfaces", []),
         "status": status, "error": error, "duration": round(time.time() - started, 1),
+        "timing_id": meta.get("timing_id", meta["id"]),
         "real_inputs": q.real_inputs, "assertions": q.assertions, "setup_calls": len(q.setup_calls),
         "seed_calls": len(q.seed_calls),
         "shots": shots, "crashes": crashes, "seen_ids": sorted(q.seen_ids), "tapped_ids": sorted(q.tapped_ids),

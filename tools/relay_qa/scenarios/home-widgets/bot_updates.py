@@ -14,6 +14,10 @@ from _bot_updates import SHORT_WAIT, TIMELINE, set_timeline, updates  # noqa: E4
 
 META = {
     "id": "home-widgets/bot-updates",
+    # All pre-hook measurements included two real timelines. Until the first short pass, estimate
+    # 12 minutes of placement and checks (the historical median less the hour) and two short waits.
+    "timing_id": "home-widgets/bot-updates-short",
+    "estimate_seconds": 12 * 60 + 2 * TIMELINE,
     "title": "The bot updates the card: foreground, background, terminated (delays logged); two widgets of one card",
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F4", "HOME-F19"],

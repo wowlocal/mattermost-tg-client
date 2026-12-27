@@ -177,6 +177,19 @@ class Parts(unittest.TestCase):
         self.assertIn(real, ids([], "all"))
         self.assertIn(real, ids([real], ""))
 
+    def test_widget_timings_follow_the_wait_policy_across_the_split(self):
+        names = ["home-widgets/bot-updates", "home-widgets/bot-updates-real"]
+        metas = [m for _, m in qa.select(names, "")]
+        phone = dict(name="test", kind="phone", size="large")
+        previous = dict(id=names[0], status="pass", duration=4319)
+        history = lanes.durations([[previous]])
+        plan = lanes.Queue(metas, [phone], history)
+        self.assertEqual([840, 4319], [j.seconds for j in plan.jobs])
+        short = dict(previous, timing_id=metas[0]["timing_id"], duration=759)
+        updated = lanes.Queue(metas, [phone], lanes.durations([[previous, short]]))
+        self.assertEqual([759, 4319], [j.seconds for j in updated.jobs])
+        self.assertEqual(names[1], updated.take("test").id)
+
     def test_net(self):
         self.assertFalse(q_with(Seeder(0)).can("net"))
         self.assertTrue(q_with(Seeder(0, {"net_port": 1})).can("net"))

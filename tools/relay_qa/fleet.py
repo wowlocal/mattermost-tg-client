@@ -165,13 +165,13 @@ def cmd_queue(args):
         seen = [f[key] for f in facts if f[key]]
         if len(seen) != len(set(seen)):
             sys.exit("two lanes share one %s: their scenarios would change each other's state" % key)
-    seconds = history(os.path.expanduser("~/relay-builds/qa/runs"))
+    seconds = history(os.path.expanduser(os.environ.get("RELAY_QA_HISTORY", "~/relay-builds/qa/runs")))
     queue = lanes.Queue(chosen, facts, seconds, ipad_all=args.ipad == "all")
     if not queue.jobs:
         sys.exit("no scenarios for these lanes")
     total = {k: sum(j.seconds for j in queue.jobs if j.kind == k) for k in ("phone", "ipad")}
     count = {k: sum(f["kind"] == k for f in facts) for k in total}
-    print("%d jobs: phone %d (%.1f device-hours by earlier runs, %d lane(s)), iPad %d (%.1f, %d)" % (
+    print("%d jobs: phone %d (%.1f estimated device-hours, %d lane(s)), iPad %d (%.1f, %d)" % (
         len(queue.jobs), sum(j.kind == "phone" for j in queue.jobs), total["phone"] / 3600, count["phone"],
         sum(j.kind == "ipad" for j in queue.jobs), total["ipad"] / 3600, count["ipad"]))
     if queue.left_out:
