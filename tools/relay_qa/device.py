@@ -608,11 +608,13 @@ class Q:
                 if old:
                     break
                 frame = [(e.x, e.y, e.w, e.h) for e in now]
-                if len(now) > index and frame == last:
+                # index=-1 means the last matching control. Two empty frames are not a stable
+                # target, and a tree hit does not guarantee its label is visible to OCR yet.
+                if -len(now) <= index < len(now) and frame == last:
                     if ocr != "only":
                         return now, True
                     found = self._find(label, ocr=ocr, **kw)
-                    if len(found) > index:
+                    if -len(found) <= index < len(found):
                         return found, True
                     break
                 last = frame
@@ -635,7 +637,7 @@ class Q:
         (`q.tap(id="relay-tab-overview-new")`)."""
         found, early = self._wait_to_tap(label, index, timeout, **kw)
         what = label if label is not None else "id=" + str(kw.get("id"))
-        if len(found) <= index:
+        if not -len(found) <= index < len(found):
             self.fail('no element "%s" to tap (%d found)' % (what, len(found)))
         e = found[index]
         self.d.op("tap", x=e.cx, y=e.cy, hold=hold, early=early)

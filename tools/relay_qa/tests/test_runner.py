@@ -79,6 +79,23 @@ class Strips(unittest.TestCase):
 
 
 class Pace(unittest.TestCase):
+    def test_two_empty_frames_cannot_satisfy_last_match(self):
+        q = q_with(Seeder(0))
+        q.d.clock.owe(5)
+        q._before = []
+        e = device.El(dict(label="Open", value="", id="", type="Button", x=1, y=2, w=44, h=44))
+        q.screen_w = q.screen_h = 400
+        with patch.object(q, "_read", side_effect=[[], [], [e], [e]]), patch.object(device, "_sleep"):
+            found, early = q._wait_to_tap("Open", -1, 5)
+        self.assertTrue(early)
+        self.assertEqual([e], found)
+
+    def test_missing_last_match_reports_qa_failure(self):
+        q = q_with(Seeder(0))
+        with patch.object(q, "_wait_to_tap", return_value=([], False)), patch.object(q, "_save"):
+            with self.assertRaisesRegex(device.QAError, "no element"):
+                q.tap("Open", index=-1)
+
     def test_scenario_sleep_adds_once_to_the_remaining_settle(self):
         for delay, seconds in ((0, 3), (2, 1), (2, 5)):
             with self.subTest(delay=delay, seconds=seconds):
