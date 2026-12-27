@@ -287,13 +287,26 @@ def cmd_install(args):
     mojo_sh("touch %s; cd %s/ipa && ls -t | grep -E '^[0-9a-z-]+[.](ipa|apk)$' | tail -n +%d | while read f; do rm -f -- \"$f\"; done"
             % (remote, m["root"], MOJO_BUILDS + 1))
     for name in args.device:
-        d = dev(name)
-        d.op("boot", timeout=400, avd=device_cfg(name).get("avd", ""))
-        rec = d.op("install", ipa=remote, commit=commit,
-                   keep_data=not args.fresh, timeout=900)
-        if device_cfg(name).get("platform", "ios") == "ios" and not args.fresh:
-            register_extensions(device_cfg(name)["udid"], remote)
+        rec = install_on_lane(name, remote, commit, args.fresh)
         print("%s: installed %s (sha256 %s)" % (name, commit[:10], rec["sha256"][:12]))
+
+
+def install_on_lane(name, ipa, commit, fresh):
+    """Keep the device leased through extension registration as well as the bundle copy."""
+    lane = Lane({"device": name}, "install", "")
+    try:
+        if lane.ios:
+            lane.lease(ttl=HOST_WAIT + 1800)
+            lane.boot()
+            lane.lease(ttl=2100)  # two operations with 900 s timeouts
+        else:
+            lane.d.op("boot", timeout=400, avd=lane.dc.get("avd", ""))
+        rec = lane.d.op("install", ipa=ipa, commit=commit, keep_data=not fresh, timeout=900)
+        if lane.ios and not fresh:
+            register_extensions(lane.dc["udid"], ipa)
+        return rec
+    finally:
+        lane.close()
 
 
 REGISTER_SCRIPT = """
@@ -319,7 +332,9 @@ def register_extensions(udid, remote_ipa):
     of the same bundle registers them (the data container stays). installd may keep an older binary for the same build
     number (CLAUDE.md), so the binaries are compared afterwards and the copy made again when they differ."""
     rc = mojo_sh(REGISTER_SCRIPT % {"udid": udid, "ipa": remote_ipa}, timeout=900)
-    print("  extensions registered (simctl install, binaries checked): %s" % ("ok" if rc == 0 else "exit %d" % rc))
+    if rc:
+        raise QAError("extension registration failed on %s (exit %d)" % (udid[:8], rc))
+    print("  extensions registered (simctl install, binaries checked): ok")
 
 
 # --- running scenarios ----------------------------------------------------------------------------------------------
@@ -591,6 +606,14 @@ class Lane:
         if self.ios:                    # the agent has no lease for emulators yet
             lease_device(self.d, self.owner, ttl=ttl)
             self.leased = True
+            self.renew_at = time.monotonic() + ttl / 2
+            self.d.renew_lease = self.renew_if_due
+
+    def renew_if_due(self):
+        # Long widget scenarios keep polling even when the app is terminated. Renew during that
+        # polling too: waiting until the scenario ends would leave the device free after 30 minutes.
+        if self.leased and time.monotonic() >= self.renew_at:
+            self.lease()
 
     def open(self):
         self.inst = self.installed()
@@ -652,6 +675,7 @@ class Lane:
     def close(self):
         if self.leased:
             self.leased = False
+            self.d.renew_lease = None
             try:
                 lease_device(self.d, self.owner, "release")
             except Exception:  # noqa: BLE001

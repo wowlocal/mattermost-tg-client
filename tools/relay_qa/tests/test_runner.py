@@ -98,6 +98,39 @@ class Guard(unittest.TestCase):
         wait.assert_called_once_with(lane.d, True, udid, lane.log)
         self.assertEqual(7, lane.host_waited)
 
+    def test_long_widget_wait_renews_as_it_polls_then_releases(self):
+        lane = qa.Lane({"device": "rc3-full"}, "run", "")
+        with patch.object(qa, "lease_device") as lease, patch.object(lane.d, "_exchange", return_value={"ok": True}):
+            lane.lease()
+            lane.d.op("look")
+            self.assertEqual(lease.call_count, 1)
+            lane.renew_at = 0
+            lane.d.op("look")
+            lane.d.op("look")
+            self.assertEqual(lease.call_count, 2)
+            lane.close()
+            lease.assert_called_with(lane.d, lane.owner, "release")
+            self.assertIsNone(lane.d.renew_lease)
+
+    def test_install_refuses_a_held_lane_before_boot(self):
+        with patch.object(qa, "Lane") as cls:
+            lane = cls.return_value
+            lane.lease.side_effect = device.QAError("busy")
+            with self.assertRaises(device.QAError):
+                qa.install_on_lane("phone", "app.ipa", "rev", False)
+            lane.boot.assert_not_called()
+            lane.d.op.assert_not_called()
+            lane.close.assert_called_once()
+
+    def test_registration_failure_fails_the_install_and_releases(self):
+        with patch.object(qa, "Lane") as cls, patch.object(qa, "mojo_sh", return_value=4):
+            lane = cls.return_value
+            lane.dc = {"udid": "test"}
+            with self.assertRaises(device.QAError):
+                qa.install_on_lane("phone", "app.ipa", "rev", False)
+            lane.d.op.assert_called_once_with("install", ipa="app.ipa", commit="rev", keep_data=True, timeout=900)
+            lane.close.assert_called_once()
+
     def test_gives_up_and_never_goes_ahead(self):
         now = [0.0]
         d = FakeDevice([dict(self.CALM, load=40)])

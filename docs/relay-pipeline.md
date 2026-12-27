@@ -83,6 +83,8 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
   over, not a 1-3 MB picture. `RELAY_QA_LOCAL_OCR` still reads on the runner's Mac, for when the host's Vision is wedged;
   not on the mini (it is for coordination only). Each result has `spent`: how often and how long every op ran.
 - A second agent on another port (`RELAY_QA_AGENT_PORT`) leases each device on the shared 8871 agent too.
+  Installation holds the same lease until extension registration finishes. Device operations renew a lease
+  halfway through its lifetime, including polling during the long widget waits.
 - `qa.py queue --lanes a,b,c [--suite smoke,regression,area:home-widgets] [--ipad all] [--plan]` runs a suite over
   several lanes from one queue (`lanes.py`, `fleet.py`): each scenario once on a phone and, if it is tagged `ipad`, once
   on an iPad, longest first. **A failure runs once more on another lane and both results are kept:** failed twice is

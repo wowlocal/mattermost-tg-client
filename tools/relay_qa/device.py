@@ -145,6 +145,7 @@ class Device:
         self.clock = Clock(LOOK_DELAY if platform == "ios" else 0.0)
         self.pictures = Pictures(agent)
         self.on_input = None           # Q's hook: called before an input is sent
+        self.renew_lease = None
         self._conn = None
         self._used = 0.0
         self._conn_lock = threading.RLock()
@@ -180,6 +181,8 @@ class Device:
         """One op on the agent, over one kept-open connection (a new one through the forward costs 0.6 s). An input waits
         for what is owed (Clock), unless `early`."""
         name = _op
+        if self.renew_lease and name not in ("lease", "release"):
+            self.renew_lease()
         is_input = name in INPUTS
         if is_input:
             if name == "remote":
