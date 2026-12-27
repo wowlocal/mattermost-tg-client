@@ -41,7 +41,13 @@ def run(q):
     time.sleep(4.0)
     q.not_see(id=OTTER, timeout=2)
     to_root(q, "settings")
-    q.tap(q.L("Agent Progress", "Ход работы агентов"))
+    row = q.L("Agent Progress", "Ход работы агентов")
+    for _ in range(4):   # below the first screen on an iPhone 17 Pro once the person has an agent (its own rows above)
+        rows = q.find(row)
+        if rows and rows[0].cy < q.screen_h - 160:
+            break
+        q.swipe("up", distance=0.25)
+    q.tap(row)
     time.sleep(1.4)
     # The «Агент» row is at the end of the page (Settings › Ход работы агентов › Агент): scrolled into view first.
     agent = q.L("Agent", "Агент")
