@@ -68,7 +68,8 @@ composer's, the tab bar's and the keyboard's way and can be tucked to the edge o
    and the composer, clear of the search field and the first rows. The corner, tucked state and scale are kept
    (UserDefaults `relay.otter.*`) and survive relaunch.
 5. **Hidden while something is in front of everything:** the agent's sheet (the otter *is* the sheet then), Telegram
-   alerts, action sheets and other context menus, the media viewer, stories, the call screen, the camera. It fades
+   alerts, action sheets and other context menus, the media viewer, stories, a call's screen (private or group, with
+   its preview and menus), the camera. It fades
    (0.2 s) and comes back when they go. Not shown before login, or while the account has no agent bot (nothing to
    talk to).
 6. **States, procedural** (`RelayOtterMood`, pure, RelayBrowserKit):
@@ -179,7 +180,8 @@ toast «Агент: Плавающая выдра → Выкл · Отменит
 streams (edits) → `speaking`; after it → `done`, then `idle`. (`otter/moods-reply`, real dev bot)
 
 **OTTER-F12 (not over everything).** With the otter up: a message's long-press menu, an alert («Удалить чат?»), the
-media viewer → the otter fades out while each is up and comes back after. (`otter/hidden-under-modals`)
+media viewer, a call's screen → the otter fades out while each is up and comes back after.
+(`otter/hidden-under-modals`, `calls/group-banner-otter`)
 
 **OTTER-F13 (iPad split).** On the iPad, the chat list left and a chat right: drag the otter bottom-left → it sits
 above the tab bar of the left column; drag bottom-right → above the chat's composer in the right column; the

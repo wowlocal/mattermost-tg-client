@@ -880,6 +880,22 @@
    "scenario": "apps/live-view-in-drawer",
    "bad": "ff094a1635",
    "stage_should_have_caught": "1 (the live view was specified for the Apps tab only)"
+  },
+  "CALL-001": {
+   "title": "A group call joined right after the app starts times out after 10 s; the join banner does not come back",
+   "found_by": "qa (slim build check)",
+   "platform": "ios",
+   "scenario": "calls/group-banner-otter",
+   "bad": "9b752faf41",
+   "stage_should_have_caught": "3 (no real-tap QA of a join right after a start)"
+  },
+  "OTTE-020": {
+   "title": "The otter lies over the buttons of the group call screen",
+   "found_by": "qa (slim build check)",
+   "platform": "ios",
+   "scenario": "calls/group-banner-otter",
+   "bad": "9b752faf41",
+   "stage_should_have_caught": "1 (the spec names «the call screen», the walk knew only the private one)"
   }
  },
  "quarantine": {

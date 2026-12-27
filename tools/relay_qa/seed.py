@@ -26,6 +26,9 @@ Ops (each returns the plugin's JSON answer):
                                  returns at once with its {"id"}: the bot's turn, e.g. asking to open a page
   agent_result id wait           the command's view once it ends (or `wait` seconds pass): {"state", "result"|"error"}
   agent_cancel id                the bot cancels its command
+  call_start name display_name   bob makes a channel with the person and starts a call there (tools/relay-calls-peer.py:
+                                 tone and test pattern); returns the channel once bob is connected
+  call_stop                      bob leaves that call and its channel is archived
 
 The network conditioner (`q.net("offline" | "slow" | "pass")`): devices.json `net_port` names a port on the mini that
 forwards to mmdev and is shared to Mojo; the device's account is logged in through it (`qa.py net login`). The mode
@@ -35,6 +38,8 @@ import base64
 import importlib.util
 import json
 import os
+import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -53,6 +58,8 @@ PERSON_ENV = next((p for p in (os.environ.get("RELAY_QA_PERSON_ENV", ""), os.pat
                                os.path.expanduser("~/Developer/relay-calls-integration/ios-device/infra/dev-server/.env"))
                    if p and os.path.exists(p)), os.path.join(REPO, "infra", "dev-server", ".env"))
 PLUGIN = "/plugins/org.relaychat.browser"
+CALL_PEER = os.path.join(REPO, "tools", "relay-calls-peer.py")
+CALL_PYTHON = os.environ.get("RELAY_QA_CALLS_PYTHON", os.path.expanduser("~/Developer/relay-calls-integration/media-probe-venv/bin/python"))
 
 
 def _env_value(path, key):
@@ -84,6 +91,7 @@ class Seeder:
         self._bot = None
         self._target = None
         self._person_token = None
+        self._call = None
 
     # --- plumbing -------------------------------------------------------------------------------------------------
     def _request(self, method, path, token, body=None, timeout=20):
@@ -552,6 +560,54 @@ class Seeder:
     def op_agent_cancel(self, id):
         status, view = self._request("POST", PLUGIN + "/v2/commands/%s/cancel" % id, self._bot_token())
         return dict(view, http=status)
+
+    # --- a call with somebody in it -------------------------------------------------------------------------------
+    def _call_peer(self, *args, **kw):
+        env = dict(os.environ, RELAY_DEV_ENV=PERSON_ENV)
+        return subprocess.Popen([CALL_PYTHON, CALL_PEER, "--user", "bob"] + list(args), env=env, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **kw)
+
+    @staticmethod
+    def _call_event(process, name):
+        for line in process.stdout:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if event.get("event") == name:
+                return event
+        return None
+
+    def op_call_start(self, name, display_name, seconds=300):
+        if not os.path.exists(CALL_PYTHON):
+            raise SeedError("call_start needs the venv with livekit (%s)" % CALL_PYTHON)
+        self.op_call_stop()
+        made = self._call_peer("channel-create", name, "--members", self.person, "--display-name", display_name)
+        channel = self._call_event(made, "channel")
+        made.wait()
+        if not channel:
+            raise SeedError("call_start: bob could not make the channel %s" % name)
+        out = {"id": channel["channel_id"], "display_name": display_name}
+        log = os.path.join(QA_HOME, "call-peer-%s.jsonl" % self.name)
+        process = self._call_peer("--out", log, "channel", name, "--camera", "--duration", str(int(seconds)))
+        self._call = (process, out["id"])
+        if not self._call_event(process, "connected"):
+            self.op_call_stop()
+            raise SeedError("call_start: bob did not connect (%s)" % log)
+        threading.Thread(target=lambda: [None for _ in process.stdout], daemon=True).start()
+        return out
+
+    def op_call_stop(self):
+        if self._call:
+            process, channel = self._call
+            self._call = None
+            process.terminate()
+            try:
+                process.wait(10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+            self.op_person_archive_channel(channel)
+        return {"ok": True}
 
     def op_wait(self, seconds=2.0):
         time.sleep(float(seconds))
