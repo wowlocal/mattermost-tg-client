@@ -150,8 +150,9 @@ def cmd_up(args):
         # 2. Files: the agent, the OCR source, AXe (once).
         mojo_sh("mkdir -p %s/bin %s/axe %s/ipa" % (root, root, root))
         has_axe = mojo_sh("test -x %s/axe/bundled/axe" % root) == 0
-        for local, remote in ((os.path.join(HERE, "mojo_agent.py"), root + "/"),
-                              (os.path.join(REPO, "tools", "relay-ocr.swift"), root + "/")):
+        # Another port's agent never replaces the shared one's file (it is copied under its own name below).
+        shared = [(os.path.join(HERE, "mojo_agent.py"), root + "/")] if m["port"] == 8871 else []
+        for local, remote in shared + [(os.path.join(REPO, "tools", "relay-ocr.swift"), root + "/")]:
             r = rex("cp", "-s", session, local, ":" + remote)
             if r.returncode:
                 sys.exit("rex cp %s failed: %s" % (local, r.stderr))
@@ -160,6 +161,16 @@ def cmd_up(args):
             r = rex("cp", "-s", session, "-r", axe_dir + "/", ":" + root + "/axe")
             if r.returncode:
                 sys.exit("rex cp axe failed: %s" % r.stderr)
+        # AXe 2.x beside 1.8.0 (mojo_agent.py, AXE_SERVE): the official release unpacked in `axe2_local` on the mini.
+        axe2 = os.path.expanduser(cfg.get("axe2_local") or "")
+        if axe2 and mojo_sh("test -x %s/axe2/axe" % root) != 0:
+            if not os.path.exists(os.path.join(axe2, "axe")):
+                print("note: no AXe 2.x in %s: the agent takes the slow one-off path" % axe2)
+            else:
+                mojo_sh("mkdir -p %s/axe2" % root)
+                r = rex("cp", "-s", session, "-r", axe2 + "/", ":" + root + "/axe2")
+                if r.returncode:
+                    sys.exit("rex cp axe2 failed: %s" % r.stderr)
         # 3. Start it in a pane of the Mojo session.
         agent_file = "mojo_agent.py" if m["port"] == 8871 else "mojo_agent_%d.py" % m["port"]
         if agent_file != "mojo_agent.py":
@@ -415,12 +426,33 @@ def settings_sets(q):
     return sum(1 for c in q.seed_calls if c.get("op") == "ui" and c.get("action") == "ui_settings_set")
 
 
+SHARED_AGENT = "http://127.0.0.1:8871"
+
+
+def lease_device(d, owner, op="lease", **kw):
+    """Take (or release) a device on this checkout's agent and, when that is not the shared one, on the shared agent
+    too: leases live in the agent's memory, so other runners look only there. The shared one first: it may refuse."""
+    agents = [d] if d.agent == SHARED_AGENT else [Device(d.udid, d.platform, SHARED_AGENT), d]
+    for i, a in enumerate(agents):
+        try:
+            a.op(op, owner=owner, **kw)
+        except OSError:                 # no shared agent running: nobody else runs either
+            if a is d:
+                raise
+        except QAError:
+            if op == "lease":
+                for held in agents[:i]:
+                    held.op("release", owner=owner)
+            raise
+
+
 def now_on_agent():
     return Device("-").op("health").get("time") or time.time()
 
 
 def run_one(mod, meta, d, variant, out_dir, dc=None):
     q = Q(d, out_dir, variant)
+    waited = d.clock.waited
     if dc and dc.get("person"):
         q.seeder = seed.Seeder(variant.get("device", "?"), dc)
     started = time.time()
@@ -435,9 +467,13 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
             q.launch(args=meta.get("launch_args"))
         sync_telegram_settings(q, variant, dc)
         synced_sets = settings_sets(q)
+        real_sleep = time.sleep
         try:
+            # A scenario's own sleep comes on top of what the runner owes after an input (device.py, «Pace»).
+            time.sleep = lambda s: (real_sleep(s), q.slept(s))[0]
             mod.run(q)
         finally:
+            time.sleep = real_sleep
             # A scenario that set Telegram's settings itself (night mode, auto-night, language) leaves them as it
             # chose: the next scenario of a telegram_lang variant syncs again (review).
             if settings_sets(q) > synced_sets:
@@ -459,6 +495,7 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
             q.seeder.net("pass")
         except Exception:  # noqa: BLE001
             pass
+    q.finish()
     crashes = []
     try:
         time.sleep(2.5)  # ReportCrash writes the report a few seconds after the crash
@@ -478,7 +515,7 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
         "real_inputs": q.real_inputs, "assertions": q.assertions, "setup_calls": len(q.setup_calls),
         "seed_calls": len(q.seed_calls),
         "shots": shots, "crashes": crashes, "seen_ids": sorted(q.seen_ids), "tapped_ids": sorted(q.tapped_ids),
-        "log": q.log_lines,
+        "log": q.log_lines, "waited": round(d.clock.waited - waited, 1),
     }
 
 
@@ -493,7 +530,13 @@ def cmd_run(args):
             [v for v in variants if v["device"] in args.device]
     run_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + ("-" + args.label if args.label else "")
     run_dir = os.path.join(RUNS, run_id)
-    os.makedirs(run_dir, exist_ok=True)
+    while True:                # two runs started in one second with one label must not write into one folder
+        try:
+            os.makedirs(run_dir)
+            break
+        except FileExistsError:
+            run_id += "+"
+            run_dir = os.path.join(RUNS, run_id)
     results = []
     by_commit = {}
     for variant in variants:
@@ -505,11 +548,11 @@ def cmd_run(args):
         owner = "%s:%d:%s" % (socket.gethostname(), os.getpid(), run_id)
         lease = dc.get("platform", "ios") != "android"   # the agent has no lease for emulators yet
         if lease:
-            d.op("lease", owner=owner, ttl=1800)
+            lease_device(d, owner, ttl=1800)
             # A run stopped with SIGTERM/^C releases its lease too (rc-1: killed runs left 30-min locks).
             def _release(signum, frame, d=d, owner=owner):
                 try:
-                    d.op("release", owner=owner)
+                    lease_device(d, owner, "release")
                 finally:
                     sys.exit(128 + signum)
             signal.signal(signal.SIGTERM, _release)
@@ -544,11 +587,11 @@ def cmd_run(args):
             now = d.op("installed")["installed"]
             if not now or now.get("sha256") != inst["sha256"]:
                 if lease:  # leave the device free for whoever installed (a 30-min lease was left behind, rc-1)
-                    d.op("release", owner=owner)
+                    lease_device(d, owner, "release")
                 sys.exit("the build on %s changed during the run (someone installed %s): results discarded"
                          % (variant["device"], (now or {}).get("commit")))
             if lease:
-                d.op("lease", owner=owner, ttl=1800)
+                lease_device(d, owner, ttl=1800)
             r.update({"variant": variant, "device": {"name": variant["device"], "udid": dc["udid"],
                                                      "model": dc.get("model")},
                       "device_kind": dc.get("kind", "simulator"),
@@ -558,8 +601,8 @@ def cmd_run(args):
             by_commit.setdefault(inst["commit"], []).append(r)
     for variant in variants:
         try:
-            Device(device_cfg(variant["device"])["udid"]).op("release", owner="%s:%d:%s" % (socket.gethostname(),
-                                                                                         os.getpid(), run_id))
+            lease_device(Device(device_cfg(variant["device"])["udid"]), "%s:%d:%s" % (socket.gethostname(),
+                                                                                      os.getpid(), run_id), "release")
         except Exception:  # noqa: BLE001
             pass
     summary = {"run_id": run_id, "suite": args.suite if not args.scenarios else "explicit", "matrix": args.matrix,

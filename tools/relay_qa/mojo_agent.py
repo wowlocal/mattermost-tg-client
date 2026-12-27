@@ -8,14 +8,18 @@ run on the mini.
   POST /op  {"op": "<name>", "udid": "...", ...}  ->  {"ok": true, ...} or {"ok": false, "error": "..."}
 
 Ops: health, sims, boot, prepare, appearance, content_size, language, launch, terminate, openurl, install, installed,
-tree, points, tap, touch, swipe, type, key, keyseq, button, shot, ocr, remote, record_start, record_stop, crashes, adb (Android,
+tree, points, tap, touch, swipe, type, key, keyseq, button, shot, look (tree and picture in one call), ocr, remote, record_start, record_stop, crashes, adb (Android,
 see docs). Paths are on Mojo. Screenshots come back base64-encoded.
 """
 import base64
 import glob
 import json
 import os
+import re
+import select
+import shlex
 import shutil
+import struct
 import subprocess
 import tempfile
 import threading
@@ -26,6 +30,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HOME = os.path.expanduser("~")
 ROOT = os.path.join(HOME, "relay-builds", "relay-qa")
 AXE = os.environ.get("AXE") or os.path.join(ROOT, "axe", "bundled", "axe")
+# AXe 2.x with `axe serve` (one process and one automation session per simulator): a tree in 0.4 s instead of 1.6 s, a
+# touch in 0.3 s instead of 1.8 s, a hit test in 0.007 s instead of 0.7 s (measured 2026-12-27). Without it every op
+# takes the one-off path of AXE. Only reads, touches and swipes, and those two only with `--input-mode selected`: any
+# other 2.x input starts `axe hid-broker`, and from then on the simulator has no hardware keyboard until it is booted
+# again (the soft keyboard comes up, Cmd-V does nothing). Typing, keys, buttons and batches stay on 1.8.0 (0.2 s).
+AXE_SERVE = os.environ.get("AXE_SERVE") or os.path.join(ROOT, "axe2", "axe")
 OCR = os.path.join(ROOT, "bin", "relay-ocr")
 OCR_SOURCE = os.path.join(ROOT, "relay-ocr.swift")
 INSTALLED = os.path.join(ROOT, "installed")
@@ -33,6 +43,7 @@ BUNDLE = "org.relaychat.Relay"
 PORT = int(os.environ.get("RELAY_QA_PORT", "8871"))
 DEVELOPER_DIR = os.path.join(HOME, "Applications", "Xcode.app", "Contents", "Developer")
 KEYCODES = {"return": 40, "escape": 41, "delete": 42, "tab": 43, "space": 44, "forward-delete": 76}
+KEPT = os.path.join(ROOT, "kept")   # pictures waiting to be fetched by the runner
 _locks = {}
 _records = {}
 _leases = {}   # udid -> (owner, expires): one runner per device; other owners get an error until it expires
@@ -74,12 +85,130 @@ def axe(*args, **kw):
             time.sleep(1.5 * (attempt + 1))
 
 
+class ServeLost(RuntimeError):
+    pass
+
+
+class Serve:
+    """One `axe serve` process for a simulator. Callers hold the device's lock."""
+
+    def __init__(self, udid):
+        env = dict(os.environ, DEVELOPER_DIR=DEVELOPER_DIR)
+        self.p = subprocess.Popen([AXE_SERVE, "serve", "--udid", udid], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, env=env)
+        self.buf = b""
+        try:
+            self.read(60)
+        except Exception:
+            self.close()
+            raise
+
+    def read(self, timeout):
+        deadline = time.time() + timeout
+        fd = self.p.stdout.fileno()
+        while b"\n" not in self.buf:
+            left = deadline - time.time()
+            if left <= 0 or not select.select([fd], [], [], left)[0]:
+                raise ServeLost("axe serve gave no answer in %.0f s" % timeout)
+            chunk = os.read(fd, 1 << 20)
+            if not chunk:
+                raise ServeLost("axe serve ended")
+            self.buf += chunk
+        line, self.buf = self.buf.split(b"\n", 1)
+        return json.loads(line)
+
+    def call(self, args, timeout):
+        line = " ".join(shlex.quote(str(a)) for a in args)
+        if "\n" in line or "\r" in line:
+            raise ValueError("a line break cannot go through axe serve")
+        try:
+            self.p.stdin.write(line.encode("utf-8") + b"\n")
+            self.p.stdin.flush()
+        except OSError:
+            raise ServeLost("axe serve is gone")
+        out = self.read(timeout)
+        if out.get("didError"):
+            raise RuntimeError("axe %s: %s" % (args[0], json.dumps(out.get("error") or out, ensure_ascii=False)[:600]))
+        return (out.get("data") or {}).get("result")
+
+    def close(self):
+        try:
+            self.p.kill()
+            self.p.wait(5)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+_serves = {}
+_screens = {}      # udid -> the active screen's (id, UUID), for `hid`
+
+
+def drop_serve(udid):
+    _screens.pop(udid, None)
+    s = _serves.pop(udid, None)
+    if s:
+        s.close()
+
+
+def has_serve():
+    return os.path.exists(AXE_SERVE)
+
+
+def fast(udid, *args, **kw):
+    """One AXe command through the simulator's `axe serve`. A `read=True` command (it changes nothing) is asked again,
+    from a new process when the old one is lost. An input never is: it may have reached the screen, and a second touch
+    would be one the scenario did not make; its error fails the scenario."""
+    read, timeout = kw.pop("read", False), kw.pop("timeout", 60)
+    for attempt in range(3):
+        try:
+            s = _serves.get(udid)
+            if s is None or s.p.poll() is not None:
+                drop_serve(udid)
+                s = _serves[udid] = Serve(udid)   # nothing was sent yet: starting again is safe for inputs too
+        except (ServeLost, ValueError):
+            if attempt == 2:
+                raise
+            time.sleep(1.0)
+            continue
+        try:
+            return s.call(args, timeout)
+        except RuntimeError as e:
+            if isinstance(e, ServeLost):
+                drop_serve(udid)
+            if not read or attempt == 2:
+                raise
+            time.sleep(0.5 * (attempt + 1))
+
+
+def hid(udid, *args):
+    """A touch or a swipe. AXe 2.x names the screen it goes to (its UUID changes with every boot) and refuses before
+    anything is sent when that is not the active one: only that refusal is tried again."""
+    if not has_serve():
+        return axe(*(list(args) + ["--udid", udid]))
+    for attempt in range(2):
+        if udid not in _screens:
+            shown = run([AXE_SERVE, "displays", "--udid", udid])
+            active = shown[shown.index("Active"):]
+            m = re.search(r"\bid (\d+)\s+([0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})", active)
+            _screens[udid] = (m.group(1), m.group(2))
+        sid, uuid = _screens[udid]
+        try:
+            return fast(udid, *(list(args) + ["--input-mode", "selected", "--screen-id", sid, "--screen-uuid", uuid]))
+        except RuntimeError as e:
+            _screens.pop(udid, None)
+            if attempt or "rejectedBeforeInput" not in str(e):
+                raise
+
+
 # --- accessibility tree -------------------------------------------------------------------------------------------
 
 def tree(udid):
-    raw = axe("describe-ui", "--udid", udid)
-    start = raw.find("[")
-    nodes = json.loads(raw[start:]) if start >= 0 else []
+    if has_serve():
+        nodes = fast(udid, "describe-ui", read=True) or []
+    else:
+        raw = axe("describe-ui", "--udid", udid)
+        start = raw.find("[")
+        nodes = json.loads(raw[start:]) if start >= 0 else []
     out = []
 
     def walk(node, depth):
@@ -107,14 +236,26 @@ def tree(udid):
 def point(udid, x, y):
     """The element AXe's hit test finds at a screen point (`describe-ui --point`): for a Home Screen widget, its own
     elements, whose frames are in the widget's coordinates. None when AXe answers nothing."""
-    raw = axe("describe-ui", "--point", "%.1f,%.1f" % (x, y), "--udid", udid, check=False)
-    start = raw.find("{")
-    if start < 0:
-        return None
-    try:
-        node = json.loads(raw[start:])
-    except ValueError:
-        return None
+    if has_serve():
+        try:
+            node = fast(udid, "describe-ui", "--point", "%.1f,%.1f" % (x, y))
+        except ServeLost:
+            raise
+        except RuntimeError:
+            return None      # nothing accessible at the point
+        if isinstance(node, list):
+            node = node[0] if node else None
+        if not node:
+            return None
+    else:
+        raw = axe("describe-ui", "--point", "%.1f,%.1f" % (x, y), "--udid", udid, check=False)
+        start = raw.find("{")
+        if start < 0:
+            return None
+        try:
+            node = json.loads(raw[start:])
+        except ValueError:
+            return None
     frame = node.get("frame") or {}
     value = node.get("AXValue")
     return {"type": node.get("type") or node.get("role") or "", "label": node.get("AXLabel") or "",
@@ -129,8 +270,21 @@ def point(udid, x, y):
 def shot_png(udid):
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "s.png")
+        # Not `axe screenshot` (0.06 s instead of 0.44 s): its colours differ and it draws the Dynamic Island in black over
+        # Relay's strip (compared 2026-12-27).
         simctl("io", udid, "screenshot", path)
         with open(path, "rb") as f:
+            return f.read()
+
+
+def crop_png(png, box):
+    """`box` = x, y, w, h in pixels."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src, dst = os.path.join(tmp, "s.png"), os.path.join(tmp, "c.png")
+        with open(src, "wb") as f:
+            f.write(png)
+        run(["sips", "-c", box[3], box[2], "--cropOffset", box[1], box[0], src, "--out", dst])
+        with open(dst, "rb") as f:
             return f.read()
 
 
@@ -488,6 +642,7 @@ def handle(a):
         return {"devices": json.loads(simctl("list", "devices", "-j"))["devices"]}
     if op == "boot":
         state = simctl("boot", udid, check=False)
+        drop_serve(udid)
         simctl("bootstatus", udid, "-b", timeout=300)
         return {"booted": True, "note": state.strip()}
     if op == "prepare":
@@ -519,7 +674,10 @@ def handle(a):
         return {"elements": tree(udid)}
     if op in ("tap", "touch"):
         hold = float(a.get("hold", 0.12))
-        if hold > 0.4:
+        if has_serve():
+            # AXe 2.x holds for `--delay` exactly, long presses too (1.8.0 needed a separate down and up)
+            hid(udid, "touch", "-x", "%.1f" % a["x"], "-y", "%.1f" % a["y"], "--down", "--up", "--delay", str(hold))
+        elif hold > 0.4:
             # a long press: `touch --down --up --delay` does not hold (it acted as a tap); a swipe that does not move
             # nor does a still swipe; a separate down and up do
             axe("touch", "-x", "%.1f" % a["x"], "-y", "%.1f" % a["y"], "--down", "--udid", udid)
@@ -540,12 +698,14 @@ def handle(a):
         axe("batch", "--udid", udid, *steps)
         return {}
     if op == "points":
+        if has_serve():
+            return {"elements": [point(udid, p[0], p[1]) for p in a["points"]]}
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=2) as pool:
             return {"elements": list(pool.map(lambda p: point(udid, p[0], p[1]), a["points"]))}
     if op == "swipe":
-        axe("swipe", "--start-x", a["x1"], "--start-y", a["y1"], "--end-x", a["x2"], "--end-y", a["y2"],
-            "--duration", a.get("duration", 0.35), "--udid", udid)
+        hid(udid, "swipe", "--start-x", a["x1"], "--start-y", a["y1"], "--end-x", a["x2"], "--end-y", a["y2"],
+            "--duration", a.get("duration", 0.35))
         return {}
     if op == "type":
         axe("type", "--stdin", "--udid", udid, input_bytes=a["text"].encode("utf-8"))
@@ -565,6 +725,31 @@ def handle(a):
         return {}
     if op == "shot":
         return {"png": base64.b64encode(shot_png(udid)).decode("ascii")}
+    if op == "look":
+        # The tree and, with `png`, the screenshot taken right after it, in one call. `crop` (x, y, w, h in points;
+        # `width` = the screen's points): only that part (the forward to the mini carries ~1.5 MB/s).
+        out = {"elements": tree(udid)} if a.get("tree", True) else {}
+        if a.get("png"):
+            png = shot_png(udid)
+            w_px, h_px = struct.unpack(">II", png[16:24])
+            out.update(width_px=w_px, height_px=h_px)
+            if a.get("crop"):
+                scale = w_px / float(a["width"])
+                x, y, w, h = [v * scale for v in a["crop"]]
+                x0, y0 = min(w_px - 1, max(0, int(x))), min(h_px - 1, max(0, int(y)))
+                box = (x0, y0, max(1, min(w_px, int(x + w)) - x0), max(1, min(h_px, int(y + h)) - y0))
+                png = crop_png(png, box)
+                out["crop_px"] = box
+            if a.get("keep"):        # fetched later with "kept", while the scenario goes on
+                import hashlib
+                os.makedirs(KEPT, exist_ok=True)
+                out["kept"] = uuid.uuid4().hex + ".png"
+                out["sha256"] = hashlib.sha256(png).hexdigest()
+                with open(os.path.join(KEPT, out["kept"]), "wb") as f:
+                    f.write(png)
+            else:
+                out["_raw"] = png
+        return out
     if op == "ocr":
         return {"texts": ocr(udid)}
     if op == "remote":
@@ -594,6 +779,10 @@ def handle(a):
 
 
 class Handler(BaseHTTPRequestHandler):
+    # Keep-alive: a new connection through the Rex forward costs 0.6 s, a request on an open one a few ms.
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
+
     def log_message(self, *args):
         pass
 
@@ -602,17 +791,29 @@ class Handler(BaseHTTPRequestHandler):
         try:
             a = json.loads(self.rfile.read(length) or b"{}")
             udid = a.get("udid") or "-"
-            with lock_for(udid):
-                result = handle(a)
+            if a.get("op") == "kept":      # no device involved: never behind a device's lock
+                path = os.path.join(KEPT, os.path.basename(a["name"]))
+                with open(path, "rb") as f:
+                    result = {"_raw": f.read()}
+                os.remove(path)
+            else:
+                with lock_for(udid):
+                    result = handle(a)
             body = dict(result, ok=True)
+            raw = body.pop("_raw", None)
         except Exception as e:  # noqa: BLE001 - reported to the client
+            raw = None
             body = {"ok": False, "error": "%s: %s" % (type(e).__name__, e)}
         data = json.dumps(body).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
+        if raw is not None:      # the JSON, then the picture's bytes
+            self.send_header("X-Json-Length", str(len(data)))
+            data += raw
         self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        self._headers_buffer.append(b"\r\n")
+        self.wfile.write(b"".join(self._headers_buffer) + data)   # one write: no wait between head and body
+        self._headers_buffer = []
 
 
 def main():

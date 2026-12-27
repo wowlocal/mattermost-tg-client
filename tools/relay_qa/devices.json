@@ -7,6 +7,7 @@
     "root": "~/relay-builds/relay-qa"
   },
   "axe_local": "~/relay-builds/axe/pkg/package/bundled",
+  "axe2_local": "~/relay-builds/axe2",
   "share_ports": [
     8065,
     8895,

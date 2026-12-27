@@ -660,7 +660,9 @@ def controls(q, w=None):
     pts = []
     for n in [t for t in texts if t.label.strip() in ("Мы", "Они", "Us", "Them")]:
         for dx in (-38, -30, 30, 38):
-            for dy in (58, 66):
+            # 58, 66: the iPhone 17 Pro's widget. The iPhone Air's is taller, its buttons 70..100 pt under the name's
+            # top: with two rows only, scoreboard never found its «+» there. A hit counts only by the button's id.
+            for dy in (58, 66, 76, 86):
                 pts.append((n.cx + dx, n.y + dy))
     for t in texts:
         if "бновлено" in t.label or "pdated" in t.label:

@@ -29,6 +29,12 @@ def command(q, action, task, wait=60.0, **kw):
 
 
 def start_in_cloud(q, task, title="Gitea"):
+    # Without a cloud service on the dev server a task runs on the phone and its result has no `runs_on` at all. These
+    # scenarios failed with «runs_on None» on every build from 21 to 27 December 2026 for that reason (the lab of
+    # 19 December was down). Still a failure, not a skip: nothing was checked.
+    st = q.seed("cloud_status")
+    q.check(st["active"], "ENVIRONMENT: the dev server must offer this person a cloud browser, and does not "
+            "(available %(available)s, allowed %(allowed)s, enabled %(enabled)s, reachable %(reachable)s)" % st)
     q.step("The bot opens %s for its task" % SITE_URL)
     cmd = q.seed("agent_command", action="open", task=task, url=SITE_URL, title=title, timeout_ms=90000)
     # A bot the person has not allowed yet asks first (the consent alert, on the phone): the person allows it, and the
