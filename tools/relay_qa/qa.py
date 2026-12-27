@@ -249,7 +249,7 @@ def cmd_sims(args):
                                          ("commit %s" % inst["commit"][:10]) if inst else "-"))
 
 
-MOJO_BUILDS = 10
+MOJO_BUILDS = int(os.environ.get("RELAY_QA_MOJO_BUILDS", "10"))
 
 
 def archive_ipa(ipa, commit):
