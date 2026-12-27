@@ -544,9 +544,14 @@ def handle(a):
         with ThreadPoolExecutor(max_workers=2) as pool:
             return {"elements": list(pool.map(lambda p: point(udid, p[0], p[1]), a["points"]))}
     if op == "swipe":
+        # A default swipe in AXe 1.8 can jump over both the back swipe and a control's drag threshold.
+        step = a.get("max_step")
+        if step is not None and not 0 < float(step) <= 50:
+            raise ValueError("the drag step must be in (0, 50]")
+        options = [] if step is None else ["--delta", step]
         axe("swipe", "--start-x", a["x1"], "--start-y", a["y1"], "--end-x", a["x2"], "--end-y", a["y2"],
-            "--duration", a.get("duration", 0.35), "--udid", udid)
-        return {}
+            "--duration", a.get("duration", 0.35), *options, "--udid", udid)
+        return {} if step is None else {"max_step": step}
     if op == "type":
         axe("type", "--stdin", "--udid", udid, input_bytes=a["text"].encode("utf-8"))
         return {}

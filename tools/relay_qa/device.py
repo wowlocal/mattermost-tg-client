@@ -275,10 +275,15 @@ class Q:
     def long_press(self, label=None, hold=1.0, **kw):
         return self.tap(label, hold=hold, **kw)
 
-    def drag(self, x1, y1, x2, y2, why, duration=1.2, settle=1.0):
+    def drag(self, x1, y1, x2, y2, why, duration=1.2, settle=1.0, max_step=None):
         """A finger moved from one point to another over `duration` seconds and lifted (a floating window dragged:
         slow is a drag, under ~0.2 s a fling). Points in screen points."""
-        self.d.op("swipe", x1=x1, y1=y1, x2=x2, y2=y2, duration=duration)
+        options = {} if max_step is None else {"max_step": max_step}
+        receipt = self.d.op("swipe", x1=x1, y1=y1, x2=x2, y2=y2, duration=duration, **options)
+        if max_step is not None:
+            if receipt.get("max_step") != max_step:
+                raise QAError("The device agent did not confirm the requested drag step. Update the agent.")
+            self.log("DRAG sample step %g pt" % max_step)
         self.real_inputs += 1
         self.log("DRAG %.0f,%.0f -> %.0f,%.0f in %.2fs (%s)" % (x1, y1, x2, y2, duration, why))
         time.sleep(settle)
