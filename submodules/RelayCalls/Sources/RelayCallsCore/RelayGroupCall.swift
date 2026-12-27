@@ -41,6 +41,15 @@ public final class RelayGroupCall {
         case failed(String)
     }
 
+    /// What the person must be told when a call ended without them ending it (`failure`).
+    public enum Failure: Equatable, Sendable {
+        /// The call never connected. `starting`: this device was starting it, not joining. `refused`: the server
+        /// answered and said no (the connection is fine).
+        case join(starting: Bool, refused: Bool)
+        /// The call was connected and its media was lost for good.
+        case dropped
+    }
+
     /// A video track of a participant: attach a sink with the engine's `videoTrack(sid:)`.
     public struct Video: Equatable, Sendable {
         /// The publishing device.
@@ -114,6 +123,8 @@ public final class RelayGroupCall {
     private var started = false
     private var answered = false
     private var mediaRequested = false
+    /// Why the call failed, when it ended with `.failed`.
+    public private(set) var failure: Failure?
     /// `connect` returned: the room can take the local tracks.
     private var mediaConnected = false
     private var media = RelayMediaSnapshot()
@@ -397,7 +408,7 @@ public final class RelayGroupCall {
         } catch {
             if !self.state.isEnded {
                 RelayCallsLog.log("\(self.logName): join failed: \(error)")
-                self.end(.failed(error.localizedDescription))
+                self.fail(error.localizedDescription, refused: (error as? RelayCallsError)?.statusCode != nil)
             }
             return
         }
@@ -416,7 +427,7 @@ public final class RelayGroupCall {
         } catch {
             if !self.state.isEnded {
                 RelayCallsLog.log("\(self.logName): media connect failed: \(error)")
-                self.end(.failed(error.localizedDescription))
+                self.fail(error.localizedDescription)
                 self.sendHangup(callId: join.call.id)
             }
             return
@@ -581,7 +592,7 @@ public final class RelayGroupCall {
                 self.end(.removed)
             case let .failed(message):
                 RelayCallsLog.log("\(self.logName): media disconnected: \(message)")
-                self.end(.failed(message))
+                self.fail(message)
                 if let callId = self.callId {
                     self.sendHangup(callId: callId)
                 }
@@ -598,6 +609,20 @@ public final class RelayGroupCall {
             }
             self.end(.missed)
         }
+    }
+
+    private func fail(_ message: String, refused: Bool = false) {
+        guard !self.state.isEnded else {
+            return
+        }
+        if self.mediaConnected {
+            self.failure = .dropped
+        } else if case .ring = self.mode {
+            self.failure = .join(starting: true, refused: refused)
+        } else {
+            self.failure = .join(starting: false, refused: refused)
+        }
+        self.end(.failed(message))
     }
 
     private func end(_ reason: EndReason) {

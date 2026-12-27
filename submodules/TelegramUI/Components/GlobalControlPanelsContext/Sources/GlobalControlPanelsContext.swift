@@ -8,6 +8,7 @@ import TelegramUIPreferences
 import TelegramCallsUI
 import Display
 import UndoUI
+import RelayCallsCore
 
 public final class GlobalControlPanelsContext {
     public final class MediaPlayback: Equatable {
@@ -563,18 +564,22 @@ public final class GlobalControlPanelsContext {
                 }
                 
                 let previousCurrentGroupCall = Atomic<PresentationGroupCall?>(value: nil)
-                self.currentGroupCallDisposable = combineLatest(queue: .mainQueue(), availableGroupCall, currentGroupCall).start(next: { [weak self] availableState, currentGroupCall in
-                    guard let self else {
-                        return
-                    }
-                    
+                let accountPeerId = context.account.peerId
+                self.currentGroupCallDisposable = (combineLatest(queue: .mainQueue(), availableGroupCall, currentGroupCall)
+                |> mapToSignal { availableState, currentGroupCall -> Signal<AccountGroupCallContextImpl.GroupCallPanelData?, NoError> in
                     let previousCurrentGroupCall = previousCurrentGroupCall.swap(currentGroupCall)
                     
-                    let panelData: AccountGroupCallContextImpl.GroupCallPanelData?
-                    if previousCurrentGroupCall != nil && currentGroupCall == nil && availableState?.participantCount == 1 {
-                        panelData = nil
-                    } else {
-                        panelData = currentGroupCall != nil || (availableState?.participantCount == 0 && availableState?.info.scheduleTimestamp == nil && availableState?.info.isStream == false) ? nil : availableState
+                    // MATTERMOST: Telegram hides the panel for any single participant left here (it expects this user),
+                    // until the call's next change. After a failed join that is somebody else and nothing changes.
+                    if let availableState, RelayGroupCallBanner.isOwnTrace(justEnded: previousCurrentGroupCall != nil && currentGroupCall == nil, participantCount: availableState.participantCount, participants: availableState.topParticipants.compactMap { $0.peer?.id }, own: accountPeerId) {
+                        return .single(nil)
+                        |> then(.single(availableState) |> delay(RelayGroupCallBanner.ownTraceDelay, queue: .mainQueue()))
+                    }
+                    return .single(currentGroupCall != nil || (availableState?.participantCount == 0 && availableState?.info.scheduleTimestamp == nil && availableState?.info.isStream == false) ? nil : availableState)
+                }
+                |> deliverOnMainQueue).start(next: { [weak self] panelData in
+                    guard let self else {
+                        return
                     }
                     
                     let groupCall = panelData.flatMap { panelData in

@@ -554,6 +554,9 @@ public final class RelayCallManager: PresentationCallManager {
                         return
                     }
                     self.setCurrentGroupCall(nil)
+                    if let failure = call.controller.failure {
+                        self.presentGroupCallFailure(failure, context: call.accountContext)
+                    }
                 }
             }))
         } else {
@@ -661,6 +664,19 @@ public final class RelayCallManager: PresentationCallManager {
         present(textAlertController(sharedContext: context.sharedContext, title: title ?? presentationData.strings.Call_StatusFailed, text: text, actions: [
             TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})
         ]), nil)
+    }
+
+    /// A group call that could not be joined, or was lost, closes its screen: say why (the join banner is back then).
+    private func presentGroupCallFailure(_ failure: RelayGroupCall.Failure, context: AccountContext) {
+        let strings = context.sharedContext.currentPresentationData.with { $0 }.strings
+        let ru = strings.baseLanguageCode.hasPrefix("ru")
+        switch failure {
+        case let .join(starting, refused):
+            let title = starting ? strings.Call_ConnectionErrorTitle : (ru ? "Не удалось присоединиться" : "Unable to Join")
+            self.presentError(context: context, title: title, text: refused ? strings.Call_SystemStartErrorMessage : strings.Call_ConnectionErrorMessage)
+        case .dropped:
+            self.presentError(context: context, title: ru ? "Звонок прервался" : "Call Interrupted", text: strings.Call_ConnectionErrorMessage)
+        }
     }
 
     // MARK: Outgoing
