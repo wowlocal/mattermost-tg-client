@@ -22,6 +22,7 @@ import ItemListUI
 import RelayAgentSessionRelay
 import RelayBrowserKit
 import PeerInfoScreen
+import TelegramCallsUI
 import UndoUI
 
 // Agent control's navigation and screen (docs/relay-agent-control.md, "(b) Navigation"): one executor for the agent's
@@ -207,7 +208,7 @@ enum RelayScreenDescriptor {
                 reason = "alert"
             } else if name.contains("GalleryController") || name.contains("StoryContainer") || name.contains("SecretMediaPreview") {
                 reason = "media"
-            } else if name.contains("CallController") || name.contains("CallScreen") {
+            } else if controller is VoiceChatController || name.contains("CallController") || name.contains("CallScreen") || name.contains("VoiceChatJoinScreen") {
                 reason = "call"
             } else if name.contains("CameraScreen") || name.contains("MediaEditorScreen") || name.contains("LegacyController") {
                 reason = "camera"
@@ -223,6 +224,11 @@ enum RelayScreenDescriptor {
             if reason == "menu" || reason == "alert" {
                 reason = nil
             }
+        }
+        // A call's own screen anywhere on the root stack, private or group: its preview, menus and sheets come on top of
+        // it (leaving or minimizing the call takes it off the stack).
+        if reason == nil, app.rootController.viewControllers.contains(where: { ($0 is CallController || $0 is VoiceChatController) && $0.viewIfLoaded?.window != nil }) {
+            reason = "call"
         }
         // Menus presented in the global overlay (a chat row's or a message's long press) live in the root navigation
         // controller's overlay containers, which the window's walk does not visit.
