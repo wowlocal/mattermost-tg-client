@@ -78,6 +78,26 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
   of a control to tap may come sooner: it must be new on screen and stand still. Later looks after the same input do
   come sooner than before. Text the full picture does not give is read again from a crop or in strips.
 - A second agent on another port (`RELAY_QA_AGENT_PORT`) leases each device on the shared 8871 agent too.
+- `qa.py queue --lanes a,b,c [--suite smoke,regression,area:home-widgets] [--ipad all] [--plan]` runs a suite over
+  several lanes from one queue (`lanes.py`, `fleet.py`): each scenario once on a phone and, if it is tagged `ipad`, once
+  on an iPad, longest first. **A failure runs once more on another lane and both results are kept:** failed twice is
+  FAIL, mixed is FLAKY. Exit 0 only when everything is a clean pass; `report.txt` lists the rest: FAIL, FLAKY, NOT-RUN
+  (no lane could take it), PARTIAL (a part not covered) and warnings. The gate stays as strict as before: a flaky
+  scenario blocks until it passes on the lane it failed on. Lanes must hold one build and have different people.
+- Lane health (`health.py`): text recognition reads a known picture, no iOS question over the app, Relay reaches its
+  chat list, its person is online. Checked at the start, after each failure and every 10 scenarios; a lane that stays
+  unfit after one repair is taken out and its work goes to the others. The failure before it still counts.
+- The device host: a run starts or boots a simulator only at load < 10, ≥ 20 % memory free, < 20 GB of swap in use and
+  < 5 MB/s going to swap, and waits otherwise (up to 90 min). Between scenarios the limits are load 24, 10 %, 25 MB/s and
+  4 GB of swap growth since the start. One simulator boots at a time (a lock on the host). `RELAY_QA_START_LOAD`,
+  `RELAY_QA_START_SWAP`, `RELAY_QA_MAX_LOAD`, `RELAY_QA_MAX_SIMS` (1: only while no other simulator is up) change them.
+- `ipad` tag: the scenario depends on the iPad's layout. A suite runs only those on an iPad; `--ipad all` runs every one.
+- `q.warn(text)`: passed, but must be read (Relay slow to connect after a launch). `q.not_covered(part, why)` /
+  `q.covered(part)`: a part only some lanes can run (scoreboard's offline step needs a `net_port`). The gate refuses a
+  scenario with a part that no passing result on the build covered. `"wants": ["net"]` sends it to such a lane.
+- `home-widgets/bot-updates` uses 60-s widget timelines (DEBUG remote `home op=timeline`, absent from release builds);
+  `home-widgets/bot-updates-real` waits for iOS's own (70 min): tag `release`, once per release on one phone.
+- The runner's own tests: `python3 -m unittest discover -s tools/relay_qa/tests`.
 - `qa.py install --ipa X --commit C -d qa-1` archives the IPA by commit (`~/relay-builds/qa/ipa/`), copies it to Mojo
   and installs it keeping the login (whole-`.app` copy); records commit + SHA-256 on the device.
 - `qa.py run [ids] --suite smoke|regression|area:<a>|all --matrix default|ux -d <dev>` runs scenarios, writes
