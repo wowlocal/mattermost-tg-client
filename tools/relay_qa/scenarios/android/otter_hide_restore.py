@@ -36,9 +36,9 @@ def run(q):
     place_top_right(q)
     q.flow_begin("OTTER-F8", "«Скрыть выдру»")
     hide(q)
-    q.see(HIDDEN_TOAST, timeout=4, ocr="only")
-    q.shot("hidden-toast")
-    q.see(UNDO, timeout=2, ocr="only")
+    toast = " ".join(t.label for t in q.frame_texts(q.shot("hidden-toast", settle=0.2)))   # one frame: the toast is brief
+    expect(q, any(w in toast for w in HIDDEN_TOAST), "no «otter hidden» toast")
+    expect(q, any(w in toast for w in UNDO), "no Undo on the toast")
     q.not_see(HIDDEN_TOAST, timeout=8, ocr="only")
     q.not_see(id=OTTER, timeout=2)
     expect(q, setting(q, "relay.otter") is False, "the setting is not off after hiding")

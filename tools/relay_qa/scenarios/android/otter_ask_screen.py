@@ -31,9 +31,8 @@ def run(q):
     q.flow_begin("OTTER-F7", "«Спросить про этот экран» on a chat")
     q.long_press(id=OTTER)
     q.tap(MENU_ASK, ocr="only", timeout=4)
-    time.sleep(2.0)
+    q.see(CONTEXT, timeout=5, ocr="only")   # first: the toast is up for about 3 s
     expect(q, screen(q).get("kind") == "agent_sheet", "the sheet did not open")
-    q.see(CONTEXT, timeout=5, ocr="only")
     fields = " ".join(e.label + " " + e.value for e in q.find(type="TextField"))
     expect(q, any(w in fields for w in WHATS_HERE), "the question is not in the composer: %r" % fields)
     q.shot("ask-screen")

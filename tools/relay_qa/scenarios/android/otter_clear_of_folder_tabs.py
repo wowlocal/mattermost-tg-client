@@ -15,6 +15,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _rc4_android import ensure_login  # noqa: E402
+from _android_otter import drag_to, otter as find_otter, place_top_right, screen_size  # noqa: E402
 
 META = {
     "id": "android/otter-clear-of-folder-tabs",
@@ -33,6 +34,10 @@ def overlap(a, b):
 
 def run(q):
     ensure_login(q)
+    # The default corner is bottom right; the overlap needs the corner the QA lane had saved from an earlier drag.
+    w, h = screen_size(q)
+    drag_to(q, find_otter(q), w - 70, h * 0.75)
+    place_top_right(q)
     time.sleep(2.0)
     q.flow_begin("OTTER-F1", "the otter at its default place on the chat list")
     otter = q.see(id="relay-otter", timeout=8)
