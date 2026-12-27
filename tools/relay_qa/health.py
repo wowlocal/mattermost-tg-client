@@ -4,12 +4,13 @@ A dead text recognizer, an iOS question over the app or a client that is not sig
 and none of those failures is about the app (2026-12-27: the location prompt of Relay's widgets sat over the iPhone 17 Pro
 lane and 12 scenarios «failed»). The check launches Relay, so it runs between scenarios only.
 """
+import base64
+import io
 import os
-import tempfile
 import time
 
 import lanes
-from device import QAError
+from device import Device, QAError, ocr_png
 
 OCR_TEXT = "Relay 2468"
 
@@ -18,16 +19,19 @@ def ocr_problem(d):
     """The recognizer the run uses reads a picture whose text is known (a wedged Vision hangs or answers nothing)."""
     local = os.environ.get("RELAY_QA_LOCAL_OCR")
     try:
-        if local:
+        if d.platform == "ios":
             from PIL import Image, ImageDraw, ImageFont
-            from device import ocr_png
-            import io
             im = Image.new("RGB", (900, 300), "white")
             ImageDraw.Draw(im).text((60, 90), OCR_TEXT, fill="black",
                                     font=ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 90))
             out = io.BytesIO()
             im.save(out, "PNG")
-            read = " ".join(t.label for t in ocr_png(local, out.getvalue(), 3.0))
+            if local:
+                read = " ".join(t.label for t in ocr_png(local, out.getvalue(), 3.0))
+            else:
+                sent = base64.b64encode(out.getvalue()).decode("ascii")
+                got = Device("-", agent=d.agent).op("read", timeout=60, png=sent, width=300)["lists"][0]
+                read = " ".join(t["label"] for t in got)
             return None if OCR_TEXT in read else "text recognition read %r for %r" % (read, OCR_TEXT)
         return None if d.op("ocr", timeout=60)["texts"] else "text recognition sees nothing on the screen"
     except Exception as e:  # noqa: BLE001

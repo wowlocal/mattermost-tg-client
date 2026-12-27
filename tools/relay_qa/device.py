@@ -176,7 +176,21 @@ class Device:
         local = os.environ.get("RELAY_QA_LOCAL_OCR")
         if local:
             return self._texts_here(local)
-        return [El(e) for e in self.op("ocr")["texts"]]
+        return self.read()[0] if self.platform == "ios" else [El(e) for e in self.op("ocr")["texts"]]
+
+    def read(self, regions=None, width=None, again=False):
+        """The words on the screen, recognized on the device's host now (the caller has paid): one list for the whole
+        screen, or one per region (x, y, w, h in points). `again`: on the picture of the last read."""
+        out = self.op("read", regions=regions, width=width, again=again)
+        self.read_height, self.read_boxes = out["height"], out["boxes"]
+        return [[El(e) for e in one] for one in out["lists"]]
+
+    def strips(self, height=300.0, overlap=60.0):
+        """The last read's picture once more, in strips (ocr_strips says why)."""
+        tops = strip_tops(self.read_height, height, overlap)
+        lists = self.read([[0, top, 1e6, height] for top in tops], again=True)
+        return [t for one, (_, dy, _, h) in zip(lists, self.read_boxes)
+                for t in inside_strip(one, dy, dy + h, self.read_height)]
 
     def _texts_here(self, binary):
         """OCR on this Mac (RELAY_QA_LOCAL_OCR=<relay-ocr built from tools/relay-ocr.swift>): the screenshot comes over,
@@ -188,13 +202,11 @@ class Device:
     def texts_in(self, x, y, w, h):
         """OCR of one region (points), read on this Mac from a crop of the screenshot. Vision on the whole screen joins
         a row of two widgets into one line and garbles the right one (rc-2: «Чат с ботом» → «worog eh», «67%» →
-        «%L9»); cropped, it reads them. The binary is tools/relay-ocr.swift, compiled here once."""
-        binary = os.environ.get("RELAY_QA_LOCAL_OCR") or os.path.expanduser("~/relay-builds/qa/bin/relay-ocr")
-        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "relay-ocr.swift")
-        if not os.path.exists(binary) or os.path.getmtime(binary) < os.path.getmtime(source):
-            os.makedirs(os.path.dirname(binary), exist_ok=True)
-            subprocess.check_call(["xcrun", "swiftc", "-O", "-o", binary, source], timeout=300)
+        «%L9»); cropped, it reads them."""
         self.clock.pay()
+        binary = os.environ.get("RELAY_QA_LOCAL_OCR")
+        if not binary:
+            return self.read([[max(0, x), max(0, y), w, h]])[0]
         app = next((e for e in self.look()["elements"] if e["type"] == "Application"), None)
         width = (app or {}).get("w") or None
         if width is None:
@@ -239,24 +251,32 @@ def ocr_png(binary, png, scale, dx=0.0, dy=0.0):
                 "h": t["h"]}) for t in json.loads(out)]
 
 
+def strip_tops(screen, height, overlap):
+    tops, y = [], 0.0
+    while True:
+        tops.append(y)
+        if y + height >= screen:
+            return tops
+        y += height - overlap
+
+
+def inside_strip(texts, top, bottom, screen):
+    """Without the lines a strip's edge cuts: the next strip holds them whole."""
+    return [t for t in texts if (top <= 0 or t.y > top + 3) and (bottom >= screen - 1 or t.y + t.h < bottom - 3)]
+
+
 def ocr_strips(binary, png, scale, height=300.0, overlap=60.0):
     """The screen read in strips. Vision on a whole iPhone Air screenshot takes the top for text upside down («Избранное» →
     «аоннedgeИ», smoke/saved-messages-send failed on every build); on a strip of the same picture it reads it. A line
     cut by a strip's edge is left out: the next strip holds it whole."""
     t0 = time.time()
     h_pt = struct.unpack(">II", png[16:24])[1] / scale
-    tops, y = [], 0.0
-    while True:
-        tops.append(y)
-        if y + height >= h_pt:
-            break
-        y += height - overlap
+    tops = strip_tops(h_pt, height, overlap)
 
     def one(top):
         part, box = crop_png(png, [0, top * scale, 1e6, height * scale])
         dy, bottom = box[1] / scale, (box[1] + box[3]) / scale
-        return [t for t in ocr_png(binary, part, scale, 0.0, dy)
-                if (dy <= 0 or t.y > dy + 3) and (bottom >= h_pt - 1 or t.y + t.h < bottom - 3)]
+        return inside_strip(ocr_png(binary, part, scale, 0.0, dy), dy, bottom, h_pt)
     with ThreadPoolExecutor(max_workers=3) as pool:
         out = [t for part in pool.map(one, tops) for t in part]
     spent("(strips, all of it)", t0)
@@ -467,9 +487,9 @@ class Q:
     def _find_text(self, labels, els, confirm, ocr, **kw):
         """Recognized text on the picture: the whole screen as before; when that has no match, in strips."""
         binary = os.environ.get("RELAY_QA_LOCAL_OCR")
-        if not binary:
-            texts = [El(e) for e in self.d.op("ocr")["texts"]]
-            return self._match_texts(texts, labels, **kw)
+        if self.d.platform != "ios":
+            return self._match_texts([El(e) for e in self.d.op("ocr")["texts"]], labels, **kw)
+        width = getattr(self, "screen_w", None)
         if ocr == "only" and confirm:
             els = self._read() if els is None else els
             place = {k: v for k, v in kw.items() if k in ("exact", "below", "above")}
@@ -477,12 +497,20 @@ class Q:
                 if e.h > 200:
                     continue
                 box = [max(0, e.x - 12), max(0, e.y - 14), e.w + 24, e.h + 28]
+                if not binary:
+                    hit = self._match_texts(self.d.read([box], width=width)[0], labels, **kw)
+                    if hit:
+                        return hit
+                    continue
                 got = self.d.look(png=True, tree=False, crop=box, width=self.screen_w)
                 scale = got["width_px"] / float(self.screen_w)
                 hit = self._match_texts(ocr_png(binary, got["raw"], scale, got["crop_px"][0] / scale,
                                                 got["crop_px"][1] / scale), labels, **kw)
                 if hit:
                     return hit
+        if not binary:
+            return (self._match_texts(self.d.read(width=width)[0], labels, **kw)
+                    or self._match_texts(self.d.strips(), labels, **kw))
         got = self.d.look(png=True, tree=not hasattr(self, "screen_w"))
         scale = got["width_px"] / float(self.screen_w) if hasattr(self, "screen_w") else points_scale(got)
         return (self._match_texts(ocr_png(binary, got["raw"], scale), labels, **kw)
@@ -732,7 +760,7 @@ class Q:
                 out = self.seeder.op(op, **kw)
                 if refused:
                     self.warn("slow connection: Relay took %.0f s after the launch to come online (refused %d time(s); the "
-                              "old runner, which asked once ~4 s after the launch, failed here)"
+                              "old runner asked once, ~4 s after the launch, and would have failed)"
                               % (time.time() - self._launched_at, refused))
                 return out
             except AssertionError as e:      # seed.SeedError
@@ -941,14 +969,15 @@ class Q:
         return out
 
     def frame_texts(self, path):
-        """Text on a recorded frame (or any screenshot file), in screen points, read on this Mac (tools/relay-ocr)."""
-        binary = os.environ.get("RELAY_QA_LOCAL_OCR") or os.path.expanduser("~/relay-builds/qa/bin/relay-ocr")
-        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "relay-ocr.swift")
-        if not os.path.exists(binary) or os.path.getmtime(binary) < os.path.getmtime(source):
-            os.makedirs(os.path.dirname(binary), exist_ok=True)
-            subprocess.check_call(["xcrun", "swiftc", "-O", "-o", binary, source], timeout=300)
+        """Text on a recorded frame (or any screenshot file), in screen points."""
         if not hasattr(self, "screen_w"):
             self.screen()
+        binary = os.environ.get("RELAY_QA_LOCAL_OCR")
+        if not binary:
+            with open(path, "rb") as f:
+                sent = base64.b64encode(f.read()).decode("ascii")
+            lists = Device("-", agent=self.d.agent).op("read", png=sent, width=self.screen_w)["lists"]
+            return [El(e) for e in lists[0]]
         width_px = int(subprocess.check_output(["sips", "-g", "pixelWidth", path], text=True).split()[-1])
         out = subprocess.check_output([binary, path, str(width_px / float(self.screen_w))], text=True, timeout=60)
         return [El({"type": "Text", "label": t["text"], "value": "", "x": t["x"], "y": t["y"], "w": t["w"], "h": t["h"]})

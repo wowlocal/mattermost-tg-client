@@ -77,6 +77,9 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
   input waits out, so the first look at a result is no earlier than it was (`Clock` in `device.py`). Only the lookup
   of a control to tap may come sooner: it must be new on screen and stand still. Later looks after the same input do
   come sooner than before. Text the full picture does not give is read again from a crop or in strips.
+- Text is recognized on the device's host (agent op `read`, `tools/relay-ocr.swift` with regions): only the words come
+  over, not a 1-3 MB picture. `RELAY_QA_LOCAL_OCR` still reads on the runner's Mac, for when the host's Vision is wedged;
+  not on the mini (it is for coordination only). Each result has `spent`: how often and how long every op ran.
 - A second agent on another port (`RELAY_QA_AGENT_PORT`) leases each device on the shared 8871 agent too.
 - `qa.py queue --lanes a,b,c [--suite smoke,regression,area:home-widgets] [--ipad all] [--plan]` runs a suite over
   several lanes from one queue (`lanes.py`, `fleet.py`): each scenario once on a phone and, if it is tagged `ipad`, once

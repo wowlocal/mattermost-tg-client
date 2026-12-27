@@ -37,8 +37,9 @@ AXE = os.environ.get("AXE") or os.path.join(ROOT, "axe", "bundled", "axe")
 # other 2.x input starts `axe hid-broker`, and from then on the simulator has no hardware keyboard until it is booted
 # again (the soft keyboard comes up, Cmd-V does nothing). Typing, keys, buttons and batches stay on 1.8.0 (0.2 s).
 AXE_SERVE = os.environ.get("AXE_SERVE") or os.path.join(ROOT, "axe2", "axe")
-OCR = os.path.join(ROOT, "bin", "relay-ocr")
-OCR_SOURCE = os.path.join(ROOT, "relay-ocr.swift")
+# Named apart from the older agents' bin/relay-ocr, which knows no regions.
+OCR = os.path.join(ROOT, "bin", "relay-ocr-regions")
+OCR_SOURCE = os.path.join(ROOT, "relay-ocr-regions.swift")
 INSTALLED = os.path.join(ROOT, "installed")
 BUNDLE = "org.relaychat.Relay"
 PORT = int(os.environ.get("RELAY_QA_PORT", "8871"))
@@ -280,6 +281,8 @@ def shot_png(udid):
 
 def crop_png(png, box):
     """`box` = x, y, w, h in pixels."""
+    if box[0] == 0 and box[1] == 0:         # sips takes the offset 0 0 for «centred»: the top row goes instead
+        box = (0, 1, box[2], max(1, box[3] - 1))
     with tempfile.TemporaryDirectory() as tmp:
         src, dst = os.path.join(tmp, "s.png"), os.path.join(tmp, "c.png")
         with open(src, "wb") as f:
@@ -293,6 +296,41 @@ def ensure_ocr():
     if not os.path.exists(OCR) or (os.path.exists(OCR_SOURCE) and os.path.getmtime(OCR) < os.path.getmtime(OCR_SOURCE)):
         os.makedirs(os.path.dirname(OCR), exist_ok=True)
         run(["xcrun", "swiftc", "-O", "-o", OCR, OCR_SOURCE], timeout=300)
+
+
+_last_read = {}     # udid -> (png, width in points): the picture `read` with `again` reads once more
+
+
+def read(a):
+    """The words on the screen, recognized here: a full picture takes ~3 s to the mini when that is busy, the words 0.1 s
+    (2026-12-27). `regions` (x, y, w, h in points): each read as its own picture, one list per region. `width`: the
+    screen's points (else from the tree). `again`: the same picture as the last read. `png`: this picture instead."""
+    ensure_ocr()
+    udid = a.get("udid") or "-"
+    if a.get("again"):
+        png, width = _last_read[udid]
+    else:
+        png = base64.b64decode(a["png"]) if a.get("png") else shot_png(udid)
+        width = a.get("width")
+        if not width:
+            app = next((n for n in tree(udid) if n["type"] == "Application"), None)
+            width = (app or {}).get("w") or struct.unpack(">I", png[16:20])[0] / 3.0
+        _last_read[udid] = (png, width)
+    w_px, h_px = struct.unpack(">II", png[16:24])
+    scale = w_px / float(width)
+    boxes = []
+    for x, y, w, h in a.get("regions") or []:
+        x0, y0 = min(w_px - 1, max(0, int(x * scale))), min(h_px - 1, max(0, int(y * scale)))
+        x1, y1 = min(w_px, max(x0 + 1, int((x + w) * scale))), min(h_px, max(y0 + 1, int((y + h) * scale)))
+        boxes.append([x0, y0, x1 - x0, y1 - y0])
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "s.png")
+        with open(path, "wb") as f:
+            f.write(png)
+        found = json.loads(run([OCR, path, str(scale)] + [",".join(map(str, b)) for b in boxes], timeout=60))
+    lists = [[{"type": "Text", "label": t["text"], "value": "", "x": t["x"], "y": t["y"], "w": t["w"], "h": t["h"]}
+              for t in one] for one in (found if boxes else [found])]
+    return {"lists": lists, "height": h_px / scale, "boxes": [[v / scale for v in b] for b in boxes]}
 
 
 def ocr(udid):
@@ -810,6 +848,8 @@ def handle(a):
             else:
                 out["_raw"] = png
         return out
+    if op == "read":
+        return read(a)
     if op == "ocr":
         return {"texts": ocr(udid)}
     if op == "remote":

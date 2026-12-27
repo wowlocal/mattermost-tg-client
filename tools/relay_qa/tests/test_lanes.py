@@ -55,6 +55,15 @@ class Placement(unittest.TestCase):
         every = Queue(ms, [lane("a"), lane("pad", "ipad")], ipad_all=True)
         self.assertIn(("x", "ipad"), {(j.id, j.kind) for j in every.jobs})
 
+    def test_a_phone_scenario_in_an_ipad_only_run_is_left_out_on_purpose(self):
+        q = Queue([meta("x"), meta("y", tags=["ipad"]), meta("z", run_on={"size": ["large"]})], [lane("pad", "ipad")])
+        self.assertEqual((["x"], ["z"]), (q.left_out, [i for i, _ in q.unplaced]))
+
+    def test_one_line_per_warning(self):
+        vs = [{"id": i, "kind": "phone", "verdict": "pass", "why": "", "warnings": ["slow: %d s" % n]}
+              for i, n in (("a", 6), ("b", 7))]
+        self.assertEqual(1, lanes.summary(vs).count("WARNING"))
+
     def test_a_scenario_no_lane_can_run_is_reported(self):
         q = Queue([meta("n", needs=["net"]), meta("p", run_on={"person": ["dave"]})], [lane("a")])
         self.assertEqual([], q.jobs)

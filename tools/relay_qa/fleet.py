@@ -171,6 +171,8 @@ def cmd_queue(args):
     print("%d jobs: phone %d (%.1f device-hours by earlier runs, %d lane(s)), iPad %d (%.1f, %d)" % (
         len(queue.jobs), sum(j.kind == "phone" for j in queue.jobs), total["phone"] / 3600, count["phone"],
         sum(j.kind == "ipad" for j in queue.jobs), total["ipad"] / 3600, count["ipad"]))
+    if queue.left_out:
+        print("%d not for an iPad's layout, left to the phones (--ipad all runs them)" % len(queue.left_out))
     for i, why in queue.unplaced:
         print("NOT RUN  %s: %s" % (i, why))
     if args.plan:

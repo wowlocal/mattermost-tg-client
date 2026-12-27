@@ -7,6 +7,7 @@ iPad ones.
 A failed job runs once more, on ANOTHER lane when one can take it. Both results stay in the report and in the evidence:
 fail then pass is FLAKY, never a pass (the gate also refuses it: the first lane's newest result is still a failure).
 """
+import re
 import statistics
 
 DEFAULT_SECONDS = 90.0
@@ -58,6 +59,7 @@ class Queue:
         self.lanes = {l["name"]: l for l in lanes}
         self.out = {}             # lane -> why it was taken out
         self.jobs, self.unplaced = [], []
+        self.left_out = []        # not for the iPad, and no phone lane in this run: meant so, not a gap to report
         kinds = sorted({l["kind"] for l in lanes})
         for meta in metas:
             placed = False
@@ -69,8 +71,10 @@ class Queue:
                     placed = True
                     known = (seconds or {}).get("%s|%s" % (meta["id"], kind))
                     self.jobs.append(Job(meta, kind, known if known else DEFAULT_SECONDS))
-            if not placed:
-                why = sorted({unfit(meta, l) or "not an iPad scenario (--ipad all)" for l in lanes})
+            if not placed and any(not unfit(meta, l) for l in lanes):
+                self.left_out.append(meta["id"])
+            elif not placed:
+                why = sorted({unfit(meta, l) for l in lanes})
                 self.unplaced.append((meta["id"], "; ".join(why)))
 
     def fits(self, job):
@@ -166,9 +170,12 @@ def summary(verdicts):
         for x in verdicts:
             if x["verdict"] == v:
                 lines.append("%-8s %s (%s): %s" % (v.upper(), x["id"], x["kind"], x["why"]))
+    warned = {}                   # one line per warning (its numbers aside), with everything it was seen in
     for x in verdicts:
         for w in x.get("warnings") or []:
-            lines.append("WARNING  %s (%s): %s" % (x["id"], x["kind"], w))
+            warned.setdefault(re.sub(r"\d+", "#", w), []).append((w, "%s (%s)" % (x["id"], x["kind"])))
+    for seen in warned.values():
+        lines.append("WARNING  %d ×: %s — in %s" % (len(seen), seen[0][0], ", ".join(i for _, i in seen)))
     return "\n".join(lines)
 
 

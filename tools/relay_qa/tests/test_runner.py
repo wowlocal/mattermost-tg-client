@@ -62,6 +62,19 @@ class SlowConnection(unittest.TestCase):
         self.assertRaises(AssertionError, q._seed_online, "ui", {})
 
 
+class Strips(unittest.TestCase):
+    def test_cover_the_screen_with_an_overlap(self):
+        self.assertEqual([0.0, 240.0, 480.0, 720.0], device.strip_tops(874, 300.0, 60.0))
+        self.assertEqual([0.0], device.strip_tops(250, 300.0, 60.0))
+
+    def test_a_line_at_an_inner_edge_is_left_to_the_next_strip(self):
+        t = lambda y, h=10: device.El({"y": y, "h": h})
+        got = device.inside_strip([t(241), t(250), t(532)], 240, 540, 874)
+        self.assertEqual([250], [x.y for x in got])
+        self.assertEqual(1, len(device.inside_strip([t(1)], 0, 300, 874)), "the screen's own top edge cuts nothing")
+        self.assertEqual(1, len(device.inside_strip([t(860, 14)], 720, 874, 874)))
+
+
 class Guard(unittest.TestCase):
     CALM = {"load": 2, "free": 70, "swap": 5, "swapout": 0, "booted": []}
 

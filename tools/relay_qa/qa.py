@@ -153,7 +153,7 @@ def cmd_up(args):
         has_axe = mojo_sh("test -x %s/axe/bundled/axe" % root) == 0
         # Another port's agent never replaces the shared one's file (it is copied under its own name below).
         shared = [(os.path.join(HERE, "mojo_agent.py"), root + "/")] if m["port"] == 8871 else []
-        for local, remote in shared + [(os.path.join(REPO, "tools", "relay-ocr.swift"), root + "/")]:
+        for local, remote in shared + [(os.path.join(REPO, "tools", "relay-ocr.swift"), root + "/relay-ocr-regions.swift")]:
             r = rex("cp", "-s", session, local, ":" + remote)
             if r.returncode:
                 sys.exit("rex cp %s failed: %s" % (local, r.stderr))
