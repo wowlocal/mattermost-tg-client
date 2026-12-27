@@ -377,19 +377,29 @@ def load_scenario(path):
 
 def select(names, suite):
     all_ = [load_scenario(p) for p in scenario_files()]
+
+    def helper(meta):
+        return "lane-setup" in meta["tags"] or "tmp" in meta["tags"]
+
+    def area(meta, name):
+        # A folder also holds lane setup (including login/logout) and the one real widget
+        # timeline check per release. Neither belongs in a routine area regression.
+        return not helper(meta) and "release" not in meta["tags"] and meta["id"].startswith(name + "/")
+
     if names:
         chosen = []
         for n in names:
-            hit = [s for s in all_ if s[1]["id"] == n or s[1]["file"].endswith(n) or s[1]["id"].startswith(n + "/")]
+            hit = [s for s in all_ if s[1]["id"] == n or s[1]["file"].endswith(n) or area(s[1], n)]
             if not hit:
                 sys.exit("no scenario %r" % n)
             chosen += hit
         return chosen
     if suite == "all":
-        return all_
+        return [s for s in all_ if not helper(s[1])]
+
     def within(meta, one):              # a comma joins suites: smoke,regression,area:home-widgets
         if one.startswith("area:"):
-            return meta["id"].startswith(one[5:] + "/") or one[5:] in meta["tags"]
+            return area(meta, one[5:]) or (not helper(meta) and one[5:] in meta["tags"])
         return one in meta["tags"]
     return [s for s in all_ if any(within(s[1], one) for one in suite.split(","))]
 

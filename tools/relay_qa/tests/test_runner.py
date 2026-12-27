@@ -157,6 +157,26 @@ class Guard(unittest.TestCase):
 
 
 class Parts(unittest.TestCase):
+    def test_setup_is_not_part_of_an_area_or_all(self):
+        for names, suite in (([], "all"), (["widgets"], ""), ([], "area:widgets")):
+            ids = {m["id"] for _, m in qa.select(names, suite)}
+            self.assertIn("widgets/card-drags", ids)
+            self.assertNotIn("widgets/lane-dave-in", ids)
+            self.assertNotIn("widgets/lane-dave-out", ids)
+            self.assertFalse(any(i.startswith("tmp/") for i in ids))
+        self.assertEqual(1, len(qa.select(["widgets/lane-dave-in"], "")))
+
+    def test_only_a_release_or_explicit_run_gets_the_long_timeline(self):
+        def ids(names, suite):
+            return {m["id"] for _, m in qa.select(names, suite)}
+        real = "home-widgets/bot-updates-real"
+        self.assertNotIn(real, ids([], "smoke,regression,area:home-widgets"))
+        self.assertNotIn(real, ids(["home-widgets"], ""))
+        self.assertIn("home-widgets/bot-updates", ids([], "area:home-widgets"))
+        self.assertIn(real, ids([], "release"))
+        self.assertIn(real, ids([], "all"))
+        self.assertIn(real, ids([real], ""))
+
     def test_net(self):
         self.assertFalse(q_with(Seeder(0)).can("net"))
         self.assertTrue(q_with(Seeder(0, {"net_port": 1})).can("net"))

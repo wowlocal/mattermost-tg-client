@@ -107,7 +107,12 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
   A development server with no cloud service for the account produces NOT-RUN for cloud-first. When it offers the
   service, the test still requires execution in the cloud. A task executed on the phone fails that check.
 - `home-widgets/bot-updates` uses 60-s widget timelines (DEBUG remote `home op=timeline`, absent from release builds);
-  `home-widgets/bot-updates-real` waits for iOS's own (70 min): tag `release`, once per release on one phone.
+  `home-widgets/bot-updates-real` waits for iOS's own (70 min). Run it once per release on one phone via
+  `--suite release` or its exact name. It is included in `all` and excluded from routine area runs.
+- Account setup and temporary probes are excluded from area runs and `all`. Select them by name.
+- On a QA account without model access, `scripted_dm` enables a pair of scripted exchanges for CHAT-003.
+  The first establishes a forum, the second checks that a flat reply clears it. This exercises the client
+  without relying on a model response.
 - The runner's own tests: `python3 -m unittest discover -s tools/relay_qa/tests`.
 - `qa.py install --ipa X --commit C -d qa-1` archives the IPA by commit (`~/relay-builds/qa/ipa/`), copies it to Mojo
   and installs it keeping the login (whole-`.app` copy); records commit + SHA-256 on the device.

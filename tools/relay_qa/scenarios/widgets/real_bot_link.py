@@ -16,6 +16,7 @@ META = {
     "spec": "docs/relay-inline-widgets.md",
     "flows": ["LINK-F1", "LINK-F2"],
     "tags": ["widgets", "campaign"],
+    "run_on": {"person": ["carol", "bob", "dave"]},  # same dev bot allow-list as chat/slash-confirm-buttons
     "bugs": [],
 }
 
