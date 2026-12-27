@@ -650,6 +650,11 @@ already read as begun, so the widget is told that they only wait (`MessageWidget
 up, as it does when the chat really scrolls. So swipe to reply works from the rest of the card and bubble as always, and a vertical
 drag is always the chat's scroll.
 
+The navigation gesture also asks the clip view about the starting point at touch-down. A small movement to
+the right can cross the back pan's 2 pt threshold before the card decides the direction at 4 pt. Once that
+happens UIKit can stop delivering moves to the widget even though the back action never fires. The same
+horizontal claim limits navigation to the screen edge for that control. A drag on the title still navigates.
+
 ### On top, and back again (rc-4.1; HUB-029, HUB-030)
 
 The browser opens over whatever showed the link, and closing it comes back there: the drawer at its place, the card
@@ -665,14 +670,6 @@ without a word (the card asked only the Apps tab for a host), and a drawer tile'
   says so (`kind: link`, `no_host`).
 - A tile that is not interactive opens its app on a tap, as its manifest says; a widget opens it as a card from the
   drawer whatever `open_mode` says, an icon follows `open_mode`.
-
-### Sideways drags on a chat card (WIDG-001, rc-4.1)
-
-A slider, a carousel or anything else in a card that takes horizontal drags keeps them: the bubble's swipe to reply and
-the back swipe ask the widget at the touch's down (`MessageWidgetView.claimsHorizontalDrag(at:)`, from
-`ChatMessageWidgetBubbleContentNode`) and stand back when the part under the finger claims the drag. Before, they raced,
-and a fast first move gave the drag to the reply. A part that claims nothing, and the rest of the bubble, swipe to reply
-as always; a vertical drag is always the chat's scroll.
 
 ### Where each surface opened links (before → now)
 
@@ -720,7 +717,8 @@ tool descriptions say the same (the `details` link schema, `relay_widget_post`'s
 - QA: `tools/relay_qa/scenarios/widgets/` (`link_opens_in_app`, `link_open_external`, `hub_tile_link_in_app`) on the
   `links-ios` lane, `scenarios/android/widget_links.py` on `links-android`; `widgets/tile-link-tap` (one tap, no dialog;
   a tile that opens a link on load opens nothing) and `widgets/card-drags` (ten drags each of the slider and the
-  carousel, swipe to reply beside them).
+  carousel, swipe to reply beside them). `widgets/card-fine-drags` uses 3 pt steps to exercise the interval between
+  the two gesture thresholds. It requires a device agent that confirms the requested step.
 
 ## 10. Photo cards, calculator, fast images (Vladimir Anisimov, 2026-12-21; rc-4: plugin 0.34.0)
 
@@ -899,8 +897,9 @@ Scenarios `widgets/rc4-row-links` (lane rc-fresh), `widgets/rc4-rows-lane`.
 **IW-F5.** the person taps a row of that list → its route opens at once, with no question (§9). Same scenarios.
 
 **IW-F6.** the person drags the calculator's slider and the carousel sideways, ten times each → every drag is the card's →
-still true: swipe to reply works from the card's title, a vertical drag from the slider scrolls the chat. Scenario
-`widgets/card-drags`.
+still true: swipe to reply works from the card's title, a vertical drag from the slider scrolls the chat.
+Slow drags in both directions change the percentage, and a back swipe from the title still works on a phone.
+Scenarios `widgets/card-drags` and `widgets/card-fine-drags`.
 
 **LINK-F1.** a widget's link with no `open` (§9) → the person taps it → the page opens at once in Relay's in-app
 browser, Relay stays in front → still true: closing the browser returns to the same chat. Scenario

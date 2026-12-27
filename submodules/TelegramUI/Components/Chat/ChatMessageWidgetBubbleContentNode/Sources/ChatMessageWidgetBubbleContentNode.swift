@@ -131,9 +131,14 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
         self.view.insertSubview(self.clipView, at: 0)
         self.view.addSubview(self.crashLabel)
         self.clipView.addGestureRecognizer(self.linkTaps)
-        let cardDrag = RelayCardDragRecognizer(claims: { [weak self] point in
+        let claimsHorizontalDrag: (CGPoint) -> Bool = { [weak self] point in
             return self?.claimsHorizontalDrag(at: point) ?? false
-        })
+        }
+        // A 3 pt move to the right can begin the back pan before the card decides at 4 pt.
+        // Resetting the pan then is too late: UIKit has already stopped delivering moves to the
+        // widget. Reserve just the control under the finger at touch-down, leaving the edge swipe.
+        self.clipView.interactiveTransitionGestureRecognizerTest = claimsHorizontalDrag
+        let cardDrag = RelayCardDragRecognizer(claims: claimsHorizontalDrag)
         self.clipView.addGestureRecognizer(cardDrag)
         self.cardDrag = cardDrag
     }
