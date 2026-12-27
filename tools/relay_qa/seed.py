@@ -567,6 +567,9 @@ class Seeder:
         return subprocess.Popen([CALL_PYTHON, CALL_PEER, "--user", "bob"] + list(args), env=env, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **kw)
 
+    def _call_control(self):
+        return os.path.join(QA_HOME, "call-peer-%s.fifo" % self.name)
+
     @staticmethod
     def _call_event(process, name):
         for line in process.stdout:
@@ -589,7 +592,8 @@ class Seeder:
             raise SeedError("call_start: bob could not make the channel %s" % name)
         out = {"id": channel["channel_id"], "display_name": display_name}
         log = os.path.join(QA_HOME, "call-peer-%s.jsonl" % self.name)
-        process = self._call_peer("--out", log, "channel", name, "--camera", "--duration", str(int(seconds)))
+        process = self._call_peer("--out", log, "channel", name, "--camera", "--duration", str(int(seconds)),
+                                  "--control", self._call_control())
         self._call = (process, out["id"])
         if not self._call_event(process, "connected"):
             self.op_call_stop()
@@ -601,11 +605,18 @@ class Seeder:
         if self._call:
             process, channel = self._call
             self._call = None
-            process.terminate()
+            # bob ends the call himself: in an archived channel nobody can end it any more, and bob's next cleanup fails.
             try:
+                control = os.open(self._call_control(), os.O_WRONLY | os.O_NONBLOCK)
+                os.write(control, b"end\n")
+                os.close(control)
                 process.wait(10)
-            except subprocess.TimeoutExpired:
-                process.kill()
+            except (OSError, subprocess.TimeoutExpired):
+                process.terminate()
+                try:
+                    process.wait(10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
             self.op_person_archive_channel(channel)
         return {"ok": True}
 

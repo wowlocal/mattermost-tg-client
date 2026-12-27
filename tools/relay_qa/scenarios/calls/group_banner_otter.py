@@ -44,6 +44,6 @@ def run(q):
         q.see(join, ocr="only", timeout=6)
         otter(q)
         q.shot("after-leaving")
+        to_root(q, "chats")
     finally:
         q.seed("call_stop")
-        to_root(q, "chats")
