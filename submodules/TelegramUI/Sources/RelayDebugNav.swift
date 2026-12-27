@@ -453,14 +453,21 @@ extension TelegramRootController {
                 RelayHomeCatalogWriter.shared.reload(reason: "debug")
                 reply()
             case "timeline":
-                let seconds = Double(command["s"] as? String ?? "") ?? (command["s"] as? Double ?? 0.0)
-                if let store = RelayHomeStore.shared() {
-                    let file = store.directory.appendingPathComponent("debug-timeline")
+                guard let seconds = Double(command["s"] as? String ?? "") ?? (command["s"] as? Double),
+                      seconds.isFinite, seconds >= 0.0, let store = RelayHomeStore.shared() else {
+                    completion(false, "timeline requires a shared store and a nonnegative interval", [:])
+                    return
+                }
+                let file = store.directory.appendingPathComponent("debug-timeline")
+                do {
                     if seconds > 0.0 {
-                        try? String(seconds).write(to: file, atomically: true, encoding: .utf8)
-                    } else {
-                        try? FileManager.default.removeItem(at: file)
+                        try String(seconds).write(to: file, atomically: true, encoding: .utf8)
+                    } else if FileManager.default.fileExists(atPath: file.path) {
+                        try FileManager.default.removeItem(at: file)
                     }
+                } catch {
+                    completion(false, "could not change the widget timeline", [:])
+                    return
                 }
                 // The timelines already given to iOS still end in 30 min: new ones now.
                 RelayHomeCatalogWriter.shared.reload(reason: "debug timeline")
