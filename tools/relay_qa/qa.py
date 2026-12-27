@@ -34,7 +34,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-from device import SPENT, Device, Q, QAError  # noqa: E402
+from device import SPENT, Device, NotRunnable, Q, QAError  # noqa: E402
 import lanes  # noqa: E402
 import seed  # noqa: E402
 
@@ -127,7 +127,7 @@ def cmd_up(args):
     m = cfg["mojo"]
     session = m["session"]
     root = m["root"]
-    local_version = hashlib.sha256(open(os.path.join(HERE, "mojo_agent.py"), "rb").read()).hexdigest()[:12]
+    local_version = sha256_file(os.path.join(HERE, "mojo_agent.py"))[:12]
     # 1. The local end of the agent's forward (a Rex pane on the mini, survives this process).
     if not port_open(m["port"]):
         subprocess.run(["rex", "run", "-s", m["local_session"], "--focus=false", "--label",
@@ -334,7 +334,8 @@ def scenario_files():
 
 
 def load_scenario(path):
-    src = open(path).read()
+    with open(path) as f:
+        src = f.read()
     for pattern in FORBIDDEN:
         if re.search(pattern, src):
             raise SystemExit("scenario %s uses %r: scenarios may only use the q API (setup through q.setup)"
@@ -488,6 +489,8 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
             status, error = "fail", "the scenario did no real input (taps, typing, swipes): it tests nothing a person does"
         elif q.assertions == 0:
             status, error = "fail", "the scenario asserted nothing"
+    except NotRunnable as e:
+        status, error = "not-run", str(e)
     except QAError as e:
         status, error = "fail", str(e)
     except Exception as e:  # noqa: BLE001
@@ -507,7 +510,7 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
         crashes = d.op("crashes", since=since)["crashes"]
     except Exception:  # noqa: BLE001
         pass
-    if crashes and status == "pass":
+    if crashes and status in ("pass", "not-run"):
         status, error = "fail", "the app crashed: %s" % ", ".join(c["name"] for c in crashes)
     shots = []
     for s in q.shots:
@@ -573,6 +576,7 @@ class Lane:
         self.host_waited = 0.0
         self.inst = None
         self.swap_before = None
+        self.attempts = {}
 
     def facts(self):
         """What lanes.py places scenarios by."""
@@ -612,7 +616,9 @@ class Lane:
             up = self.dc["udid"] in host.get("booted", [])
             if self.swap_before is None:
                 self.swap_before = host.get("swap")
-            self.host_waited += wait_for_host(self.d, not up, self.dc["udid"], self.log)
+            # Opening a lane starts work even if its device was left booted. The less restrictive
+            # limits are only for continuing a run, not for admitting another one.
+            self.host_waited += wait_for_host(self.d, True, self.dc["udid"], self.log)
             out = self.d.op("boot", timeout=900, limits=None if up else HOST_LIMITS)
             if out.get("booted"):
                 return
@@ -623,7 +629,14 @@ class Lane:
     def run(self, mod, meta):
         if self.ios:
             self.host_waited += wait_for_host(self.d, False, self.dc["udid"], self.log, self.swap_before)
-        r = run_one(mod, meta, self.d, self.variant, os.path.join(self.run_dir, "shots", meta["id"]), self.dc)
+        # A retry on the same lane used to replace the first attempt's PNGs and trees while
+        # the report still referred to both. Keep the original paths for first attempts.
+        n = self.attempts.get(meta["id"], 0) + 1
+        self.attempts[meta["id"]] = n
+        out = os.path.join(self.run_dir, "shots", meta["id"])
+        if n > 1:
+            out = os.path.join(out, "attempt-%d" % n)
+        r = run_one(mod, meta, self.d, self.variant, out, self.dc)
         now = self.installed()
         if not now or now.get("sha256") != self.inst["sha256"]:
             self.close()                # free for whoever installed (a 30-min lease was left behind, rc-1)
@@ -744,10 +757,11 @@ def cmd_run(args):
                     r = lane.run(mod, meta)
                     r["retried"] = attempt > 0
                     print("  -> " + say(r))
-                    # A failure that a retry passes stays in the results: the gate sees the newest, a reader both.
                     results.append(r)
                     keep(run_dir, r)
                     if r["status"] == "pass":
+                        if attempt:
+                            print("  FLAKY %s: passed only on retry" % meta["id"])
                         break
         except (BuildChanged, HostBusy) as e:
             sys.exit(str(e))
@@ -757,7 +771,7 @@ def cmd_run(args):
     summary = write_results(run_id, run_dir, results, suite=args.suite if not args.scenarios else "explicit",
                             matrix=args.matrix, env=cfg.get("env", {}), host_waited=round(waited))
     print("%d/%d passed; %s" % (summary["passed"], summary["total"], run_dir))
-    return 0 if summary["passed"] == summary["total"] and not any(r["not_covered"] for r in results) else 1
+    return 0 if results and summary["passed"] == summary["total"] and not any(r["not_covered"] for r in results) else 1
 
 
 # --- interactive (the QA agent explores with these) -----------------------------------------------------------------

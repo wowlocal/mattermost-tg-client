@@ -3,9 +3,12 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import device  # noqa: E402
+import gate  # noqa: E402
+import lanes  # noqa: E402
 import qa  # noqa: E402
 
 
@@ -85,6 +88,16 @@ class Guard(unittest.TestCase):
                                   clock=lambda: now[0])
         self.assertEqual(30, waited)
 
+    def test_a_booted_device_still_needs_a_quiet_host_at_start(self):
+        lane = qa.Lane({"device": "rc3-full"}, "run", "")
+        udid = lane.dc["udid"]
+        lane.d = Mock()
+        lane.d.op.side_effect = [dict(self.CALM, booted=[udid]), {"booted": True}]
+        with patch.object(qa, "wait_for_host", return_value=7.0) as wait:
+            lane.boot()
+        wait.assert_called_once_with(lane.d, True, udid, lane.log)
+        self.assertEqual(7, lane.host_waited)
+
     def test_gives_up_and_never_goes_ahead(self):
         now = [0.0]
         d = FakeDevice([dict(self.CALM, load=40)])
@@ -102,6 +115,49 @@ class Parts(unittest.TestCase):
         self.assertEqual(["net"], metas["hub/remove-offline"]["needs"])
         self.assertEqual([], metas["home-widgets/scoreboard"]["needs"])
         self.assertEqual(["net"], metas["home-widgets/scoreboard"]["wants"])
+
+
+class Evidence(unittest.TestCase):
+    def test_passing_retry_cannot_clear_failure_until_next_run(self):
+        failed = dict(id="x", status="fail", _run="1", variant={"device": "a"})
+        passed = dict(failed, status="pass", real_inputs=1, assertions=1, retried=True)
+        first = gate.latest_by_scenario([failed, passed])
+        self.assertFalse(gate.good(next(iter(first.values()))))
+        clean = dict(passed, _run="2", retried=False)
+        latest = gate.latest_by_scenario([failed, passed, clean])
+        self.assertTrue(gate.good(next(iter(latest.values()))))
+
+    def test_same_lane_retry_uses_its_own_shots(self):
+        lane = qa.Lane({"device": "rc3-full"}, "run", "evidence")
+        lane.inst = dict(commit="x", sha256="build")
+        with patch.object(qa, "wait_for_host", return_value=0), patch.object(lane, "lease"), \
+                patch.object(lane, "installed", return_value=lane.inst), patch.object(qa, "run_one", return_value={}) as run:
+            for _ in range(2):
+                lane.run(None, {"id": "area/case"})
+        paths = [call.args[4] for call in run.call_args_list]
+        self.assertEqual(["evidence/shots/area/case", "evidence/shots/area/case/attempt-2"], paths)
+
+    def test_cloud_unavailable_never_sends_a_command_or_passes(self):
+        mod, meta = qa.select(["cloud-first/start-in-cloud"], "")[0]
+        q = q_with(Seeder(0))
+        q.seed = Mock(return_value=dict(active=False, available=False, allowed=False, enabled=False, reachable=False))
+        with self.assertRaises(device.NotRunnable):
+            mod.run(q)
+        q.seed.assert_called_once_with("cloud_status")
+        job = lanes.Job(meta, "phone", 1)
+        job.attempts = [dict(lane="a", status="not-run", error="no dev cloud")]
+        self.assertEqual("not-run", lanes.verdict(job)["verdict"])
+        self.assertFalse(lanes.all_clean([lanes.verdict(job)]))
+        self.assertFalse(gate.good(job.attempts[0]))
+
+    def test_an_offered_but_broken_cloud_is_a_failure(self):
+        mod, _ = qa.select(["cloud-first/start-in-cloud"], "")[0]
+        q = q_with(Seeder(0))
+        q.seed = Mock(return_value=dict(active=False, available=True, allowed=True, enabled=True, reachable=False))
+        with self.assertRaises(device.QAError) as error:
+            mod.run(q)
+        self.assertNotIsInstance(error.exception, device.NotRunnable)
+        self.assertIn("ENVIRONMENT", str(error.exception))
 
 
 if __name__ == "__main__":

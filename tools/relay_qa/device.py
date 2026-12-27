@@ -54,6 +54,10 @@ class QAError(AssertionError):
     pass
 
 
+class NotRunnable(QAError):
+    """The device or its test environment lacks an explicit prerequisite."""
+
+
 SPENT = {}          # {what: [times, seconds]} of this process: every op, text recognition, cropping, waits
 
 
@@ -617,6 +621,10 @@ class Q:
         self._save(tag)
         self.log("FAIL " + message)
         raise QAError(message)
+
+    def unavailable(self, reason):
+        self.log("NOT RUN " + reason)
+        raise NotRunnable(reason)
 
     # --- acting -----------------------------------------------------------------------------------------------
     def tap(self, label=None, index=0, timeout=8.0, hold=0.12, settle=0.8, **kw):

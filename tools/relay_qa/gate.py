@@ -67,10 +67,13 @@ def runs_for(commit):
 
 
 def latest_by_scenario(results):
-    """The newest result per (scenario, variant); a pass needs real input and an assertion."""
+    """The newest run per (scenario, variant). A retry in that run cannot erase its first failure."""
     best = {}
     for s in results:
         key = (s["id"], json.dumps(s.get("variant", {}), sort_keys=True))
+        prev = best.get(key)
+        if prev and prev.get("_run") == s.get("_run") and not good(prev) and good(s):
+            continue
         best[key] = s  # files are sorted by run id = time
     return best
 

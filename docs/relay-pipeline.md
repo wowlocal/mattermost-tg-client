@@ -88,7 +88,8 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
   on an iPad, longest first. **A failure runs once more on another lane and both results are kept:** failed twice is
   FAIL, mixed is FLAKY. Exit 0 only when everything is a clean pass; `report.txt` lists the rest: FAIL, FLAKY, NOT-RUN
   (no lane could take it), PARTIAL (a part not covered) and warnings. The gate stays as strict as before: a flaky
-  scenario blocks until it passes on the lane it failed on. Lanes must hold one build and have different people.
+  scenario blocks until a later run passes on the lane it failed on. A same-lane retry keeps separate pictures and
+  trees under `attempt-2/`. Lanes must hold one build and have different people.
 - Lane health (`health.py`): text recognition reads a known picture, no iOS question over the app, Relay reaches its
   chat list, its person is online. Checked at the start, after each failure and every 10 scenarios; a lane that stays
   unfit after one repair is taken out and its work goes to the others. The failure before it still counts.
@@ -100,6 +101,9 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
 - `q.warn(text)`: passed, but must be read (Relay slow to connect after a launch). `q.not_covered(part, why)` /
   `q.covered(part)`: a part only some lanes can run (scoreboard's offline step needs a `net_port`). The gate refuses a
   scenario with a part that no passing result on the build covered. `"wants": ["net"]` sends it to such a lane.
+- `q.unavailable(reason)` records NOT-RUN if the entire scenario lacks a prerequisite. This prevents a clean run.
+  A development server with no cloud service for the account produces NOT-RUN for cloud-first. When it offers the
+  service, the test still requires execution in the cloud. A task executed on the phone fails that check.
 - `home-widgets/bot-updates` uses 60-s widget timelines (DEBUG remote `home op=timeline`, absent from release builds);
   `home-widgets/bot-updates-real` waits for iOS's own (70 min): tag `release`, once per release on one phone.
 - The runner's own tests: `python3 -m unittest discover -s tools/relay_qa/tests`.

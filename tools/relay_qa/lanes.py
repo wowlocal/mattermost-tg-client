@@ -105,6 +105,7 @@ class Queue:
         return job
 
     def done(self, job, result):
+        result["retried"] = bool(job.attempts)
         job.attempts.append(dict(result, lane=job.running))
         job.running = None
 
@@ -142,6 +143,8 @@ def verdict(job):
     missing = uncovered(a)
     if not a:
         v, why = "not-run", "; ".join("%s: %s" % x for x in job.lost) or "no lane was left for it"
+    elif all(r["status"] == "not-run" for r in a):
+        v, why = "not-run", "; ".join("%s: %s" % (r["lane"], first(r.get("error"))) for r in a)
     elif states == {True}:
         v = "partial" if missing else "pass"
         why = "; ".join("not covered: %s (%s)" % x for x in sorted(missing.items()))
