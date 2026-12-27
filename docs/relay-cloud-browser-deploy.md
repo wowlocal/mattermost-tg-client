@@ -279,7 +279,9 @@ Integrations › Bot accounts / personal access tokens, revoked after).
 3. **On the mini:** stop the dev tiers (`docker stop relay-cloud-browser`; `tmux -L cloud-handoff kill-window -t
    cloud-handoff:reliable`), then `infra/relay-cloud-browser/run-prod.sh start` (it creates the secret on first run) and
    `run-prod.sh status` (both `up`).
-4. **The agents:** `infra/relay-cloud-browser/prod/install-agents.sh`, then `launchctl bootstrap gui/$(id -u)
+4. **The agents:** run them from a pinned copy, not a working checkout (a branch switch there would change production):
+   `git archive <commit> infra/relay-cloud-browser | tar -x -C ~/relay-builds/cloudhandoff-prod/app` (deployed
+   2026-12-07 from `bc56340a1b`; `app/COMMIT` names it), then that copy's `prod/install-agents.sh`, then `launchctl bootstrap gui/$(id -u)
    ~/Library/LaunchAgents/dev.relaychat.cloud-reliable.plist` (after `run-prod.sh stop reliable`, so the tmux copy is
    gone) and, once the `relaytunnel` account exists (above), `launchctl bootstrap gui/$(id -u)
    ~/Library/LaunchAgents/dev.relaychat.cloud-tunnel.plist`. `run-prod.sh status` shows both running; on the host
@@ -293,6 +295,7 @@ Integrations › Bot accounts / personal access tokens, revoked after).
    infra/relay-cloud-browser/prod/check-device-proxy.py` → ticket 200 with the plugin path, socket "synced", mailbox
    404, bad ticket 401; in Relay (misha) Settings › Cloud browser on; a bot task, hide Relay, the cloud continues
    (`runs_on: cloud`), open Relay, Bring back.
+   The Reliable helper uses the Python venv `RELAY_CLOUD_VENV` (default `~/Developer/relay-cloud-handoff/server/.venv`).
 9. **Rollback:** set `cloudhandoffenabled` to `false` (every committed site is un-fenced, every cloud site given back;
    devices stop offering it); `launchctl bootout gui/$(id -u)/dev.relaychat.cloud-tunnel` and
    `…/dev.relaychat.cloud-reliable`; `run-prod.sh stop`; restore the configuration
