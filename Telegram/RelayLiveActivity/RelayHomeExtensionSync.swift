@@ -18,6 +18,29 @@ actor RelayHomeExtensionSync {
     /// `debug-offline` in the store's directory (DEBUG remote `home op=offline`): the client behaves as offline.
     static let offlineFlag = "debug-offline"
 
+    #if DEBUG
+    /// QA only, not in release builds: `debug-timeline` in the store's directory (DEBUG remote `home op=timeline s=60`)
+    /// holds the seconds until the next timeline instead of 30 min. The extension reads it, so it also works while Relay
+    /// is suspended or terminated, when no reload from the app can reach the widget.
+    static func debugTimelineSeconds() -> TimeInterval? {
+        guard let store = RelayHomeStore.shared(), let text = try? String(contentsOf: store.directory.appendingPathComponent("debug-timeline"), encoding: .utf8), let seconds = TimeInterval(text), seconds > 0 else {
+            return nil
+        }
+        return seconds
+    }
+    #endif
+
+    /// How long a fetched copy is used as it is; with QA's short timelines less than one of them, or the next timeline
+    /// would draw the old copy.
+    private static func currentFreshFor() -> TimeInterval {
+        #if DEBUG
+        if let seconds = self.debugTimelineSeconds() {
+            return min(self.freshFor, seconds / 2.0)
+        }
+        #endif
+        return self.freshFor
+    }
+
     private var inFlight: [String: Task<Void, Never>] = [:]
     /// Cards whose score ops are being sent now: a list fetched meanwhile does not replace them (HOME-014).
     private var posting: Set<String> = []
@@ -70,7 +93,7 @@ actor RelayHomeExtensionSync {
         // A catalog written after the copy (the app saw a change, a removal) makes the copy old at once: the `if_rev`
         // request makes asking cheap (review fix 1).
         let catalogNewer = (store.readCatalog()?.writtenAt ?? 0) > (previous?.fetchedAt ?? 0)
-        if !force, !catalogNewer, let previous, Date().timeIntervalSince1970 * 1000.0 - Double(previous.fetchedAt) < Self.freshFor * 1000.0 {
+        if !force, !catalogNewer, let previous, Date().timeIntervalSince1970 * 1000.0 - Double(previous.fetchedAt) < Self.currentFreshFor() * 1000.0 {
             return
         }
         let task = Task<Void, Never> {

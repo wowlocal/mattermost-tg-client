@@ -268,7 +268,16 @@ enum RelayHomeTimeline {
             entries.append(self.entry(key: key, family: family, now: moment, location: location))
         }
         // A card drawn by distance asks again sooner (the system still decides: WidgetKit's daily budget).
-        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(location != nil ? 15 * 60 : 30 * 60)))
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(self.nextTimeline(byDistance: location != nil))))
+    }
+
+    private static func nextTimeline(byDistance: Bool) -> TimeInterval {
+        #if DEBUG
+        if let seconds = RelayHomeExtensionSync.debugTimelineSeconds() {
+            return seconds
+        }
+        #endif
+        return byDistance ? 15 * 60 : 30 * 60
     }
 
     /// Before drawing: note the placement, fetch the card's account when its copy is old, send pending taps.

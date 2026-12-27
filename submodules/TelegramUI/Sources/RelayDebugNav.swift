@@ -428,8 +428,9 @@ extension TelegramRootController {
         case "home":
             // Home Screen widgets (docs/relay-home-widgets.md), setup only: `op=state` (default: the catalog writer, the
             // account's home cards, placed keys, pending taps), `op=pull` (the account's cards now), `op=reload` (every
-            // widget's timeline), `op=offline on=1|0` (the extension's client behaves as offline), `op=add bot= slug=`
-            // (the «На экран «Домой»» sheet).
+            // widget's timeline), `op=timeline s=<seconds>` (the extension asks for its next timeline after that long,
+            // also while Relay is not running; s=0 back to 30 min), `op=offline on=1|0` (the extension's client behaves
+            // as offline), `op=add bot= slug=` (the «На экран «Домой»» sheet).
             let manager = RelayAppsManager.manager(accountId: context.account.id)
             let cards = RelayHomeCardsStore.store(for: manager)
             let reply: () -> Void = { [weak self] in
@@ -451,6 +452,21 @@ extension TelegramRootController {
                 RelayHomeCatalogWriter.shared.writeNow(reason: "debug")
                 RelayHomeCatalogWriter.shared.reload(reason: "debug")
                 reply()
+            case "timeline":
+                let seconds = Double(command["s"] as? String ?? "") ?? (command["s"] as? Double ?? 0.0)
+                if let store = RelayHomeStore.shared() {
+                    let file = store.directory.appendingPathComponent("debug-timeline")
+                    if seconds > 0.0 {
+                        try? String(seconds).write(to: file, atomically: true, encoding: .utf8)
+                    } else {
+                        try? FileManager.default.removeItem(at: file)
+                    }
+                }
+                // The timelines already given to iOS still end in 30 min: new ones now.
+                RelayHomeCatalogWriter.shared.reload(reason: "debug timeline")
+                var state = self.relayDebugNavState(context: context)
+                state["homeTimeline"] = seconds
+                completion(true, nil, state)
             case "offline":
                 if let store = RelayHomeStore.shared() {
                     let flag = store.directory.appendingPathComponent("debug-offline")

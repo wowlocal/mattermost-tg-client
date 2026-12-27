@@ -371,10 +371,11 @@ def select(names, suite):
         return chosen
     if suite == "all":
         return all_
-    if suite.startswith("area:"):
-        area = suite[5:]
-        return [s for s in all_ if s[1]["id"].startswith(area + "/") or area in s[1]["tags"]]
-    return [s for s in all_ if suite in s[1]["tags"]]
+    def within(meta, one):              # a comma joins suites: smoke,regression,area:home-widgets
+        if one.startswith("area:"):
+            return meta["id"].startswith(one[5:] + "/") or one[5:] in meta["tags"]
+        return one in meta["tags"]
+    return [s for s in all_ if any(within(s[1], one) for one in suite.split(","))]
 
 
 def apply_variant(d, variant, current):
@@ -941,7 +942,7 @@ def main():
                    help="what a suite runs on an iPad: the scenarios tagged `ipad` (default) or all")
     p = sub.add_parser("queue", help="a suite over several lanes: shared queue, health checks, retry on another lane")
     p.add_argument("scenarios", nargs="*")
-    p.add_argument("--suite", default="regression")
+    p.add_argument("--suite", default="smoke,regression", help="as for run; a comma joins suites")
     p.add_argument("--lanes", required=True, help="devices.json names, comma-separated")
     p.add_argument("--lang", default="ru")
     p.add_argument("--appearance", default="light")
