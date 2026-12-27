@@ -9,7 +9,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _rc4_android import ensure_login  # noqa: E402
-from widget_links import card, confirm, in_relay, open_bot_chat, tap_card_link  # noqa: E402
+from widget_links import card, in_relay, open_bot_chat, opened, tap_card_link  # noqa: E402
 
 META = {
     "id": "android/links-stay-in-browser",
@@ -67,7 +67,7 @@ def run(q):
     card(q, "Open in app", "app")
     open_bot_chat(q)
     tap_card_link(q, "Open in app")
-    confirm(q)
+    opened(q)
     q.check(not in_relay(q), "the YouTube app took the widget's open: app link")
     q.shot("widget-open-app")
     q.launch()
