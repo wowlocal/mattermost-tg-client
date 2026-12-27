@@ -257,7 +257,7 @@ def archive_ipa(ipa, commit):
     """~/relay-builds/qa/ipa/<commit>.ipa, or .apk for an Android build (adb install refuses another extension)."""
     os.makedirs(IPAS, exist_ok=True)
     dest = os.path.join(IPAS, "%s%s" % (commit, ".apk" if ipa.endswith(".apk") else ".ipa"))
-    if os.path.abspath(ipa) != dest:
+    if not (os.path.exists(dest) and os.path.samefile(ipa, dest)):      # the archive may be a link
         shutil.copyfile(ipa, dest)
     return dest
 

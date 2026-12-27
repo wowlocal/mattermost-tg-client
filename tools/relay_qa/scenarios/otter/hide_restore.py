@@ -13,9 +13,13 @@ META = {"id": "otter/hide-restore", "title": "Hide the otter; it stays hidden; S
         "spec": "docs/relay-otter.md", "flows": ["OTTER-F8"], "tags": ["otter", "regression", "ipad"], "surfaces": [OTTER, "relay-browser-entry-tabbar"]}
 
 
-def hide(q):
+def hide(q, toast=False):
     menu_open(q)
     q.tap_text(q.L("Hide Otter", "Скрыть выдру"))
+    if toast:   # it lives 5 s: looked for first, the absence after it
+        q.at_once()
+        q.see(q.L("Otter hidden", "Выдра спряталась"), ocr="only", timeout=4)
+        q.shot("hidden-toast")
     time.sleep(1.2)
     q.not_see(id=OTTER, timeout=3)
 
@@ -26,9 +30,7 @@ def run(q):
     H(q)
     before = otter(q)
     q.flow_begin("OTTER-F8", "hide, stays hidden, back from Settings and from the agent button")
-    hide(q)
-    q.see(q.L("Otter hidden", "Выдра спряталась"), ocr="only", timeout=4)
-    q.shot("hidden-toast")
+    hide(q, toast=True)
     # This device's own value (the person's other devices have their own: the setting is per device).
     expect(q, otter_state(q).get("enabled") is False, "the setting is not off after «Скрыть выдру»")
     time.sleep(5.5)  # the toast goes

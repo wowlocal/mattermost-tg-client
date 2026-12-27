@@ -25,6 +25,9 @@ def run(q):
     hold(q)
     to_root(q, "chats")
     close_bar_if_any(q)
+    # With the floating otter on, the sheet goes into the otter, not into Telegram's bar (OTTER-F14). This used to pass
+    # only after a scenario that had left the otter off.
+    q.setup("otter", do="enable", on="0")
     open_sheet(q)
     t0 = now_ms()
     send_text(q, ASK)

@@ -379,6 +379,7 @@ class Q:
         self._before = None           # the tree before the last input: a control to tap that it lacks is new
         self._input_at = 0.0
         self._launched_at = 0.0
+        self._fleeting = False        # see at_once
         self._picture_sha = {}        # path -> sha256 of a picture still on its way from the device host
         device.on_input = self._input
         os.makedirs(out_dir, exist_ok=True)
@@ -395,11 +396,20 @@ class Q:
                 self._before = None    # unknown: nothing counts as new
             else:
                 self._before = self._tree
+        elif self._fleeting and self._tree_at <= self._input_at:
+            self._before = None        # no time for a read of the tree; nothing counts as new
         else:
             if self._tree_at <= self._input_at:
                 self._read()
             self._before = self._tree
+        self._fleeting = False
         self._input_at = time.time()
+
+    def at_once(self):
+        """What comes next lives for seconds only (a toast and its action): the look for it, and the input it leads to,
+        do not wait out what the last input owes. For finding what appears; never before an absence check."""
+        self._fleeting = True
+        self.d.clock.look_at = 0.0
 
     def _settle(self, seconds):
         """After an input: what used to be a sleep is owed by the next look instead."""

@@ -69,12 +69,14 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
 - `qa.py up` starts or refreshes the Mojo agent (restarts it when its source changed), the forward, and checks that
   mmdev 8065 and the fixtures 8895/8893 are shared to Mojo.
 - Speed (2026-12-27). The agent reads the tree and hit tests through one `axe serve` process per simulator (AXe 2.3.0,
-  `relay-qa/axe2`, put there by `qa.py up` from `axe2_local`): 0.4 s a tree instead of 1.6 s. **Touches and swipes go
-  through AXe 2.x only with `--input-mode selected`; typing, keys, buttons and batches stay on 1.8.0.** Any other 2.x
+  `relay-qa/axe2`, put there by `qa.py up` from `axe2_local`): 0.4 s a tree instead of 1.6 s. **Touches go
+  through AXe 2.x only with `--input-mode selected`; typing, keys, buttons, batches and swipes stay on 1.8.0** (2.x swipes
+  move in finer steps and the app answers them differently). Any other 2.x
   input starts `axe hid-broker`, and the simulator then has no hardware keyboard until it is booted again: the soft
   keyboard comes up and Cmd-V (`paste`) does nothing. Screenshots stay on `simctl` (`axe screenshot` has other colours).
 - Waits. An input no longer sleeps; it leaves a debt that the next assertion, absence check, count, named shot or blind
-  input waits out, so the first look at a result is no earlier than it was (`Clock` in `device.py`). Only the lookup
+  input waits out, so the first look at a result is no earlier than it was (`Clock` in `device.py`). A toast is looked for
+  at once after `q.at_once()`. Only the lookup
   of a control to tap may come sooner: it must be new on screen and stand still. Later looks after the same input do
   come sooner than before. Text the full picture does not give is read again from a crop or in strips.
 - Text is recognized on the device's host (agent op `read`, `tools/relay-ocr.swift` with regions): only the words come

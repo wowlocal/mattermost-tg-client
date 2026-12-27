@@ -30,7 +30,9 @@ def to_settings(q):
     # Settings keeps its scroll between visits: after the Language row (at the bottom) the first rows sit under the bar
     # (rc-2: Home Screen Widgets made the list one row longer). Back to its top first.
     list_swipe(q, "down", 0.5)
-    q.see(("Сохранённые", "Saved Posts", "Избранное", "Saved Messages"), ocr="only", timeout=6)
+    # «Мой профиль» is in the first rows for everybody; «Избранное» sat behind the tab bar on the iPhone 17 Pro once the
+    # agent's rows (Модели, Память, Навыки) came above it.
+    q.see(("Мой профиль", "My Profile"), ocr="only", timeout=6)
 
 
 def open_language(q):
