@@ -34,7 +34,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-from device import Device, Q, QAError  # noqa: E402
+from device import SPENT, Device, Q, QAError  # noqa: E402
 import lanes  # noqa: E402
 import seed  # noqa: E402
 
@@ -458,6 +458,7 @@ def now_on_agent():
 def run_one(mod, meta, d, variant, out_dir, dc=None):
     q = Q(d, out_dir, variant)
     waited = d.clock.waited
+    SPENT.clear()
     if dc and dc.get("person"):
         q.seeder = seed.Seeder(variant.get("device", "?"), dc)
     started = time.time()
@@ -520,6 +521,7 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
         "real_inputs": q.real_inputs, "assertions": q.assertions, "setup_calls": len(q.setup_calls),
         "seed_calls": len(q.seed_calls),
         "shots": shots, "crashes": crashes, "seen_ids": sorted(q.seen_ids), "tapped_ids": sorted(q.tapped_ids),
+        "spent": {k: [n, round(t, 1)] for k, (n, t) in sorted(SPENT.items(), key=lambda x: -x[1][1])},
         "warnings": q.warnings, "covered": q.covered_parts, "not_covered": q.not_covered_parts,
         "log": q.log_lines, "waited": round(d.clock.waited - waited, 1),
     }

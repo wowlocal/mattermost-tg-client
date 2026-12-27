@@ -54,6 +54,15 @@ class QAError(AssertionError):
     pass
 
 
+SPENT = {}          # {what: [times, seconds]} of this process: every op, text recognition, cropping, waits
+
+
+def spent(what, since):
+    n = SPENT.setdefault(what, [0, 0.0])
+    n[0] += 1
+    n[1] += time.time() - since
+
+
 class Clock:
     """When the next look or blind input may happen (see «Pace» above)."""
 
@@ -129,6 +138,7 @@ class Device:
             if self.on_input:
                 self.on_input(name)
         body = json.dumps(dict(kw, op=name, udid=self.udid)).encode("utf-8")
+        t0 = time.time()
         with self._conn_lock:
             if self._conn is not None and time.time() - self._used > 20:
                 # Never find out with an input that an idle connection died: it would be unclear whether it arrived.
@@ -137,6 +147,7 @@ class Device:
                 except Exception:  # noqa: BLE001 - closed; the op below opens a new one
                     pass
             out = self._exchange(body, timeout)
+        spent(name + ("+png" if kw.get("png") else "") + ("+crop" if kw.get("crop") else ""), t0)
         if is_input:
             self.clock.owe()
         if not out.get("ok"):
@@ -201,11 +212,13 @@ class Device:
 def crop_png(png, box):
     """A part of a PNG; `box` = x, y, w, h in pixels. Returns (png, the box used)."""
     from PIL import Image
+    t0 = time.time()
     im = Image.open(io.BytesIO(png))
     x0, y0 = min(im.width - 1, max(0, int(box[0]))), min(im.height - 1, max(0, int(box[1])))
     x1, y1 = min(im.width, max(x0 + 1, int(box[0] + box[2]))), min(im.height, max(y0 + 1, int(box[1] + box[3])))
     out = io.BytesIO()
     im.crop((x0, y0, x1, y1)).save(out, "PNG", compress_level=1)
+    spent("(cropping)", t0)
     return out.getvalue(), [x0, y0, x1 - x0, y1 - y0]
 
 
@@ -219,7 +232,9 @@ def ocr_png(binary, png, scale, dx=0.0, dy=0.0):
         path = os.path.join(tmp, "s.png")
         with open(path, "wb") as f:
             f.write(png)
+        t0 = time.time()
         out = subprocess.check_output([binary, path, str(scale)], text=True, timeout=60)
+        spent("(recognition)", t0)
     return [El({"type": "Text", "label": t["text"], "value": "", "x": dx + t["x"], "y": dy + t["y"], "w": t["w"],
                 "h": t["h"]}) for t in json.loads(out)]
 
@@ -228,6 +243,7 @@ def ocr_strips(binary, png, scale, height=300.0, overlap=60.0):
     """The screen read in strips. Vision on a whole iPhone Air screenshot takes the top for text upside down («Избранное» →
     «аоннedgeИ», smoke/saved-messages-send failed on every build); on a strip of the same picture it reads it. A line
     cut by a strip's edge is left out: the next strip holds it whole."""
+    t0 = time.time()
     h_pt = struct.unpack(">II", png[16:24])[1] / scale
     tops, y = [], 0.0
     while True:
@@ -242,7 +258,9 @@ def ocr_strips(binary, png, scale, height=300.0, overlap=60.0):
         return [t for t in ocr_png(binary, part, scale, 0.0, dy)
                 if (dy <= 0 or t.y > dy + 3) and (bottom >= h_pt - 1 or t.y + t.h < bottom - 3)]
     with ThreadPoolExecutor(max_workers=3) as pool:
-        return [t for part in pool.map(one, tops) for t in part]
+        out = [t for part in pool.map(one, tops) for t in part]
+    spent("(strips, all of it)", t0)
+    return out
 
 
 class El:
