@@ -501,7 +501,6 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
             q.seeder.net("pass")
         except Exception:  # noqa: BLE001
             pass
-    q.finish()
     crashes = []
     try:
         time.sleep(2.5)  # ReportCrash writes the report a few seconds after the crash
@@ -512,8 +511,9 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
         status, error = "fail", "the app crashed: %s" % ", ".join(c["name"] for c in crashes)
     shots = []
     for s in q.shots:
-        shots.append({"state": s["state"], "path": s["path"], "sha256": sha256_file(s["path"])
-                      if os.path.exists(s["path"]) else ""})
+        # an iOS picture may still be on its way (device.py Pictures); write_results checks that it came
+        shots.append({"state": s["state"], "path": s["path"], "sha256": s.get("sha256") or (
+            sha256_file(s["path"]) if os.path.exists(s["path"]) else "")})
     return {
         "id": meta["id"], "file": meta["file"], "sha256": meta["sha256"], "spec": meta.get("spec"),
         "flows": meta["flows"], "tags": meta["tags"], "bugs": meta["bugs"], "surfaces": meta.get("surfaces", []),
@@ -643,6 +643,8 @@ class Lane:
                 lease_device(self.d, self.owner, "release")
             except Exception:  # noqa: BLE001
                 pass
+        for e in self.d.pictures.finish():
+            self.log("(could not fetch %s)" % e)
 
 
 def new_run(label):
@@ -662,6 +664,11 @@ def keep(run_dir, r):
 
 
 def write_results(run_id, run_dir, results, **about):
+    for r in results:
+        for s in r["shots"]:
+            if s["sha256"] and not os.path.exists(s["path"]):
+                s["sha256"] = ""
+                r.setdefault("warnings", []).append("the picture %s did not arrive" % s["state"])
     summary = dict({"run_id": run_id, "started": run_id[:15], "host": socket.gethostname(),
                     "finished": datetime.datetime.now().isoformat(timespec="seconds"),
                     "passed": sum(r["status"] == "pass" for r in results), "total": len(results)}, **about)

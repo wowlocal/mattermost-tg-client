@@ -82,6 +82,7 @@ def run_queue(queue, names, start, log, on_result=lambda r: None, same_build=Tru
     """Drives the lanes until nothing is left. `start(name)` -> (pipe, process). Lanes open one at a time."""
     pipes, procs, idle, opening, build = {}, {}, set(), None, None
     todo = list(names)
+    ended = False
 
     def out(name, why):
         log("LANE OUT %s: %s" % (name, why))
@@ -91,6 +92,7 @@ def run_queue(queue, names, start, log, on_result=lambda r: None, same_build=Tru
     try:
         while True:
             if not queue.left():
+                ended = True
                 break                           # a lane may still be waiting for the host: it is not needed
             if opening is None and todo:
                 opening = todo.pop(0)
@@ -105,6 +107,7 @@ def run_queue(queue, names, start, log, on_result=lambda r: None, same_build=Tru
             if not busy:
                 if todo:
                     continue
+                ended = True
                 break                           # what is left, no living lane can take
             for pipe in wait([live[n] for n in busy], timeout=60):
                 name = next(n for n in busy if live[n] is pipe)
@@ -143,8 +146,8 @@ def run_queue(queue, names, start, log, on_result=lambda r: None, same_build=Tru
                 pipe.send(("stop",))
             except (OSError, ValueError):
                 pass
-        for proc in procs.values():
-            proc.join(20)
+        for name, proc in procs.items():
+            proc.join(300 if ended and name in idle else 20)      # its last pictures may still be on their way
             if proc.is_alive():
                 proc.terminate()                # it releases its lease
                 proc.join(20)

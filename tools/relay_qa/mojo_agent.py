@@ -841,6 +841,9 @@ def handle(a):
             if a.get("keep"):        # fetched later with "kept", while the scenario goes on
                 import hashlib
                 os.makedirs(KEPT, exist_ok=True)
+                for old in glob.glob(os.path.join(KEPT, "*.png")):
+                    if os.path.getmtime(old) < time.time() - 3600:
+                        os.remove(old)
                 out["kept"] = uuid.uuid4().hex + ".png"
                 out["sha256"] = hashlib.sha256(png).hexdigest()
                 with open(os.path.join(KEPT, out["kept"]), "wb") as f:
@@ -894,8 +897,7 @@ class Handler(BaseHTTPRequestHandler):
             if a.get("op") == "kept":      # no device involved: never behind a device's lock
                 path = os.path.join(KEPT, os.path.basename(a["name"]))
                 with open(path, "rb") as f:
-                    result = {"_raw": f.read()}
-                os.remove(path)
+                    result = {"_raw": f.read()}     # swept later (`look`): a broken transfer is asked for again
             else:
                 with lock_for(udid):
                     result = handle(a)

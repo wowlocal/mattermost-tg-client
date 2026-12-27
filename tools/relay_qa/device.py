@@ -85,6 +85,52 @@ class Clock:
             _sleep(left)
 
 
+class Pictures:
+    """Brings kept pictures over while the lane goes on, also through the next scenarios: the forward takes 1-20 s for
+    one (2026-12-27). qa.py's write_results says which never arrived."""
+
+    def __init__(self, agent):
+        self.agent, self.queue, self.thread, self.errors = agent, queue.Queue(), None, []
+
+    def fetch(self, name, sha256, path):
+        if self.thread is None:
+            self.thread = threading.Thread(target=self._work, daemon=True)
+            self.thread.start()
+        self.queue.put((name, sha256, path))
+
+    def _work(self):
+        side = Device("-", agent=self.agent)
+        while True:
+            job = self.queue.get()
+            if job is None:
+                side.close()
+                return
+            for attempt in range(2):
+                try:
+                    raw = side.op("kept", name=job[0])["raw"]
+                    if hashlib.sha256(raw).hexdigest() != job[1]:
+                        raise IOError("the picture arrived damaged")
+                    with open(job[2] + ".part", "wb") as f:
+                        f.write(raw)
+                    os.replace(job[2] + ".part", job[2])
+                    break
+                except Exception as e:  # noqa: BLE001
+                    side.close()
+                    if attempt:
+                        self.errors.append("%s: %s" % (os.path.basename(job[2]), e))
+
+    def finish(self, timeout=240):
+        """Waits for what is still on its way; what could not be fetched."""
+        if self.thread is not None:
+            self.queue.put(None)
+            self.thread.join(timeout)
+            if self.thread.is_alive():
+                self.errors.append("pictures still on their way after %d s" % timeout)
+            self.thread = None
+        errors, self.errors = self.errors, []
+        return errors
+
+
 class Device:
     """One simulator (or emulator) on Mojo."""
 
@@ -93,6 +139,7 @@ class Device:
         self.platform = platform
         self.agent = agent
         self.clock = Clock(LOOK_DELAY if platform == "ios" else 0.0)
+        self.pictures = Pictures(agent)
         self.on_input = None           # Q's hook: called before an input is sent
         self._conn = None
         self._used = 0.0
@@ -332,8 +379,7 @@ class Q:
         self._before = None           # the tree before the last input: a control to tap that it lacks is new
         self._input_at = 0.0
         self._launched_at = 0.0
-        self._fetches = None          # pictures still on their way from the device host
-        self._fetch_errors = []
+        self._picture_sha = {}        # path -> sha256 of a picture still on its way from the device host
         device.on_input = self._input
         os.makedirs(out_dir, exist_ok=True)
 
@@ -996,7 +1042,8 @@ class Q:
         try:
             if self.d.platform == "ios":
                 got = self.d.op("look", png=True, keep=True)
-                self._fetch(got["kept"], got["sha256"], base + ".png")
+                self.d.pictures.fetch(got["kept"], got["sha256"], base + ".png")
+                self._picture_sha[base + ".png"] = got["sha256"]
             else:
                 got = self.d.look(png=True)
                 with open(base + ".png", "wb") as f:
@@ -1011,39 +1058,6 @@ class Q:
         self._rest(settle)
         self.d.clock.pay()
         path = self._save(state)
-        self.shots.append({"state": state, "path": path})
+        self.shots.append({"state": state, "path": path, "sha256": self._picture_sha.get(path)})
         self.log("SHOT " + state)
         return path
-
-    def _fetch(self, name, sha256, path):
-        """Bring a kept picture over while the scenario goes on (1-1.5 s each through the forward)."""
-        if self._fetches is None:
-            self._fetches = queue.Queue()
-
-            def work():
-                side = Device("-", agent=self.d.agent)
-                while True:
-                    job = self._fetches.get()
-                    if job is None:
-                        side.close()
-                        return
-                    try:
-                        raw = side.op("kept", name=job[0])["raw"]
-                        if hashlib.sha256(raw).hexdigest() != job[1]:
-                            raise IOError("the picture arrived damaged")
-                        with open(job[2], "wb") as f:
-                            f.write(raw)
-                    except Exception as e:  # noqa: BLE001
-                        self._fetch_errors.append("%s: %s" % (os.path.basename(job[2]), e))
-            self._fetcher = threading.Thread(target=work, daemon=True)
-            self._fetcher.start()
-        self._fetches.put((name, sha256, path))
-
-    def finish(self):
-        """Wait for the pictures still on their way (the runner calls it when the scenario ends)."""
-        if self._fetches is not None:
-            self._fetches.put(None)
-            self._fetcher.join(180)
-            self._fetches = None
-        for e in self._fetch_errors:
-            self.log("(could not fetch %s)" % e)
