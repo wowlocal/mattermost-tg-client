@@ -35,6 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from device import Device, Q, QAError  # noqa: E402
+import lanes  # noqa: E402
 import seed  # noqa: E402
 
 QA_HOME = os.path.expanduser(os.environ.get("RELAY_QA_HOME", "~/relay-builds/qa"))
@@ -350,6 +351,9 @@ def load_scenario(path):
     meta.setdefault("flows", [])
     meta.setdefault("bugs", [])
     meta.setdefault("platforms", ["ios"])
+    # `q.net(...)` works only on a lane behind the conditioner. A scenario that can do without says so part by part
+    # (q.can("net") / q.not_covered) and names the lanes it would rather have: META "wants": ["net"].
+    meta.setdefault("needs", ["net"] if "q.net(" in src and "net" not in meta.get("wants", []) else [])
     meta["file"] = os.path.relpath(path, REPO)
     meta["sha256"] = hashlib.sha256(src.encode("utf-8")).hexdigest()
     return mod, meta
@@ -515,8 +519,170 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
         "real_inputs": q.real_inputs, "assertions": q.assertions, "setup_calls": len(q.setup_calls),
         "seed_calls": len(q.seed_calls),
         "shots": shots, "crashes": crashes, "seen_ids": sorted(q.seen_ids), "tapped_ids": sorted(q.tapped_ids),
+        "warnings": q.warnings, "covered": q.covered_parts, "not_covered": q.not_covered_parts,
         "log": q.log_lines, "waited": round(d.clock.waited - waited, 1),
     }
+
+
+# Limits for the device host (lanes.py LIMITS); RELAY_QA_MAX_SIMS=1 lets a run start only while no other simulator is up.
+HOST_LIMITS = dict(lanes.LIMITS, **{k: type(lanes.LIMITS[k])(os.environ[e]) for k, e in (
+    ("start_load", "RELAY_QA_START_LOAD"), ("load", "RELAY_QA_MAX_LOAD"), ("start_free", "RELAY_QA_START_FREE"),
+    ("free", "RELAY_QA_MIN_FREE"), ("start_swap", "RELAY_QA_START_SWAP"), ("sims", "RELAY_QA_MAX_SIMS")) if os.environ.get(e)})
+HOST_WAIT = float(os.environ.get("RELAY_QA_HOST_WAIT", "5400"))
+
+
+class HostBusy(Exception):
+    pass
+
+
+class BuildChanged(Exception):
+    pass
+
+
+def wait_for_host(d, starting, udid=None, log=print, swap_before=None, sleep=time.sleep, clock=time.time):
+    """Returns once the device host may get more work, with the seconds waited; HostBusy after HOST_WAIT."""
+    t0, said = clock(), None
+    while True:
+        why = lanes.host_busy(d.op("host"), HOST_LIMITS, starting, udid, swap_before)
+        if why is None:
+            if said:
+                log("  (the host is free again after %.0f s)" % (clock() - t0))
+            return clock() - t0
+        if clock() - t0 > HOST_WAIT:
+            raise HostBusy("the device host stayed busy for %.0f min: %s" % (HOST_WAIT / 60, why))
+        if said is None:
+            log("  (waiting for the device host: %s)" % why)
+            said = why
+        sleep(15)
+
+
+class Lane:
+    """One leased device, booted and set to its variant, that runs scenarios one after another (`run`, `queue`)."""
+
+    def __init__(self, variant, run_id, run_dir, log=print):
+        self.variant, self.run_id, self.run_dir, self.log = variant, run_id, run_dir, log
+        self.dc = device_cfg(variant["device"])
+        self.name = variant["device"]
+        self.ios = self.dc.get("platform", "ios") != "android"
+        self.d = Device(self.dc["udid"], self.dc.get("platform", "ios"))
+        self.owner = "%s:%d:%s" % (socket.gethostname(), os.getpid(), run_id)
+        self.leased = False
+        self.host_waited = 0.0
+        self.inst = None
+        self.swap_before = None
+
+    def facts(self):
+        """What lanes.py places scenarios by."""
+        return {"name": self.name, "udid": self.dc["udid"], "platform": self.dc.get("platform", "ios"),
+                "kind": lanes.lane_kind(self.dc), "size": self.dc.get("size"), "person": self.dc.get("person"),
+                "lang": self.variant.get("lang"), "net": bool(self.dc.get("net_port") and self.dc.get("person"))}
+
+    def installed(self):
+        return self.d.op("installed")["installed"]
+
+    def lease(self, ttl=1800):
+        if self.ios:                    # the agent has no lease for emulators yet
+            lease_device(self.d, self.owner, ttl=ttl)
+            self.leased = True
+
+    def open(self):
+        self.inst = self.installed()
+        if not self.inst:
+            raise BuildChanged("%s has no recorded install: use qa.py install first" % self.name)
+        self.lease(ttl=HOST_WAIT + 1800)
+        try:
+            if self.ios:
+                self.boot()
+            else:
+                self.d.op("boot", timeout=400, avd=self.dc.get("avd", ""))
+            self.d.op("prepare")
+            apply_variant(self.d, self.variant, {})
+        except BaseException:
+            self.close()
+            raise
+        self.lease()
+
+    def boot(self):
+        t0 = time.time()
+        while True:
+            host = self.d.op("host")
+            up = self.dc["udid"] in host.get("booted", [])
+            if self.swap_before is None:
+                self.swap_before = host.get("swap")
+            self.host_waited += wait_for_host(self.d, not up, self.dc["udid"], self.log)
+            out = self.d.op("boot", timeout=900, limits=None if up else HOST_LIMITS)
+            if out.get("booted"):
+                return
+            if time.time() - t0 > HOST_WAIT:
+                raise HostBusy("%s could not be booted: %s" % (self.name, out.get("busy")))
+            time.sleep(15)
+
+    def run(self, mod, meta):
+        if self.ios:
+            self.host_waited += wait_for_host(self.d, False, self.dc["udid"], self.log, self.swap_before)
+        r = run_one(mod, meta, self.d, self.variant, os.path.join(self.run_dir, "shots", meta["id"]), self.dc)
+        now = self.installed()
+        if not now or now.get("sha256") != self.inst["sha256"]:
+            self.close()                # free for whoever installed (a 30-min lease was left behind, rc-1)
+            raise BuildChanged("the build on %s changed during the run (someone installed %s): results discarded"
+                               % (self.name, (now or {}).get("commit")))
+        self.lease()
+        r.update({"variant": self.variant, "device": {"name": self.name, "udid": self.dc["udid"],
+                                                      "model": self.dc.get("model")},
+                  "device_kind": self.dc.get("kind", "simulator"),
+                  "commit": self.inst["commit"], "ipa_sha256": self.inst["sha256"], "retried": False})
+        return r
+
+    def close(self):
+        if self.leased:
+            self.leased = False
+            try:
+                lease_device(self.d, self.owner, "release")
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def new_run(label):
+    run_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + ("-" + label if label else "")
+    while True:                # two runs started in one second with one label must not write into one folder
+        try:
+            os.makedirs(os.path.join(RUNS, run_id))
+            return run_id, os.path.join(RUNS, run_id)
+        except FileExistsError:
+            run_id += "+"
+
+
+def keep(run_dir, r):
+    # Written at once: results.json comes at the end, and a run cut off by its host lost everything (2026-12-27).
+    with open(os.path.join(run_dir, "results.partial.jsonl"), "a") as f:
+        f.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+
+def write_results(run_id, run_dir, results, **about):
+    summary = dict({"run_id": run_id, "started": run_id[:15], "host": socket.gethostname(),
+                    "finished": datetime.datetime.now().isoformat(timespec="seconds"),
+                    "passed": sum(r["status"] == "pass" for r in results), "total": len(results)}, **about)
+    with open(os.path.join(run_dir, "results.json"), "w") as f:
+        json.dump(dict(summary, scenarios=results), f, ensure_ascii=False, indent=1)
+    by_commit = {}
+    for r in results:
+        by_commit.setdefault(r["commit"], []).append(r)
+    for commit, rs in by_commit.items():
+        edir = os.path.join(EVIDENCE, commit, "runs")
+        os.makedirs(edir, exist_ok=True)
+        with open(os.path.join(edir, run_id + ".json"), "w") as f:
+            json.dump(dict(summary, commit=commit, run_dir=run_dir, scenarios=rs), f, ensure_ascii=False, indent=1)
+    return summary
+
+
+def say(r):
+    """A result in one line, with what must not be missed under it."""
+    line = "%s%s" % (r["status"].upper(), (": " + r["error"].splitlines()[0]) if r["error"] else "")
+    for part, why in (r.get("not_covered") or {}).items():
+        line += "\n     NOT COVERED %s: %s" % (part, why)
+    for w in r.get("warnings") or []:
+        line += "\n     WARNING %s" % w
+    return line
 
 
 def cmd_run(args):
@@ -528,99 +694,60 @@ def cmd_run(args):
     if args.device:
         variants = [dict(v, device=args.device[0]) for v in variants[:1]] if args.matrix == "default" else \
             [v for v in variants if v["device"] in args.device]
-    run_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + ("-" + args.label if args.label else "")
-    run_dir = os.path.join(RUNS, run_id)
-    while True:                # two runs started in one second with one label must not write into one folder
-        try:
-            os.makedirs(run_dir)
-            break
-        except FileExistsError:
-            run_id += "+"
-            run_dir = os.path.join(RUNS, run_id)
-    results = []
-    by_commit = {}
+    run_id, run_dir = new_run(args.label)
+    results, waited = [], 0.0
+    current = []
+
+    def _release(signum, frame):       # a run stopped with SIGTERM/^C releases its lease too (rc-1: 30-min locks)
+        for lane in current:
+            lane.close()
+        sys.exit(128 + signum)
+    signal.signal(signal.SIGTERM, _release)
+    signal.signal(signal.SIGINT, _release)
     for variant in variants:
-        dc = device_cfg(variant["device"])
-        d = Device(dc["udid"], dc.get("platform", "ios"))
-        inst = d.op("installed")["installed"]
-        if not inst:
-            sys.exit("%s has no recorded install: use qa.py install first" % variant["device"])
-        owner = "%s:%d:%s" % (socket.gethostname(), os.getpid(), run_id)
-        lease = dc.get("platform", "ios") != "android"   # the agent has no lease for emulators yet
-        if lease:
-            lease_device(d, owner, ttl=1800)
-            # A run stopped with SIGTERM/^C releases its lease too (rc-1: killed runs left 30-min locks).
-            def _release(signum, frame, d=d, owner=owner):
-                try:
-                    lease_device(d, owner, "release")
-                finally:
-                    sys.exit(128 + signum)
-            signal.signal(signal.SIGTERM, _release)
-            signal.signal(signal.SIGINT, _release)
-        d.op("boot", timeout=400, avd=dc.get("avd", ""))
-        d.op("prepare")
-        current = {}
-        apply_variant(d, variant, current)
-        vname = "%s.%s.%s%s" % (variant["device"], variant.get("appearance", "light"), variant.get("lang", "ru"),
-                                "." + variant["size"] if variant.get("size", "default") != "default" else "")
-        print("== %s on %s (commit %s)" % (vname, dc["udid"][:8], inst["commit"][:10]))
-        for mod, meta in chosen:
-            if dc.get("platform", "ios") not in meta["platforms"]:
-                continue
-            # META "run_on": a lane-limited scenario ({"size": ["ipad"]}, {"device": ["rc-fresh"]}, {"lang": ["en"]}) is not run, nor
-            # recorded, elsewhere (rc-2: an iPhone run of an iPad-only scenario failed the gate's every-variant rule).
-            # {"person": [...]}: only where the device's person is one of them (rc-4: a scenario with the real dev bot
-            # needs a person on its Hermes allow-list; elsewhere the bot never answers and the run says nothing).
-            run_on = meta.get("run_on") or {}
-            if ("size" in run_on and dc.get("size") not in run_on["size"]) or \
-                    ("device" in run_on and variant["device"] not in run_on["device"]) or \
-                    ("lang" in run_on and variant.get("lang") not in run_on["lang"]) or \
-                    ("person" in run_on and dc.get("person") not in run_on["person"]):
-                print("  %s: skipped on %s (run_on %s)" % (meta["id"], variant["device"], json.dumps(run_on)))
-                continue
-            attempts = 2 if args.retry else 1
-            for attempt in range(attempts):
-                print("  %s%s" % (meta["id"], " (retry)" if attempt else ""))
-                r = run_one(mod, meta, d, variant, os.path.join(run_dir, "shots", meta["id"]), dc)
-                if r["status"] == "pass" or attempt == attempts - 1:
-                    break
-            now = d.op("installed")["installed"]
-            if not now or now.get("sha256") != inst["sha256"]:
-                if lease:  # leave the device free for whoever installed (a 30-min lease was left behind, rc-1)
-                    lease_device(d, owner, "release")
-                sys.exit("the build on %s changed during the run (someone installed %s): results discarded"
-                         % (variant["device"], (now or {}).get("commit")))
-            if lease:
-                lease_device(d, owner, ttl=1800)
-            r.update({"variant": variant, "device": {"name": variant["device"], "udid": dc["udid"],
-                                                     "model": dc.get("model")},
-                      "device_kind": dc.get("kind", "simulator"),
-                      "commit": inst["commit"], "ipa_sha256": inst["sha256"], "retried": attempt > 0})
-            print("  -> %s%s" % (r["status"].upper(), (": " + r["error"].splitlines()[0]) if r["error"] else ""))
-            results.append(r)
-            # Written at once: results.json comes at the end, and a run cut off by its host lost everything (2026-12-27).
-            with open(os.path.join(run_dir, "results.partial.jsonl"), "a") as f:
-                f.write(json.dumps(r, ensure_ascii=False) + "\n")
-            by_commit.setdefault(inst["commit"], []).append(r)
-    for variant in variants:
+        lane = Lane(variant, run_id, run_dir)
+        current[:] = [lane]
         try:
-            lease_device(Device(device_cfg(variant["device"])["udid"]), "%s:%d:%s" % (socket.gethostname(),
-                                                                                      os.getpid(), run_id), "release")
-        except Exception:  # noqa: BLE001
-            pass
-    summary = {"run_id": run_id, "suite": args.suite if not args.scenarios else "explicit", "matrix": args.matrix,
-               "started": run_id[:15], "finished": datetime.datetime.now().isoformat(timespec="seconds"),
-               "host": socket.gethostname(), "env": cfg.get("env", {}),
-               "passed": sum(r["status"] == "pass" for r in results), "total": len(results)}
-    with open(os.path.join(run_dir, "results.json"), "w") as f:
-        json.dump(dict(summary, scenarios=results), f, ensure_ascii=False, indent=1)
-    for commit, rs in by_commit.items():
-        edir = os.path.join(EVIDENCE, commit, "runs")
-        os.makedirs(edir, exist_ok=True)
-        with open(os.path.join(edir, run_id + ".json"), "w") as f:
-            json.dump(dict(summary, commit=commit, run_dir=run_dir, scenarios=rs), f, ensure_ascii=False, indent=1)
+            lane.open()
+            vname = "%s.%s.%s%s" % (variant["device"], variant.get("appearance", "light"), variant.get("lang", "ru"),
+                                    "." + variant["size"] if variant.get("size", "default") != "default" else "")
+            print("== %s on %s (commit %s)" % (vname, lane.dc["udid"][:8], lane.inst["commit"][:10]))
+            facts = lane.facts()
+            for mod, meta in chosen:
+                # META "run_on": a lane-limited scenario ({"size": ["ipad"]}, {"device": ["rc-fresh"]}, {"lang": ["en"]})
+                # is not run, nor recorded, elsewhere (rc-2: an iPhone run of an iPad-only scenario failed the gate's
+                # every-variant rule). {"person": [...]}: only where the device's person is one of them (rc-4: a
+                # scenario with the real dev bot needs a person on its Hermes allow-list; elsewhere the bot never
+                # answers and the run says nothing). META "needs" (lanes.py): what the lane must have.
+                why = lanes.unfit(meta, facts)
+                if why == "platform":
+                    continue
+                if why is None and facts["kind"] == "ipad" and not args.scenarios and args.ipad != "all" \
+                        and not lanes.for_ipad(meta):
+                    why = "not an iPad scenario; --ipad all runs it"
+                if why:
+                    print("  %s: skipped on %s (%s)" % (meta["id"], variant["device"], why))
+                    continue
+                attempts = 2 if args.retry else 1
+                for attempt in range(attempts):
+                    print("  %s%s" % (meta["id"], " (retry)" if attempt else ""))
+                    r = lane.run(mod, meta)
+                    r["retried"] = attempt > 0
+                    print("  -> " + say(r))
+                    # A failure that a retry passes stays in the results: the gate sees the newest, a reader both.
+                    results.append(r)
+                    keep(run_dir, r)
+                    if r["status"] == "pass":
+                        break
+        except (BuildChanged, HostBusy) as e:
+            sys.exit(str(e))
+        finally:
+            waited += lane.host_waited
+            lane.close()
+    summary = write_results(run_id, run_dir, results, suite=args.suite if not args.scenarios else "explicit",
+                            matrix=args.matrix, env=cfg.get("env", {}), host_waited=round(waited))
     print("%d/%d passed; %s" % (summary["passed"], summary["total"], run_dir))
-    return 0 if summary["passed"] == summary["total"] else 1
+    return 0 if summary["passed"] == summary["total"] and not any(r["not_covered"] for r in results) else 1
 
 
 # --- interactive (the QA agent explores with these) -----------------------------------------------------------------
@@ -809,7 +936,19 @@ def main():
     p.add_argument("--matrix", default="default")
     p.add_argument("-d", "--device", action="append", default=[])
     p.add_argument("--label", default="")
-    p.add_argument("--retry", action="store_true", help="one retry for a failed scenario (marked retried)")
+    p.add_argument("--retry", action="store_true", help="one retry for a failed scenario (both results are kept)")
+    p.add_argument("--ipad", choices=["layout", "all"], default="layout",
+                   help="what a suite runs on an iPad: the scenarios tagged `ipad` (default) or all")
+    p = sub.add_parser("queue", help="a suite over several lanes: shared queue, health checks, retry on another lane")
+    p.add_argument("scenarios", nargs="*")
+    p.add_argument("--suite", default="regression")
+    p.add_argument("--lanes", required=True, help="devices.json names, comma-separated")
+    p.add_argument("--lang", default="ru")
+    p.add_argument("--appearance", default="light")
+    p.add_argument("--telegram-lang", default="ru")
+    p.add_argument("--label", default="queue")
+    p.add_argument("--ipad", choices=["layout", "all"], default="layout")
+    p.add_argument("--plan", action="store_true", help="print the jobs and the expected time, touch no device")
     for name in ("tree", "ocr", "shot", "tap", "tap-id", "tap-text", "long-press", "type", "key", "swipe", "home",
                  "launch", "url", "appearance", "lang", "size", "setup", "crashes"):
         p = sub.add_parser(name)
@@ -884,6 +1023,9 @@ def main():
         return cmd_install(args)
     if args.cmd == "run":
         return cmd_run(args)
+    if args.cmd == "queue":
+        import fleet
+        return fleet.cmd_queue(args)
     if args.cmd == "record":
         return cmd_record(args)
     if args.cmd == "bug":

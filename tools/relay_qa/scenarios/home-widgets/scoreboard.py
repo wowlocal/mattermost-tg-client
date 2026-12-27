@@ -19,6 +19,7 @@ META = {
     "bugs": ["HOME-008"],
     "surfaces": ["relay-home-score-", "relay-home-refresh"],
     "run_on": {"size": ["large", "small"]},
+    "wants": ["net"],       # the offline part runs only on a lane behind the conditioner
 }
 
 SIDES = {"sides": [{"name": "Мы", "score": 0}, {"name": "Они", "score": 0}], "caption": "Сет 1"}
@@ -61,6 +62,9 @@ def run(q):
     wait_scores(q, (3, 0), timeout=5, w=w)
     q.shot("scoreboard-minus-at-zero")
 
+    if not q.can("net"):
+        q.not_covered("offline", "the lane's account is not behind the network conditioner (no net_port)")
+        return
     q.step("Offline (the network conditioner: Relay and its widget lose the server), then «+» under «Они»")
     q.net("offline")
     w = widget_at(q, 0)
@@ -77,3 +81,4 @@ def run(q):
     w = widget_at(q, 0)
     wait_scores(q, (3, 1), w=w)
     q.shot("scoreboard-end")
+    q.covered("offline")

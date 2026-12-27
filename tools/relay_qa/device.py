@@ -286,6 +286,9 @@ class Q:
         self.flow = None
         self.seeder = None            # seed.Seeder for the device (the runner sets it when devices.json names a person)
         self.seed_calls = []
+        self.warnings = []            # what passed but must be read in the results (not only in the log)
+        self.covered_parts = []       # parts only some lanes can run: run here, or why not
+        self.not_covered_parts = {}
         self._tree = None             # the last tree read, and when
         self._tree_at = 0.0
         self._before = None           # the tree before the last input: a control to tap that it lacks is new
@@ -682,17 +685,43 @@ class Q:
         if self.d.platform == "ios":
             self._input("remote")
 
+    def warn(self, text):
+        """Not a failure, but not to be missed: in the result's `warnings`, the run's output and the queue's report."""
+        self.warnings.append(text)
+        self.log("WARNING " + text)
+
+    def can(self, need):
+        """Whether this lane can do what a part of a scenario needs: "net" (its account is behind the conditioner)."""
+        assert need == "net", need
+        return bool(self.seeder and self.seeder.cfg.get("net_port"))
+
+    def covered(self, part):
+        self.covered_parts.append(part)
+
+    def not_covered(self, part, why):
+        """The rest of the scenario passed, this part did not run: the result says so, and neither the queue nor the
+        gate takes it for a pass until another lane's passing result covers the part."""
+        self.not_covered_parts[part] = why
+        self.log("NOT COVERED %s: %s" % (part, why))
+
     def _seed_online(self, op, kw):
         """A bot's command right after a launch: the server refuses it (409 «no Relay client online») until the app has
-        reconnected, which took 4-10 s now and then. Sent again for up to 30 s after the launch, and said in the log;
-        later than that it fails as before."""
+        reconnected, which took 4-10 s now and then. Sent again for up to 30 s after the launch; later than that it
+        fails as before. The old runner failed at the first refusal, so any connection slower than that is a warning."""
+        refused = 0
         while True:
             try:
-                return self.seeder.op(op, **kw)
+                out = self.seeder.op(op, **kw)
+                if refused:
+                    self.warn("slow connection: Relay took %.0f s after the launch to come online (refused %d time(s); the "
+                              "old runner, which asked once ~4 s after the launch, failed here)"
+                              % (time.time() - self._launched_at, refused))
+                return out
             except AssertionError as e:      # seed.SeedError
                 since = time.time() - self._launched_at
                 if "no Relay client online" not in str(e) or since > 30:
                     raise
+                refused += 1
                 self.log("(%.0f s after the launch Relay is not online yet: the bot's command again)" % since)
                 _sleep(1.0)
 

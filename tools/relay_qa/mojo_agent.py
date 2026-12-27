@@ -7,11 +7,12 @@ run on the mini.
 
   POST /op  {"op": "<name>", "udid": "...", ...}  ->  {"ok": true, ...} or {"ok": false, "error": "..."}
 
-Ops: health, sims, boot, prepare, appearance, content_size, language, launch, terminate, openurl, install, installed,
+Ops: health, host, sims, boot, prepare, appearance, content_size, language, launch, terminate, openurl, install, installed,
 tree, points, tap, touch, swipe, type, key, keyseq, button, shot, look (tree and picture in one call), ocr, remote, record_start, record_stop, crashes, adb (Android,
 see docs). Paths are on Mojo. Screenshots come back base64-encoded.
 """
 import base64
+import fcntl
 import glob
 import json
 import os
@@ -614,6 +615,66 @@ def op_language(a):
     return {"lang": lang}
 
 
+_swapouts = []      # the last reading: (time, pages written to swap since the start)
+
+
+def swap():
+    """GB of swap in use, and MB/s written to it since the last reading (over 2 s when that is old)."""
+    def pages():
+        return time.time(), int(re.search(r"Swapouts:\s*(\d+)", run(["/usr/bin/vm_stat"])).group(1))
+    if not _swapouts or time.time() - _swapouts[0][0] > 120:
+        _swapouts[:] = [pages()]
+    if time.time() - _swapouts[0][0] < 2:
+        time.sleep(2)
+    (t0, n0), (t1, n1) = _swapouts[0], pages()
+    _swapouts[:] = [(t1, n1)]
+    used = re.search(r"used = ([\d.]+)M", run(["/usr/sbin/sysctl", "vm.swapusage"]))
+    return float(used.group(1)) / 1024, (n1 - n0) * os.sysconf("SC_PAGE_SIZE") / 1048576.0 / (t1 - t0)
+
+
+def host():
+    """What the runner's guard looks at (lanes.py host_busy): the load, free memory (%), swap and the booted
+    simulators."""
+    out = run(["/usr/bin/memory_pressure", "-Q"], check=False)
+    m = re.search(r"free percentage:\s*(\d+)", out)
+    used, out_rate = swap()
+    return {"load": os.getloadavg()[0], "swap": round(used, 1), "swapout": round(out_rate, 1), "cpus": os.cpu_count(), "free": int(m.group(1)) if m else None, "booted": booted()}
+
+
+def booted():
+    listed = json.loads(simctl("list", "devices", "booted", "-j"))["devices"]
+    return [d["udid"] for devices in listed.values() for d in devices if d.get("state") == "Booted"]
+
+
+def boot(udid, limits=None):
+    """Boots a simulator, one at a time on this host for every agent (a file lock), and holds the next one back until
+    the boot's own work has died down: three boots in a row took the load to 293 (2026-12-27). `limits`: also refuse
+    when the host is busy at the moment of the boot (the runner waits and asks again)."""
+    if udid in booted():
+        simctl("bootstatus", udid, "-b", timeout=300)
+        return {"booted": True, "note": "was booted"}
+    with open(os.path.join(ROOT, "boot.lock"), "w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return {"booted": False, "busy": "another simulator is booting"}
+        if limits:
+            # the runner's guard has just looked at everything; here only what another run's boot may have changed
+            load, up = os.getloadavg()[0], len(booted())
+            if load >= limits["start_load"]:
+                return {"booted": False, "busy": "load %.0f" % load}
+            if limits.get("sims") and up >= limits["sims"]:
+                return {"booted": False, "busy": "%d simulator(s) already booted" % up}
+        drop_serve(udid)
+        state = simctl("boot", udid, check=False)
+        simctl("bootstatus", udid, "-b", timeout=300)
+        time.sleep(20)
+        deadline = time.time() + 300
+        while limits and os.getloadavg()[0] >= limits["start_load"] and time.time() < deadline:
+            time.sleep(5)
+        return {"booted": True, "note": state.strip()}
+
+
 def handle(a):
     op = a.get("op")
     udid = a.get("udid", "")
@@ -624,6 +685,8 @@ def handle(a):
         with open(os.path.abspath(__file__), "rb") as f:
             version = hashlib.sha256(f.read()).hexdigest()[:12]
         return {"axe": os.path.exists(AXE), "root": ROOT, "pid": os.getpid(), "version": version, "time": time.time()}
+    if op == "host":
+        return host()
     if op == "lease":
         owner, ttl = a["owner"], float(a.get("ttl", 900))
         held = _leases.get(udid)
@@ -641,10 +704,7 @@ def handle(a):
     if op == "sims":
         return {"devices": json.loads(simctl("list", "devices", "-j"))["devices"]}
     if op == "boot":
-        state = simctl("boot", udid, check=False)
-        drop_serve(udid)
-        simctl("bootstatus", udid, "-b", timeout=300)
-        return {"booted": True, "note": state.strip()}
+        return boot(udid, a.get("limits"))
     if op == "prepare":
         return op_prepare(a)
     if op == "appearance":
