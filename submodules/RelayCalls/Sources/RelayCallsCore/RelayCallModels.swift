@@ -228,8 +228,11 @@ public struct RelayCallsConfiguration: Codable, Sendable, Equatable {
     /// Version 2: `direct`/`group` channels ring.
     public let ringing: Bool
     public let ringTimeoutSeconds: Int
+    /// 0.5.0 (`VoiceBots` setting): the user ids of the bots a person can call in their DM (an agent answers as
+    /// `<bot id>:agent`, voice only). Empty for older plugins: every other bot stays uncallable.
+    public let voiceBots: [String]
 
-    public init(enabled: Bool, version: Int, maxParticipants: Int, screenSharing: Bool, camera: Bool = false, ringing: Bool = false, ringTimeoutSeconds: Int = 45) {
+    public init(enabled: Bool, version: Int, maxParticipants: Int, screenSharing: Bool, camera: Bool = false, ringing: Bool = false, ringTimeoutSeconds: Int = 45, voiceBots: [String] = []) {
         self.enabled = enabled
         self.version = version
         self.maxParticipants = maxParticipants
@@ -237,6 +240,7 @@ public struct RelayCallsConfiguration: Codable, Sendable, Equatable {
         self.camera = camera
         self.ringing = ringing
         self.ringTimeoutSeconds = ringTimeoutSeconds
+        self.voiceBots = voiceBots
     }
 
     enum CodingKeys: String, CodingKey {
@@ -244,6 +248,7 @@ public struct RelayCallsConfiguration: Codable, Sendable, Equatable {
         case maxParticipants = "max_participants"
         case screenSharing = "screen_sharing"
         case ringTimeoutSeconds = "ring_timeout_seconds"
+        case voiceBots = "voice_bots"
     }
 
     public init(from decoder: Decoder) throws {
@@ -256,6 +261,9 @@ public struct RelayCallsConfiguration: Codable, Sendable, Equatable {
         self.ringing = (try? c.decodeIfPresent(Bool.self, forKey: .ringing)) ?? false
         let timeout = Int(c.relayInt64(.ringTimeoutSeconds) ?? 0)
         self.ringTimeoutSeconds = timeout > 0 ? timeout : 45
+        // Only non-empty strings: a malformed entry never makes some other user callable.
+        let bots = (try? c.decodeIfPresent([String?].self, forKey: .voiceBots)) ?? nil
+        self.voiceBots = (bots ?? []).compactMap { $0 }.filter { !$0.isEmpty }
     }
 
     /// The plugin speaks version 2 (rings, accept/decline, active calls, call records).

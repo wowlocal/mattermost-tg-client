@@ -73,6 +73,14 @@ extension MattermostSync {
         await self.sync(accountId: accountId)?.refreshRelayCalls(reason: "requested")
     }
 
+    /// Whether a chat is a DM with one of the calls plugin's voice bots (an agent answers; voice only, no video).
+    public static func isRelayVoiceBot(accountId: AccountRecordId, peerId: PeerId) -> Bool {
+        guard let sync = self.sync(accountId: accountId), let userId = sync.userId(forPeerId: peerId) else {
+            return false
+        }
+        return sync.isRelayVoiceBot(userId: userId)
+    }
+
     /// The Telegram group call id of a plugin call (`CachedChannelData.ActiveCall.id`, call service messages).
     public static func relayGroupCallId(callId: String) -> Int64 {
         return RelayCallRecord.telegramCallId(callId)
@@ -114,6 +122,77 @@ extension MattermostAccountSync {
             }
         } catch {
             MMLog.log("calls: active calls failed (\(reason)): \(error)")
+        }
+    }
+
+    // MARK: Voice bots
+
+    /// The bots a person can call (the calls plugin's `voice_bots`), kept in the sync store between launches.
+    static let relayVoiceBotsCursor = "relay_calls_voice_bots"
+
+    /// Whether the calls plugin lists the bot as callable (its agent answers, voice only).
+    func isRelayVoiceBot(userId: String) -> Bool {
+        return self.state.with { $0.voiceBots.contains(userId) }
+    }
+
+    func restoreRelayVoiceBots() {
+        guard let raw = self.store.cursor(Self.relayVoiceBotsCursor), let data = raw.data(using: .utf8), let ids = try? JSONDecoder().decode([String].self, from: data) else {
+            return
+        }
+        self.state.with { $0.voiceBots = Set(ids) }
+    }
+
+    /// Reads `voice_bots` from `GET /config` (every (re)connect; the plugin sends no event when its settings change).
+    /// A plugin without the route (or without calls) lists none; a failed request keeps what is known.
+    func refreshRelayVoiceBots(reason: String) async {
+        let bots: Set<String>
+        do {
+            let configuration = try await self.relayCallsClient().configuration()
+            bots = configuration.enabled ? Set(configuration.voiceBots) : []
+        } catch let error as RelayCallsError where error.statusCode == 404 {
+            bots = []
+        } catch {
+            MMLog.log("calls: config failed (\(reason)): \(error)")
+            return
+        }
+        await self.applyRelayVoiceBots(bots)
+    }
+
+    /// Sets the voice bots and rewrites the call flags (`voiceCallsAvailable`) of the bots that joined or left the list.
+    func applyRelayVoiceBots(_ bots: Set<String>) async {
+        let previous = self.state.with { state -> Set<String> in
+            let previous = state.voiceBots
+            state.voiceBots = bots
+            return previous
+        }
+        if previous == bots {
+            return
+        }
+        MMLog.log("calls: voice bots \(bots.sorted())")
+        if let data = try? JSONEncoder().encode(bots.sorted()), let raw = String(data: data, encoding: .utf8) {
+            self.store.setCursor(Self.relayVoiceBotsCursor, raw)
+        }
+        let changed = previous.symmetricDifference(bots)
+        let users: [(peerId: PeerId, user: User)] = self.state.with { state in
+            changed.compactMap { id in state.users[id] }
+        }.compactMap { user in
+            self.userPeerId(user.id).map { ($0, user) }
+        }
+        if users.isEmpty {
+            return
+        }
+        await self.postbox.mmTransaction { transaction in
+            for (peerId, user) in users {
+                let voice = self.isRelayCallable(peerId: peerId, user: user)
+                let video = self.isRelayVideoCallable(peerId: peerId, user: user)
+                transaction.updatePeerCachedData(peerIds: [peerId], update: { _, current in
+                    guard let current = current as? CachedUserData else {
+                        // A user without cached data yet gets it from `writeUsers`, with these flags.
+                        return current
+                    }
+                    return current.withUpdatedVoiceCallsAvailable(voice).withUpdatedVideoCallsAvailable(video)
+                })
+            }
         }
     }
 

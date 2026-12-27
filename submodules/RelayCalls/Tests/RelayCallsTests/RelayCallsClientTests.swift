@@ -123,6 +123,13 @@ final class RelayCallsClientTests: XCTestCase {
         XCTAssertTrue(current.camera)
         XCTAssertTrue(current.supportsRinging)
         XCTAssertEqual(current.ringTimeoutSeconds, 30)
+        XCTAssertEqual(current.voiceBots, [])
+        CallURLProtocol.handler = { _ in (200, Data(#"{"enabled":true,"version":2,"max_participants":25,"ringing":true,"voice_bots":["bot1","",null,"bot2"]}"#.utf8)) }
+        let voice = try await client().configuration()
+        XCTAssertEqual(voice.voiceBots, ["bot1", "bot2"])
+        CallURLProtocol.handler = { _ in (200, Data(#"{"enabled":true,"version":2,"max_participants":25,"voice_bots":"bot1"}"#.utf8)) }
+        let malformed = try await client().configuration()
+        XCTAssertEqual(malformed.voiceBots, [])
     }
 
     func testRingSendsVideoAndDeviceAndDecodesTheCall() async throws {

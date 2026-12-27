@@ -83,6 +83,9 @@ public final class PrivateCallScreen: OverlayMaskContainerView, AVPictureInPictu
         public var isEnergySavingEnabled: Bool
         public var isConferencePossible: Bool
         public var enableVideoSharpening: Bool
+        /// MATTERMOST (Relay voice bots): a call that can never carry video (an agent answers by voice only) has no
+        /// video button.
+        public var isVideoAvailable: Bool = true
         
         public init(
             strings: PresentationStrings,
@@ -123,6 +126,9 @@ public final class PrivateCallScreen: OverlayMaskContainerView, AVPictureInPictu
                 return false
             }
             if lhs.lifecycleState != rhs.lifecycleState {
+                return false
+            }
+            if lhs.isVideoAvailable != rhs.isVideoAvailable {
                 return false
             }
             if lhs.name != rhs.name {
@@ -832,6 +838,14 @@ public final class PrivateCallScreen: OverlayMaskContainerView, AVPictureInPictu
                 self.endCallAction?()
             })
         ]
+        if !params.state.isVideoAvailable {
+            buttons.removeAll(where: { button in
+                if case .video = button.content {
+                    return true
+                }
+                return false
+            })
+        }
         if self.activeLocalVideoSource != nil {
             buttons.insert(ButtonGroupView.Button(content: .flipCamera, isEnabled: !isTerminated, action: { [weak self] in
                 guard let self else {

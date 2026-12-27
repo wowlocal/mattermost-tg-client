@@ -104,6 +104,17 @@ func (a *testAPI) GetUser(id string) (*model.User, *model.AppError) {
 	return &model.User{Id: id, Username: "tester"}, nil
 }
 
+func (a *testAPI) GetUserByUsername(name string) (*model.User, *model.AppError) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, user := range a.users {
+		if user.Username == name {
+			return user, nil
+		}
+	}
+	return nil, model.NewAppError("GetUserByUsername", "not_found", nil, "", http.StatusNotFound)
+}
+
 func (a *testAPI) HasPermissionTo(string, *model.Permission) bool { return false }
 
 func (a *testAPI) KVGet(key string) ([]byte, *model.AppError) {

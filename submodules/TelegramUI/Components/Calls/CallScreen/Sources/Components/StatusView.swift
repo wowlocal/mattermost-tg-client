@@ -356,6 +356,10 @@ final class StatusView: UIView {
             }
         }
         
+        // MATTERMOST: the status ("Ringing…", the duration) for UI tests and VoiceOver (`relay-call-status`).
+        self.isAccessibilityElement = true
+        self.accessibilityIdentifier = "relay-call-status"
+        self.accessibilityLabel = textString
         let textSize = self.textView.update(string: textString, fontSize: 16.0, fontWeight: 0.0, monospacedDigits: monospacedDigits, color: .white, constrainedWidth: 250.0, transition: .immediate)
         let textFrame = CGRect(origin: CGPoint(x: contentSize.width, y: 0.0), size: textSize)
         if self.textView.bounds.isEmpty {

@@ -1,0 +1,15 @@
+name: relay_voice
+version: 0.1.0
+description: "Voice calls with you in Relay: the Relay voice worker hands what the caller asks for (anything beyond small talk) to you as a turn in their DM, and hears your progress and answer back as speech. No tools of its own; your relay_browser tools (browser, Relay settings, navigation) work during the call as from chat."
+author: Relay
+kind: standalone
+platforms:
+  - macos
+  - linux
+provides_hooks:
+  - pre_llm_call
+  - pre_tool_call
+  - on_stream_delta
+  - on_interim_message
+  - post_llm_call
+  - on_session_end

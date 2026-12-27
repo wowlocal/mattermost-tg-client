@@ -51,6 +51,9 @@ struct PostConversionContext {
     var forwardedMessageId: (String, String) -> MessageId? = { _, _ in nil }
     /// Whether a user is a bot: only a bot's post is drawn as a widget (docs/relay-telegram-widgets.md, §3.1).
     var isBot: (String) -> Bool = { _ in false }
+    /// Whether a user is a voice bot the calls plugin lists (`voice_bots`): only its posts are drawn as call
+    /// transcripts (docs/relay-agent-voice.md), never another bot's that happens to carry the props.
+    var isVoiceBot: (String) -> Bool = { _ in false }
     /// The stored widget of a message (by local id): an older post (a catch-up page landing after a newer WebSocket
     /// edit) never rolls the widget's state back (§3.2, "Ordering").
     var existingWidget: (Int32) -> RelayWidgetMessageAttribute? = { _ in nil }
@@ -134,6 +137,12 @@ enum PostConverter {
                 }
             }
         }
+        // A voice call's transcript (an agent's call, docs/livekit-calls-native-ui.md "Voice bots"): a bot's own post with
+        // `props.relay_voice_transcript`, drawn from the props (an unknown version keeps the markdown fallback).
+        var transcript: RelayVoiceTranscript?
+        if forwarded == nil, progress == nil, post.type.isEmpty, context.isBot(post.userId), context.isVoiceBot(post.userId), let value = post.props[RelayVoiceTranscript.propsKey]?.foundationObject {
+            transcript = RelayVoiceTranscript(propsValue: value)
+        }
         if post.editAt > 0 {
             // A progress post is edited all the time: that is how it shows the steps, not an edit to mark. A bot's widget
             // card is updated the same way (its caption patched on a tap, GENU-210): Telegram shows no «edited» there.
@@ -208,6 +217,18 @@ enum PostConverter {
                 primaryAttributes.append(ReplyMarkupMessageAttribute(rows: rows, flags: [.inline], placeholder: nil))
             }
             var formatted = builder.formatted
+            if let transcript {
+                // The app's language (Telegram's language setting, as Relay's other client-drawn words); before the app
+                // has published it, the fallback message's script decides.
+                let russian: Bool
+                if let ui = RelayProgressProps.uiLanguage {
+                    russian = ui.lowercased().hasPrefix("ru")
+                } else {
+                    russian = post.message.unicodeScalars.contains(where: { (0x0400...0x04FF).contains($0.value) })
+                }
+                let rendered = RelayVoiceTranscriptBlock.render(transcript, russian: russian)
+                formatted = FormattedText(text: rendered.text, entities: rendered.entities)
+            }
             if let progress {
                 let rendered = AgentProgressBlock.render(progress.props, settings: context.progressSettings)
                 formatted = FormattedText(text: rendered.text, entities: rendered.entities)
@@ -306,7 +327,7 @@ enum PostConverter {
                 if !text.isEmpty {
                     textAttributes.append(InvertMediaMessageAttribute())
                 }
-            } else if !hasWidget, progress == nil, media[layout.textPartIndex].isEmpty, !text.isEmpty, let preview = LinkPreviewConverter.webpage(post: content, context: context) {
+            } else if !hasWidget, progress == nil, transcript == nil, media[layout.textPartIndex].isEmpty, !text.isEmpty, let preview = LinkPreviewConverter.webpage(post: content, context: context) {
                 // A link preview (3E) on the text message when it carries no file or attachment image: Telegram
                 // shows one media per message.
                 media[layout.textPartIndex].append(preview.webpage)

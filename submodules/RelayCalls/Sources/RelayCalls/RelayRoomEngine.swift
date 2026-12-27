@@ -45,6 +45,10 @@ public final class RelayRoomEngine: RelayMediaEngine {
     private var appliedVolumes: [String: Double] = [:]
     private var updateScheduled = false
     private var cameraPosition: AVCaptureDevice.Position = .front
+    /// Debug builds (`RELAY_DEBUG_CALLS_MIC_FILE`, set by the app): an audio file played into the microphone once it is
+    /// first published in a room (`RelayDebugMicrophoneFile`). Nil in release builds.
+    nonisolated(unsafe) public static var debugMicrophoneFile: URL?
+    private var playedDebugMicrophoneFile = false
 
     public init(options: Options = Options()) {
         #if os(iOS) && targetEnvironment(simulator)
@@ -157,6 +161,10 @@ public final class RelayRoomEngine: RelayMediaEngine {
             throw error
         }
         self.publishSnapshot()
+        if enabled, !self.playedDebugMicrophoneFile, let url = Self.debugMicrophoneFile {
+            self.playedDebugMicrophoneFile = true
+            RelayDebugMicrophoneFile.play(url: url, delay: 1.5)
+        }
     }
 
     public func setCamera(enabled: Bool) async throws {

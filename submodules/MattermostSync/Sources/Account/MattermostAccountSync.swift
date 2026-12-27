@@ -112,6 +112,9 @@ public final class MattermostAccountSync: @unchecked Sendable {
         /// and when each live title event arrived (a load that started earlier doesn't undo it).
         var topicTitlesLoaded: Set<String> = []
         var topicTitleEventAt: [String: [String: Double]] = [:]
+        /// Relay calls (`RelayCalls.swift`): the bots a person can call (the calls plugin's `voice_bots`), as last
+        /// known; restored at start so their DMs keep the Call button before the plugin answers.
+        var voiceBots: Set<String> = []
     }
 
     let state = MMLocked(SyncState())
@@ -226,6 +229,8 @@ public final class MattermostAccountSync: @unchecked Sendable {
         self.restoreCollapsedThreads()
         // Bot topics: the forum DMs as last known (BotTopicsSync.swift).
         self.restoreBotTopics()
+        // Relay calls: the voice bots as last known (RelayCalls.swift), before the bootstrap writes the users.
+        self.restoreRelayVoiceBots()
         self.restoreRichContent()
         // Agent progress: a change of the person's choices re-renders progress posts (AgentProgressSettingsSync.swift).
         self.observeAgentProgressSettings()
@@ -444,9 +449,11 @@ public final class MattermostAccountSync: @unchecked Sendable {
                 await self?.refreshBotTopics(reason: "connected")
                 await self?.reloadAllTopicTitles()
             })
-            // Relay calls: the plugin's events are not replayed, so every (re)connect reloads the live calls.
+            // Relay calls: the plugin's events are not replayed, so every (re)connect reloads the live calls, and the
+            // voice bots (the plugin sends no event when its settings change).
             self.addTask(Task { [weak self] in
                 await self?.refreshRelayCalls(reason: info.resumed ? "resumed connection" : "new connection")
+                await self?.refreshRelayVoiceBots(reason: info.resumed ? "resumed connection" : "new connection")
             })
             if !info.resumed {
                 self.addTask(Task { [weak self] in
@@ -649,10 +656,10 @@ public final class MattermostAccountSync: @unchecked Sendable {
                 .withUpdatedPeerStatusSettings(PeerStatusSettings())
                 // Phase 3C: Mattermost pins posts in DMs and the self-DM too (the message menu's Pin).
                 .withUpdatedCanPinMessages(true)
-                // Relay calls: active users can be called (voice and video) from their DM; bots and deactivated
-                // users cannot, nor the own user (Saved Messages).
+                // Relay calls: active users can be called (voice and video) from their DM, the calls plugin's voice
+                // bots by voice only; other bots and deactivated users cannot, nor the own user (Saved Messages).
                 .withUpdatedVoiceCallsAvailable(self.isRelayCallable(peerId: peerId, user: usersByPeerId[peerId]))
-                .withUpdatedVideoCallsAvailable(self.isRelayCallable(peerId: peerId, user: usersByPeerId[peerId]))
+                .withUpdatedVideoCallsAvailable(self.isRelayVideoCallable(peerId: peerId, user: usersByPeerId[peerId]))
                 .withUpdatedCallsPrivate(false)
         })
         let changed = self.state.with { state -> (ids: Set<String>, usernames: Set<String>) in
@@ -675,12 +682,25 @@ public final class MattermostAccountSync: @unchecked Sendable {
         }
     }
 
-    /// Whether a user's DM offers calls (`CachedUserData.voiceCallsAvailable`/`videoCallsAvailable`).
+    /// Whether a user's DM offers a voice call (`CachedUserData.voiceCallsAvailable`): a person, or a bot the calls
+    /// plugin lists in `voice_bots` (its agent answers).
     func isRelayCallable(peerId: PeerId, user: User?) -> Bool {
-        guard let user, peerId != self.ownPeerId else {
+        guard let user, peerId != self.ownPeerId, !user.isDeactivated else {
             return false
         }
-        return !user.isBot && !user.isDeactivated
+        if user.isBot {
+            return self.isRelayVoiceBot(userId: user.id)
+        }
+        return true
+    }
+
+    /// Whether a user's DM offers a video call (`CachedUserData.videoCallsAvailable`): people only, a voice bot has
+    /// no camera to answer with.
+    func isRelayVideoCallable(peerId: PeerId, user: User?) -> Bool {
+        guard let user, !user.isBot else {
+            return false
+        }
+        return self.isRelayCallable(peerId: peerId, user: user)
     }
 
     func writePresences(_ statuses: [UserStatus], transaction: Transaction) {

@@ -86,6 +86,21 @@ final class ButtonGroupView: OverlayMaskContainerView {
         return result
     }
     
+    private static func accessibilityName(_ key: Button.Content.Key) -> String {
+        switch key {
+        case .speaker:
+            return "speaker"
+        case .flipCamera:
+            return "flip-camera"
+        case .video:
+            return "video"
+        case .microphone:
+            return "microphone"
+        case .end:
+            return "end"
+        }
+    }
+    
     func update(size: CGSize, insets: UIEdgeInsets, minWidth: CGFloat, controlsHidden: Bool, displayClose: Bool, strings: PresentationStrings, buttons: [Button], notices: [Notice], isAnimatedOutToGroupCall: Bool, transition: ComponentTransition) -> CGFloat {
         self.buttons = buttons
         
@@ -312,6 +327,10 @@ final class ButtonGroupView: OverlayMaskContainerView {
             
             buttonTransition.setFrame(view: buttonView, frame: CGRect(origin: CGPoint(x: buttonX, y: buttonY), size: CGSize(width: buttonSize, height: buttonSize)))
             buttonView.update(size: CGSize(width: buttonSize, height: buttonSize), image: image, isSelected: isActive, isDestructive: isDestructive, isEnabled: button.isEnabled, title: title, transition: buttonTransition)
+            // MATTERMOST: the call controls for UI tests and VoiceOver (`relay-call-speaker`, `-video`, `-microphone`,
+            // `-end`, `-flip-camera`).
+            buttonView.accessibilityLabel = title
+            buttonView.accessibilityIdentifier = "relay-call-" + Self.accessibilityName(button.content.key)
             buttonX += buttonSize + buttonSpacing
         }
         

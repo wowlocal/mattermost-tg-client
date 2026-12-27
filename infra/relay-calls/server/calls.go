@@ -476,7 +476,7 @@ func (p *Plugin) startCall(ctx context.Context, channel *model.Channel, caller *
 	call.Room = "relay_" + call.ID
 	var ringing, busy []string
 	if ring {
-		invitees, err := p.inviteesFor(channel.Id, caller.Id)
+		invitees, err := p.inviteesFor(channel.Id, caller.Id, call.Kind == kindDirect)
 		if err != nil {
 			return nil, http.StatusInternalServerError, "Could not load this conversation's members."
 		}
@@ -486,7 +486,8 @@ func (p *Plugin) startCall(ctx context.Context, channel *model.Channel, caller *
 		live := p.liveCalls(call.ID)
 		call.Invitees = make(map[string]string, len(invitees))
 		for _, userID := range invitees {
-			if userBusy(live, userID) {
+			// A voice bot is never busy: its worker answers every call on its own room.
+			if !p.isVoiceBot(userID) && userBusy(live, userID) {
 				call.Invitees[userID] = inviteeBusy
 				busy = append(busy, userID)
 			} else {
@@ -536,8 +537,9 @@ func (p *Plugin) startCall(ctx context.Context, channel *model.Channel, caller *
 	return call, 0, ""
 }
 
-// inviteesFor lists the channel's other active, human members.
-func (p *Plugin) inviteesFor(channelID, callerID string) ([]string, error) {
+// inviteesFor lists the channel's other active, human members, and in a direct message (voice) also a voice bot
+// (VoiceBots): its agent answers. Group calls never ring bots.
+func (p *Plugin) inviteesFor(channelID, callerID string, voiceBots bool) ([]string, error) {
 	var invitees []string
 	for page := 0; page < 10; page++ {
 		members, appErr := p.API.GetChannelMembers(channelID, page, 100)
@@ -549,7 +551,7 @@ func (p *Plugin) inviteesFor(channelID, callerID string) ([]string, error) {
 				continue
 			}
 			user, ok := p.activeUser(member.UserId)
-			if !ok || user.IsBot {
+			if !ok || (user.IsBot && !(voiceBots && p.isVoiceBot(user.Id))) {
 				continue
 			}
 			invitees = append(invitees, member.UserId)

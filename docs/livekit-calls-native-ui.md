@@ -427,6 +427,38 @@ the old Call crash). Remove `RelayCallWindow` and the forced call buttons.
 Telegram features with no Relay backing stay hidden (`canManageCall`/invite links/recording/scheduling/in-call
 messages/join-as): adapters return empty or `nil` for them.
 
+## Voice bots (calls plugin 0.5.0, branch `relay/agent-voice`)
+
+A person calls an agent exactly like a person: the bot's DM gets Telegram's call entry points (the profile's Call
+button, a call bubble's call back), voice only.
+
+- **Which bots.** `GET /config` lists `voice_bots` (the plugin's `VoiceBots` setting: active bots only;
+  `RelayCallsConfiguration.voiceBots`, empty for older plugins). MattermostSync reads it after every WebSocket
+  (re)connect (`refreshRelayVoiceBots`, `Sync/RelayCalls.swift`; the plugin sends no event when its settings change),
+  keeps it in the sync store (`relay_calls_voice_bots`, restored at start before the bootstrap writes users) and, when
+  the list changes, rewrites the call flags of the bots that joined or left it. A failed request keeps the known list;
+  a 404 (no calls plugin) clears it.
+- **The flags.** `isRelayCallable` (`voiceCallsAvailable`) is true for people and listed bots, `isRelayVideoCallable`
+  (`videoCallsAvailable`) for people only. `peerInfoHeaderButtons` shows Call for a bot only when its cached data says
+  so (never by the "no cached data yet" default), and `RelayCallManager.requestCall` drops video for a voice bot
+  (`MattermostSync.isRelayVoiceBot`), whatever asked for it.
+- **The call.** Nothing else knows bots: the plugin invites the bot, the voice worker posts `received` (the caller hears
+  ringback, "Ringing…") and `accept {device_id: "agent"}`, and joins as `<bot id>:agent`; `RelayDirectCall` matches the
+  remote by the identity's user part, so the call goes active as with a person. CallKit, the call screen (name, avatar),
+  mute, speaker and end are Telegram's. The call screen has no video button: `RelayPresentationCall` reports
+  `videoState: .notAvailable` for a voice bot and `PrivateCallScreen.State.isVideoAvailable` drops the button.
+- **The transcript.** After the call record the worker posts, as the bot, `props.relay_voice_transcript = {v: 1,
+  call_id, record_post_id, duration_ms, agent_name, lines: [{role: user|agent, text}]}` with a markdown fallback in
+  `message`. `RelayVoiceTranscript`/`RelayVoiceTranscriptBlock` (MattermostSyncCore `Agents/`, tests
+  `RelayVoiceTranscriptTests`) draw it as «**Расшифровка звонка** · 2 мин» ("Call transcript · 2 min", in Telegram's
+  language) over an expandable quote collapsed to three lines (`.collapsedQuote(lines: 3)`, the agent progress path),
+  one line per turn with the speaker in bold («Вы»/"You", or `agent_name`). Another version or no lines: the fallback.
+- **Debug microphone file.** A debug build launched with `RELAY_DEBUG_CALLS_MIC_FILE=<path>` (on a simulator:
+  `SIMCTL_CHILD_RELAY_DEBUG_CALLS_MIC_FILE`) plays that audio file (WAV, CAF, M4A) into the microphone 1.5 s after it
+  first publishes in each call, through LiveKit's app audio input (`AudioManager.shared.mixer.capture(appAudio:)`,
+  `RelayDebugMicrophoneFile.swift`), mixed with the real microphone or alone with
+  `RELAY_DEBUG_CALLS_NO_AUDIO_DEVICE=1`.
+
 ## Phases
 
 1. Plugin v2 (contract above, Go tests) and the shared core (models, client, events, engine, controllers,
