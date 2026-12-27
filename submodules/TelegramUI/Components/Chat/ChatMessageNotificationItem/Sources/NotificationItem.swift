@@ -12,8 +12,8 @@ public protocol NotificationItem {
     func expand(_ take: @escaping () -> (ASDisplayNode?, () -> Void))
 }
 
-public class NotificationItemNode: ASDisplayNode {
-    public func updateLayout(width: CGFloat, transition: ContainedViewLayoutTransition) -> CGFloat {
+open class NotificationItemNode: ASDisplayNode {
+    open func updateLayout(width: CGFloat, transition: ContainedViewLayoutTransition) -> CGFloat {
         return 32.0
     }
     

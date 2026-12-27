@@ -377,9 +377,10 @@ filegroup(
 
 filegroup(
     name = "InfoPlistStringResources",
-    # MATTERMOST: English only (the other languages name the app "Telegram").
+    # MATTERMOST: English and Relay's Russian (upstream's other languages name the app "Telegram").
     srcs = [
         "Telegram-iOS/en.lproj/InfoPlist.strings",
+        "Telegram-iOS/ru.lproj/InfoPlist.strings",
     ],
 )
 
@@ -1454,27 +1455,90 @@ swift_library(
     ],
 )
 
-genrule(
-    name = "SetMinOsVersionWidgetExtension",
-    cmd_bash =
-"""
-    name=WidgetExtension.appex
-    cat $(location PatchMinOSVersion.source.sh) | sed -e "s/<<<MIN_OS_VERSION>>>/14\\.0/g" | sed -e "s/<<<NAME>>>/$$name/g" > $(location SetMinOsVersionWidgetExtension.sh)
-""",
-    srcs = [
-        "PatchMinOSVersion.source.sh",
+# MATTERMOST: the Relay Live Activity extension (docs/relay-live-activity.md, phase A) replaces Telegram's
+# WidgetExtension (never embedded here): both would be `{telegram_bundle_id}.Widget`, and that suffix is the one the
+# build system maps to Widget.mobileprovision (build-system/Make/BuildConfiguration.py). WidgetExtensionLib above
+# stays buildable on its own. iOS 16.2 is the floor (ActivityContent, staleDate); no shared frameworks, so the appex
+# stays small (only Foundation/SwiftUI/WidgetKit/ActivityKit and two static Relay libraries).
+plist_fragment(
+    name = "RelayLiveActivityInfoPlist",
+    extension = "plist",
+    template =
+    """
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleIdentifier</key>
+    <string>{telegram_bundle_id}.Widget</string>
+    <key>CFBundleName</key>
+    <string>Relay</string>
+    <key>CFBundleDisplayName</key>
+    <string>Relay</string>
+    <key>CFBundlePackageType</key>
+    <string>XPC!</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key>
+        <string>com.apple.widgetkit-extension</string>
+    </dict>
+    <key>NSWidgetWantsLocation</key>
+    <true/>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Relay uses your location when you share it in a chat, and for apps and widgets that show what is near you. It stays on your phone unless you send it.</string>
+    """.format(
+        telegram_bundle_id = telegram_bundle_id,
+    )
+)
+
+swift_library(
+    name = "RelayLiveActivityLib",
+    module_name = "RelayLiveActivityLib",
+    srcs = glob([
+        "RelayLiveActivity/**/*.swift",
+    ]),
+    copts = [
+        "-warnings-as-errors",
     ],
-    outs = [
-        "SetMinOsVersionWidgetExtension.sh",
+    # The extension's `app_intents` metadata step needs the library to link AppIntents (iOS 16+, below the floor).
+    linkopts = [
+        "-framework",
+        "AppIntents",
     ],
-    executable = True,
-    visibility = [
-        "//visibility:public",
-    ]
+    deps = [
+        "//submodules/RelayLiveActivityKit:RelayLiveActivityKit",
+        # MATTERMOST: the Home Screen widgets (docs/relay-home-widgets.md): the catalog and views, the session token
+        # in the shared Keychain, the certificate pins, Relay's passcode state.
+        "//submodules/RelayHomeWidgetKit:RelayHomeWidgetKit",
+        "//submodules/RelayHomeWidgetUI:RelayHomeWidgetUI",
+        "//submodules/MattermostKit:MattermostKit",
+        "//submodules/MattermostPush:MattermostPush",
+        "//submodules/AppLockState:AppLockState",
+    ],
+)
+
+# MATTERMOST: the widget extension's App Group (docs/relay-home-widgets.md, D4): the catalog the app writes, and the
+# session tokens in the group's Keychain access group. Simulator builds embed these; device builds take them from
+# Widget.mobileprovision, which needs App Groups on the App ID `{telegram_bundle_id}.Widget` (the portal change in
+# the doc) before the home widgets can read anything on a device.
+plist_fragment(
+    name = "RelayWidgetEntitlements",
+    extension = "entitlements",
+    template = """
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.{telegram_bundle_id}</string>
+    </array>
+    <key>application-identifier</key>
+    <string>{telegram_team_id}.{telegram_bundle_id}.Widget</string>
+    <key>aps-environment</key>
+    <string>development</string>
+    """.format(
+        telegram_team_id = telegram_team_id,
+        telegram_bundle_id = telegram_bundle_id,
+    ),
 )
 
 ios_extension(
-    name = "WidgetExtension",
+    name = "RelayLiveActivityExtension",
     bundle_id = "{telegram_bundle_id}.Widget".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -1483,30 +1547,26 @@ ios_extension(
         "ipad",
     ],
     infoplists = [
-        ":WidgetInfoPlist",
+        ":RelayLiveActivityInfoPlist",
         ":VersionInfoPlist",
         ":RequiredDeviceCapabilitiesPlist",
         ":BuildNumberInfoPlist",
-        ":AppNameInfoPlist",
-    ],
-    minimum_os_version = minimum_os_version, # maintain the same minimum OS version across extensions
-    # Deliberately NOT patched down: this used to stamp MinimumOSVersion=14.0 so a WidgetKit
-    # extension could ship while the app min was 13.0. Now that the app min is >= 14, stamping
-    # a plist minimum *below* the binary's minos makes App Store validation reject the bundle
-    # (error 90208). Same reason the other extensions' patches are commented out.
-    #ipa_post_processor = ":SetMinOsVersionWidgetExtension",
-    #provides_main = True,
+    ] + relay_extension_ats_infoplists, # MATTERMOST: the home widgets fetch from dev servers on http in debug
+    minimum_os_version = "16.2",
+    # MATTERMOST: the home widgets' App Intents (configuration, buttons): their metadata is extracted from the library.
+    app_intents = [":RelayLiveActivityLib"],
+    entitlements = select({
+        ":disableProvisioningProfilesSetting": ":RelayWidgetEntitlements.entitlements",
+        "//conditions:default": None,
+    }),
+    # The fork hard-codes `-e _NSExtensionMain`; RelayLiveActivityBundle.swift has the hand-written @main wrapper.
     provisioning_profile = select({
         ":disableProvisioningProfilesSetting": None,
         "//conditions:default": "@build_configuration//provisioning:Widget.mobileprovision",
     }),
+    resources = [":RelayPrivacyManifest"] + glob(["RelayLiveActivity/Resources/**/*.strings"]), # MATTERMOST: privacy manifest (Phase 4A); the home widgets' gallery strings (RU/EN)
     deps = [
-        ":WidgetExtensionLib",
-    ],
-    frameworks = [
-        ":SwiftSignalKitFramework",
-        ":PostboxFramework",
-        ":TelegramCoreFramework",
+        ":RelayLiveActivityLib",
     ],
     visibility = [
         "//visibility:public",
@@ -1979,7 +2039,7 @@ plist_fragment(
     <key>NSLocationAlwaysUsageDescription</key>
     <string>Relay doesn't use your location in the background.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>When you share your location in a chat, Relay needs access to show it on a map.</string>
+    <string>Relay uses your location when you share it in a chat, and for apps and widgets that show what is near you. It stays on your phone unless you send it.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Relay uses the microphone for voice messages and calls. During a call, your audio is shared with the other participants.</string>
     <key>RTCAppGroupIdentifier</key>
@@ -1998,6 +2058,12 @@ plist_fragment(
     <string>We need this so that you can share photos and videos from your photo library.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>We need this so that you can share photos and videos from your photo library.</string>
+    <!-- MATTERMOST: the agent's Live Activity (docs/relay-live-activity.md); frequent updates raise the push budget
+         (phase B) and the person can turn them off in Settings. -->
+    <key>NSSupportsLiveActivities</key>
+    <true/>
+    <key>NSSupportsLiveActivitiesFrequentUpdates</key>
+    <true/>
     <key>NSUserActivityTypes</key>
     <array>
         <string>INSendMessageIntent</string>
@@ -2171,10 +2237,11 @@ ios_application(
             ":NotificationContentExtension",
             ":NotificationServiceExtension" + notificationServiceExtensionVersion,
             ":RelayBroadcastExtension",
+            ":RelayLiveActivityExtension", # MATTERMOST: the agent's Live Activity (docs/relay-live-activity.md)
             # MATTERMOST: Siri intents, the widget and call screen sharing are Telegram-only or "Later"
-            # (docs/plan/06-feature-scope.md). Their targets stay buildable.
+            # (docs/plan/06-feature-scope.md). Their targets stay buildable (Telegram's WidgetExtension was
+            # replaced by RelayLiveActivityExtension, which owns the `.Widget` id).
             #":IntentsExtension",
-            #":WidgetExtension",
             #":BroadcastUploadExtension",
         ],
     }),

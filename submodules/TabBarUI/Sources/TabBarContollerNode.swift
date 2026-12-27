@@ -8,6 +8,7 @@ import ComponentDisplayAdapters
 import TabBarComponent
 import TabBarLayout
 import GlassControls
+import GlassBackgroundComponent
 
 final class TabBarControllerNode: ASDisplayNode {
     private struct Params: Equatable {
@@ -175,6 +176,34 @@ final class TabBarControllerNode: ASDisplayNode {
         transition.updateAlpha(node: self.disabledOverlayNode, alpha: value ? 0.0 : 1.0)
     }
     
+    /// MATTERMOST: agent control's round button left of a horizontal bar on a phone (docs/relay-agent-control.md,
+    /// option A's root entry), mirroring the Apps circle on the right.
+    var relayLeadingAccessory: RelayTabBarLeadingAccessory? {
+        didSet {
+            // rc-4: the button comes and goes with the otter (one agent entry at a time): the bar and the button move
+            // with one spring, the button fading and scaling in or out, so the bar does not jump.
+            if (oldValue == nil) != (self.relayLeadingAccessory == nil), let layoutResult = self.layoutResult {
+                let _ = self.updateImpl(params: layoutResult.params, transition: .animated(duration: 0.4, curve: .spring))
+            } else {
+                self.requestUpdate()
+            }
+        }
+    }
+    private var relayLeadingView: RelayTabBarLeadingButtonView?
+
+    /// MATTERMOST (docs/relay-otter.md): the top of the horizontal bar and its round buttons, in this node's
+    /// coordinates, while the bar shows; nil for a hidden bar or the vertical side bar (nothing at the bottom).
+    var relayBottomChromeMinY: CGFloat? {
+        guard !self.tabBarHidden, let layout = self.layoutResult?.params.layout, self.sidePlacement(for: layout) == nil, let barView = self.tabBarView.view, !barView.isHidden, barView.alpha > 0.01 else {
+            return nil
+        }
+        var minY = barView.frame.minY
+        if let leading = self.relayLeadingView, leading.superview != nil, !leading.isHidden {
+            minY = min(minY, leading.frame.minY)
+        }
+        return minY
+    }
+
     var tabBarHidden = false {
         didSet {
             if self.tabBarHidden != oldValue {
@@ -263,6 +292,10 @@ final class TabBarControllerNode: ASDisplayNode {
         if self.tabBarView.view == nil {
             tabBarTransition = .immediate
         }
+        // MATTERMOST: the agent's round button left of a horizontal bar, on iPhone and iPad alike (the iPad's bar sits
+        // under the chat list column, also in split view; rc-2 UX AGEN-003). A vertical side bar has no room for it.
+        let leading: RelayTabBarLeadingAccessory? = sidePlacement == nil ? self.relayLeadingAccessory : nil
+        let leadingExtra: CGFloat = leading != nil ? tabBarAccessoryDiameter(isCompact: tabBarIsCompact(layout: params.layout, sidePlacement: sidePlacement)) + tabBarAccessorySpacing : 0.0
         let tabBarSize = self.tabBarView.update(
             transition: tabBarTransition,
             component: AnyComponent(TabBarComponent(
@@ -321,16 +354,59 @@ final class TabBarControllerNode: ASDisplayNode {
                 selectedId: selectedId,
                 outerInsets: UIEdgeInsets(top: 0.0, left: sideInset, bottom: tabBarBottomInset, right: sideInset),
                 axis: sidePlacement == nil ? .horizontal : .vertical,
-                isCompact: tabBarIsCompact(layout: params.layout, sidePlacement: sidePlacement)
+                isCompact: tabBarIsCompact(layout: params.layout, sidePlacement: sidePlacement),
+                // MATTERMOST: Relay's Apps tab is drawn as the round button right of a horizontal bar
+                // (docs/relay-nav-activity-hub.md §1); an ordinary item on the side bar.
+                accessoryItemId: self.tabBarItems.first(where: { $0.item.tabBarIsAccessory }).map { AnyHashable(ObjectIdentifier($0.item)) },
+                // On a phone (compact width) the button's tap may open something else (Relay's Apps drawer); a wide
+                // window's tap selects the tab.
+                accessoryTapAction: params.layout.metrics.widthClass == .compact ? self.tabBarItems.first(where: { $0.item.tabBarIsAccessory })?.item.tabBarAccessoryTap : nil
             )),
             environment: {},
-            containerSize: sidePlacement?.frame.size ?? CGSize(width: params.layout.size.width - sideInset * 2.0, height: 100.0)
+            containerSize: sidePlacement?.frame.size ?? CGSize(width: params.layout.size.width - sideInset * 2.0 - leadingExtra, height: 100.0)
         )
-        let tabBarFrame: CGRect
+        var tabBarFrame: CGRect
         if let sidePlacement {
             tabBarFrame = self.tabBarHidden ? sidePlacement.hiddenFrame(containerWidth: params.layout.size.width) : sidePlacement.frame
         } else {
             tabBarFrame = CGRect(origin: CGPoint(x: floor((params.layout.size.width - tabBarSize.width) * 0.5), y: params.layout.size.height - (self.tabBarHidden ? 0.0 : (tabBarSize.height + tabBarBottomInset))), size: tabBarSize)
+        }
+        // MATTERMOST: the agent button and the bar are centred together, the button on the left.
+        if let leading, sidePlacement == nil {
+            let groupX = floor((params.layout.size.width - tabBarSize.width - leadingExtra) * 0.5)
+            tabBarFrame.origin.x = groupX + leadingExtra
+            let diameter = tabBarSize.height
+            let buttonFrame = CGRect(x: groupX, y: tabBarFrame.minY, width: diameter, height: diameter)
+            // BROW-082: the button view itself is never faded or scaled. Its native glass (UIGlassEffect) set up under
+            // an ancestor whose alpha was 0 never appeared (the bare glyph of every cold launch); it came only when the
+            // view left the window and came back. The glass comes and goes as Telegram's own glass buttons do
+            // (ChatListHeaderComponent's right buttons): created invisible, then materialized by UIKit's effect animation
+            // on the same spring as the bar; the glyph scales and fades with it.
+            let button: RelayTabBarLeadingButtonView
+            if let current = self.relayLeadingView {
+                button = current
+            } else {
+                button = RelayTabBarLeadingButtonView()
+                self.relayLeadingView = button
+                self.view.addSubview(button)
+                button.frame = buttonFrame
+                if transition.isAnimated {
+                    button.update(accessory: leading, theme: self.theme, size: buttonFrame.size, isVisible: false, transition: .immediate)
+                }
+            }
+            tabBarFrameTransition.updateFrame(view: button, frame: buttonFrame)
+            button.update(accessory: leading, theme: self.theme, size: buttonFrame.size, isVisible: params.toolbar == nil, transition: ComponentTransition(transition))
+        } else if let button = self.relayLeadingView {
+            self.relayLeadingView = nil
+            if transition.isAnimated, let accessory = button.currentAccessory {
+                let componentTransition = ComponentTransition(transition)
+                button.update(accessory: accessory, theme: self.theme, size: button.bounds.size, isVisible: false, transition: componentTransition)
+                componentTransition.attachAnimation(view: button, id: "remove", completion: { [weak button] _ in
+                    button?.removeFromSuperview()
+                })
+            } else {
+                button.removeFromSuperview()
+            }
         }
         
         if let tabBarComponentView = self.tabBarView.view {
@@ -492,5 +568,104 @@ final class TabBarControllerNode: ASDisplayNode {
         self.selectedIndex = index
         self.isChangingSelectedIndex = true
         self.requestUpdate()
+    }
+}
+
+
+/// MATTERMOST: agent control's round button left of the tab bar (docs/relay-agent-control.md, option A): the agent's
+/// avatar on Telegram's glass, the Apps circle's size; tap opens the agent's sheet, long press opens it recording.
+public struct RelayTabBarLeadingAccessory {
+    public let image: UIImage?
+    public let label: String
+    public let tap: () -> Void
+    public let longPress: (() -> Void)?
+    /// rc-4: the slot holds the browser button: a template glyph tinted as the bar's icons (not a round avatar).
+    public let isGlyph: Bool
+    public let identifier: String
+
+    public init(image: UIImage?, label: String, tap: @escaping () -> Void, longPress: (() -> Void)?, isGlyph: Bool = false, identifier: String = "relay-agent-entry-tabbar") {
+        self.image = image
+        self.label = label
+        self.tap = tap
+        self.longPress = longPress
+        self.isGlyph = isGlyph
+        self.identifier = identifier
+    }
+}
+
+final class RelayTabBarLeadingButtonView: UIView {
+    private let backgroundView = GlassBackgroundView()
+    private let imageView = UIImageView()
+    private var accessory: RelayTabBarLeadingAccessory?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.addSubview(self.backgroundView)
+        self.backgroundView.contentView.addSubview(self.imageView)
+        self.imageView.contentMode = .scaleAspectFill
+        self.imageView.clipsToBounds = true
+        self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.onTap)))
+        let long = UILongPressGestureRecognizer(target: self, action: #selector(self.onLongPress(_:)))
+        long.minimumPressDuration = 0.4
+        self.addGestureRecognizer(long)
+        self.isAccessibilityElement = true
+        self.accessibilityTraits = .button
+        self.accessibilityIdentifier = "relay-agent-entry-tabbar"
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    @objc private func onTap() {
+        self.accessory?.tap()
+    }
+
+    @objc private func onLongPress(_ recognizer: UILongPressGestureRecognizer) {
+        if case .began = recognizer.state {
+            self.accessory?.longPress?()
+        }
+    }
+
+    override func accessibilityActivate() -> Bool {
+        self.accessory?.tap()
+        return true
+    }
+
+    var currentAccessory: RelayTabBarLeadingAccessory? {
+        return self.accessory
+    }
+
+    /// `isVisible: false` dematerializes the glass and hides the glyph (the button on its way in or out, or under a
+    /// toolbar); the view's own alpha and transform stay 1 and identity, which the native glass needs.
+    func update(accessory: RelayTabBarLeadingAccessory, theme: PresentationTheme, size: CGSize, isVisible: Bool, transition: ComponentTransition) {
+        self.accessory = accessory
+        self.accessibilityLabel = accessory.label
+        self.accessibilityIdentifier = accessory.identifier
+        self.isUserInteractionEnabled = isVisible
+        self.accessibilityElementsHidden = !isVisible
+        self.backgroundView.frame = CGRect(origin: CGPoint(), size: size)
+        self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, isVisible: isVisible, transition: transition)
+        let imageFrame: CGRect
+        if accessory.isGlyph {
+            // As the Apps circle's icon on the other side: the glyph at its own size, in the colour of the bar's
+            // unselected icons (TabBarComponent's ItemComponent: tabBar.textColor; iconColor is the legacy grey).
+            let side: CGFloat = 30.0
+            imageFrame = CGRect(x: floor((size.width - side) * 0.5), y: floor((size.height - side) * 0.5), width: side, height: side)
+            self.imageView.layer.cornerRadius = 0.0
+            self.imageView.contentMode = .scaleAspectFit
+            self.imageView.tintColor = theme.rootController.tabBar.textColor
+            self.imageView.image = accessory.image?.withRenderingMode(.alwaysTemplate)
+        } else {
+            let side = floor(size.height * 0.62)
+            imageFrame = CGRect(x: floor((size.width - side) * 0.5), y: floor((size.height - side) * 0.5), width: side, height: side)
+            self.imageView.layer.cornerRadius = side * 0.5
+            self.imageView.contentMode = .scaleAspectFill
+            self.imageView.image = accessory.image
+        }
+        self.imageView.bounds = CGRect(origin: CGPoint(), size: imageFrame.size)
+        self.imageView.center = CGPoint(x: imageFrame.midX, y: imageFrame.midY)
+        transition.setAlpha(view: self.imageView, alpha: isVisible ? 1.0 : 0.0)
+        transition.setScale(view: self.imageView, scale: isVisible ? 1.0 : 0.4)
     }
 }

@@ -82,6 +82,37 @@ func recentlyVisitedLinks(engine: TelegramEngine) -> Signal<[TelegramMediaWebpag
                 result.append(link.webPage)
             }
         }
-        return result
+        return relayOneRowPerPage(result)
     }
+}
+
+/// RELAY (BROW-066): one row per page, as the phone's typing list (RelayBrowserKit StartSuggestions, BROW-064): the
+/// same title on the same host and page is one row, whatever the address's query, fragment or a tab's last segment
+/// ("…/pull/1/files" is "…/pull/1"; numbers and ids stay their own pages). The newest visit keeps the row.
+func relayOneRowPerPage(_ pages: [TelegramMediaWebpage]) -> [TelegramMediaWebpage] {
+    var seen = Set<String>()
+    var result: [TelegramMediaWebpage] = []
+    for page in pages {
+        guard case let .Loaded(content) = page.content, let components = URLComponents(string: content.url) else {
+            result.append(page)
+            continue
+        }
+        var host = (components.host ?? "").lowercased()
+        if host.hasPrefix("www.") {
+            host.removeFirst(4)
+        }
+        var path = components.path
+        while path.hasSuffix("/") {
+            path.removeLast()
+        }
+        var display = host + path
+        let parts = display.split(separator: "/", omittingEmptySubsequences: false)
+        if parts.count >= 3, let last = parts.last, !last.isEmpty, last.allSatisfy({ $0.isLetter || $0 == "-" || $0 == "_" }) {
+            display = parts.dropLast().joined(separator: "/")
+        }
+        if seen.insert(display + "\u{1}" + (content.title ?? "")).inserted {
+            result.append(page)
+        }
+    }
+    return result
 }

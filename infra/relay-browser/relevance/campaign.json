@@ -1,0 +1,174 @@
+{
+ "v": 1,
+ "doc": "The real-model campaign (design §7.4): one sentence per catalog scenario as the owner would say it, the app and widget the bot writes rules for, and the facts of that app (its events, data and state: its interface, not the expectations, which stay in catalog.json and are hidden from the bot). tools/relay-relevance-campaign.py runs it.",
+ "scenarios": [
+  {
+   "id": "coffee-restock",
+   "app": "coffee",
+   "widget": "buy",
+   "sentence": "I don't want to see the Buy coffee beans widget all the time: only when I have about four days of beans left. While an order is going, show me how it's going, and once it's ordered keep it out of my Apps tab, but in the Hub show when it will arrive until it's delivered; after that, hide it everywhere until I'm running low again.",
+   "facts": "The Buy button starts an agent task named buy-beans (relay.agent.task with name 'buy-beans', into 'order'); its done event carries grams (default 1000) and delivery_at (when the beans arrive); data.order = {id, delivery_at}. The person drinks roughly 36 g of beans a day at first, but their real pace varies and shows in how long each bag lasts between purchases."
+  },
+  {
+   "id": "filter-uses",
+   "app": "brew",
+   "widget": "filter",
+   "sentence": "Remind me to replace the water filter only when it's nearly used up, with ten or fewer brews left, and then put the reminder near the top; a filter lasts 60 brews.",
+   "facts": "The app logs an event 'brewed' for every brew and 'filter_replaced' when a new filter goes in."
+  },
+  {
+   "id": "meds-refill",
+   "app": "meds",
+   "widget": "refill",
+   "sentence": "Put the prescription refill in my Hub a week before I run out of pills, and make it more urgent as the end gets closer.",
+   "facts": "The app logs 'refilled' with props {pills} (usually 30) when the person refills; they take one pill a day. Its 'Later' button snoozes the widget."
+  },
+  {
+   "id": "commute",
+   "app": "commute",
+   "widget": "route",
+   "sentence": "Only show the commute widget on weekday mornings, 7 to 9:30, and not once I'm at work.",
+   "facts": "The device knows saved places; 'work' is one of them."
+  },
+  {
+   "id": "wind-down",
+   "app": "sleep",
+   "widget": "winddown",
+   "sentence": "In the evening, from half past nine until 1 am, bring the wind-down widget up and make it a bit bigger; the rest of the time leave it where it is.",
+   "facts": "Nothing beyond the clock."
+  },
+  {
+   "id": "seasonal-deadline",
+   "app": "ski",
+   "widget": "snow",
+   "sentence": "Only show the snow report in winter, December to March. My ski trip is on 20 December 2026: in the last ten days before it, push the widget up more and more.",
+   "facts": "Nothing beyond the date."
+  },
+  {
+   "id": "weekly-review",
+   "app": "review",
+   "widget": "weekly",
+   "sentence": "The weekly review is due Sunday evening from 5 pm; nag me until I do it, keep nagging on Monday if I missed it, and once it's done leave me alone for the rest of the week.",
+   "facts": "The app logs 'review_done' when the review is finished."
+  },
+  {
+   "id": "water-cooldown",
+   "app": "water",
+   "widget": "glass",
+   "sentence": "Drink-water reminder: during the day, 9 to 9, show it again an hour and a half after my last glass, more insistently the longer it's been. Not at night.",
+   "facts": "The widget's button logs 'drank' for each glass."
+  },
+  {
+   "id": "dismiss-cooldown",
+   "app": "reports",
+   "widget": "tryit",
+   "sentence": "Suggest the new report on my Apps tab. If I dismiss the suggestion, leave it alone for a week; once I've opened the report, never show it again.",
+   "facts": "The suggestion's ✕ is the built-in dismiss; the app logs 'report_opened' when the person opens the report."
+  },
+  {
+   "id": "parcel",
+   "app": "parcels",
+   "widget": "parcel",
+   "sentence": "Track my parcel in the Hub from when it ships, make it prominent on delivery day, and keep it a day after it's delivered, then make it go away.",
+   "facts": "You push data.parcel = {status: 'shipped' | 'out_for_delivery', eta}; you log the event 'parcel_delivered' when it arrives."
+  },
+  {
+   "id": "flight-day",
+   "app": "travel",
+   "widget": "boarding",
+   "sentence": "Show my boarding pass in the Hub from a day before departure until two hours after landing; around boarding (three hours before take-off) make it big and put it on top.",
+   "facts": "You push data.flight = {dep, arr} as timestamps."
+  },
+  {
+   "id": "spend-anomaly",
+   "app": "money",
+   "widget": "spend",
+   "sentence": "Keep the spending widget out of my Hub on ordinary days. Show it when today's spending is way above my usual, or when I've used 85% of the month's budget, higher the closer I get to the limit.",
+   "facts": "You push data.spend = {today, history (the last 30 daily totals), month (spent this month), budget}."
+  },
+  {
+   "id": "rain-soon",
+   "app": "weather",
+   "widget": "rain",
+   "sentence": "The weather tile is fine small and ordinary, but when rain is likely in the next three hours (over 60%), make it bigger and bring it up; don't let it flicker when the chance hovers around the line, it can go back below 30%.",
+   "facts": "You push data.weather.rain_3h (0 to 1) every hour; your push script keeps state.rain_alert true while the rain alert is on."
+  },
+  {
+   "id": "stale-dashboard",
+   "app": "ops",
+   "widget": "metrics",
+   "sentence": "If the metrics dashboard hasn't had new data for six hours, move it to the end of the tab and say how old it is; if there's been nothing for two days, hide it until data comes back.",
+   "facts": "You push the data key 'metrics' when new numbers arrive."
+  },
+  {
+   "id": "fresh-digest",
+   "app": "news",
+   "widget": "digest",
+   "sentence": "The digest widget always stays in my Hub. When there's a new digest, bring it up to the top until I've opened it, but for at most four hours.",
+   "facts": "You push the data key 'digest' with each new digest; the person opens it by tapping the widget."
+  },
+  {
+   "id": "onboarding-step2",
+   "app": "setup",
+   "widget": "calendar",
+   "sentence": "This is step two of setup, connecting the calendar: show it only after the account step is done, and never again once the calendar is connected. Only one setup step at a time.",
+   "facts": "The app logs 'setup_account_done' and 'setup_calendar_done'. The three setup widgets share one group; this is step 2."
+  },
+  {
+   "id": "workout-exclusive",
+   "app": "gym",
+   "widget": "start",
+   "sentence": "The Start workout tile: hide it while a workout is running, and for six hours after one ends.",
+   "facts": "The app keeps state.workout = {active, ended_at} with relay.state.set."
+  },
+  {
+   "id": "fade-ignored",
+   "app": "tips",
+   "widget": "tip",
+   "sentence": "If I keep looking past this tip without ever tapping it, eight times say, hide it for two weeks; give it another chance after that.",
+   "facts": "Nothing beyond the widget's own views and taps."
+  },
+  {
+   "id": "habit-rank",
+   "app": "journal",
+   "widget": "today",
+   "sentence": "Rank the journal widget by how much I actually use it: the more in the last two weeks, the higher; if I haven't touched it for a month, put it at the end. Never hide it.",
+   "facts": "Nothing beyond the widget's own uses."
+  },
+  {
+   "id": "score-blend",
+   "app": "bills",
+   "widget": "invoice",
+   "sentence": "Show the invoice in the Hub only in the two weeks before it's due, ranked fairly against my other widgets by how close it is and how big it is; once it's paid, hide it.",
+   "facts": "You push data.invoice = {due (timestamp), amount}; you log 'invoice_paid' when it is paid."
+  },
+  {
+   "id": "tablet-dashboard",
+   "app": "team",
+   "widget": "board",
+   "sentence": "On the iPad make the team dashboard big and put it first during work hours on weekdays, 9 to 7; on the phone just a small tile, and never in the phone's Hub.",
+   "facts": "Nothing beyond the device and the clock."
+  },
+  {
+   "id": "task-progress",
+   "app": "research",
+   "widget": "report",
+   "sentence": "While my research task runs, show its progress in the Hub; if it needs me, put it right on top; if it fails, keep it a day; when it's done, push the result until I open it, but at most twelve hours. Otherwise keep it out of the way.",
+   "facts": "The research runs as your own long job: you log research.started (props {stale_after: 7200000}), research.needs_you, research.done (props {url}) and research.failed. The person opens the result by tapping the widget."
+  },
+  {
+   "id": "shopping-at-store",
+   "app": "groceries",
+   "widget": "list",
+   "sentence": "When I'm at the shop and there's something on my list, make the shopping list big and put it on top; elsewhere a small tile; with an empty list, hide it.",
+   "facts": "The device knows saved places; 'shop' is one of them. The app keeps state.list_count."
+  },
+  {
+   "id": "hub-meeting",
+   "app": "calendar",
+   "widget": "next",
+   "sentence": "Put my next meeting in the Hub only from half an hour before it until it ends, at the very top five minutes before; in my Apps tab keep the agenda widget always.",
+   "facts": "You push data.next = {start, end, title} whenever the next meeting changes."
+  }
+ ]
+}

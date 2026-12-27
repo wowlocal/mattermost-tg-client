@@ -95,8 +95,11 @@ public final class TextNodeBlockQuoteData: NSObject {
     public let tertiaryColor: UIColor?
     public let backgroundColor: UIColor
     public let isCollapsible: Bool
+    /// MATTERMOST: how many lines a collapsible quote shows while collapsed (Telegram: 3). Relay's agent progress
+    /// collapses to its first line (docs/relay-agent-progress.md).
+    public let collapsedLineCount: Int
     
-    public init(kind: Kind, title: NSAttributedString?, color: UIColor, secondaryColor: UIColor?, tertiaryColor: UIColor?, backgroundColor: UIColor, isCollapsible: Bool) {
+    public init(kind: Kind, title: NSAttributedString?, color: UIColor, secondaryColor: UIColor?, tertiaryColor: UIColor?, backgroundColor: UIColor, isCollapsible: Bool, collapsedLineCount: Int = 3) {
         self.kind = kind
         self.title = title
         self.color = color
@@ -104,6 +107,7 @@ public final class TextNodeBlockQuoteData: NSObject {
         self.tertiaryColor = tertiaryColor
         self.backgroundColor = backgroundColor
         self.isCollapsible = isCollapsible
+        self.collapsedLineCount = max(1, collapsedLineCount)
         
         super.init()
     }
@@ -114,6 +118,9 @@ public final class TextNodeBlockQuoteData: NSObject {
         }
         
         if self.kind != other.kind {
+            return false
+        }
+        if self.collapsedLineCount != other.collapsedLineCount {
             return false
         }
         if let lhsTitle = self.title, let rhsTitle = other.title {

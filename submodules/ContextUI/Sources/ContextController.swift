@@ -79,6 +79,8 @@ public enum ContextMenuActionItemIconPosition {
 public enum ContextMenuActionBadgeColor {
     case accent
     case inactive
+    /// MATTERMOST: Relay's "NEW" (green, caps), as the Apps tab draws it.
+    case new
 }
 
 public struct ContextMenuActionBadge: Equatable {
@@ -729,6 +731,10 @@ public protocol ContextController: ViewController, StandalonePresentableControll
     var reactionSelected: ((UpdateMessageReaction, Bool) -> Void)? { get set }
     var premiumReactionsSelected: (() -> Void)? { get set }
     var getOverlayViews: (() -> [UIView])? { get set }
+    /// Relay (BROW-055, narrowed for CHAT-029): this menu closes when it is dragged until it is mostly below the screen,
+    /// as a swiped-away sheet does. Only the browser's ⋯ menu sets it: message menus stay exactly Telegram's (a long
+    /// message's menu scrolled to read its start stays open).
+    var relayDismissWhenScrolledAway: Bool { get set }
     
     func addRelativeContentOffset(_ offset: CGPoint, transition: ContainedViewLayoutTransition)
     func updateTheme(presentationData: PresentationData)

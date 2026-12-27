@@ -140,6 +140,8 @@ swift_library(
         # MATTERMOST: the threads button (collapsed reply threads, MattermostThreadsButton.swift).
         "//submodules/MattermostSync:MattermostSync",
         "//submodules/MattermostUI:MattermostUI",
+        # RELAY: the Hub's pull and title hint (RelayHubChatList.swift).
+        "//submodules/RelayApps:RelayAppsCore",
     ],
     visibility = [
         "//visibility:public",

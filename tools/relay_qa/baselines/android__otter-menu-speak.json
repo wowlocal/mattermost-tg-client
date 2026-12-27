@@ -1,0 +1,189 @@
+{
+ "menu-with-speak.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "10c63a7c310f150a68643262fd566d2b436a56fef147d90d222f90d194079a4e",
+  "tree": [
+   {
+    "frame": [
+     136,
+     224,
+     267,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     272,
+     267,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     320,
+     267,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     368,
+     267,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "sheet-recording.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:58:44",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-183001-and2-android-otter-hide-restore-android-agent"
+  },
+  "png": "75430d754186307e0607f493a10d389559385af3f269c144a9f17fa503253c22",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     10,
+     0,
+     316,
+     21
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     83,
+     316,
+     44
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     186,
+     323,
+     44
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     293,
+     316,
+     44
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     395,
+     334,
+     44
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     2,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     52,
+     0,
+     307,
+     108
+    ],
+    "key": "Button:Agent Browser\nбыл(а) недавно",
+    "label": "Agent Browser\nбыл(а) недавно",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     326,
+     52,
+     43,
+     56
+    ],
+    "key": "Button:Свернуть",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     52,
+     43,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   }
+  ]
+ }
+}

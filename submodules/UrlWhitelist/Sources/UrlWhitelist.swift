@@ -10,6 +10,10 @@ private let whitelistedHosts: Set<String> = Set([
 ])
 
 public func isConcealedUrlWhitelisted(_ url: URL) -> Bool {
+    // MATTERMOST: Relay's own places (`relay://go?to=…`, docs/relay-agent-control.md) open in the app, like tg://.
+    if url.scheme?.lowercased() == "relay", url.host?.lowercased() == "go" {
+        return true
+    }
     if var host = url.host?.lowercased() {
         let www = "www."
         if host.hasPrefix(www) {
@@ -208,6 +212,10 @@ public func parseUrl(url: String, wasConcealed: Bool) -> (string: String, concea
     }
     
     if url.hasPrefix("tg://premium_multigift") || url.hasPrefix("tg://premium_offer") {
+        concealed = false
+    }
+    // MATTERMOST: Relay's own places open in the app without asking (the agent's «Открыть» links).
+    if url.lowercased().hasPrefix("relay://go?") {
         concealed = false
     }
     

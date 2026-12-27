@@ -2,13 +2,17 @@ import Foundation
 import UIKit
 import TelegramPresentationData
 
-// MATTERMOST: icons of Relay's own root tabs (Threads, Mentions; TelegramRootController). Telegram's tabs have
+// MATTERMOST: icons of Relay's own root tabs (Activity, Apps; Threads and Mentions inside Activity; TelegramRootController). Telegram's tabs have
 // Lottie icons tinted by the tab bar; a tab with a static image is drawn as is (TabBarComponent passes no tint),
 // so these come pre-tinted in the tab bar's title colours, one image per state.
 
 public enum RelayTabBarIcon {
     case threads
     case mentions
+    /// Bot apps (RelayApps).
+    case apps
+    /// Activity: Threads · Mentions (`RelayActivityController`, docs/relay-nav-activity-hub.md §2).
+    case activity
 
     fileprivate var symbolName: String {
         switch self {
@@ -16,6 +20,10 @@ public enum RelayTabBarIcon {
             return "bubble.left.and.bubble.right"
         case .mentions:
             return "at"
+        case .apps:
+            return "square.grid.2x2"
+        case .activity:
+            return "bell"
         }
     }
 }

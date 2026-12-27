@@ -1,0 +1,644 @@
+"""The scenario API: drive Relay like a person, on a Mojo simulator, through tools/relay_qa/mojo_agent.py.
+
+A scenario is a Python file with `META` and `run(q)` (see scenarios/README in docs/relay-pipeline.md). `q` is a `Q`:
+
+    q.step("Open the tab overview")          # the person's action, in the log and the report
+    q.tap("Вкладки")                         # touch the element whose VoiceOver label contains the text
+    q.tap_text("Новая вкладка")              # touch recognized text (for what AXe does not see)
+    q.type("dns-shop.ru"); q.key("return")
+    q.see("Задачи агента"); q.not_see("Ошибка")
+    q.expect_count("Закрыть вкладку", 3)
+    q.shot("overview-two-tabs")              # a named state for the UX review and the visual baselines
+    q.setup("bgtabs", do="open", ...)        # the debug remote: SETUP ONLY, never the action under test
+    q.seed("hub_post", slug="x", ...)        # the bot's side through the dev server (seed.py): SEED, never the person
+    q.net("offline")                          # the device's network (netcond.py): pass | offline | slow
+
+Element lookups wait (default 8 s) and fail with a screenshot and the accessibility tree saved beside it.
+"""
+import base64
+import tempfile
+import subprocess
+import json
+import os
+import re
+import time
+import urllib.request
+
+AGENT = os.environ.get("RELAY_QA_AGENT") or "http://127.0.0.1:%s" % os.environ.get("RELAY_QA_AGENT_PORT", "8871")
+BUNDLE = "org.relaychat.Relay"
+
+
+class QAError(AssertionError):
+    pass
+
+
+class Device:
+    """One simulator (or emulator) on Mojo."""
+
+    def __init__(self, udid, platform="ios", agent=AGENT):
+        self.udid = udid
+        self.platform = platform
+        self.agent = agent
+
+    def op(self, _op, timeout=180, **kw):
+        name = _op
+        body = json.dumps(dict(kw, op=name, udid=self.udid)).encode("utf-8")
+        req = urllib.request.Request(self.agent + "/op", data=body, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            out = json.loads(r.read())
+        if not out.get("ok"):
+            raise QAError("device %s: %s failed: %s" % (self.udid[:8], name, out.get("error")))
+        return out
+
+    def elements(self):
+        return [El(e) for e in self.op("tree")["elements"]]
+
+    def texts(self):
+        local = os.environ.get("RELAY_QA_LOCAL_OCR")
+        if local:
+            return self._texts_here(local)
+        return [El(e) for e in self.op("ocr")["texts"]]
+
+    def _texts_here(self, binary):
+        """OCR on this Mac (RELAY_QA_LOCAL_OCR=<relay-ocr built from tools/relay-ocr.swift>): the screenshot comes over,
+        the text is read here. For when the device host's Vision is wedged (rc-1, 2026-12-15: Mojo's
+        ANECompilerService spun for hours and every relay-ocr there hung or failed with e5rtError 13)."""
+        png = self.png()
+        app = next((e for e in self.elements() if e.type == "Application"), None)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "s.png")
+            with open(path, "wb") as f:
+                f.write(png)
+            width_px = int(subprocess.check_output(["sips", "-g", "pixelWidth", path], text=True).split()[-1])
+            width_pt = (app.w if app and app.w else width_px / 3.0)
+            out = subprocess.check_output([binary, path, str(width_px / width_pt)], text=True, timeout=60)
+        return [El({"type": "Text", "label": t["text"], "value": "", "x": t["x"], "y": t["y"], "w": t["w"], "h": t["h"]})
+                for t in json.loads(out)]
+
+    def texts_in(self, x, y, w, h):
+        """OCR of one region (points), read on this Mac from a crop of the screenshot. Vision on the whole screen joins
+        a row of two widgets into one line and garbles the right one (rc-2: «Чат с ботом» → «worog eh», «67%» →
+        «%L9»); cropped, it reads them. The binary is tools/relay-ocr.swift, compiled here once."""
+        binary = os.environ.get("RELAY_QA_LOCAL_OCR") or os.path.expanduser("~/relay-builds/qa/bin/relay-ocr")
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "relay-ocr.swift")
+        if not os.path.exists(binary) or os.path.getmtime(binary) < os.path.getmtime(source):
+            os.makedirs(os.path.dirname(binary), exist_ok=True)
+            subprocess.check_call(["xcrun", "swiftc", "-O", "-o", binary, source], timeout=300)
+        png = self.png()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "s.png")
+            with open(path, "wb") as f:
+                f.write(png)
+            width_px = int(subprocess.check_output(["sips", "-g", "pixelWidth", path], text=True).split()[-1])
+            height_px = int(subprocess.check_output(["sips", "-g", "pixelHeight", path], text=True).split()[-1])
+            app = next((e for e in self.elements() if e.type == "Application"), None)
+            scale = width_px / (app.w if app and app.w else width_px / 3.0)
+            px, py = max(0, int(x * scale)), max(0, int(y * scale))
+            pw, ph = min(width_px - px, int(w * scale)), min(height_px - py, int(h * scale))
+            crop = os.path.join(tmp, "c.png")
+            subprocess.check_output(["sips", "-c", str(ph), str(pw), "--cropOffset", str(py), str(px), path,
+                                     "--out", crop])
+            out = subprocess.check_output([binary, crop, str(scale)], text=True, timeout=60)
+        return [El({"type": "Text", "label": t["text"], "value": "", "x": x + t["x"], "y": y + t["y"], "w": t["w"],
+                    "h": t["h"]}) for t in json.loads(out)]
+
+    def png(self):
+        return base64.b64decode(self.op("shot")["png"])
+
+
+class El:
+    def __init__(self, d):
+        self.__dict__.update(d)
+        self.d = d
+
+    @property
+    def cx(self):
+        return self.x + self.w / 2
+
+    @property
+    def cy(self):
+        return self.y + self.h / 2
+
+    def __repr__(self):
+        v = (" [%s]" % self.value[:40]) if self.value else ""
+        return '%s "%s"%s @%d,%d %dx%d' % (self.type, self.label[:60], v, self.x, self.y, self.w, self.h)
+
+
+def _norm(s):
+    return re.sub(r"\s+", " ", (s or "").replace(" ", " ")).strip().lower()
+
+
+class Q:
+    """Scenario context. `variant` = {"device": name, "appearance": light|dark, "lang": en|ru, "size": ...}."""
+
+    def __init__(self, device, out_dir, variant=None, log=print):
+        self.d = device
+        self.out = out_dir
+        self.variant = variant or {}
+        self.log_lines = []
+        self.shots = []
+        self.setup_calls = []
+        self.started = time.time()
+        self._log = log
+        self.real_inputs = 0          # taps, typing, swipes, keys, buttons: what a person does
+        self.assertions = 0
+        self.seen_ids = set()         # accessibilityIdentifiers seen on screen (control coverage)
+        self.tapped_ids = set()
+        self.flow = None
+        self.seeder = None            # seed.Seeder for the device (the runner sets it when devices.json names a person)
+        self.seed_calls = []
+        os.makedirs(out_dir, exist_ok=True)
+
+    # --- logging ----------------------------------------------------------------------------------------------
+    def log(self, line):
+        stamp = "%6.1f" % (time.time() - self.started)
+        self.log_lines.append("%s %s" % (stamp, line))
+        self._log("    " + line)
+
+    def step(self, text):
+        self.log("STEP " + text)
+
+    def flow_begin(self, flow_id, text=""):
+        """Mark which spec flow (F<n>) the following steps exercise."""
+        self.flow = flow_id
+        self.log("FLOW %s %s" % (flow_id, text))
+
+    def L(self, en, ru):
+        """Relay's text in Telegram's in-app language, which Relay's words follow (pipeline CHAT-001), not iOS's.
+        Relay bundles Russian since relay/ru-locale (docs/relay-ru-locale.md): with nothing picked in Settings ▸
+        Language, Telegram's language is the iPhone's (the variant's `lang`), unless the variant names
+        `telegram_lang`. Prefer identifiers where the app has them."""
+        return ru if self.variant.get("telegram_lang", self.variant.get("lang", "ru")) == "ru" else en
+
+    # --- finding ----------------------------------------------------------------------------------------------
+    def screen(self):
+        els = self.d.elements()
+        app = next((e for e in els if e.type == "Application"), None)
+        self.screen_w = app.w if app else 402.0
+        self.screen_h = app.h if app else 874.0
+        for e in els:
+            if e.id and e.w > 0 and e.h > 0:
+                self.seen_ids.add(e.id)
+        return els
+
+    def find(self, label=None, exact=False, type=None, value=None, below=None, above=None, ocr=False, id=None):
+        """Elements on screen whose label (or value) contains `label`, or whose accessibilityIdentifier is `id` (a
+        trailing `*` matches a prefix). With ocr=True, recognized text too (labels only)."""
+        if isinstance(label, (list, tuple)):  # any of several texts (e.g. both languages while one is untranslated)
+            out = []
+            for one in label:
+                out += self.find(one, exact=exact, type=type, value=value, below=below, above=above, ocr=ocr, id=id)
+            return out
+        want = _norm(label)
+        found = []
+        els = [] if ocr == "only" else self.screen()
+        for e in els:
+            if e.type == "Application" or e.w <= 0 or e.h <= 0:
+                continue
+            if not (0 <= e.cx <= self.screen_w and 0 <= e.cy <= self.screen_h):
+                continue
+            if id is not None:
+                if not (e.id == id or (id.endswith("*") and e.id.startswith(id[:-1]))):
+                    continue
+                if label is None:
+                    found.append(e)
+                    continue
+            if label is None:
+                # By type (and position) alone: `q.tap(type="TextArea")` — an empty composer has no label or value
+                # (rc-2: it matched only while an earlier run's draft filled the value).
+                if type and e.type.lower() != type.lower():
+                    continue
+                if (below is not None and e.cy < below) or (above is not None and e.cy > above):
+                    continue
+                if type:
+                    found.append(e)
+                continue
+            hay = [_norm(e.label), _norm(e.value)]
+            if exact and want not in hay:
+                continue
+            if not exact and not any(want in h for h in hay if h):
+                continue
+            if type and e.type.lower() != type.lower():
+                continue
+            if below is not None and e.cy < below:
+                continue
+            if above is not None and e.cy > above:
+                continue
+            found.append(e)
+        if not found and ocr and label is not None and id is None:
+            for e in self.d.texts():
+                t = _norm(e.label)
+                if (t == want) if exact else (want in t):
+                    if below is not None and e.cy < below or above is not None and e.cy > above:
+                        continue
+                    found.append(e)
+        return found
+
+    def wait_for(self, label=None, timeout=8.0, **kw):
+        deadline = time.time() + timeout
+        while True:
+            found = self.find(label, **kw)
+            if found:
+                return found
+            if time.time() > deadline:
+                return []
+            time.sleep(0.4)
+
+    def fail(self, message):
+        tag = "fail-%d" % (len(self.shots) + 1)
+        self._save(tag)
+        self.log("FAIL " + message)
+        raise QAError(message)
+
+    # --- acting -----------------------------------------------------------------------------------------------
+    def tap(self, label=None, index=0, timeout=8.0, hold=0.12, settle=0.8, **kw):
+        """Touch an element by label (`q.tap("Готово")`) or, better across languages, by identifier
+        (`q.tap(id="relay-tab-overview-new")`)."""
+        found = self.wait_for(label, timeout=timeout, **kw)
+        what = label if label is not None else "id=" + str(kw.get("id"))
+        if len(found) <= index:
+            self.fail('no element "%s" to tap (%d found)' % (what, len(found)))
+        e = found[index]
+        self.d.op("tap", x=e.cx, y=e.cy, hold=hold)
+        self.real_inputs += 1
+        if getattr(e, "id", ""):
+            self.tapped_ids.add(e.id)
+        self.log("TAP %r%s" % (e, (" #" + e.id) if getattr(e, "id", "") else ""))
+        time.sleep(settle)
+        return e
+
+    def tap_text(self, text, index=0, timeout=8.0, settle=0.8, **kw):
+        """Touch text as recognized on the screenshot (only what is visible: the accessibility tree also holds
+        elements hidden under sheets and drawers)."""
+        return self.tap(text, index=index, timeout=timeout, settle=settle, ocr="only", **kw)
+
+    def long_press(self, label=None, hold=1.0, **kw):
+        return self.tap(label, hold=hold, **kw)
+
+    def drag(self, x1, y1, x2, y2, why, duration=1.2, settle=1.0):
+        """A finger moved from one point to another over `duration` seconds and lifted (a floating window dragged:
+        slow is a drag, under ~0.2 s a fling). Points in screen points."""
+        self.d.op("swipe", x1=x1, y1=y1, x2=x2, y2=y2, duration=duration)
+        self.real_inputs += 1
+        self.log("DRAG %.0f,%.0f -> %.0f,%.0f in %.2fs (%s)" % (x1, y1, x2, y2, duration, why))
+        time.sleep(settle)
+
+    def tap_xy(self, x, y, why, settle=0.8):
+        """A raw point: only for things with no label and no text (say why; a missing label is itself a bug)."""
+        self.d.op("tap", x=x, y=y)
+        self.real_inputs += 1
+        self.log("TAP-XY %.0f,%.0f (%s)" % (x, y, why))
+        time.sleep(settle)
+
+    def quick_taps(self, points, why, gap=0.15, hold=0.06, settle=0.8):
+        """A person's double (or triple) tap: every touch in one HID session, `gap` s apart plus AXe's own ~0.7 s
+        (`tap_xy` calls are > 1 s apart on Mojo)."""
+        self.d.op("taps", points=[tuple(p) for p in points], gap=gap, hold=hold)
+        self.real_inputs += len(points)
+        self.log("QUICK-TAPS %s, gap %.2f s (%s)" % (" ".join("%.0f,%.0f" % tuple(p) for p in points), gap, why))
+        time.sleep(settle)
+
+    def type(self, text, settle=0.4, focus_wait=1.2, secret=False):
+        # a just-focused field drops the first characters while the keyboard comes up (REGRESSION.md, driving tips)
+        time.sleep(focus_wait)
+        self.d.op("type", text=text)
+        self.real_inputs += 1
+        self.log("TYPE %s" % ("(secret, %d characters)" % len(text) if secret else repr(text)))
+        time.sleep(settle)
+
+    def person_login(self):
+        """(server, username, password) of the device's person, for a scenario that logs in through the app's own
+        screens (the password comes from the dev server's seed file on the mini and is never logged)."""
+        if self.seeder is None:
+            raise QAError("person_login: the device has no person in devices.json")
+        return self.seeder.person_login()
+
+    def paste(self, text, settle=0.5):
+        """Put text on the pasteboard and press ⌘V (for Cyrillic and emoji, which AXe cannot type)."""
+        self.d.op("paste", text=text)
+        self.real_inputs += 1
+        self.log("PASTE %r" % text)
+        time.sleep(settle)
+
+    def key(self, name, settle=0.5):
+        self.d.op("key", name=name)
+        self.real_inputs += 1
+        self.log("KEY " + name)
+        time.sleep(settle)
+
+    def clear(self, count=60):
+        for code in ("76", "42"):
+            self.d.op("keyseq", codes=",".join([code] * min(count, 50)))
+        self.log("CLEAR")
+
+    def swipe(self, direction, at=None, distance=0.45, settle=0.8):
+        """Swipe the screen (or from an element's centre, or a point `(x, y)` as screen fractions) up/down/left/right;
+        `back` is an edge swipe right."""
+        self.screen()
+        w, h = self.screen_w, self.screen_h
+        if direction == "back":
+            x1, y1, x2, y2 = 2, h * 0.5, w * 0.7, h * 0.5
+        else:
+            if at is None:
+                cx, cy = w / 2, h / 2
+            elif isinstance(at, (tuple, list)):
+                # A point as fractions of the screen (the hub's scenarios), or in points when beyond 1.
+                cx, cy = (at[0] * w if at[0] <= 1 else at[0]), (at[1] * h if at[1] <= 1 else at[1])
+            else:
+                cx, cy = at.cx, at.cy
+            dx = {"left": -1, "right": 1}.get(direction, 0) * w * distance
+            dy = {"up": -1, "down": 1}.get(direction, 0) * h * distance
+            x1, y1, x2, y2 = cx, cy, cx + dx, cy + dy
+        self.d.op("swipe", x1=x1, y1=y1, x2=x2, y2=y2)
+        self.real_inputs += 1
+        self.log("SWIPE %s" % direction)
+        time.sleep(settle)
+
+    def back(self):
+        """The navigation bar's back button, else an edge swipe."""
+        for label in ("Back", "Назад"):
+            found = self.find(label, exact=True)
+            if found:
+                return self.tap(label, exact=True)
+        if self.screen_w > 700:
+            # iPad split view: the detail column's ‹ is not in the tree, and an edge swipe at x=0 lands on the chat
+            # list column (rc-2 UX review). Swipe back from the detail column's own left edge, where Telegram's
+            # interactive pop starts: the column is the left edge of the full-height content right of the list.
+            edges = sorted({round(e.x) for e in self.screen() if 200 < e.x < self.screen_w * 0.6 and e.w > self.screen_w * 0.35
+                            and e.h > self.screen_h * 0.5})
+            if edges:
+                x0 = edges[0]
+                self.d.op("swipe", x1=x0 + 3, y1=self.screen_h * 0.5, x2=x0 + (self.screen_w - x0) * 0.7, y2=self.screen_h * 0.5)
+                self.real_inputs += 1
+                self.log("SWIPE back (detail column at x=%d)" % x0)
+                time.sleep(0.8)
+                return
+        self.swipe("back")
+
+    def home(self):
+        self.d.op("button", name="home")
+        self.real_inputs += 1
+        self.log("HOME")
+        time.sleep(1.0)
+
+    def launch(self, args=None, settle=4.0):
+        self.d.op("launch", args=args or [])
+        self.log("LAUNCH")
+        time.sleep(settle)
+
+    def open_url(self, url, settle=2.0):
+        self.d.op("openurl", url=url)
+        self.log("OPENURL " + url)
+        time.sleep(settle)
+
+    def setup(self, action, timeout=20.0, **kw):
+        """The debug remote, for SETUP only (seed a task, a background tab). Never for the action under test."""
+        command = dict(kw, action=action)
+        result = self.d.op("remote", command=command, timeout=timeout)["result"]
+        self.setup_calls.append(command)
+        self.log("SETUP %s %s -> ok=%s" % (action, json.dumps(kw, ensure_ascii=False)[:120], result.get("ok")))
+        return result
+
+    def seed(self, op, **kw):
+        """The bot's side (or the person's server-side state) through the dev server, on the mini (seed.py). For
+        what a bot does in the story (posts a card while the band shows) and for the starting state; never for the
+        person's action under test."""
+        if self.seeder is None:
+            raise QAError("seed %s: the device has no person in devices.json (nothing to seed for)" % op)
+        out = self.seeder.op(op, **kw)
+        self.seed_calls.append(dict(kw, op=op))
+        self.log("SEED %s %s -> ok=%s" % (op, json.dumps(kw, ensure_ascii=False)[:120], out.get("ok", True)))
+        return out
+
+    def net(self, mode):
+        """The device's network through the runner's conditioner: pass | offline | slow (devices.json net_port)."""
+        if self.seeder is None:
+            raise QAError("net %s: the device has no person/net_port in devices.json" % mode)
+        self.seeder.net(mode)
+        self.log("NET %s" % mode)
+
+    # --- asserting --------------------------------------------------------------------------------------------
+    def see(self, label=None, timeout=8.0, **kw):
+        kw.setdefault("ocr", label is not None and "id" not in kw)
+        found = self.wait_for(label, timeout=timeout, **kw)
+        if not found:
+            self.fail('expected to see "%s"' % (label if label is not None else "id=%s" % kw.get("id"),))
+        self.assertions += 1
+        self.log("SEE %r" % found[0])
+        return found[0]
+
+    def not_see(self, label=None, timeout=2.0, **kw):
+        """Absent from the tree and (for text) from the screen. Waits `timeout` and passes only if it stays absent
+        for a moment, so an error that appears late is still caught within the window."""
+        kw.setdefault("ocr", label is not None and "id" not in kw)
+        time.sleep(min(1.0, timeout / 2))
+        deadline = time.time() + timeout
+        while True:
+            found = self.find(label, **kw)
+            if not found:
+                self.assertions += 1
+                self.log("NOT-SEE %r" % (label if label is not None else kw.get("id"),))
+                return
+            if time.time() > deadline:
+                self.fail('did not expect to see "%s": %r' % (label if label is not None else kw.get("id"), found[0]))
+            time.sleep(0.4)
+
+    def count(self, label=None, **kw):
+        return len(self.find(label, **kw))
+
+    def expect_count(self, label=None, n=0, timeout=5.0, **kw):
+        deadline = time.time() + timeout
+        while True:
+            c = self.count(label, **kw)
+            if c == n:
+                self.assertions += 1
+                self.log("COUNT %r == %d" % (label if label is not None else kw.get("id"), n))
+                return
+            if time.time() > deadline:
+                self.fail('expected %d × "%s", saw %d' % (n, label if label is not None else kw.get("id"), c))
+            time.sleep(0.5)
+
+    def check(self, ok, message):
+        if not ok:
+            self.fail(message)
+        self.assertions += 1
+        self.log("CHECK " + message)
+
+    # --- inside a Home Screen widget ----------------------------------------------------------------------------
+    def widget_elements(self, w, step=(26, 18)):
+        """The accessibility elements inside a placed widget `w` (a SpringBoard element). SpringBoard's tree shows a
+        widget as one element; AXe's hit test at a point (`describe-ui --point`) reaches the widget's own elements
+        (texts, buttons with their identifiers). Probes a grid over the frame; an answer counts only when the point is
+        inside the element's frame (the hit test answers something for empty space too). Frames come back in screen
+        points."""
+        pts = []
+        y = w.y + step[1] / 2.0
+        while y < w.y + w.h - 18:               # the bottom ~18 pt is the icon's label under the widget
+            x = w.x + step[0] / 2.0
+            while x < w.x + w.w:
+                pts.append((round(x, 1), round(y, 1)))
+                x += step[0]
+            y += step[1]
+        found = {}
+        for (px, py), node in zip(pts, self.d.op("points", points=pts, timeout=300)["elements"]):
+            if not node:
+                continue
+            fx, fy, fw, fh = node["x"] + w.x, node["y"] + w.y, node["w"], node["h"]
+            if not (fx - 0.5 <= px <= fx + fw + 0.5 and fy - 0.5 <= py <= fy + fh + 0.5):
+                continue
+            key = (node["type"], node["label"], round(fx), round(fy))
+            found[key] = El(dict(node, x=fx, y=fy))
+        out = sorted(found.values(), key=lambda e: (round(e.y), e.x))
+        for e in out:
+            if e.id:
+                self.seen_ids.add(e.id)
+        return out
+
+    def widget_probe(self, w, points):
+        """The widget's elements at given screen points only (a targeted `widget_elements`: ~0.7 s a point)."""
+        out = []
+        for (px, py), node in zip(points, self.d.op("points", points=[(round(x, 1), round(y, 1)) for x, y in points],
+                                                     timeout=120)["elements"]):
+            if not node:
+                continue
+            fx, fy = node["x"] + w.x, node["y"] + w.y
+            if fx - 0.5 <= px <= fx + node["w"] + 0.5 and fy - 0.5 <= py <= fy + node["h"] + 0.5:
+                e = El(dict(node, x=fx, y=fy))
+                if e.id:
+                    self.seen_ids.add(e.id)
+                out.append(e)
+        return out
+
+    def widget_find(self, w, id=None, label=None, exact=False):
+        out = []
+        for e in self.widget_elements(w):
+            if id is not None and not (e.id == id or (id.endswith("*") and e.id.startswith(id[:-1]))):
+                continue
+            if label is not None:
+                hay = _norm(e.label)
+                if (hay != _norm(label)) if exact else (_norm(label) not in hay):
+                    continue
+            out.append(e)
+        return out
+
+    def widget_tap(self, w, id=None, label=None, settle=0.6, els=None):
+        """Touch an element inside a widget by its identifier (or label), found by `widget_elements`."""
+        cands = [e for e in (els if els is not None else self.widget_elements(w))
+                 if (id is None or e.id == id) and (label is None or _norm(label) in _norm(e.label))]
+        if not cands:
+            self.fail("no element %s inside the widget" % (id or label))
+        e = cands[0]
+        self.d.op("tap", x=e.cx, y=e.cy, hold=0.12)
+        self.real_inputs += 1
+        if e.id:
+            self.tapped_ids.add(e.id)
+        self.log("TAP (widget) %r%s" % (e, (" #" + e.id) if e.id else ""))
+        time.sleep(settle)
+        return e
+
+    def widget_taps(self, w, id, count=3, gap=0.15, els=None, settle=0.6):
+        """`count` quick taps on one element inside a widget, `gap` s apart (one HID session on the agent: a `tap` op
+        each takes ~2 s). For a person's quick repeated taps (rc-3 HOME-014: three «+» 0.15 s apart)."""
+        cands = [e for e in (els if els is not None else self.widget_elements(w)) if e.id == id]
+        if not cands:
+            self.fail("no element %s inside the widget" % id)
+        e = cands[0]
+        self.d.op("taps", points=[(e.cx, e.cy)] * count, gap=gap)
+        self.real_inputs += count
+        self.tapped_ids.add(e.id)
+        self.log("TAP×%d (widget, %.2f s apart) %r #%s" % (count, gap, e, e.id))
+        time.sleep(settle)
+        return e
+
+    # --- inventory: assert deltas, not just screens ---------------------------------------------------------
+    def inventory(self, id_prefix):
+        """What is on screen under an identifier prefix: {identifier: [labels]} (e.g. the tab overview's cards)."""
+        inv = {}
+        for e in self.find(id=id_prefix + "*"):
+            inv.setdefault(e.id, []).append(e.label)
+        return inv
+
+    def expect_delta(self, before, after, id, delta, message):
+        """`after` has exactly `delta` more (or fewer) elements with identifier `id` than `before`."""
+        b, a = len(before.get(id, [])), len(after.get(id, []))
+        self.check(a - b == delta, "%s: %s %d -> %d (expected %+d)" % (message, id, b, a, delta))
+
+    # --- motion -------------------------------------------------------------------------------------------------
+    def record(self, name, action, fps=30):
+        """The screen recorded (simctl recordVideo on the device host) while `action()` runs the real input, as frames:
+        a list of (seconds from the first frame, png path) under `<run>/<name>-frames/`, the mp4 beside them. For what
+        only shows during an animation (rc-3 AGEN-016: two titles for a few frames of a minimize)."""
+        self.screen()
+        self.d.op("record_start")
+        try:
+            action()
+        finally:
+            out = self.d.op("record_stop", timeout=120)
+        mp4 = os.path.join(self.out, "%s.%s.mp4" % (name, self._variant_suffix()))
+        with open(mp4, "wb") as f:
+            f.write(base64.b64decode(out["mp4"]))
+        frames_dir = os.path.join(self.out, "%s-frames" % name)
+        os.makedirs(frames_dir, exist_ok=True)
+        ffmpeg = next((p for p in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg") if os.path.exists(p)), "ffmpeg")
+        subprocess.check_call([ffmpeg, "-loglevel", "error", "-y", "-i", mp4, "-vf", "fps=%d" % fps,
+                               os.path.join(frames_dir, "%04d.png")], timeout=120)
+        files = sorted(f for f in os.listdir(frames_dir) if f.endswith(".png"))
+        self.log("RECORD %s: %d frames at %d fps (%s)" % (name, len(files), fps, os.path.basename(mp4)))
+        return [(i / float(fps), os.path.join(frames_dir, f)) for i, f in enumerate(files)]
+
+    def frame_motion(self, frames, rect):
+        """How much a region (x, y, w, h in points) of recorded frames differs from the last frame's, per frame: the mean
+        absolute difference of its pixels (0–255). Something that passes through the region (a card shrinking into a
+        button) shows as a peak; a region nothing touches stays near 0."""
+        from PIL import Image, ImageChops, ImageStat
+        if not hasattr(self, "screen_w"):
+            self.screen()
+        last = Image.open(frames[-1][1]).convert("L")
+        scale = last.width / float(self.screen_w)
+        box = tuple(int(v * scale) for v in (rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]))
+        ref = last.crop(box)
+        out = []
+        for t, path in frames:
+            region = Image.open(path).convert("L").crop(box)
+            out.append((t, ImageStat.Stat(ImageChops.difference(region, ref)).mean[0]))
+        return out
+
+    def frame_texts(self, path):
+        """Text on a recorded frame (or any screenshot file), in screen points, read on this Mac (tools/relay-ocr)."""
+        binary = os.environ.get("RELAY_QA_LOCAL_OCR") or os.path.expanduser("~/relay-builds/qa/bin/relay-ocr")
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "relay-ocr.swift")
+        if not os.path.exists(binary) or os.path.getmtime(binary) < os.path.getmtime(source):
+            os.makedirs(os.path.dirname(binary), exist_ok=True)
+            subprocess.check_call(["xcrun", "swiftc", "-O", "-o", binary, source], timeout=300)
+        if not hasattr(self, "screen_w"):
+            self.screen()
+        width_px = int(subprocess.check_output(["sips", "-g", "pixelWidth", path], text=True).split()[-1])
+        out = subprocess.check_output([binary, path, str(width_px / float(self.screen_w))], text=True, timeout=60)
+        return [El({"type": "Text", "label": t["text"], "value": "", "x": t["x"], "y": t["y"], "w": t["w"], "h": t["h"]})
+                for t in json.loads(out)]
+
+    # --- evidence ---------------------------------------------------------------------------------------------
+    def _variant_suffix(self):
+        v = self.variant
+        parts = [v.get("device", "dev"), v.get("appearance", "light"), v.get("lang", "ru")]
+        if v.get("size") and v.get("size") != "default":
+            parts.append(v["size"])
+        return ".".join(parts)
+
+    def _save(self, state):
+        base = os.path.join(self.out, "%s.%s" % (state, self._variant_suffix()))
+        try:
+            with open(base + ".png", "wb") as f:
+                f.write(self.d.png())
+            with open(base + ".tree.json", "w") as f:
+                json.dump([e.d for e in self.d.elements()], f, ensure_ascii=False, indent=0)
+        except Exception as e:  # noqa: BLE001 - evidence is best effort on a failure path
+            self.log("(could not save %s: %s)" % (state, e))
+        return base + ".png"
+
+    def shot(self, state, settle=0.6):
+        time.sleep(settle)
+        path = self._save(state)
+        self.shots.append({"state": state, "path": path})
+        self.log("SHOT " + state)
+        return path

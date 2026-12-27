@@ -1,0 +1,762 @@
+{
+ "about": "Apps grid tile geometry (tools/relay-tile-geometry-vectors.py; docs/relay-apps-layout.md). Units pt/dp. S square (unit = 2 columns + gutter), M 4 columns x unit, L 4 columns x (2 unit + 16). Rows sized to content: icon row 97, widget row (unit - 16) / 2, row gap 16; a glass sits at its slot's top.",
+ "constants": {
+  "gutter": 20,
+  "row_gap": 16,
+  "icon_row_height": 97,
+  "max_block_width": 600
+ },
+ "sizes": [
+  {
+   "device": "iPhone SE / mini class (375)",
+   "content_width": 335,
+   "blocks": 1,
+   "columns": 4,
+   "column_width": 68.5,
+   "unit": 157,
+   "widget_row_height": 70.5,
+   "s": [
+    157,
+    157
+   ],
+   "m": [
+    334,
+    157
+   ],
+   "l": [
+    334,
+    330
+   ]
+  },
+  {
+   "device": "iPhone 18 Pro (402)",
+   "content_width": 362,
+   "blocks": 1,
+   "columns": 4,
+   "column_width": 75.5,
+   "unit": 171,
+   "widget_row_height": 77.5,
+   "s": [
+    171,
+    171
+   ],
+   "m": [
+    362,
+    171
+   ],
+   "l": [
+    362,
+    358
+   ]
+  },
+  {
+   "device": "iPhone Pro Max class (440)",
+   "content_width": 400,
+   "blocks": 1,
+   "columns": 4,
+   "column_width": 85,
+   "unit": 190,
+   "widget_row_height": 87,
+   "s": [
+    190,
+    190
+   ],
+   "m": [
+    400,
+    190
+   ],
+   "l": [
+    400,
+    396
+   ]
+  },
+  {
+   "device": "iPad mini portrait (744)",
+   "content_width": 704,
+   "blocks": 2,
+   "columns": 8,
+   "column_width": 70.5,
+   "unit": 161,
+   "widget_row_height": 72.5,
+   "s": [
+    161,
+    161
+   ],
+   "m": [
+    342,
+    161
+   ],
+   "l": [
+    342,
+    338
+   ]
+  },
+  {
+   "device": "iPad 11-inch portrait (834)",
+   "content_width": 794,
+   "blocks": 2,
+   "columns": 8,
+   "column_width": 81.5,
+   "unit": 183,
+   "widget_row_height": 83.5,
+   "s": [
+    183,
+    183
+   ],
+   "m": [
+    386,
+    183
+   ],
+   "l": [
+    386,
+    382
+   ]
+  },
+  {
+   "device": "a 1000 pt grid (tablet)",
+   "content_width": 1000,
+   "blocks": 2,
+   "columns": 8,
+   "column_width": 107.5,
+   "unit": 235,
+   "widget_row_height": 109.5,
+   "s": [
+    235,
+    235
+   ],
+   "m": [
+    490,
+    235
+   ],
+   "l": [
+    490,
+    486
+   ]
+  },
+  {
+   "device": "iPad 13-inch landscape (1366)",
+   "content_width": 1326,
+   "blocks": 3,
+   "columns": 12,
+   "column_width": 92,
+   "unit": 204,
+   "widget_row_height": 94,
+   "s": [
+    204,
+    204
+   ],
+   "m": [
+    428,
+    204
+   ],
+   "l": [
+    428,
+    424
+   ]
+  }
+ ],
+ "packing": [
+  {
+   "name": "widgets only",
+   "content_width": 362,
+   "columns": 4,
+   "items": [
+    "s",
+    "s",
+    "m",
+    "s",
+    "s"
+   ],
+   "row_heights": [
+    77.5,
+    77.5,
+    77.5,
+    77.5,
+    77.5,
+    77.5
+   ],
+   "row_tops": [
+    0,
+    93.5,
+    187,
+    280.5,
+    374,
+    467.5
+   ],
+   "content_height": 545,
+   "tiles": [
+    {
+     "item": "s",
+     "column": 0,
+     "row": 0,
+     "columns": 2,
+     "rows": 2,
+     "slot": [
+      0,
+      0,
+      171,
+      171
+     ],
+     "glass": [
+      0,
+      0,
+      171,
+      171
+     ]
+    },
+    {
+     "item": "s",
+     "column": 2,
+     "row": 0,
+     "columns": 2,
+     "rows": 2,
+     "slot": [
+      191,
+      0,
+      171,
+      171
+     ],
+     "glass": [
+      191,
+      0,
+      171,
+      171
+     ]
+    },
+    {
+     "item": "m",
+     "column": 0,
+     "row": 2,
+     "columns": 4,
+     "rows": 2,
+     "slot": [
+      0,
+      187,
+      362,
+      171
+     ],
+     "glass": [
+      0,
+      187,
+      362,
+      171
+     ]
+    },
+    {
+     "item": "s",
+     "column": 0,
+     "row": 4,
+     "columns": 2,
+     "rows": 2,
+     "slot": [
+      0,
+      374,
+      171,
+      171
+     ],
+     "glass": [
+      0,
+      374,
+      171,
+      171
+     ]
+    },
+    {
+     "item": "s",
+     "column": 2,
+     "row": 4,
+     "columns": 2,
+     "rows": 2,
+     "slot": [
+      191,
+      374,
+      171,
+      171
+     ],
+     "glass": [
+      191,
+      374,
+      171,
+      171
+     ]
+    }
+   ]
+  },
+  {
+   "name": "S + four icons",
+   "content_width": 362,
+   "columns": 4,
+   "items": [
+    "s",
+    "icon",
+    "icon",
+    "icon",
+    "icon"
+   ],
+   "row_heights": [
+    97,
+    97
+   ],
+   "row_tops": [
+    0,
+    113
+   ],
+   "content_height": 210,
+   "tiles": [
+    {
+     "item": "s",
+     "column": 0,
+     "row": 0,
+     "columns": 2,
+     "rows": 2,
+     "slot": [
+      0,
+      0,
+      171,
+      210
+     ],
+     "glass": [
+      0,
+      0,
+      171,
+      171
+     ]
+    },
+    {
+     "item": "icon",
+     "column": 2,
+     "row": 0,
+     "columns": 1,
+     "rows": 1,
+     "slot": [
+      191,
+      0,
+      75.5,
+      97
+     ]
+    },
+    {
+     "item": "icon",
+     "column": 3,
+     "row": 0,
+     "columns": 1,
+     "rows": 1,
+     "slot": [
+      286.5,
+      0,
+      75.5,
+      97
+     ]
+    },
+    {
+     "item": "icon",
+     "column": 2,
+     "row": 1,
+     "columns": 1,
+     "rows": 1,
+     "slot": [
+      191,
+      113,
+      75.5,
+      97
+     ]
+    },
+    {
+     "item": "icon",
+     "column": 3,
+     "row": 1,
+     "columns": 1,
+     "rows": 1,
+     "slot": [
+      286.5,
+      113,
+      75.5,
+      97
+     ]
+    }
+   ]
+  },
+  {
+   "name": "M + L",
+   "content_width": 362,
+   "columns": 4,
+   "items": [
+    "m",
+    "l",
+    "s",
+    "s"
+   ],
+   "row_heights": [
+    77.5,
+    77.5,
+    77.5,
+    77.5,
+    77.5,
+    77.5,
+    77.5,
+    77.5
+   ],
+   "row_tops": [
+    0,
+    93.5,
+    187,
+    280.5,
+    374,
+    467.5,
+    561,
+    654.5
+   ],
+   "content_height": 732,
+   "tiles": [
+    {
+     "item": "m",
+     "column": 0,
+     "row": 0,
+     "columns": 4,
+     "rows": 2,
+     "slot": [
+      0,
+      0,
+      362,
+      171
+     ],
+     "glass": [
+      0,
+      0,
+      362,
+      171
+     ]
+    },
+    {
+     "item": "l",
+     "column": 0,
+     "row": 2,
+     "columns": 4,
+     "rows": 4,
+     "slot": [
+      0,
+      187,
+      362,
+      358
+     ],
+     "glass": [
+      0,
+      187,
+      362,
+      358
+     ]
+    },
+    {
+     "item": "s",
+     "column": 0,
+     "row": 6,
+     "columns": 2,
+     "rows": 2,
+     "slot": [
+      0,
+      561,
+      171,
+      171
+     ],
+     "glass": [
+      0,
+      561,
+      171,
+      171
+     ]
+    },
+    {
+     "item": "s",
+     "column": 2,
+     "row": 6,
+     "columns": 2,
+     "rows": 2,
+     "slot": [
+      191,
+      561,
+      171,
+      171
+     ],
+     "glass": [
+      191,
+      561,
+      171,
+      171
+     ]
+    }
+   ]
+  },
+  {
+   "name": "two S stacked beside an L (8 columns)",
+   "content_width": 800,
+   "columns": 8,
+   "items": [
+    "l",
+    "s",
+    "s",
+    "s",
+    "s"
+   ],
+   "row_heights": [
+    84.5,
+    84.5,
+    84.5,
+    84.5
+   ],
+   "row_tops": [
+    0,
+    100.5,
+    201,
+    301.5
+   ],
+   "content_height": 386,
+   "tiles": [
+    {
+     "item": "l",
+     "column": 0,
+     "row": 0,
+     "columns": 4,
+     "rows": 4,
+     "slot": [
+      0,
+      0,
+      390,
+      386
+     ],
+     "glass": [
+      0,
+      0,
+      390,
+      386
+     ]
+    },
+    {
+     "item": "s",
+     "column": 4,
+     "row": 0,
+     "columns": 2,
+     "rows": 2,
+     "slot": [
+      410,
+      0,
+      185,
+      185
+     ],
+     "glass": [
+      410,
+      0,
+      185,
+      185
+     ]
+    },
+    {
+     "item": "s",
+     "column": 6,
+     "row": 0,
+     "columns": 2,
+     "rows": 2,
+     "slot": [
+      615,
+      0,
+      185,
+      185
+     ],
+     "glass": [
+      615,
+      0,
+      185,
+      185
+     ]
+    },
+    {
+     "item": "s",
+     "column": 4,
+     "row": 2,
+     "columns": 2,
+     "rows": 2,
+     "slot": [
+      410,
+      201,
+      185,
+      185
+     ],
+     "glass": [
+      410,
+      201,
+      185,
+      185
+     ]
+    },
+    {
+     "item": "s",
+     "column": 6,
+     "row": 2,
+     "columns": 2,
+     "rows": 2,
+     "slot": [
+      615,
+      201,
+      185,
+      185
+     ],
+     "glass": [
+      615,
+      201,
+      185,
+      185
+     ]
+    }
+   ]
+  },
+  {
+   "name": "tablet S + icons",
+   "content_width": 1000,
+   "columns": 8,
+   "items": [
+    "s",
+    "icon",
+    "icon",
+    "icon",
+    "icon",
+    "icon",
+    "icon",
+    "icon",
+    "icon"
+   ],
+   "row_heights": [
+    109.5,
+    109.5
+   ],
+   "row_tops": [
+    0,
+    125.5
+   ],
+   "content_height": 235,
+   "tiles": [
+    {
+     "item": "s",
+     "column": 0,
+     "row": 0,
+     "columns": 2,
+     "rows": 2,
+     "slot": [
+      0,
+      0,
+      235,
+      235
+     ],
+     "glass": [
+      0,
+      0,
+      235,
+      235
+     ]
+    },
+    {
+     "item": "icon",
+     "column": 2,
+     "row": 0,
+     "columns": 1,
+     "rows": 1,
+     "slot": [
+      255,
+      0,
+      107.5,
+      109.5
+     ]
+    },
+    {
+     "item": "icon",
+     "column": 3,
+     "row": 0,
+     "columns": 1,
+     "rows": 1,
+     "slot": [
+      382.5,
+      0,
+      107.5,
+      109.5
+     ]
+    },
+    {
+     "item": "icon",
+     "column": 4,
+     "row": 0,
+     "columns": 1,
+     "rows": 1,
+     "slot": [
+      510,
+      0,
+      107.5,
+      109.5
+     ]
+    },
+    {
+     "item": "icon",
+     "column": 5,
+     "row": 0,
+     "columns": 1,
+     "rows": 1,
+     "slot": [
+      637.5,
+      0,
+      107.5,
+      109.5
+     ]
+    },
+    {
+     "item": "icon",
+     "column": 6,
+     "row": 0,
+     "columns": 1,
+     "rows": 1,
+     "slot": [
+      765,
+      0,
+      107.5,
+      109.5
+     ]
+    },
+    {
+     "item": "icon",
+     "column": 7,
+     "row": 0,
+     "columns": 1,
+     "rows": 1,
+     "slot": [
+      892.5,
+      0,
+      107.5,
+      109.5
+     ]
+    },
+    {
+     "item": "icon",
+     "column": 2,
+     "row": 1,
+     "columns": 1,
+     "rows": 1,
+     "slot": [
+      255,
+      125.5,
+      107.5,
+      109.5
+     ]
+    },
+    {
+     "item": "icon",
+     "column": 3,
+     "row": 1,
+     "columns": 1,
+     "rows": 1,
+     "slot": [
+      382.5,
+      125.5,
+      107.5,
+      109.5
+     ]
+    }
+   ]
+  }
+ ]
+}

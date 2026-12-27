@@ -387,6 +387,23 @@ private func openCheckedExternalUrl(context: AccountContext, urlContext: OpenURL
         return
     }
 
+    // MATTERMOST: the agent's Live Activity link (`relay://agent?…`), before the server links read `agent` as a host.
+    // (The URL opener runs on the main thread.)
+    if MainActor.assumeIsolated({ relayOpenAgentActivityLink(context: context, url: url) }) {
+        dismissInput()
+        return
+    }
+    // MATTERMOST: agent control's places (`relay://go?to=…`, docs/relay-agent-control.md), before server links: a
+    // server is a dotted host or an address, never `go`.
+    if MainActor.assumeIsolated({ relayOpenRouteLink(context: context, url: url) }) {
+        dismissInput()
+        return
+    }
+    // MATTERMOST: the Home Screen widgets' links (`relay://home…`, RelayHomeWidgets.swift), before the server links.
+    if MainActor.assumeIsolated({ relayOpenHomeWidgetLink(context: context, url: url) }) {
+        dismissInput()
+        return
+    }
     // MATTERMOST: permalinks and other links into a signed-in server, relay:// links (`MattermostLinks.swift`).
     if mattermostOpenLink(context: context, url: url, navigationController: navigationController) {
         dismissInput()

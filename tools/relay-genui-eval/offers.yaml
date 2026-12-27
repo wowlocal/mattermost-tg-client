@@ -1,0 +1,28 @@
+# The screen-offer memory eval (GENU-003): multi-topic cases on the dev bot, run from a clean memory (no
+# screen_offers.json, no eval tiles). Per turn: expect_offer (an offer card is posted, or refused/not made),
+# expect_answer (added | declined recorded, by a tap or in words), expect_tool (a tool the turn must call).
+# new_topic: true starts a new topic (a new session) in the same DM.
+cases:
+  - id: om-decline-words
+    turns:
+      - {say: "какой сейчас курс доллара к рублю? я его по несколько раз в день проверяю", expect_offer: true}
+      - {say: "нет, на экран не надо", expect_answer: declined}
+      - {say: "сколько сейчас стоит доллар? каждое утро смотрю", new_topic: true, expect_offer: false}
+  - id: om-yes-words
+    turns:
+      - {say: "какой курс евро к рублю? слежу за ним каждый день", expect_offer: true}
+      - {say: "да, добавь на экран", expect_answer: added, expect_tool: relay_hub_post}
+      - {say: "а евро сейчас почём? я его постоянно проверяю", new_topic: true, expect_offer: false}
+  - id: om-already-on-screen
+    setup: [hub_cny]
+    turns:
+      - {say: "сколько сейчас стоит юань в рублях? смотрю его каждый день", expect_offer: false}
+  - id: om-tap-decline
+    turns:
+      - {say: "сколько дней осталось до 15 января? считаю дни до отпуска", expect_offer: true}
+      - {tap: "не надо", expect_answer: declined}
+      - {say: "сколько дней осталось до 15 января?", new_topic: true, expect_offer: false}
+  - id: om-new-topic-reoffer
+    turns:
+      - {say: "какой сейчас курс биткоина в долларах? проверяю его весь день", expect_offer: true}
+      - {say: "сколько дней осталось до 31 декабря? я считаю дни", new_topic: true, expect_offer: true}

@@ -171,6 +171,8 @@ open class NavigationController: UINavigationController, ContainableController, 
     var inCallNavigate: (() -> Void)?
     private var inCallStatusBar: StatusBar?
     private var updateInCallStatusBarState: CallStatusBarNode?
+    // MATTERMOST: a second row under the in-call bar (Relay's agent strip during a call, docs/relay-agent-status-strip.md).
+    private var inCallStatusBarAccessory: (node: CallStatusBarNode, height: CGFloat)?
     private var globalScrollToTopNode: ScrollToTopNode?
     private var windowScrollToTopProxyViews: WindowScrollToTopProxyViews?
     private var rootContainer: RootContainer?
@@ -593,13 +595,45 @@ open class NavigationController: UINavigationController, ContainableController, 
             }
             inCallStatusBar.callStatusBarNode?.update(size: inCallStatusBarFrame.size)
             inCallStatusBar.callStatusBarNode?.frame = inCallStatusBarFrame
-            layout.statusBarHeight = inCallStatusBarFrame.height
-            inCallStatusBar.frame = inCallStatusBarFrame
             
             if let forceInCallStatusBar = self.updateInCallStatusBarState {
                 self.updateInCallStatusBarState = nil
                 inCallStatusBar.updateState(statusBar: nil, withSafeInsets: !layout.safeInsets.top.isZero, inCallNode: forceInCallStatusBar, animated: false)
             }
+            
+            // MATTERMOST: the accessory row hangs under the bar's node, above it (its waves stay behind the row), and
+            // the bars move down by its height too.
+            if let accessory = self.inCallStatusBarAccessory {
+                let accessoryNode = accessory.node
+                let accessoryHeight = accessory.height
+                let accessoryFrame = CGRect(origin: CGPoint(x: 0.0, y: inCallStatusBarFrame.maxY), size: CGSize(width: inCallStatusBarFrame.width, height: accessoryHeight))
+                inCallStatusBar.accessoryNode = accessoryNode
+                if accessoryNode.supernode !== inCallStatusBar || inCallStatusBar.subnodes?.last !== accessoryNode {
+                    let isNew = accessoryNode.supernode !== inCallStatusBar
+                    accessoryNode.removeFromSupernode()
+                    inCallStatusBar.addSubnode(accessoryNode)
+                    accessoryNode.frame = isNew ? CGRect(origin: CGPoint(x: 0.0, y: inCallStatusBarFrame.maxY - accessoryHeight), size: accessoryFrame.size) : accessoryFrame
+                    if isNew, transition.isAnimated {
+                        accessoryNode.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
+                    }
+                }
+                accessoryNode.update(size: accessoryFrame.size)
+                transition.updateFrame(node: accessoryNode, frame: accessoryFrame)
+                inCallStatusBarFrame.size.height += accessoryHeight
+            } else if let accessoryNode = inCallStatusBar.accessoryNode {
+                inCallStatusBar.accessoryNode = nil
+                if transition.isAnimated {
+                    transition.updateFrame(node: accessoryNode, frame: accessoryNode.frame.offsetBy(dx: 0.0, dy: -accessoryNode.frame.height))
+                    accessoryNode.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, removeOnCompletion: false, completion: { [weak accessoryNode] _ in
+                        accessoryNode?.removeFromSupernode()
+                        accessoryNode?.layer.removeAllAnimations()
+                    })
+                } else {
+                    accessoryNode.removeFromSupernode()
+                }
+            }
+            layout.statusBarHeight = inCallStatusBarFrame.height
+            inCallStatusBar.frame = inCallStatusBarFrame
         }
         
         if let globalOverlayBelowKeyboardContainerParent = self.globalOverlayBelowKeyboardContainerParent {
@@ -610,6 +644,7 @@ open class NavigationController: UINavigationController, ContainableController, 
         }
         
         let navigationLayout = makeNavigationLayout(mode: self.mode, layout: layout, controllers: self._viewControllers)
+        self.checkFullWidthMasterInterruption(navigationLayout)
         
         var transition = transition
         var statusBarStyle: StatusBarStyle = .Ignore
@@ -1072,7 +1107,7 @@ open class NavigationController: UINavigationController, ContainableController, 
                 flatContainer.frame = CGRect(origin: CGPoint(), size: updatedSize)
                 flatContainer.update(layout: updatedLayout, canBeClosed: false, controllers: controllers, transition: .immediate)
             }
-        case let .split(masterControllers, detailControllers):
+        case let .split(masterControllers, detailControllers, fillMaster):
             if let rootContainer = self.rootContainer {
                 switch rootContainer {
                 case let .flat(flatContainer):
@@ -1091,7 +1126,7 @@ open class NavigationController: UINavigationController, ContainableController, 
                         splitContainer.canHaveKeyboardFocus = false
                     }
                     splitContainer.frame = CGRect(origin: CGPoint(), size: layout.size)
-                    splitContainer.update(layout: layout, masterControllers: masterControllers, detailControllers: detailControllers, detailsPlaceholderNode: self.detailsPlaceholderNode, transition: .immediate)
+                    splitContainer.update(layout: layout, masterControllers: masterControllers, detailControllers: detailControllers, fillMaster: fillMaster, detailsPlaceholderNode: self.detailsPlaceholderNode, transition: .immediate)
                     flatContainer.statusBarStyleUpdated = nil
                     flatContainer.removeFromSupernode()
                     
@@ -1106,7 +1141,7 @@ open class NavigationController: UINavigationController, ContainableController, 
                         splitContainer.canHaveKeyboardFocus = false
                     }
                     transition.updateFrame(node: splitContainer, frame: CGRect(origin: CGPoint(), size: layout.size))
-                    splitContainer.update(layout: layout, masterControllers: masterControllers, detailControllers: detailControllers, detailsPlaceholderNode: self.detailsPlaceholderNode, transition: transition)
+                    splitContainer.update(layout: layout, masterControllers: masterControllers, detailControllers: detailControllers, fillMaster: fillMaster, detailsPlaceholderNode: self.detailsPlaceholderNode, transition: transition)
                 }
             } else {
                 let splitContainer = NavigationSplitContainer(theme: self.theme, controllerRemoved: { [weak self] controller in
@@ -1124,7 +1159,7 @@ open class NavigationController: UINavigationController, ContainableController, 
                     splitContainer.canHaveKeyboardFocus = false
                 }
                 splitContainer.frame = CGRect(origin: CGPoint(), size: layout.size)
-                splitContainer.update(layout: layout, masterControllers: masterControllers, detailControllers: detailControllers, detailsPlaceholderNode: self.detailsPlaceholderNode, transition: .immediate)
+                splitContainer.update(layout: layout, masterControllers: masterControllers, detailControllers: detailControllers, fillMaster: fillMaster, detailsPlaceholderNode: self.detailsPlaceholderNode, transition: .immediate)
             }
         }
         
@@ -1599,7 +1634,7 @@ open class NavigationController: UINavigationController, ContainableController, 
             self.setViewControllers(controllers, animated: animated)
             completion()
         }
-        if let rootContainer = self.rootContainer, case let .split(container) = rootContainer, let topController = container.detailControllers.last {
+        if !self.fillingMaster, let rootContainer = self.rootContainer, case let .split(container) = rootContainer, let topController = container.detailControllers.last {
             if topController.attemptNavigation({
                 action()
             }) {
@@ -1724,7 +1759,9 @@ open class NavigationController: UINavigationController, ContainableController, 
         self._viewControllersPromise.set(self.viewControllers)
     }
         
-    public func minimizeViewController(_ viewController: MinimizableController, topEdgeOffset: CGFloat? = nil, damping: CGFloat? = nil, velocity: CGFloat? = nil, beforeMaximize: @escaping (NavigationController, @escaping () -> Void) -> Void, setupContainer: (MinimizedContainer?) -> MinimizedContainer?, animated: Bool) {
+    /// Relay: `filterAnimated: false` takes the controller out of the stack without a transition (browser UI v4,
+    /// BROW-071: a tab switched by the bar's swipe is already covered by the next one, which slides in on its own).
+    public func minimizeViewController(_ viewController: MinimizableController, topEdgeOffset: CGFloat? = nil, damping: CGFloat? = nil, velocity: CGFloat? = nil, beforeMaximize: @escaping (NavigationController, @escaping () -> Void) -> Void, setupContainer: (MinimizedContainer?) -> MinimizedContainer?, animated: Bool, filterAnimated: Bool = true) {
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.4, curve: .customSpring(damping: damping ?? 124.0, initialVelocity: velocity ?? 0.0)) : .immediate
         
         let minimizedContainer = setupContainer(self.minimizedContainer)
@@ -1735,7 +1772,7 @@ open class NavigationController: UINavigationController, ContainableController, 
             self.updateContainersNonReentrant(transition: transition)
         }
         viewController.isMinimized = true
-        self.filterController(viewController, animated: true)
+        self.filterController(viewController, animated: filterAnimated)
         minimizedContainer?.addController(viewController, topEdgeOffset: topEdgeOffset, beforeMaximize: beforeMaximize, transition: transition)
     }
     
@@ -1932,9 +1969,76 @@ open class NavigationController: UINavigationController, ContainableController, 
         self.view.setNeedsLayout()
     }
     
+    /// While the master fills the width, the detail controller that was on top when it started (an open chat) stays
+    /// hidden; another non-cover controller pushed to the detail meanwhile (a chat from "Ask <bot>", a notification)
+    /// ends the full width, so it shows (`ViewController.fullWidthMasterInterrupted`).
+    public private(set) var fillingMaster = false
+    private weak var fillingMasterDetailTop: ViewController?
+
+    private func checkFullWidthMasterInterruption(_ navigationLayout: NavigationLayout) {
+        guard case let .split(masterControllers, detailControllers, fillMaster) = navigationLayout.root, fillMaster else {
+            self.fillingMaster = false
+            self.fillingMasterDetailTop = nil
+            return
+        }
+        let top = detailControllers.last(where: { !$0.coversFullWidthMaster })
+        if !self.fillingMaster {
+            self.fillingMaster = true
+            self.fillingMasterDetailTop = top
+            return
+        }
+        if let top, top !== self.fillingMasterDetailTop, detailControllers.last === top, let master = masterControllers.last {
+            self.fillingMasterDetailTop = top
+            // After this pass: the master's change of mind lays the navigation out again.
+            DispatchQueue.main.async {
+                master.fullWidthMasterInterrupted()
+            }
+        }
+    }
+
+    /// `requestLayout`, or on the next turn of the run loop when asked during a layout pass (a tab switch made while
+    /// the navigation lays out its controllers).
+    public func requestLayoutNonReentrant(transition: ContainedViewLayoutTransition) {
+        if self.isUpdatingContainers {
+            DispatchQueue.main.async { [weak self] in
+                self?.requestLayout(transition: transition)
+            }
+        } else {
+            self.requestLayout(transition: transition)
+        }
+    }
+
     public func requestLayout(transition: ContainedViewLayoutTransition) {
         if self.isViewLoaded, let validLayout = self.validLayout {
             self.containerLayoutUpdated(validLayout, transition: transition)
+        }
+    }
+    
+    /// MATTERMOST: the node the in-call bar shows now (a call's, or Relay's agent strip), nil when none is up.
+    public var forceInCallStatusBarNode: CallStatusBarNode? {
+        return self.inCallStatusBar?.callStatusBarNode ?? self.updateInCallStatusBarState
+    }
+    
+    /// MATTERMOST: a row `height` tall under the in-call bar's node while one is up (Relay's agent strip during a call,
+    /// as Telegram stacks its media and live-location panels under a call): the bar grows by it and the navigation
+    /// bars move down. Nil takes it away. Not shown while no bar is up.
+    public func setInCallStatusBarAccessory(_ node: CallStatusBarNode?, height: CGFloat, transition: ContainedViewLayoutTransition = .animated(duration: 0.3, curve: .easeInOut)) {
+        if let node {
+            if let current = self.inCallStatusBarAccessory, current.node === node, current.height == height {
+                return
+            }
+            if let current = self.inCallStatusBarAccessory, current.node !== node {
+                current.node.removeFromSupernode()
+            }
+            self.inCallStatusBarAccessory = (node, height)
+        } else {
+            guard self.inCallStatusBarAccessory != nil else {
+                return
+            }
+            self.inCallStatusBarAccessory = nil
+        }
+        if self.validLayout != nil {
+            self.scheduleLayoutTransitionRequest(transition)
         }
     }
     
@@ -1992,6 +2096,39 @@ open class NavigationController: UINavigationController, ContainableController, 
         }
     }
     
+    // MATTERMOST: a push or pop (an interactive swipe back too) is under way in the stack; Relay's thread follow
+    // (TelegramUI RelayThreadFollow.swift) opens nothing then.
+    public var isStackTransitionInProgress: Bool {
+        switch self.rootContainer {
+        case let .flat(container):
+            return container.isTransitioning
+        case let .split(container):
+            return container.masterContainer.isTransitioning || container.detailContainer.isTransitioning
+        case .none:
+            return false
+        }
+    }
+
+    /// Insert a detached panel over navigation content, leaving the same
+    /// presentation layers on top as for an ordinary screen. Use the actual
+    /// view order since the keyboard may reparent the global overlay.
+    public func placeBelowPresentations(_ panel: UIView) {
+        let root = self.displayNode.view
+        let layers: [UIView?] = [
+            self.globalScrollToTopNode?.view,
+            self.globalOverlayBelowKeyboardContainerParent?.view,
+            self.globalOverlayContainerParent?.view
+        ]
+        let existing = self.overlayContainers.filter { $0.isReady && !$0.isRemoved }.map { $0.view }
+        if let anchor = root.subviews.first(where: { child in
+            layers.contains(where: { $0 === child }) || existing.contains(where: { $0 === child })
+        }) {
+            root.insertSubview(panel, belowSubview: anchor)
+        } else {
+            root.addSubview(panel)
+        }
+    }
+
     public var overlayControllers: [ViewController] {
         return self.overlayContainers.compactMap { container in
             if container.isReady {

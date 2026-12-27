@@ -1,0 +1,1157 @@
+{
+ "local-address-page.qa-1.dark.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "51142a7f70e77f7ed44ea67b8177027997382157ad9ed9774fbeda2f6e772e6c",
+  "tree": [
+   {
+    "frame": [
+     151,
+     121,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     105,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     780,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "local-address-page.qa-1.light.ru": {
+  "approved": {
+   "at": "2026-12-14T23:43:50",
+   "by": "coordinator",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232109-fixed-8784dc0b56"
+  },
+  "png": "10444c44285cc67991d07290e23cd67529785084cb83cad444329485d4bfa950",
+  "tree": [
+   {
+    "frame": [
+     151,
+     121,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     105,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     780,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "local-address-page.qa-1.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "1313d248b450c6ae82226104676e63b17428c1b07f99646dbc8b24b499944650",
+  "tree": [
+   {
+    "frame": [
+     151,
+     121,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     105,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     780,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "local-address-page.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T17:25:52",
+   "by": "ux-consent-reviewer",
+   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
+   "run": "20261215-160840-full1"
+  },
+  "png": "d3a108b1413625f46f37b16efe93ab22eec437b9cf5d6cff6b2e1588551b5ef7",
+  "tree": [
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     804,
+     242,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "local-address-page.qa-small.light.en": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "84380bfaecb33c8c12b128663052ec34eaf1a29209a5926e445cf0e108e7c5d3",
+  "tree": [
+   {
+    "frame": [
+     145,
+     107,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     92,
+     245,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     297,
+     744,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     774,
+     160,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     234,
+     774,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "local-address-page.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "3f0e696f3a87ad69bdd8494a4724cab5ce937dddcce2536664342e184b701ccc",
+  "tree": [
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     804,
+     242,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "local-address-page.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-110938-final8b-qa"
+  },
+  "png": "d3a108b1413625f46f37b16efe93ab22eec437b9cf5d6cff6b2e1588551b5ef7",
+  "tree": [
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     804,
+     242,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "local-address-page.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-15T03:53:05",
+   "by": "ux-reviewer",
+   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
+   "run": "20261215-031733-ux2-large"
+  },
+  "png": "611be0dcef917df6957cebb5662cdce4d7e058fa4c8cf63833581a7e7a403d4b",
+  "tree": [
+   {
+    "frame": [
+     16,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     886,
+     280,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "local-address-page.rc-ux-large.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-210851-b338-a2"
+  },
+  "png": "b6900900cb1d5476f1fdca4afca44156e1d0967b43ce57985ebca8cdddf746ad",
+  "tree": [
+   {
+    "frame": [
+     16,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     886,
+     280,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "local-address-page.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-15T03:53:05",
+   "by": "ux-reviewer",
+   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
+   "run": "20261215-031733-ux2-large"
+  },
+  "png": "b6900900cb1d5476f1fdca4afca44156e1d0967b43ce57985ebca8cdddf746ad",
+  "tree": [
+   {
+    "frame": [
+     16,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     886,
+     280,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "local-address-page.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T05:13:38",
+   "by": "ux-reviewer",
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
+  },
+  "png": "250e8f491dd6f663738830b0b0153d9c51be5810043c154a22484080571dcb0a",
+  "tree": [
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Back",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     774,
+     230,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Address",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Tabs",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Menu",
+    "type": "Button"
+   }
+  ]
+ },
+ "local-address-page.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-17T01:12:43",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2s"
+  },
+  "png": "b881d8b7b88636202c90acde8ec6418d0b39c458c723706131eca5fb9a4d8cda",
+  "tree": [
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     774,
+     230,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "local-address-page.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
+  },
+  "png": "82f60f9cf852a78daddbfac02ea8119d3c7b05dd51b583d0833c40953075f0a4",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "local-address-page.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
+  },
+  "png": "67f59f3285d18dcec66bfd578734d2b323ac23114cee962305303f42ee03ec02",
+  "tree": [
+   {
+    "frame": [
+     20,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     64,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     108,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-forward",
+    "label": "Вперёд",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     726,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     682,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     770,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-open-in",
+    "label": "Открыть в браузере",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     638,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-share",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     222,
+     30,
+     390,
+     76
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1008,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1014,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "local-address-page.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-181336-integ2-browser"
+  },
+  "png": "6fd76fc126b40a1ff0bf24265440844491046ffafea9e7bbacf085f77c5a2312",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     106,
+     804,
+     190,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

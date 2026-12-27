@@ -1,0 +1,1410 @@
+{
+ "menu.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T17:25:52",
+   "by": "ux-consent-reviewer",
+   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
+   "run": "20261215-160840-full1"
+  },
+  "png": "7a2e0adc66dee2076fdd08a106e3baedb7b82e20b184ed86144c75c02b46fad1",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -556,
+     402,
+     1430
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     309,
+     250,
+     42
+    ],
+    "key": "Button:Свернуть в чат",
+    "label": "Свернуть в чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     351,
+     250,
+     42
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     478,
+     250,
+     42
+    ],
+    "key": "Button:Найти на странице",
+    "label": "Найти на странице",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     520,
+     250,
+     42
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     562,
+     250,
+     42
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     604,
+     250,
+     42
+    ],
+    "key": "Button:Поделиться",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     646,
+     250,
+     42
+    ],
+    "key": "Button:Открыть в Safari",
+    "label": "Открыть в Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     688,
+     250,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     730,
+     250,
+     42
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     792,
+     250,
+     42
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "f06bdb52376e2830c8868e6fc40077494a7569b43bce817e1bd34f075098d793",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -556,
+     402,
+     1430
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     309,
+     250,
+     42
+    ],
+    "key": "Button:Свернуть в чат",
+    "label": "Свернуть в чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     351,
+     250,
+     42
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     478,
+     250,
+     42
+    ],
+    "key": "Button:Найти на странице",
+    "label": "Найти на странице",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     520,
+     250,
+     42
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     562,
+     250,
+     42
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     604,
+     250,
+     42
+    ],
+    "key": "Button:Поделиться",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     646,
+     250,
+     42
+    ],
+    "key": "Button:Открыть в Safari",
+    "label": "Открыть в Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     688,
+     250,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     730,
+     250,
+     42
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     792,
+     250,
+     42
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-qa"
+  },
+  "png": "47eadd11a27c4c70a4bb20815859bb435dfb56f1356142166dd2093bd0101c5e",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -556,
+     402,
+     1430
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     309,
+     250,
+     42
+    ],
+    "key": "Button:Свернуть в чат",
+    "label": "Свернуть в чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     351,
+     250,
+     42
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     478,
+     250,
+     42
+    ],
+    "key": "Button:Найти на странице",
+    "label": "Найти на странице",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     520,
+     250,
+     42
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     562,
+     250,
+     42
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     604,
+     250,
+     42
+    ],
+    "key": "Button:Поделиться",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     646,
+     250,
+     42
+    ],
+    "key": "Button:Открыть в Safari",
+    "label": "Открыть в Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     688,
+     250,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     730,
+     250,
+     42
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     792,
+     250,
+     42
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-15T03:53:05",
+   "by": "ux-reviewer",
+   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
+   "run": "20261215-031733-ux2-large"
+  },
+  "png": "48936832f366bf6ea28ac03762a62d30d6c75d9ec4df249943233085600ed08a",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -556,
+     440,
+     1512
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     391,
+     250,
+     42
+    ],
+    "key": "Button:Свернуть в чат",
+    "label": "Свернуть в чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     433,
+     250,
+     42
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     560,
+     250,
+     42
+    ],
+    "key": "Button:Найти на странице",
+    "label": "Найти на странице",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     602,
+     250,
+     42
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     644,
+     250,
+     42
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     686,
+     250,
+     42
+    ],
+    "key": "Button:Поделиться",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     728,
+     250,
+     42
+    ],
+    "key": "Button:Открыть в Safari",
+    "label": "Открыть в Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     770,
+     250,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     812,
+     250,
+     42
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     874,
+     250,
+     42
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu.rc-ux-large.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-210851-b338-a2"
+  },
+  "png": "d846ff0378c0a352624ca0b3adade773e3c6a4300e34899045ad98f9449e6b18",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -556,
+     440,
+     1512
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     391,
+     250,
+     42
+    ],
+    "key": "Button:Свернуть в чат",
+    "label": "Свернуть в чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     433,
+     250,
+     42
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     560,
+     250,
+     42
+    ],
+    "key": "Button:Найти на странице",
+    "label": "Найти на странице",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     602,
+     250,
+     42
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     644,
+     250,
+     42
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     686,
+     250,
+     42
+    ],
+    "key": "Button:Поделиться",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     728,
+     250,
+     42
+    ],
+    "key": "Button:Открыть в Safari",
+    "label": "Открыть в Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     770,
+     250,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     812,
+     250,
+     42
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     874,
+     250,
+     42
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-15T03:53:05",
+   "by": "ux-reviewer",
+   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
+   "run": "20261215-031733-ux2-large"
+  },
+  "png": "34bc781a7cd52997be484f758bb2944bed40d9b856851a4f4a3c299b92d02d38",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -821,
+     440,
+     1777
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     126,
+     254,
+     53
+    ],
+    "key": "Button:Свернуть в чат",
+    "label": "Свернуть в чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     179,
+     254,
+     53
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     317,
+     254,
+     84
+    ],
+    "key": "Button:Найти на странице",
+    "label": "Найти на странице",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     401,
+     254,
+     84
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     485,
+     254,
+     53
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     538,
+     254,
+     53
+    ],
+    "key": "Button:Поделиться",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     591,
+     254,
+     84
+    ],
+    "key": "Button:Открыть в Safari",
+    "label": "Открыть в Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     675,
+     254,
+     53
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     728,
+     254,
+     84
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     832,
+     254,
+     84
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T05:13:38",
+   "by": "ux-reviewer",
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
+  },
+  "png": "ef218ab8400c827886ca2c4df167789e6a711cc50a0a6290f7f46bf119328c45",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -556,
+     390,
+     1400
+    ],
+    "key": "Button:Dismiss Context Menu",
+    "label": "Dismiss Context Menu",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     279,
+     252,
+     42
+    ],
+    "key": "Button:Minimize to Chat",
+    "label": "Minimize to Chat",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     321,
+     252,
+     42
+    ],
+    "key": "Button:Close",
+    "label": "Close",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     448,
+     252,
+     42
+    ],
+    "key": "Button:Find on Page",
+    "label": "Find on Page",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     490,
+     252,
+     42
+    ],
+    "key": "Button:Show Instant View",
+    "label": "Show Instant View",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     532,
+     252,
+     42
+    ],
+    "key": "Button:Reload",
+    "label": "Reload",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     574,
+     252,
+     42
+    ],
+    "key": "Button:Share",
+    "label": "Share",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     616,
+     252,
+     42
+    ],
+    "key": "Button:Open in Safari",
+    "label": "Open in Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     658,
+     252,
+     42
+    ],
+    "key": "Button:Add to Favorites",
+    "label": "Add to Favorites",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     700,
+     252,
+     42
+    ],
+    "key": "Button:Save to Files",
+    "label": "Save to Files",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     762,
+     252,
+     42
+    ],
+    "key": "Button:Clear Browsing History",
+    "label": "Clear Browsing History",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-17T01:12:43",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2s"
+  },
+  "png": "43a90518003060a02191c372be7c75a575d2c430573b87663f99b268988c9bc7",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -556,
+     390,
+     1400
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     279,
+     250,
+     42
+    ],
+    "key": "Button:Свернуть в чат",
+    "label": "Свернуть в чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     321,
+     250,
+     42
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     448,
+     250,
+     42
+    ],
+    "key": "Button:Найти на странице",
+    "label": "Найти на странице",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     490,
+     250,
+     42
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     532,
+     250,
+     42
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     574,
+     250,
+     42
+    ],
+    "key": "Button:Поделиться",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     616,
+     250,
+     42
+    ],
+    "key": "Button:Открыть в Safari",
+    "label": "Открыть в Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     658,
+     250,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     700,
+     250,
+     42
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     762,
+     250,
+     42
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
+  },
+  "png": "59df60208b3856dfdfc0b959954f3f4aa73fd0bf78a46ec2f9e5d2629b1ec297",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -556,
+     402,
+     1430
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     309,
+     250,
+     42
+    ],
+    "key": "Button:Свернуть в чат",
+    "label": "Свернуть в чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     351,
+     250,
+     42
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     478,
+     250,
+     42
+    ],
+    "key": "Button:Найти на странице",
+    "label": "Найти на странице",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     520,
+     250,
+     42
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     562,
+     250,
+     42
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     604,
+     250,
+     42
+    ],
+    "key": "Button:Поделиться",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     646,
+     250,
+     42
+    ],
+    "key": "Button:Открыть в Safari",
+    "label": "Открыть в Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     688,
+     250,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     730,
+     250,
+     42
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     792,
+     250,
+     42
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T19:32:24",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-185030-ipad-browser"
+  },
+  "png": "16131f2722fbc31ca5209c34195ec289233738b9720816233070996f11237a16",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     568,
+     172,
+     250,
+     42
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     568,
+     234,
+     250,
+     42
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     568,
+     276,
+     250,
+     42
+    ],
+    "key": "Button:Поиск",
+    "label": "Поиск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     568,
+     338,
+     250,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     568,
+     380,
+     250,
+     42
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     568,
+     442,
+     250,
+     42
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-181336-integ2-browser"
+  },
+  "png": "e1540837a9d5952bfe14fa3ef1ed63a1870f2e91518baeab268898b967f31a47",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -556,
+     402,
+     1430
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     309,
+     250,
+     42
+    ],
+    "key": "Button:Свернуть в чат",
+    "label": "Свернуть в чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     351,
+     250,
+     42
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     478,
+     250,
+     42
+    ],
+    "key": "Button:Найти на странице",
+    "label": "Найти на странице",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     520,
+     250,
+     42
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     562,
+     250,
+     42
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     604,
+     250,
+     42
+    ],
+    "key": "Button:Поделиться",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     646,
+     250,
+     42
+    ],
+    "key": "Button:Открыть в Safari",
+    "label": "Открыть в Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     688,
+     250,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     730,
+     250,
+     42
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     792,
+     250,
+     42
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
+ }
+}

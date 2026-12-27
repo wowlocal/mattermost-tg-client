@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+<style>
+  body { font: 15px -apple-system, system-ui; height: 100vh; display: flex; flex-direction: column;
+         align-items: center; justify-content: center; gap: 6px; }
+  .label { color: var(--relay-secondary); font-size: 13px; font-weight: 600; }
+  .count { font-size: 46px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  button { font: 600 15px -apple-system; border: 0; border-radius: 14px; padding: 6px 18px; background: var(--relay-accent); color: #fff; }
+</style>
+</head>
+<body>
+  <div class="label">🔥 Streak</div>
+  <div class="count" id="count">0</div>
+  <button id="plus">Done today</button>
+<script>
+  // Interactive and widget-only: the button counts; a tap anywhere else does nothing (no page to open).
+  const el = document.getElementById('count');
+  const show = () => { el.textContent = localStorage.getItem('streak') || '0'; };
+  document.getElementById('plus').addEventListener('click', () => {
+    localStorage.setItem('streak', String((Number(localStorage.getItem('streak')) || 0) + 1));
+    show();
+  });
+  relay.widget.onRefresh(show);
+  show();
+  relay.widget.ready();
+</script>
+</body>
+</html>

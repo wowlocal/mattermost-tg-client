@@ -108,6 +108,17 @@ private var declaredEncodables: Void = {
     declareEncodable(ReplyMessageAttribute.self, f: { ReplyMessageAttribute(decoder: $0) })
     // MATTERMOST: counted direct-message roots eligible for conservative outgoing receipts.
     declareEncodable(MattermostReadReceiptEligibleAttribute.self, f: { MattermostReadReceiptEligibleAttribute(decoder: $0) })
+    declareEncodable(RelayAgentTurnAttribute.self, f: { RelayAgentTurnAttribute(decoder: $0) })
+    // MATTERMOST: a Telegram-format widget in a bot's post (docs/relay-telegram-widgets.md).
+    declareEncodable(RelayWidgetMessageAttribute.self, f: { RelayWidgetMessageAttribute(decoder: $0) })
+    // MATTERMOST: a bot's progress post in plain words (docs/relay-agent-progress.md).
+    declareEncodable(RelayProgressMessageAttribute.self, f: { RelayProgressMessageAttribute(decoder: $0) })
+    // MATTERMOST: the composer document a media caption was made from (sent as markdown).
+    declareEncodable(RelayRichCaptionMessageAttribute.self, f: { RelayRichCaptionMessageAttribute(decoder: $0) })
+    // MATTERMOST: the markdown of an own post with block structure (an edit starts from it).
+    declareEncodable(RelayMarkdownSourceMessageAttribute.self, f: { RelayMarkdownSourceMessageAttribute(decoder: $0) })
+    // MATTERMOST: a system post's service message in English and Russian, drawn in Telegram's language (CHAT-028).
+    declareEncodable(RelayServiceTextMessageAttribute.self, f: { RelayServiceTextMessageAttribute(decoder: $0) })
     declareEncodable(QuotedReplyMessageAttribute.self, f: { QuotedReplyMessageAttribute(decoder: $0) })
     declareEncodable(ReplyStoryAttribute.self, f: { ReplyStoryAttribute(decoder: $0) })
     declareEncodable(ReplyThreadMessageAttribute.self, f: { ReplyThreadMessageAttribute(decoder: $0) })
@@ -270,7 +281,11 @@ public func performAppGroupUpgrades(appGroupPath: String, rootPath: String) {
         if let items = FileManager.default.enumerator(at: URL(fileURLWithPath: appGroupPath), includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
             let allowedDirectories: [String] = [
                 "telegram-data",
-                "Library"
+                "Library",
+                // MATTERMOST: the Home Screen widgets' shared files (RelayHomeStore: the catalog, the extension's
+                // fetched copies, the queued scoreboard taps, placements, sizes, pictures). Deleted at every launch
+                // before, which dropped a tap queued offline (rc-2 QA HOME-008) and every cached copy.
+                "relay-home"
             ]
 
             for url in items {

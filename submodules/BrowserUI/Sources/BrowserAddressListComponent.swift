@@ -21,6 +21,9 @@ final class BrowserAddressListComponent: Component {
     let navigationBarHeight: CGFloat
     let performAction: ActionSlot<BrowserScreen.Action>
     let presentInGlobalOverlay: (ViewController) -> Void
+    /// Relay's bottom bar (docs/relay-browser-v2.md, 2.1): the list ends this far above the bottom (the bar, over the
+    /// keyboard) and grows upward from it; nil is Telegram's list under the header.
+    let relayBottomInset: CGFloat?
     
     init(
         context: AccountContext,
@@ -31,7 +34,8 @@ final class BrowserAddressListComponent: Component {
         addressBarFrame: CGRect,
         navigationBarHeight: CGFloat,
         performAction: ActionSlot<BrowserScreen.Action>,
-        presentInGlobalOverlay: @escaping (ViewController) -> Void
+        presentInGlobalOverlay: @escaping (ViewController) -> Void,
+        relayBottomInset: CGFloat? = nil
     ) {
         self.context = context
         self.theme = theme
@@ -42,6 +46,7 @@ final class BrowserAddressListComponent: Component {
         self.navigationBarHeight = navigationBarHeight
         self.performAction = performAction
         self.presentInGlobalOverlay = presentInGlobalOverlay
+        self.relayBottomInset = relayBottomInset
     }
     
     static func ==(lhs: BrowserAddressListComponent, rhs: BrowserAddressListComponent) -> Bool {
@@ -64,6 +69,9 @@ final class BrowserAddressListComponent: Component {
             return false
         }
         if lhs.navigationBarHeight != rhs.navigationBarHeight {
+            return false
+        }
+        if lhs.relayBottomInset != rhs.relayBottomInset {
             return false
         }
         return true
@@ -613,22 +621,34 @@ final class BrowserAddressListComponent: Component {
             let itemLayout = ItemLayout(containerSize: containerFrame.size, insets: .zero, sections: sections)
             self.itemLayout = itemLayout
             
-            let scrollContentHeight = max(itemLayout.contentHeight, containerFrame.size.height)
+            var scrollContentHeight = max(itemLayout.contentHeight, containerFrame.size.height)
             
             self.ignoreScrolling = true
             let scrollFrame: CGRect
+            // RELAY: above the bottom bar, the list's end on the bar (it grows upward while it fits).
+            let relayBottomInset = component.metrics.isTablet ? nil : component.relayBottomInset
             if component.metrics.isTablet {
                 scrollFrame = CGRect(origin: .zero, size: containerFrame.size)
+            } else if let relayBottomInset {
+                scrollFrame = CGRect(origin: CGPoint(x: 0.0, y: component.navigationBarHeight), size: CGSize(width: containerFrame.size.width, height: max(1.0, containerFrame.size.height - component.navigationBarHeight - relayBottomInset)))
             } else {
                 scrollFrame = CGRect(origin: CGPoint(x: 0.0, y: component.navigationBarHeight), size: CGSize(width: containerFrame.size.width, height: containerFrame.size.height - component.navigationBarHeight))
             }
             transition.setFrame(view: self.scrollView, frame: scrollFrame)
+            var relayTopGap: CGFloat = 0.0
+            if relayBottomInset != nil {
+                scrollContentHeight = itemLayout.contentHeight
+                relayTopGap = max(0.0, scrollFrame.height - itemLayout.contentHeight)
+                if self.scrollView.contentInset.top != relayTopGap {
+                    self.scrollView.contentInset = UIEdgeInsets(top: relayTopGap, left: 0.0, bottom: 0.0, right: 0.0)
+                }
+            }
             let contentSize = CGSize(width: scrollFrame.width, height: scrollContentHeight)
             if contentSize != self.scrollView.contentSize {
                 self.scrollView.contentSize = contentSize
             }
-            if resetScrolling {
-                self.scrollView.bounds = CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: scrollFrame.size)
+            if resetScrolling || (relayBottomInset != nil && relayTopGap > 0.0 && !self.scrollView.isTracking) {
+                self.scrollView.bounds = CGRect(origin: CGPoint(x: 0.0, y: -relayTopGap), size: scrollFrame.size)
             }
             self.ignoreScrolling = false
             self.updateScrolling(transition: transition)

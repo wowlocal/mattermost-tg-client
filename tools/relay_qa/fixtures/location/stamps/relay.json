@@ -1,0 +1,14 @@
+{
+  "show_icon": false,
+  "open_mode": "fullscreen",
+  "widgets": [
+    {
+      "id": "near",
+      "name": "Ближайшая печать",
+      "entry": "stamps.html",
+      "sizes": ["s", "m"],
+      "default": "s",
+      "interactive": true
+    }
+  ]
+}

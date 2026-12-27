@@ -1,0 +1,761 @@
+{
+ "typing-banner.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:56",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-221133-ux-ac2-ipad"
+  },
+  "png": "9bd99947ef118fb323c9e7f0e1e0caec0d1fe496ea3dafaeed7d0042069bb22a",
+  "tree": [
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     252,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     780,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     744,
+     1142,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1142,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     378,
+     1148,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     780,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     218,
+     8,
+     398,
+     64
+    ],
+    "key": "relay-agent-nav-banner",
+    "label": "Agent Browser: Открыть: Оформление",
+    "type": "Button"
+   }
+  ]
+ },
+ "typing-banner.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:56",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-221133-ux-ac2-large"
+  },
+  "png": "c2a1df1a7d597572270f3f06b87df98dad273bc23801639b86380c48d592ee1a",
+  "tree": [
+   {
+    "frame": [
+     47,
+     734,
+     324,
+     42
+    ],
+    "key": "Button:1  ответ",
+    "label": "1  ответ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     368,
+     888,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     332,
+     888,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     888,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     23,
+     894,
+     394,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     368,
+     888,
+     46,
+     40
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     60,
+     424,
+     64
+    ],
+    "key": "relay-agent-nav-banner",
+    "label": "Agent Browser: Открыть: Оформление",
+    "type": "Button"
+   }
+  ]
+ },
+ "typing-banner.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-15T22:40:56",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-221133-ux-ac2-large"
+  },
+  "png": "e0f0bae19aaa3fbbca1f719e348e850b0d9b3d1ebec43ea62c5837acc1030c1d",
+  "tree": [
+   {
+    "frame": [
+     47,
+     723,
+     331,
+     42
+    ],
+    "key": "Button:1  ответ",
+    "label": "1  ответ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     368,
+     888,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     332,
+     877,
+     32,
+     51
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     888,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     23,
+     883,
+     394,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     368,
+     877,
+     46,
+     51
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     60,
+     424,
+     64
+    ],
+    "key": "relay-agent-nav-banner",
+    "label": "Agent Browser: Открыть: Оформление",
+    "type": "Button"
+   }
+  ]
+ },
+ "typing-banner.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T22:40:56",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-221133-ux-ac2-small"
+  },
+  "png": "f3e8966b2435354a8684a41a42d37f4f9a5cc8723b4e122330de1d6814d69971",
+  "tree": [
+   {
+    "frame": [
+     318,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     282,
+     776,
+     32,
+     40
+    ],
+    "key": "Button:Stickers",
+    "label": "Stickers",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     776,
+     40,
+     40
+    ],
+    "key": "Button:Send media",
+    "label": "Send media",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     782,
+     354,
+     50
+    ],
+    "key": "Button:Start ",
+    "label": "Start ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:Send",
+    "label": "Send",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     42,
+     374,
+     64
+    ],
+    "key": "relay-agent-nav-banner",
+    "label": "Agent Browser: Open: Appearance",
+    "type": "Button"
+   }
+  ]
+ },
+ "typing-banner.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-17T00:07:11",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261216-231955-fdc-a1"
+  },
+  "png": "ce1f6bc8287b30e8638e3cf667816332f8790d519bd6de7f44f55b313fcb36ab",
+  "tree": [
+   {
+    "frame": [
+     318,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     282,
+     776,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     776,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     762,
+     354,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     42,
+     374,
+     64
+    ],
+    "key": "relay-agent-nav-banner",
+    "label": "Agent Browser: Открыть: Оформление",
+    "type": "Button"
+   }
+  ]
+ },
+ "typing-banner.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
+  },
+  "png": "4c5f1099fa10375580322f0c9a79249eb4d92ed8d00ec75e2149b6cd1f85e393",
+  "tree": [
+   {
+    "frame": [
+     330,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     46,
+     826,
+     0,
+     0
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     60,
+     386,
+     64
+    ],
+    "key": "relay-agent-nav-banner",
+    "label": "Agent Browser: Открыть: Оформление",
+    "type": "Button"
+   }
+  ]
+ },
+ "typing-banner.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:13:48",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194430-ipad-agent-control-bar-close-relaunch-agent-c"
+  },
+  "png": "45e6951cea27fcd5b7dedfa67028d9e54285d94d91aed90bbe401a22992b890c",
+  "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     780,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     744,
+     1142,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     348,
+     1162,
+     0,
+     0
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     328,
+     1142,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     378,
+     1148,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     780,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     104,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     110,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     218,
+     8,
+     398,
+     64
+    ],
+    "key": "relay-agent-nav-banner",
+    "label": "Agent Browser: Открыть: Оформление",
+    "type": "Button"
+   }
+  ]
+ },
+ "typing-banner.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-194625-integ2-agent-control"
+  },
+  "png": "d9663ba38bf32260eb612f64cb2f624a155ab64474eea3b8bc3189b176557c4f",
+  "tree": [
+   {
+    "frame": [
+     330,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     46,
+     826,
+     0,
+     0
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     60,
+     386,
+     64
+    ],
+    "key": "relay-agent-nav-banner",
+    "label": "Agent Browser: Открыть: Оформление",
+    "type": "Button"
+   }
+  ]
+ }
+}

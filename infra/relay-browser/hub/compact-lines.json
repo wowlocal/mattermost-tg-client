@@ -1,0 +1,2549 @@
+{
+ "about": "The Hub's compact card (docs/relay-nav-activity-hub.md §5.2), the same on iOS (RelayHubCardContent, RelayHubCardFit, RelayHubInlineMetrics; HubInlineTests) and Android (HubTemplate.compactLine, HubCardFit, HubCardVisual, HubCardGrid; HubCompactLinesVectorsTest). cases: a widget's card title, its one value line (\"\" is the title alone, drawn in the value's style), the headline's width units, its visual, and its span on a 402 pt phone (grid 378). widget.fields, widget.data and widget.visual are JSON objects (null: none). fit: the half/full decision; grid: the rows. Rules and the generator: card_vectors.py (do not edit the generated sections by hand).",
+ "cases": [
+  {
+   "name": "stat value and unit",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Deploys",
+     "value": "3",
+     "unit": "green"
+    }
+   },
+   "expect": {
+    "title": "Deploys",
+    "line": "3 green",
+    "units": 3859,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat unit percent is tight",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Build",
+     "value": 42,
+     "unit": "%"
+    }
+   },
+   "expect": {
+    "title": "Build",
+    "line": "42%",
+    "units": 2375,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat unit per mille is tight",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Errors",
+     "value": 1.5,
+     "unit": "‰"
+    }
+   },
+   "expect": {
+    "title": "Errors",
+    "line": "1.5‰",
+    "units": 3055,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat unit degree is tight",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Berlin",
+     "value": 21,
+     "unit": "°"
+    }
+   },
+   "expect": {
+    "title": "Berlin",
+    "line": "21°",
+    "units": 1703,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat unit degree C is tight",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Berlin",
+     "value": 20,
+     "unit": "°C"
+    }
+   },
+   "expect": {
+    "title": "Berlin",
+    "line": "20°C",
+    "units": 2567,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat unit degree Cyrillic С is tight",
+   "widget": {
+    "title": "Москва",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Москва",
+     "value": 18,
+     "unit": "°С"
+    }
+   },
+   "expect": {
+    "title": "Москва",
+    "line": "18°С",
+    "units": 2508,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat other units set apart",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Задержка",
+     "value": 128,
+     "unit": "мс"
+    }
+   },
+   "expect": {
+    "title": "Задержка",
+    "line": "128 мс",
+    "units": 3587,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat caption without a unit",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Budget",
+     "value": "€1240",
+     "caption": "left"
+    }
+   },
+   "expect": {
+    "title": "Budget",
+    "line": "€1240 left",
+    "units": 5288,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat unit wins over caption",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Load",
+     "value": 64,
+     "unit": "%",
+     "caption": "of quota"
+    }
+   },
+   "expect": {
+    "title": "Load",
+    "line": "64%",
+    "units": 2416,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat value already with its unit",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Load",
+     "value": "64%"
+    }
+   },
+   "expect": {
+    "title": "Load",
+    "line": "64%",
+    "units": 2416,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat no value: the title alone",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Only",
+     "caption": "x"
+    }
+   },
+   "expect": {
+    "title": "Only",
+    "line": "",
+    "units": 2320,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat huge integer written in full",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "S",
+     "value": 1e+20,
+     "unit": "x"
+    }
+   },
+   "expect": {
+    "title": "S",
+    "line": "100000000000000000000 x",
+    "units": 15174,
+    "visual": null,
+    "span_402": "full"
+   }
+  },
+  {
+   "name": "stat fraction without trailing zeros",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "S",
+     "value": 2.5
+    }
+   },
+   "expect": {
+    "title": "S",
+    "line": "2.5",
+    "units": 1664,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat small fraction never in exponent form",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "S",
+     "value": 1e-07
+    }
+   },
+   "expect": {
+    "title": "S",
+    "line": "0.0000001",
+    "units": 5736,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat text trimmed",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "  Deploys ",
+     "value": "  7 ",
+     "unit": " green "
+    }
+   },
+   "expect": {
+    "title": "Deploys",
+    "line": "7 green",
+    "units": 3795,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat boolean value is not a value",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "S",
+     "value": true
+    }
+   },
+   "expect": {
+    "title": "S",
+    "line": "",
+    "units": 678,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress step and percent",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "Сборка",
+     "steps": [
+      "Сборка",
+      "Тесты",
+      "Выкладка"
+     ],
+     "current": 1,
+     "percent": 33,
+     "eta": "≈ 4 мин"
+    }
+   },
+   "expect": {
+    "title": "Сборка",
+    "line": "Тесты · 33%",
+    "units": 6520,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress percent from the step",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "DHL parcel",
+     "steps": [
+      "shipped",
+      "hub",
+      "out",
+      "here"
+     ],
+     "current": 1
+    }
+   },
+   "expect": {
+    "title": "DHL parcel",
+    "line": "hub · 33%",
+    "units": 5178,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress last step from the step",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "a",
+      "b",
+      "c"
+     ],
+     "current": 2
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "c · 100%",
+    "units": 4448,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress percent alone",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "Загрузка",
+     "percent": 64
+    }
+   },
+   "expect": {
+    "title": "Загрузка",
+    "line": "64%",
+    "units": 2416,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress percent rounded",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "percent": 49.6
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "50%",
+    "units": 2394,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress percent clamped high",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "percent": 1e+20
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "100%",
+    "units": 2984,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress percent clamped low",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "percent": -1e+20
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "0%",
+    "units": 1727,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress current clamped high",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "a",
+      "b",
+      "c"
+     ],
+     "current": 1e+20
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "c · 100%",
+    "units": 4448,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress current clamped low",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "a",
+      "b",
+      "c"
+     ],
+     "current": -5
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "a · 0%",
+    "units": 3193,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress current floored",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "a",
+      "b",
+      "c"
+     ],
+     "current": 1.7,
+     "percent": 40
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "b · 40%",
+    "units": 3945,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress one step, no percent",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "Packed"
+     ],
+     "current": 0
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "Packed",
+    "units": 3725,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress steps without a current",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "a",
+      "b"
+     ],
+     "percent": 10
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "10%",
+    "units": 2296,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress eta alone",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "Trip",
+     "eta": "Thu"
+    }
+   },
+   "expect": {
+    "title": "Trip",
+    "line": "Thu",
+    "units": 1931,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress eta not shown beside a step",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "a",
+      "b"
+     ],
+     "current": 0,
+     "eta": "Thu"
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "a · 0%",
+    "units": 3193,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "progress nothing: the title alone",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P"
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "",
+    "units": 677,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "list first row and the count",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "list",
+    "fields": {
+     "title": "Builds",
+     "rows": [
+      {
+       "label": "Staging",
+       "value": "412",
+       "state": "ok"
+      },
+      {
+       "label": "Prod",
+       "value": "409"
+      },
+      {
+       "label": "TF"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "title": "Builds",
+    "line": "Staging · 412 +2",
+    "units": 8267,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "list a row without a value",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "list",
+    "fields": {
+     "title": "Builds",
+     "rows": [
+      {
+       "label": "Staging"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "title": "Builds",
+    "line": "Staging",
+    "units": 3907,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "list bad rows skipped",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "list",
+    "fields": {
+     "title": "L",
+     "rows": [
+      {
+       "value": "x"
+      },
+      "junk",
+      {
+       "label": "  "
+      },
+      {
+       "label": "API",
+       "value": "ok"
+      },
+      {
+       "label": "Queue"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "title": "L",
+    "line": "API · ok +1",
+    "units": 5341,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "list at most four rows",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "list",
+    "fields": {
+     "title": "L",
+     "rows": [
+      {
+       "label": "a"
+      },
+      {
+       "label": "b"
+      },
+      {
+       "label": "c"
+      },
+      {
+       "label": "d"
+      },
+      {
+       "label": "e"
+      },
+      {
+       "label": "f"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "title": "L",
+    "line": "a +3",
+    "units": 2201,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "list number value",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "list",
+    "fields": {
+     "title": "L",
+     "rows": [
+      {
+       "label": "Users",
+       "value": 1240
+      }
+     ]
+    }
+   },
+   "expect": {
+    "title": "L",
+    "line": "Users · 1240",
+    "units": 6412,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "list no valid rows: the title alone",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "list",
+    "fields": {
+     "title": "L",
+     "rows": [
+      {
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "title": "L",
+    "line": "",
+    "units": 598,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "custom html: the widget's title",
+   "widget": {
+    "title": "Counter",
+    "slug": "slug",
+    "template": null,
+    "fields": null
+   },
+   "expect": {
+    "title": "Counter",
+    "line": "",
+    "units": 4088,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "custom html without a title: the slug",
+   "widget": {
+    "title": "  ",
+    "slug": "smoke-count",
+    "template": null,
+    "fields": null
+   },
+   "expect": {
+    "title": "smoke-count",
+    "line": "",
+    "units": 6718,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "unknown template: fields.title",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "chart",
+    "fields": {
+     "title": "Revenue"
+    }
+   },
+   "expect": {
+    "title": "Revenue",
+    "line": "",
+    "units": 4358,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "unknown template without fields.title: the widget's title",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "chart",
+    "fields": {
+     "value": 5
+    }
+   },
+   "expect": {
+    "title": "Widget",
+    "line": "",
+    "units": 3628,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "template without fields: its data",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": null,
+    "data": {
+     "value": 5,
+     "unit": "ok"
+    }
+   },
+   "expect": {
+    "title": "Widget",
+    "line": "5 ok",
+    "units": 2156,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "stat long Russian caption (the owner's МИД card)",
+   "widget": {
+    "title": "МИД · 20:20",
+    "slug": "mid",
+    "template": "stat",
+    "fields": {
+     "title": "МИД · 20:20",
+     "value": "21.12",
+     "caption": "· нет слотов",
+     "tone": "warn"
+    },
+    "visual": {
+     "icon": "🛂"
+    }
+   },
+   "expect": {
+    "title": "МИД · 20:20",
+    "line": "21.12 · нет слотов",
+    "units": 9342,
+    "visual": {
+     "kind": "icon",
+     "text": "🛂"
+    },
+    "span_402": "full"
+   }
+  },
+  {
+   "name": "list long Russian value (the owner's DHL card)",
+   "widget": {
+    "title": "Посылка DHL 8083",
+    "slug": "dhl",
+    "template": "list",
+    "fields": {
+     "title": "Посылка DHL 8083",
+     "rows": [
+      {
+       "label": "Данные приняты"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "title": "Посылка DHL 8083",
+    "line": "Данные приняты",
+    "units": 8966,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual icon",
+   "widget": {
+    "title": "Weather",
+    "slug": "w",
+    "template": "stat",
+    "fields": {
+     "title": "Berlin",
+     "value": 21,
+     "unit": "°"
+    },
+    "visual": {
+     "icon": " ☀️ "
+    }
+   },
+   "expect": {
+    "title": "Berlin",
+    "line": "21°",
+    "units": 1703,
+    "visual": {
+     "kind": "icon",
+     "text": "☀️"
+    },
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual icon too long draws nothing",
+   "widget": {
+    "title": "W",
+    "slug": "w",
+    "template": "stat",
+    "fields": {
+     "title": "W",
+     "value": 1
+    },
+    "visual": {
+     "icon": "not an emoji"
+    }
+   },
+   "expect": {
+    "title": "W",
+    "line": "1",
+    "units": 569,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual spark from stat",
+   "widget": {
+    "title": "Latency",
+    "slug": "lat",
+    "template": "stat",
+    "fields": {
+     "title": "Тренд",
+     "value": 128,
+     "unit": "мс",
+     "spark": [
+      140,
+      135,
+      131,
+      128
+     ]
+    },
+    "visual": {
+     "chart": "spark"
+    }
+   },
+   "expect": {
+    "title": "Тренд",
+    "line": "128 мс",
+    "units": 3587,
+    "visual": {
+     "kind": "spark",
+     "values": [
+      1.0,
+      0.583,
+      0.25,
+      0.0
+     ]
+    },
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual spark flat",
+   "widget": {
+    "title": "T",
+    "slug": "t",
+    "template": "stat",
+    "fields": {
+     "title": "T",
+     "value": 5,
+     "spark": [
+      5,
+      5,
+      5
+     ]
+    },
+    "visual": {
+     "chart": "spark"
+    }
+   },
+   "expect": {
+    "title": "T",
+    "line": "5",
+    "units": 667,
+    "visual": {
+     "kind": "spark",
+     "values": [
+      0.5,
+      0.5,
+      0.5
+     ]
+    },
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual spark needs two numbers",
+   "widget": {
+    "title": "T",
+    "slug": "t",
+    "template": "stat",
+    "fields": {
+     "title": "T",
+     "value": 5,
+     "spark": [
+      5
+     ]
+    },
+    "visual": {
+     "chart": "spark"
+    }
+   },
+   "expect": {
+    "title": "T",
+    "line": "5",
+    "units": 667,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual spark not on progress",
+   "widget": {
+    "title": "P",
+    "slug": "p",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "percent": 40
+    },
+    "visual": {
+     "chart": "spark"
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "40%",
+    "units": 2417,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual bars from stat spark",
+   "widget": {
+    "title": "Steps",
+    "slug": "s",
+    "template": "stat",
+    "fields": {
+     "title": "Шаги",
+     "value": "8 200",
+     "spark": [
+      4000,
+      8200,
+      0,
+      -5
+     ]
+    },
+    "visual": {
+     "chart": "bars"
+    }
+   },
+   "expect": {
+    "title": "Шаги",
+    "line": "8 200",
+    "units": 2980,
+    "visual": {
+     "kind": "bars",
+     "values": [
+      0.488,
+      1.0,
+      0.0,
+      0.0
+     ]
+    },
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual bars from list values",
+   "widget": {
+    "title": "Storage",
+    "slug": "st",
+    "template": "list",
+    "fields": {
+     "title": "Состав хранилища",
+     "rows": [
+      {
+       "label": "Фото",
+       "value": "54%"
+      },
+      {
+       "label": "Видео",
+       "value": "31%"
+      },
+      {
+       "label": "Другое",
+       "value": 15
+      }
+     ]
+    },
+    "visual": {
+     "chart": "bars"
+    }
+   },
+   "expect": {
+    "title": "Состав хранилища",
+    "line": "Фото · 54% +2",
+    "units": 7566,
+    "visual": {
+     "kind": "bars",
+     "values": [
+      1.0,
+      0.574,
+      0.278
+     ]
+    },
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual bars list without numbers draws nothing",
+   "widget": {
+    "title": "S",
+    "slug": "s",
+    "template": "list",
+    "fields": {
+     "title": "Сервисы",
+     "rows": [
+      {
+       "label": "API",
+       "value": "В норме"
+      },
+      {
+       "label": "Очередь",
+       "value": "Задержка"
+      }
+     ]
+    },
+    "visual": {
+     "chart": "bars"
+    }
+   },
+   "expect": {
+    "title": "Сервисы",
+    "line": "API · В норме +1",
+    "units": 8446,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual ring from progress percent",
+   "widget": {
+    "title": "Load",
+    "slug": "l",
+    "template": "progress",
+    "fields": {
+     "title": "Загрузка",
+     "percent": 64
+    },
+    "visual": {
+     "chart": "ring"
+    }
+   },
+   "expect": {
+    "title": "Загрузка",
+    "line": "64%",
+    "units": 2416,
+    "visual": {
+     "kind": "ring",
+     "value": 0.64
+    },
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual ring from progress step",
+   "widget": {
+    "title": "Build",
+    "slug": "b",
+    "template": "progress",
+    "fields": {
+     "title": "Сборка",
+     "steps": [
+      "Сборка",
+      "Тесты",
+      "Выкладка"
+     ],
+     "current": 1
+    },
+    "visual": {
+     "chart": "ring"
+    }
+   },
+   "expect": {
+    "title": "Сборка",
+    "line": "Тесты · 50%",
+    "units": 6531,
+    "visual": {
+     "kind": "ring",
+     "value": 0.5
+    },
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual ring from stat percent",
+   "widget": {
+    "title": "Battery",
+    "slug": "b",
+    "template": "stat",
+    "fields": {
+     "title": "Battery",
+     "value": 130,
+     "unit": "%"
+    },
+    "visual": {
+     "chart": "ring"
+    }
+   },
+   "expect": {
+    "title": "Battery",
+    "line": "130%",
+    "units": 2968,
+    "visual": {
+     "kind": "ring",
+     "value": 1.0
+    },
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual ring from stat value text",
+   "widget": {
+    "title": "Disk",
+    "slug": "d",
+    "template": "stat",
+    "fields": {
+     "title": "Disk",
+     "value": "42.5%"
+    },
+    "visual": {
+     "chart": "ring"
+    }
+   },
+   "expect": {
+    "title": "Disk",
+    "line": "42.5%",
+    "units": 3393,
+    "visual": {
+     "kind": "ring",
+     "value": 0.425
+    },
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual ring needs a percent",
+   "widget": {
+    "title": "Count",
+    "slug": "c",
+    "template": "stat",
+    "fields": {
+     "title": "Count",
+     "value": 3,
+     "unit": "green"
+    },
+    "visual": {
+     "chart": "ring"
+    }
+   },
+   "expect": {
+    "title": "Count",
+    "line": "3 green",
+    "units": 3859,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual chart on raw html draws nothing",
+   "widget": {
+    "title": "Count",
+    "slug": "c",
+    "template": null,
+    "fields": null,
+    "data": {
+     "n": 1
+    },
+    "visual": {
+     "chart": "ring"
+    }
+   },
+   "expect": {
+    "title": "Count",
+    "line": "",
+    "units": 3046,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual icon on raw html",
+   "widget": {
+    "title": "Count",
+    "slug": "c",
+    "template": null,
+    "fields": null,
+    "data": {
+     "n": 1
+    },
+    "visual": {
+     "icon": "🔢"
+    }
+   },
+   "expect": {
+    "title": "Count",
+    "line": "",
+    "units": 3046,
+    "visual": {
+     "kind": "icon",
+     "text": "🔢"
+    },
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual unknown kind draws nothing",
+   "widget": {
+    "title": "W",
+    "slug": "w",
+    "template": "stat",
+    "fields": {
+     "title": "W",
+     "value": 1
+    },
+    "visual": {
+     "image": "https://example.com/a.png"
+    }
+   },
+   "expect": {
+    "title": "W",
+    "line": "1",
+    "units": 569,
+    "visual": null,
+    "span_402": "half"
+   }
+  },
+  {
+   "name": "visual chart from mirrored data",
+   "widget": {
+    "title": "Load",
+    "slug": "l",
+    "template": "progress",
+    "fields": null,
+    "data": {
+     "title": "Загрузка",
+     "percent": 25
+    },
+    "visual": {
+     "chart": "ring"
+    }
+   },
+   "expect": {
+    "title": "Загрузка",
+    "line": "25%",
+    "units": 2352,
+    "visual": {
+     "kind": "ring",
+     "value": 0.25
+    },
+    "span_402": "half"
+   }
+  }
+ ],
+ "widths": {
+  "about": "Per character, the wider of SF Pro Bold 15 pt (iOS: UIKit's NSString size, tracking included) and Roboto Medium 15 dp (Android's bold, assets/fonts/rmedium.ttf advances), in 1/1000 em, rounded up. Outside the table: zero-width marks (U+0300-036F, 200B-200F, 2060-2064, FE00-FE0F, 1F3FB-1F3FF, E0000-E007F) 0; emoji (U+1F000-1FAFF, 2600-27BF, 2B00-2BFF) 1400; anything else 1000. Code points, not graphemes.",
+  "chars": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİıĲĳĴĵĶķĸĹĺĻļĽľĿŀŁłŃńŅņŇňŉŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžſЀЁЂЃЄЅІЇЈЉЊЋЌЍЎЏАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюяѐёђѓєѕіїјљњћќѝўџ…—–−‒‐‑€₽₴₸₹‰→←↑↓↗↘≈≠≤≥№„“”‘’‚•‣✓✔✗✕✖★☆♥⚠⏱⌛     ",
+  "em": [
+   261,
+   360,
+   572,
+   675,
+   675,
+   1039,
+   748,
+   351,
+   432,
+   432,
+   488,
+   675,
+   351,
+   488,
+   351,
+   396,
+   688,
+   569,
+   646,
+   672,
+   690,
+   667,
+   687,
+   608,
+   697,
+   687,
+   351,
+   351,
+   675,
+   675,
+   675,
+   561,
+   930,
+   736,
+   697,
+   745,
+   751,
+   625,
+   601,
+   764,
+   787,
+   322,
+   604,
+   713,
+   598,
+   910,
+   771,
+   790,
+   677,
+   790,
+   698,
+   678,
+   664,
+   764,
+   725,
+   1013,
+   733,
+   711,
+   679,
+   432,
+   418,
+   432,
+   675,
+   631,
+   503,
+   593,
+   655,
+   591,
+   655,
+   604,
+   411,
+   649,
+   636,
+   291,
+   290,
+   605,
+   298,
+   936,
+   631,
+   623,
+   650,
+   651,
+   438,
+   570,
+   416,
+   631,
+   586,
+   851,
+   584,
+   601,
+   570,
+   432,
+   303,
+   432,
+   675,
+   261,
+   360,
+   675,
+   675,
+   703,
+   675,
+   303,
+   676,
+   503,
+   902,
+   447,
+   702,
+   675,
+   329,
+   784,
+   503,
+   488,
+   675,
+   388,
+   403,
+   503,
+   670,
+   676,
+   351,
+   503,
+   371,
+   458,
+   702,
+   893,
+   930,
+   993,
+   561,
+   736,
+   736,
+   736,
+   736,
+   736,
+   736,
+   1009,
+   745,
+   625,
+   625,
+   625,
+   625,
+   322,
+   322,
+   322,
+   322,
+   779,
+   771,
+   790,
+   790,
+   790,
+   790,
+   790,
+   675,
+   785,
+   764,
+   764,
+   764,
+   764,
+   711,
+   676,
+   686,
+   593,
+   593,
+   593,
+   593,
+   593,
+   593,
+   928,
+   591,
+   604,
+   604,
+   604,
+   604,
+   291,
+   291,
+   291,
+   291,
+   625,
+   631,
+   623,
+   623,
+   623,
+   623,
+   623,
+   675,
+   623,
+   631,
+   631,
+   631,
+   631,
+   601,
+   650,
+   601,
+   736,
+   593,
+   736,
+   593,
+   736,
+   593,
+   745,
+   591,
+   745,
+   591,
+   745,
+   591,
+   745,
+   591,
+   751,
+   781,
+   779,
+   680,
+   625,
+   604,
+   625,
+   604,
+   625,
+   604,
+   625,
+   604,
+   625,
+   604,
+   764,
+   649,
+   764,
+   649,
+   764,
+   649,
+   764,
+   649,
+   787,
+   636,
+   843,
+   661,
+   322,
+   291,
+   322,
+   291,
+   322,
+   291,
+   322,
+   291,
+   322,
+   291,
+   926,
+   580,
+   604,
+   290,
+   713,
+   605,
+   607,
+   598,
+   298,
+   598,
+   298,
+   598,
+   424,
+   598,
+   456,
+   593,
+   361,
+   771,
+   631,
+   771,
+   631,
+   771,
+   631,
+   737,
+   771,
+   631,
+   790,
+   623,
+   790,
+   623,
+   790,
+   623,
+   1128,
+   987,
+   698,
+   438,
+   698,
+   438,
+   698,
+   438,
+   678,
+   570,
+   678,
+   570,
+   678,
+   570,
+   678,
+   570,
+   664,
+   416,
+   664,
+   416,
+   664,
+   441,
+   764,
+   631,
+   764,
+   631,
+   764,
+   631,
+   764,
+   631,
+   764,
+   631,
+   764,
+   631,
+   1013,
+   851,
+   711,
+   601,
+   711,
+   679,
+   570,
+   679,
+   570,
+   679,
+   570,
+   411,
+   635,
+   635,
+   883,
+   602,
+   764,
+   688,
+   332,
+   332,
+   614,
+   1124,
+   1165,
+   929,
+   722,
+   799,
+   697,
+   794,
+   746,
+   683,
+   707,
+   602,
+   792,
+   635,
+   1052,
+   669,
+   799,
+   799,
+   722,
+   755,
+   920,
+   796,
+   800,
+   794,
+   687,
+   754,
+   673,
+   697,
+   913,
+   743,
+   826,
+   748,
+   1027,
+   1059,
+   820,
+   988,
+   684,
+   764,
+   1068,
+   712,
+   603,
+   641,
+   605,
+   496,
+   670,
+   614,
+   872,
+   579,
+   651,
+   651,
+   607,
+   624,
+   813,
+   645,
+   633,
+   640,
+   660,
+   601,
+   536,
+   610,
+   821,
+   594,
+   668,
+   622,
+   890,
+   921,
+   671,
+   840,
+   582,
+   603,
+   872,
+   594,
+   614,
+   614,
+   670,
+   496,
+   603,
+   580,
+   300,
+   300,
+   300,
+   908,
+   929,
+   670,
+   607,
+   651,
+   610,
+   640,
+   958,
+   910,
+   646,
+   675,
+   675,
+   488,
+   488,
+   705,
+   687,
+   675,
+   675,
+   675,
+   1468,
+   947,
+   947,
+   819,
+   819,
+   801,
+   801,
+   675,
+   675,
+   675,
+   675,
+   1226,
+   557,
+   557,
+   557,
+   351,
+   351,
+   351,
+   488,
+   546,
+   914,
+   847,
+   837,
+   763,
+   762,
+   1048,
+   1048,
+   1002,
+   984,
+   781,
+   1400,
+   205,
+   250,
+   675,
+   510,
+   1021
+  ]
+ },
+ "fit": [
+  {
+   "name": "the owner's МИД card on a 402 pt iPhone, no visual: half",
+   "text": "21.12 · нет слотов",
+   "grid": 378,
+   "visual": false,
+   "units": 9342,
+   "half_text": 161,
+   "span": "half"
+  },
+  {
+   "name": "the same with a visual: the row",
+   "text": "21.12 · нет слотов",
+   "grid": 378,
+   "visual": true,
+   "units": 9342,
+   "half_text": 121,
+   "span": "full"
+  },
+  {
+   "name": "the owner's DHL card, no visual",
+   "text": "Данные приняты",
+   "grid": 378,
+   "visual": false,
+   "units": 8966,
+   "half_text": 161,
+   "span": "half"
+  },
+  {
+   "name": "with a visual",
+   "text": "Данные приняты",
+   "grid": 378,
+   "visual": true,
+   "units": 8966,
+   "half_text": 121,
+   "span": "full"
+  },
+  {
+   "name": "short",
+   "text": "78%",
+   "grid": 378,
+   "visual": true,
+   "units": 2344,
+   "half_text": 121,
+   "span": "half"
+  },
+  {
+   "name": "short Cyrillic unit",
+   "text": "128 мс",
+   "grid": 378,
+   "visual": true,
+   "units": 3587,
+   "half_text": 121,
+   "span": "half"
+  },
+  {
+   "name": "a list's line",
+   "text": "Staging · 412 +2",
+   "grid": 378,
+   "visual": false,
+   "units": 8267,
+   "half_text": 161,
+   "span": "half"
+  },
+  {
+   "name": "a list's line with a visual",
+   "text": "Staging · 412 +2",
+   "grid": 378,
+   "visual": true,
+   "units": 8267,
+   "half_text": 121,
+   "span": "full"
+  },
+  {
+   "name": "the demo list",
+   "text": "API · В норме +3",
+   "grid": 378,
+   "visual": false,
+   "units": 8549,
+   "half_text": 161,
+   "span": "half"
+  },
+  {
+   "name": "the demo progress",
+   "text": "Тесты · 33%",
+   "grid": 378,
+   "visual": true,
+   "units": 6520,
+   "half_text": 121,
+   "span": "half"
+  },
+  {
+   "name": "progress, Latin",
+   "text": "Shipped · 50%",
+   "grid": 378,
+   "visual": true,
+   "units": 7431,
+   "half_text": 121,
+   "span": "half"
+  },
+  {
+   "name": "long Russian: the row",
+   "text": "Посылка прибыла в пункт выдачи",
+   "grid": 378,
+   "visual": false,
+   "units": 18039,
+   "half_text": 161,
+   "span": "full"
+  },
+  {
+   "name": "long Latin: the row",
+   "text": "Deploy blocked: waiting for review",
+   "grid": 378,
+   "visual": false,
+   "units": 17521,
+   "half_text": 161,
+   "span": "full"
+  },
+  {
+   "name": "Latin near the edge",
+   "text": "Waiting for review",
+   "grid": 378,
+   "visual": false,
+   "units": 9252,
+   "half_text": 161,
+   "span": "half"
+  },
+  {
+   "name": "Cyrillic near the edge",
+   "text": "Ожидает проверки",
+   "grid": 378,
+   "visual": false,
+   "units": 10077,
+   "half_text": 161,
+   "span": "half"
+  },
+  {
+   "name": "a 440 pt Pro Max",
+   "text": "Ожидает проверки",
+   "grid": 416,
+   "visual": false,
+   "units": 10077,
+   "half_text": 180,
+   "span": "half"
+  },
+  {
+   "name": "a 411 dp Android phone (1080 px at 2.625)",
+   "text": "Ожидает проверки",
+   "grid": 387.4,
+   "visual": false,
+   "units": 10077,
+   "half_text": 165,
+   "span": "half"
+  },
+  {
+   "name": "Android, a visual",
+   "text": "Сборка 412 · тесты",
+   "grid": 387.4,
+   "visual": true,
+   "units": 10064,
+   "half_text": 125,
+   "span": "full"
+  },
+  {
+   "name": "money",
+   "text": "1 240 € осталось",
+   "grid": 378,
+   "visual": false,
+   "units": 8894,
+   "half_text": 161,
+   "span": "half"
+  },
+  {
+   "name": "an emoji in the text (1400) and its variation selector (0)",
+   "text": "✈️ SU 1234 · 18:40",
+   "grid": 378,
+   "visual": false,
+   "units": 9809,
+   "half_text": 161,
+   "span": "half"
+  },
+  {
+   "name": "a list's long line",
+   "text": "Очередь · Задержка +2",
+   "grid": 378,
+   "visual": false,
+   "units": 12315,
+   "half_text": 161,
+   "span": "full"
+  },
+  {
+   "name": "Latin-1 letters",
+   "text": "Kühlschrank leer",
+   "grid": 378,
+   "visual": false,
+   "units": 8547,
+   "half_text": 161,
+   "span": "half"
+  }
+ ],
+ "grid": [
+  {
+   "name": "all half, even",
+   "spans": [
+    "half",
+    "half",
+    "half",
+    "half"
+   ],
+   "grid": 378,
+   "frames": [
+    [
+     0,
+     0,
+     185,
+     56
+    ],
+    [
+     193,
+     0,
+     185,
+     56
+    ],
+    [
+     0,
+     64,
+     185,
+     56
+    ],
+    [
+     193,
+     64,
+     185,
+     56
+    ]
+   ],
+   "height": 120
+  },
+  {
+   "name": "odd last spans",
+   "spans": [
+    "half",
+    "half",
+    "half"
+   ],
+   "grid": 378,
+   "frames": [
+    [
+     0,
+     0,
+     185,
+     56
+    ],
+    [
+     193,
+     0,
+     185,
+     56
+    ],
+    [
+     0,
+     64,
+     378,
+     56
+    ]
+   ],
+   "height": 120
+  },
+  {
+   "name": "a full card takes its own row",
+   "spans": [
+    "half",
+    "half",
+    "full",
+    "half",
+    "half"
+   ],
+   "grid": 378,
+   "frames": [
+    [
+     0,
+     0,
+     185,
+     56
+    ],
+    [
+     193,
+     0,
+     185,
+     56
+    ],
+    [
+     0,
+     64,
+     378,
+     56
+    ],
+    [
+     0,
+     128,
+     185,
+     56
+    ],
+    [
+     193,
+     128,
+     185,
+     56
+    ]
+   ],
+   "height": 184
+  },
+  {
+   "name": "a half before a full pairs with the next half; the full card follows the pair",
+   "spans": [
+    "half",
+    "full",
+    "half",
+    "half"
+   ],
+   "grid": 378,
+   "frames": [
+    [
+     0,
+     0,
+     185,
+     56
+    ],
+    [
+     0,
+     64,
+     378,
+     56
+    ],
+    [
+     193,
+     0,
+     185,
+     56
+    ],
+    [
+     0,
+     128,
+     378,
+     56
+    ]
+   ],
+   "height": 184
+  },
+  {
+   "name": "two fulls wait for the pair",
+   "spans": [
+    "half",
+    "full",
+    "full",
+    "half",
+    "half"
+   ],
+   "grid": 378,
+   "frames": [
+    [
+     0,
+     0,
+     185,
+     56
+    ],
+    [
+     0,
+     64,
+     378,
+     56
+    ],
+    [
+     0,
+     128,
+     378,
+     56
+    ],
+    [
+     193,
+     0,
+     185,
+     56
+    ],
+    [
+     0,
+     192,
+     378,
+     56
+    ]
+   ],
+   "height": 248
+  },
+  {
+   "name": "a half with no half after it takes the row alone, before the fulls",
+   "spans": [
+    "half",
+    "half",
+    "half",
+    "full"
+   ],
+   "grid": 378,
+   "frames": [
+    [
+     0,
+     0,
+     185,
+     56
+    ],
+    [
+     193,
+     0,
+     185,
+     56
+    ],
+    [
+     0,
+     64,
+     378,
+     56
+    ],
+    [
+     0,
+     128,
+     378,
+     56
+    ]
+   ],
+   "height": 184
+  },
+  {
+   "name": "the owner's mix",
+   "spans": [
+    "half",
+    "half",
+    "half",
+    "full",
+    "half",
+    "half"
+   ],
+   "grid": 416,
+   "frames": [
+    [
+     0,
+     0,
+     204,
+     56
+    ],
+    [
+     212,
+     0,
+     204,
+     56
+    ],
+    [
+     0,
+     64,
+     204,
+     56
+    ],
+    [
+     0,
+     128,
+     416,
+     56
+    ],
+    [
+     212,
+     64,
+     204,
+     56
+    ],
+    [
+     0,
+     192,
+     416,
+     56
+    ]
+   ],
+   "height": 248
+  },
+  {
+   "name": "full first",
+   "spans": [
+    "full",
+    "half",
+    "half",
+    "half"
+   ],
+   "grid": 378,
+   "frames": [
+    [
+     0,
+     0,
+     378,
+     56
+    ],
+    [
+     0,
+     64,
+     185,
+     56
+    ],
+    [
+     193,
+     64,
+     185,
+     56
+    ],
+    [
+     0,
+     128,
+     378,
+     56
+    ]
+   ],
+   "height": 184
+  },
+  {
+   "name": "all full",
+   "spans": [
+    "full",
+    "full"
+   ],
+   "grid": 378,
+   "frames": [
+    [
+     0,
+     0,
+     378,
+     56
+    ],
+    [
+     0,
+     64,
+     378,
+     56
+    ]
+   ],
+   "height": 120
+  },
+  {
+   "name": "one card",
+   "spans": [
+    "half"
+   ],
+   "grid": 378,
+   "frames": [
+    [
+     0,
+     0,
+     378,
+     56
+    ]
+   ],
+   "height": 56
+  },
+  {
+   "name": "none",
+   "spans": [],
+   "grid": 378,
+   "frames": [],
+   "height": 0
+  },
+  {
+   "name": "odd grid width: the right card takes the extra point",
+   "spans": [
+    "half",
+    "half"
+   ],
+   "grid": 379,
+   "frames": [
+    [
+     0,
+     0,
+     185,
+     56
+    ],
+    [
+     193,
+     0,
+     186,
+     56
+    ]
+   ],
+   "height": 56
+  },
+  {
+   "name": "a fractional Android grid (411 dp phone)",
+   "spans": [
+    "half",
+    "half",
+    "full"
+   ],
+   "grid": 387.4,
+   "frames": [
+    [
+     0,
+     0,
+     189,
+     56
+    ],
+    [
+     197,
+     0,
+     190,
+     56
+    ],
+    [
+     0,
+     64,
+     387,
+     56
+    ]
+   ],
+   "height": 120
+  }
+ ]
+}

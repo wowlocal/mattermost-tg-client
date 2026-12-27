@@ -169,6 +169,22 @@ public protocol CustomViewControllerNavigationDataSummary: AnyObject {
     /// A full-screen viewer (a web page, a document) presented as a modal fills the screen beside a top-right status
     /// island (iPhone Duo, unfolded portrait) rather than becoming a card below it; its bar then sits beside the island.
     open var fillsScreenBesideStatusIsland: Bool = false
+    /// In a master–detail (split) layout, the master column takes the whole width while this is the top master
+    /// controller and it returns true (Relay's Apps tab on iPad): the detail controllers stay on the stack, hidden,
+    /// and come back with the split. The tab bar controller forwards its current tab's answer. Ask the navigation
+    /// controller to lay out again when the answer changes (`requestLayout`).
+    open var prefersFullWidthMaster: Bool {
+        return false
+    }
+    /// While the master fills the width, a run of these at the top of the detail stack shows over it, full width
+    /// (an app opened full screen from the Apps tab, its browser). Any other controller pushed to the detail then
+    /// ends the full width (`fullWidthMasterInterrupted`).
+    open var coversFullWidthMaster: Bool = false
+    /// A controller was pushed to the hidden detail while the master filled the width (a chat from "Ask <bot>", a
+    /// notification): the master should stop preferring the full width so the split shows it (the tab bar selects
+    /// another tab).
+    open func fullWidthMasterInterrupted() {
+    }
     
     public var presentedOverCoveringView: Bool = false
     

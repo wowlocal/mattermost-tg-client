@@ -1,0 +1,959 @@
+{
+ "browser-from-button.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-021000-qa-rc4b"
+  },
+  "png": "cf2abb38ba5d76ffb57e1ae66c1f1b9b87f9797403065cc165155b5bb680d4f4",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     186,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Redirect test, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     242,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-maps.apple.com",
+    "label": "Минск, Минск, Беларусь - Карта и маршруты - Карты Apple, maps.apple.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     312,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     348,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Открой в браузере по очереди , затем http://127.0.0.1:8895/long.html, затем снова , и в дв, 127.0.0.1 · Carol · 13 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     404,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "127.0.0.1, 127.0.0.1 · Carol · 13 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     460,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 2 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     566,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     186,
+     566,
+     174,
+     36
+    ],
+    "key": "relay-start-ask-maps.apple.com-whatsNew",
+    "label": "Что нового · maps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     652,
+     66,
+     74
+    ],
+    "key": "relay-start-app-mac-status",
+    "label": "Mac Status",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     652,
+     66,
+     74
+    ],
+    "key": "relay-start-app-tip-calculator",
+    "label": "Tip Calculator",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     652,
+     66,
+     74
+    ],
+    "key": "relay-start-app-native-helpers",
+    "label": "Native Helpers",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     652,
+     66,
+     74
+    ],
+    "key": "relay-start-app-github-pulse",
+    "label": "GitHub Pulse",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     652,
+     66,
+     74
+    ],
+    "key": "relay-start-app-hacker-news",
+    "label": "Hacker News",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "browser-from-button.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-014334-glass-green"
+  },
+  "png": "edcfc7627e0eb33e3e63e0e99b0d1046e943e51bcf0d81e4e3785c98aed624e8",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     350,
+     150,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     186,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Открой в браузере и скажи одним предложением, сколько там товаров. Ничего не нажимай., 127.0.0.1 · Carol · 5 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     242,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "«па Менску», vander.by · Agent Browser · 10 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     298,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "«па Беларусі», vander.by · Agent Browser · 10 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     404,
+     66,
+     74
+    ],
+    "key": "relay-start-app-mac-status",
+    "label": "Mac Status",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     404,
+     66,
+     74
+    ],
+    "key": "relay-start-app-tip-calculator",
+    "label": "Tip Calculator",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     404,
+     66,
+     74
+    ],
+    "key": "relay-start-app-native-helpers",
+    "label": "Native Helpers",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     404,
+     66,
+     74
+    ],
+    "key": "relay-start-app-github-pulse",
+    "label": "GitHub Pulse",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     404,
+     66,
+     74
+    ],
+    "key": "relay-start-app-hacker-news",
+    "label": "Hacker News",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "browser-from-button.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-221002-ipad-browser"
+  },
+  "png": "7e993c27943e257ad22ee4efdb6ea392033b6cc236c322e8d8147219ca5a8a2a",
+  "tree": [
+   {
+    "frame": [
+     20,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     64,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     108,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-forward",
+    "label": "Вперёд",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     770,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     726,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     222,
+     30,
+     390,
+     76
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     100,
+     834,
+     1110
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     117,
+     198,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     254,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     310,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-maps.apple.com",
+    "label": "Поиск — Apple Maps, maps.apple.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     681,
+     380,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     117,
+     416,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st, example.com · Agent Browser · 48 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     472,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved81256, example.com · QA · 2 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     578,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     287,
+     578,
+     226,
+     36
+    ],
+    "key": "relay-start-ask-localhost-whatsNew",
+    "label": "Что нового · DHL Tracking",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     521,
+     578,
+     174,
+     36
+    ],
+    "key": "relay-start-ask-maps.apple.com-whatsNew",
+    "label": "Что нового · maps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     117,
+     664,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-12",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     191,
+     664,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-11",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     265,
+     664,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-9",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     664,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-9",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     413,
+     664,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-9",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1008,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1014,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "tab-bar-two-circles.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-021000-qa-rc4b"
+  },
+  "png": "71ac89d6682ccaeb71a57c3b3fcc4777111c2f0d42def575e0be360926988554",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "tab-bar-two-circles.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:18",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-014334-glass-green"
+  },
+  "png": "a3d7a7b2874ccda3bada940167eb2e599561b9ff94e3046772bbed4d1d9658ab",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     682,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     688,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "tab-bar-two-circles.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-221002-ipad-browser"
+  },
+  "png": "ed98447e43e90de18d3dfd042e3353056d3acc289880dfe25fe8615c4af79c88",
+  "tree": [
+   {
+    "frame": [
+     142,
+     42,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     718,
+     1064,
+     112,
+     122
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     802,
+     1070,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

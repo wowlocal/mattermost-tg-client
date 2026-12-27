@@ -86,8 +86,9 @@ private final class PendingUpdateMessageManagerImpl {
         let editSignal: Signal<RequestEditMessageResult, RequestEditMessageError>
         // MATTERMOST: `PUT /posts/{id}/patch` through MattermostSync; only the text of a post can change.
         if MattermostBackend.isEnabled {
-            if let mattermostSender = self.mattermostSender, case .keep = media, richText == nil {
-                editSignal = mattermostSender.editMessage(messageId: messageId, text: text, entities: entities)
+            // A rich edit (headings, lists, tables, …) goes as its document's markdown (MattermostSync's OutgoingRichText).
+            if let mattermostSender = self.mattermostSender, case .keep = media {
+                editSignal = mattermostSender.editMessage(messageId: messageId, text: text, entities: entities, richText: richText)
             } else {
                 editSignal = .fail(.generic)
             }

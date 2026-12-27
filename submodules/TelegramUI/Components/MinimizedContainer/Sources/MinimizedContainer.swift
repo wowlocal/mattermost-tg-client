@@ -25,6 +25,13 @@ final class ScrollViewImpl: UIScrollView {
 }
 
 public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScrollViewDelegate, ASGestureRecognizerDelegate {
+    /// Relay (rc-3 AGEN-016): a controller whose own header sits lower than the bar's (Relay's agent chat sheet: a
+    /// glass header with a two-line title) does not cross-fade with the bar's header, which showed both titles and
+    /// both ✕ for a few frames; the bar's header replaces it at once on the way down and gives way to it at once on
+    /// the way up, so the card rises with its header (one title and one ✕ at every frame). Mini apps and the browser,
+    /// whose headers sit where the bar's does, keep Telegram's cross-fade.
+    public static var relaySwapsHeaderAtOnce: ((MinimizableController) -> Bool)?
+    
     final class Item {
         let id: AnyHashable
         let controller: MinimizableController
@@ -127,7 +134,11 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
             
             Queue.mainQueue().after(0.45) {
                 self.isReady = true
-                if !self.isDismissed, let snapshotView = self.item.controller.makeContentSnapshotView() {
+                // Relay (BROW-071): not once the controller has left the strip (a maximize without animation, the bar
+                // swipe's tab switch): its view is on screen again and must not be taken from there.
+                // (Not `supernode`: item nodes live in a plain UIScrollView, so it is always nil — the rc-3 review
+                // found every strip item kept its live view.)
+                if !self.isDismissed, self.isNodeLoaded, self.view.superview != nil, self.controllerView?.superview === self.containerNode.view, let snapshotView = self.item.controller.makeContentSnapshotView() {
                     self.containerNode.view.addSubview(self.snapshotContainerView)
                     self.snapshotView = snapshotView
                     self.controllerView?.removeFromSuperview()
@@ -161,16 +172,34 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
         }
         
         func animateIn() {
+            if MinimizedContainerImpl.relaySwapsHeaderAtOnce?(self.item.controller) == true {
+                // Relay (rc-3, after AGEN-016): Telegram's 0.25 s cross-fade without the two titles: the bar's opaque
+                // header covers the sheet's own (which sits lower) at once and its title, icon and ✕ fade in.
+                self.headerNode.layer.removeAnimation(forKey: "opacity")
+                self.headerNode.alpha = 1.0
+                self.headerNode.relayFadeInContent(duration: 0.25)
+                return
+            }
             self.headerNode.alpha = 0.0
             let alphaTransition = ContainedViewLayoutTransition.animated(duration: 0.25, curve: .easeInOut)
             alphaTransition.updateAlpha(node: self.headerNode, alpha: 1.0)
         }
         
         private var isDismissed = false
+        /// Relay: the controller left the strip without `animateOut` (a maximize without animation).
+        func relayMarkDismissed() {
+            self.isDismissed = true
+        }
+
         func animateOut() {
             self.isDismissed = true
             let transition = ContainedViewLayoutTransition.animated(duration: 0.25, curve: .easeInOut)
-            transition.updateAlpha(node: self.headerNode, alpha: 0.0)
+            if MinimizedContainerImpl.relaySwapsHeaderAtOnce?(self.item.controller) == true {
+                self.headerNode.layer.removeAnimation(forKey: "opacity")
+                self.headerNode.alpha = 0.0
+            } else {
+                transition.updateAlpha(node: self.headerNode, alpha: 0.0)
+            }
             transition.updateAlpha(node: self.shadowNode, alpha: 0.0)
         }
         
@@ -508,6 +537,9 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
                         let proceed = {
                             self.currentTransition = .dismiss(itemId: itemId)
                             
+                            if let closed = self.items.first(where: { $0.id == itemId }) {
+                                self.relayNoteClosed(closed.controller)
+                            }
                             self.items.removeAll(where: { $0.id == itemId })
                             if self.items.count == 1, maximizeLastStandingController {
                                 self.isExpanded = false
@@ -579,6 +611,15 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
         self.requestUpdate(transition: .animated(duration: 0.25, curve: .easeInOut))
     }
     
+    /// Relay: the person closed `controller` in the strip (its ✕, a swipe, «Закрыть все»): the strip only drops its item,
+    /// the controller hears nothing. Relay's browser listens (`RelayAgentBrowserCoordinator`, browser UI v4 review 4:
+    /// «Открыть закрытую вкладку» missed a tab closed here). A notification, so the strip needs no Relay module.
+    public static let relayControllerClosedNotification = Notification.Name("RelayMinimizedControllerClosed")
+    
+    private func relayNoteClosed(_ controller: MinimizableController) {
+        NotificationCenter.default.post(name: MinimizedContainerImpl.relayControllerClosedNotification, object: controller)
+    }
+    
     private enum Transition: Equatable {
         case minimize(itemId: AnyHashable)
         case maximize(itemId: AnyHashable)
@@ -606,6 +647,10 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
     
     private func canStartMutatingTransition() -> Bool {
         return self.currentTransition == nil && !self.isApplyingTransition
+    }
+
+    public var relayIsIdle: Bool {
+        return self.canStartMutatingTransition()
     }
     
     private func performMaximize(for item: Item) {
@@ -663,6 +708,7 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
         }
         if !animated {
             self.items.removeAll(where: { $0.id == item.id })
+            self.itemNodes[item.id]?.relayMarkDismissed()
             self.itemNodes[item.id]?.removeFromSupernode()
             self.itemNodes[item.id] = nil
             completion(self.items.count == 0)
@@ -682,6 +728,9 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
     }
     
     public func dismissAll(completion: @escaping () -> Void) {
+        for item in self.items {
+            self.relayNoteClosed(item.controller)
+        }
         self.currentTransition = .dismissAll
         self.requestUpdate(transition: .animated(duration: 0.4, curve: .spring), completion: { _ in
             completion()
@@ -867,6 +916,7 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
                         var needsLayout = true
                         self.currentTransition = .dismiss(itemId: item.id)
                         
+                        self.relayNoteClosed(item.controller)
                         self.items.removeAll(where: { $0.id == item.id })
                         if self.items.count == 1, maximizeLastStandingController {
                             self.isExpanded = false

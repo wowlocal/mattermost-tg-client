@@ -52,6 +52,15 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             return super.displayNode as! TabBarControllerNode
         }
     }
+
+    /// MATTERMOST: agent control's round button left of the bar (nil: none).
+    public var relayLeadingAccessory: RelayTabBarLeadingAccessory? {
+        didSet {
+            if self.isNodeLoaded {
+                self.tabBarControllerNode.relayLeadingAccessory = self.relayLeadingAccessory
+            }
+        }
+    }
     
     open override func updateNavigationCustomData(_ data: Any?, progress: CGFloat, transition: ContainedViewLayoutTransition) {
         for controller in self.controllers {
@@ -85,6 +94,27 @@ open class TabBarControllerImpl: ViewController, TabBarController {
     }
     
     public var currentController: ViewController?
+
+    /// The split's master takes the whole width while the current tab asks for it (Relay's Apps tab on iPad).
+    override open var prefersFullWidthMaster: Bool {
+        return self.currentController?.prefersFullWidthMaster ?? false
+    }
+
+    /// The last tab shown that does not fill the width (Chats, usually): where a pushed chat goes back to.
+    private var lastSplitTabIndex: Int?
+
+    /// A chat was pushed while the current tab filled the width: the last tab that does not (Chats) takes over, so
+    /// the split shows it.
+    override open func fullWidthMasterInterrupted() {
+        guard self.currentController?.prefersFullWidthMaster == true else {
+            return
+        }
+        if let index = self.lastSplitTabIndex, index < self.controllers.count, !self.controllers[index].prefersFullWidthMaster {
+            self.selectedIndex = index
+        } else if let index = self.controllers.firstIndex(where: { !$0.prefersFullWidthMaster }) {
+            self.selectedIndex = index
+        }
+    }
     
     override public var transitionNavigationBar: NavigationBar? {
         return self.currentController?.navigationBar
@@ -138,6 +168,15 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         }
     }
     
+    /// MATTERMOST (docs/relay-otter.md): the top of the horizontal tab bar (with its round buttons) in this
+    /// controller's view, while it shows; the floating otter keeps above it.
+    public var relayBottomChromeMinY: CGFloat? {
+        guard self.isNodeLoaded else {
+            return nil
+        }
+        return self.tabBarControllerNode.relayBottomChromeMinY
+    }
+    
     public func isPointInsideContentArea(point: CGPoint) -> Bool {
         return self.tabBarControllerNode.isPointInsideContentArea(point: point)
     }
@@ -182,7 +221,17 @@ open class TabBarControllerImpl: ViewController, TabBarController {
                     strongSelf.controllers[index].tabBarItemDebugTapAction?()
                 }
                 
-                if let validLayout = strongSelf.validLayout {
+                // A tab that changes whether the master fills the width (iPad: to or from Apps) is selected at once and
+                // laid out after the navigation's own layout (`updateSelectedIndex`), never first at the old width.
+                // Not after its `ready`: a tab that becomes ready only in its first layout (Settings, Contacts) would
+                // wait forever. On a phone (compact) nothing changes width: the usual path.
+                let changesWidth = strongSelf.validLayout?.metrics.widthClass == .regular && strongSelf.controllers[index].prefersFullWidthMaster != (strongSelf.currentController?.prefersFullWidthMaster ?? false)
+                if changesWidth, strongSelf.selectedIndex != index {
+                    strongSelf.pendingControllerDisposable.set(nil)
+                    strongSelf.selectedIndex = index
+                    return
+                }
+                if let validLayout = strongSelf.validLayout, !changesWidth {
                     var updatedLayout = validLayout
                     
                     if strongSelf.tabBarControllerNode.sidePlacement(for: validLayout) == nil {
@@ -271,6 +320,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         })
         
         self.updateSelectedIndex()
+        self.tabBarControllerNode.relayLeadingAccessory = self.relayLeadingAccessory
         self.displayNodeDidLoad()
     }
     
@@ -289,6 +339,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         
         let tabBarSelectedIndex = self.selectedIndex
         self.tabBarControllerNode.updateSelectedIndex(index: tabBarSelectedIndex)
+        let previouslyFilled = self.prefersFullWidthMaster
         
         var transitionScale: CGFloat = 0.998
         if let currentView = self.currentController?.view {
@@ -314,6 +365,9 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         
         if let _selectedIndex = self._selectedIndex, _selectedIndex < self.controllers.count {
             self.currentController = self.controllers[_selectedIndex]
+            if !self.controllers[_selectedIndex].prefersFullWidthMaster {
+                self.lastSplitTabIndex = _selectedIndex
+            }
         }
 
         if let currentController = self.currentController {
@@ -355,6 +409,15 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             }
         }
         
+        if self.prefersFullWidthMaster != previouslyFilled, self.validLayout?.metrics.widthClass == .regular, let navigationController = self.navigationController as? NavigationController {
+            // The master's width may change (iPad): the navigation lays it out again first, so the new tab's first
+            // layout has the new width. Where nothing changes for the navigation (a phone) it does not reach this
+            // controller, so the new tab is laid out below as always.
+            navigationController.requestLayoutNonReentrant(transition: .immediate)
+            if let currentView = self.currentController?.view, !animated {
+                currentView.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.15)
+            }
+        }
         if let layout = self.validLayout {
             self.containerLayoutUpdated(layout, transition: .immediate)
         }
@@ -446,6 +509,13 @@ open class TabBarControllerImpl: ViewController, TabBarController {
     }
         
     public func setControllers(_ controllers: [ViewController], selectedIndex: Int?) {
+        // The remembered split tab, by controller (the indices change when tabs are added or removed).
+        if let index = self.lastSplitTabIndex, index < self.controllers.count {
+            let remembered = self.controllers[index]
+            self.lastSplitTabIndex = controllers.firstIndex(where: { $0 === remembered })
+        } else {
+            self.lastSplitTabIndex = nil
+        }
         var updatedSelectedIndex: Int? = selectedIndex
         if updatedSelectedIndex == nil, let selectedIndex = self._selectedIndex, selectedIndex < self.controllers.count {
             if let index = controllers.firstIndex(where: { $0 === self.controllers[selectedIndex] }) {

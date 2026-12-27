@@ -1,0 +1,16 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>calibration</title>
+<!-- tap_at calibration (docs/relay-agent-driving.md, "Coordinates"): three coloured squares at known CSS positions; a
+     tap logs the square's id into window.__hits. The Lab probe finds them in the agent's screenshot and taps there. -->
+<style>body{margin:0;height:2400px;background:#fff} .f{position:absolute;width:24px;height:24px}</style></head>
+<body>
+<div class="f" id="red" style="left:30px;top:120px;background:#ff0000"></div>
+<div class="f" id="green" style="left:320px;top:420px;background:#00ff00"></div>
+<div class="f" id="blue" style="left:170px;top:760px;background:#0000ff"></div>
+<div class="f" id="red2" style="left:60px;top:1300px;background:#ff0000"></div>
+<script>
+  window.__hits = [];
+  document.querySelectorAll('.f').forEach(function (f) { f.addEventListener('click', function () { window.__hits.push(f.id); }); });
+</script>
+</body></html>

@@ -1432,6 +1432,8 @@ final class UndoOverlayControllerNode: ViewControllerTracingNode {
                 if let customUndoText = customUndoText {
                     undoText = customUndoText
                     displayUndo = true
+                    // MATTERMOST: a toast with an action stays as long as Telegram's undo toasts (5 s, not 3).
+                    self.originalRemainingSeconds = 5
                 } else {
                     displayUndo = false
                 }
@@ -1891,6 +1893,20 @@ final class UndoOverlayControllerNode: ViewControllerTracingNode {
             self.textNode.attributedText = attributedText
             
             self.statusNode?.transitionToState(.progress(color: .white, lineWidth: nil, value: max(progress, 0.027), cancelEnabled: false, animateRotation: true), completion: {})
+        case let .peers(_, _, title, text, _):
+            // MATTERMOST: agent control's toast counts the turn's changes («Виталик изменил 2 настройки») in place.
+            if let title {
+                self.titleNode.attributedText = NSAttributedString(string: title, font: Font.semibold(14.0), textColor: .white)
+            } else {
+                self.titleNode.attributedText = nil
+            }
+            let body = MarkdownAttributeSet(font: Font.regular(14.0), textColor: .white)
+            let bold = MarkdownAttributeSet(font: Font.semibold(14.0), textColor: .white)
+            let link = MarkdownAttributeSet(font: Font.regular(14.0), textColor: undoTextColor)
+            self.textNode.attributedText = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: body, bold: bold, link: link, linkAttribute: { contents in
+                return ("URL", contents)
+            }), textAlignment: .natural)
+            self.renewWithCurrentContent()
         default:
             break
         }

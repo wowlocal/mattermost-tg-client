@@ -374,8 +374,16 @@ final class CommandChatInputContextPanelNode: ChatInputContextPanelNode {
             }
             switch command {
             case let .command(command):
-                // MATTERMOST: a tap inserts the command line (commands take arguments), as Mattermost's clients do.
-                if sendImmediately && !MattermostBackend.isEnabled {
+                // MATTERMOST: a tap on a server command inserts the command line (commands take arguments), as
+                // Mattermost's clients do; a tap on the bot's own command (a bot DM's Hermes commands, listed under the
+                // bot) sends it, as Telegram does. The arrow inserts either.
+                var isBotOwnCommand = false
+                if case let .user(user) = command.peer, user.botInfo != nil {
+                    // `/approve` and `/deny` answer the session's oldest pending request: they go through the guarded
+                    // approval buttons, so here they only insert (review).
+                    isBotOwnCommand = command.command.text != "approve" && command.command.text != "deny"
+                }
+                if sendImmediately && (!MattermostBackend.isEnabled || isBotOwnCommand) {
                     interfaceInteraction.sendBotCommand(command.peer._asPeer(), "/" + command.command.text)
                 } else {
                     interfaceInteraction.updateTextInputStateAndMode { textInputState, inputMode in

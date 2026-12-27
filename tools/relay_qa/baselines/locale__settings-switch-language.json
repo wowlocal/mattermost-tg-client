@@ -1,0 +1,478 @@
+{
+ "chat-list-en-after-relaunch.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "78b6ed4e4b30a615c4e290c9696b1438d4b7bddf700d83c2cf40545b4fce302d",
+  "tree": [
+   {
+    "frame": [
+     136,
+     63,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     57,
+     279,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-list-en-after-relaunch.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:04",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "baef7c67270cf66c764c7567e8b855769d889e5937bdf6c10d9ca2d2fbe6ba0f",
+  "tree": [
+   {
+    "frame": [
+     145,
+     68,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     62,
+     297,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     828,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-list-en-after-relaunch.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T09:11:23",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-085900-ip2ru-locale-settings-switch-language-loca"
+  },
+  "png": "50a7297e92a908478269c7b46d90bb1def88cdbb951225baaec38a2f278116ad",
+  "tree": [
+   {
+    "frame": [
+     182,
+     64,
+     61,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     57,
+     279,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-list-en-after-relaunch.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-202052-integ2-locale"
+  },
+  "png": "ea7723ce992485d6372ca8af8c1173bfd293438c2f1346dd308d0617930535b4",
+  "tree": [
+   {
+    "frame": [
+     182,
+     64,
+     61,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     57,
+     279,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Ask Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-list-ru-after-relaunch.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "6c118048477c4ed70a37bf16854ae066e7b9872fd39a17f7ea443c593a5e9b49",
+  "tree": [
+   {
+    "frame": [
+     138,
+     63,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-list-ru-after-relaunch.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:04",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "f7876b4670ecf0e0076c67dabf8d2801e33997182bdc6bff808fcdffa2409d5e",
+  "tree": [
+   {
+    "frame": [
+     147,
+     68,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     62,
+     288,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     828,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-list-ru-after-relaunch.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T09:11:23",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "14dc5a7d9bc3295a7d50b9467c3865d35d774595",
+   "run": "20261222-085900-ip2ru-locale-settings-switch-language-loca"
+  },
+  "png": "fa94ea97b360589433f9aa00e27f6cb5550720d9ae6bb3b2f9064d74cf10d181",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-list-ru-after-relaunch.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-202052-integ2-locale"
+  },
+  "png": "352620b657a38182dba594835c93eb006be5a687bb121b73384e7012a5141865",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "language-list-en.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "1c0d49c4e734d5674a44cec560ee3bab6eb76bcd43a88f94e6bfff340f7dc072",
+  "tree": []
+ },
+ "language-list-en.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:04",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "bae72a68ef3f010367ff5606990a92ce90d17c10a10e94e8dbac040e4cea9940",
+  "tree": []
+ },
+ "language-list-en.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "1c0d49c4e734d5674a44cec560ee3bab6eb76bcd43a88f94e6bfff340f7dc072",
+  "tree": []
+ },
+ "language-list-en.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-202052-integ2-locale"
+  },
+  "png": "ce599f4eb1ae7e5197b19ac3a34960fa5fcd3e211e3423394f5acfd5f4b032aa",
+  "tree": []
+ },
+ "language-list-ru.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "0e10ea867e5bf5eeacb11d87e7a410b147df4baf529dd79fead6208dee87c454",
+  "tree": []
+ },
+ "language-list-ru.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:04",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "5a3af2a81379079b371f13b602ec31895f25aab94d1f4c0a96f4ec6a940b9462",
+  "tree": []
+ },
+ "language-list-ru.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "c835057b000cc03d691800387624ee751dfe2423e4bf5a5522d8c64ed00e0aba",
+  "tree": []
+ },
+ "language-list-ru.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-202052-integ2-locale"
+  },
+  "png": "1674089fd5aca4ec5163b6b165b04e6a44ec713d0f5b20c87aba5e34a0097609",
+  "tree": []
+ }
+}

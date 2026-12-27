@@ -152,14 +152,14 @@ final class PostSender: MattermostMessageSender {
         }
     }
 
-    func editMessage(messageId: MessageId, text: String, entities: TextEntitiesMessageAttribute?) -> Signal<RequestEditMessageResult, RequestEditMessageError> {
+    func editMessage(messageId: MessageId, text: String, entities: TextEntitiesMessageAttribute?, richText: RichTextMessageAttribute?) -> Signal<RequestEditMessageResult, RequestEditMessageError> {
         return Signal { subscriber in
             let task = Task {
                 guard let sync = await self.activeSync() else {
                     subscriber.putError(.generic)
                     return
                 }
-                if let error = await sync.editPost(messageId: messageId, text: text, entities: entities?.entities ?? []) {
+                if let error = await sync.editPost(messageId: messageId, text: text, entities: entities?.entities ?? [], richText: richText) {
                     subscriber.putError(error)
                 } else {
                     subscriber.putNext(.done(true))
@@ -185,10 +185,27 @@ final class PostSender: MattermostMessageSender {
         guard let channelId = await sync.ensureChannel(forPeerId: messageId.peerId) else {
             throw SendFailure.unknownChat
         }
-        // 4H: a forward goes as the forwarded post's permalink; its files stay where they are.
-        if await sync.isPermalinkForward(messageId) {
+        // 4H: a forward goes as the forwarded post's permalink; its files stay where they are. A forward the server copies
+        // (docs/relay-forward-copy.md) gets copies of the files the message shows instead of uploading them again.
+        switch await sync.forwardPlan(of: messageId) {
+        case .permalink?:
             progress(1.0)
             return
+        case let .serverCopy(postId)?:
+            if let sources = await sync.forwardedFileIds(of: messageId), case let .copied(result) = try await sync.copyForward(messageId: messageId, postId: postId, channelId: channelId, files: sources) {
+                let files = result.files.sorted(by: { $0.key < $1.key }).map { UploadedFile(mediaIndex: $0.key, fileId: $0.value) }
+                self.uploads.with { $0[messageId] = files }
+                // Kept with the message's pending row, like uploads (4F).
+                let globallyUniqueId = message.globallyUniqueId ?? Int64(messageId.id)
+                await sync.postbox.mmTransaction { _ in
+                    sync.store.setPendingUploads(MattermostPendingPost(pendingPostId: String(globallyUniqueId), channelId: channelId, globallyUniqueId: globallyUniqueId, localMessageId: messageId.id, uploadedFiles: files.map { MattermostPendingUpload(mediaIndex: $0.mediaIndex, fileId: $0.fileId) }))
+                }
+                progress(1.0)
+                return
+            }
+            // The server has no forward copy (or a file isn't the server's): the message's files are uploaded again.
+        case nil:
+            break
         }
         // Uploaded by an earlier run of the app (4F): the file ids are in the message's pending row.
         if self.uploadedFiles(messageId: messageId).isEmpty, let stored = sync.store.pendingPost(channelId: channelId, localMessageId: messageId.id), !stored.uploadedFiles.isEmpty {
@@ -204,7 +221,9 @@ final class PostSender: MattermostMessageSender {
         let voiceRecording = PostSender.voiceRecording(of: message)
         let videoMessageRecording = voiceRecording == nil ? PostSender.videoMessageRecording(of: message) : nil
         let date = Date(timeIntervalSince1970: Double(message.timestamp))
-        for (index, media) in message.media.enumerated() {
+        // A rich message's photos and files (in its document) follow the message's own media; their indices are past
+        // `message.media`, which the code that reads `mediaIndex` back (moving uploaded data, video props) checks.
+        for (index, media) in (message.media + OutgoingRichText.pageMedia(of: message)).enumerated() {
             guard var source = UploadSource(media: media, messageId: messageId, index: index) else {
                 continue
             }
@@ -284,9 +303,13 @@ final class PostSender: MattermostMessageSender {
     /// rewrites the messages. The first message stands for the group (its `globallyUniqueId` is the
     /// `pending_post_id`).
     private func send(messageIds unsortedIds: [MessageId], sync: MattermostAccountSync, onRewritten: @escaping ([MessageId]) -> Void) async throws {
+        let sendStartedAt = CFAbsoluteTimeGetCurrent()
         await sync.waitUntilBootstrapped()
         let messageIds = unsortedIds.sorted()
         let messageId = messageIds[0]
+        // When the person tapped Send (the Local message's time): a send queued offline or resent after a relaunch
+        // is not one to follow into its thread (AgentThreadFollow.swift).
+        let tappedAt = await sync.postbox.mmTransaction { $0.getMessage(messageId)?.timestamp }
         var files: [MessageId: [UploadedFile]] = [:]
         for id in messageIds {
             var uploaded = self.uploadedFiles(messageId: id)
@@ -301,6 +324,11 @@ final class PostSender: MattermostMessageSender {
             MMLog.log("send: \(messageId) is gone; nothing to send")
             return
         }
+        // A forward the server copies names its author even without files (a text forward uploads nothing, and the ids
+        // of a restarted send come from the pending row): ask for the copy's marker alone.
+        if sync.forwardCopyProps(messageIds: messageIds) == nil, case let .serverCopy(postId)? = await sync.forwardPlan(of: messageId), let channelId = sync.channelId(forPeerId: messageId.peerId) {
+            _ = try await sync.copyForward(messageId: messageId, postId: postId, channelId: channelId, files: [:])
+        }
         // Files in message order, each message's files in media order (Mattermost keeps `file_ids` order).
         let fileIds = messageIds.flatMap { id in (files[id] ?? []).sorted(by: { $0.mediaIndex < $1.mediaIndex }).map { $0.fileId } }
         guard await sync.ensureChannel(forPeerId: messageId.peerId) != nil, let draft = await sync.outgoingDraft(messageId: messageId, fileIds: fileIds, groupMessageIds: messageIds, uploadedFiles: files) else {
@@ -308,6 +336,14 @@ final class PostSender: MattermostMessageSender {
             throw SendFailure.unknownChat
         }
         let pendingPostId = draft.post.pendingPostId
+        if let tooLong = draft.tooLong {
+            // The server would answer 400 every time: the message fails once, with the numbers (a resend fails again
+            // until it is shortened).
+            sync.store.removePendingPost(pendingPostId: pendingPostId)
+            MMLog.log("send: \(messageIds) not sent: \(tooLong.length) characters of markdown, the server takes \(tooLong.limit)")
+            sync.notice(.sendFailed(detail: "The message is \(tooLong.length) characters as Mattermost markdown; this server takes up to \(tooLong.limit). Shorten it or send it in parts."))
+            throw SendFailure.notSent
+        }
         let queuedAt = CFAbsoluteTimeGetCurrent()
         let outcome = MMLocked<Result<Post, Error>>(.failure(SendFailure.notSent))
         MMLog.log("send queue: \(messageIds) channel=\(draft.post.channelId) pending=\(pendingPostId) enqueued")
@@ -328,6 +364,10 @@ final class PostSender: MattermostMessageSender {
             MMLog.log("send: \(messageIds) → post \(post.id) with \(fileIds.count) file(s) (pending \(pendingPostId)) in \(Int((CFAbsoluteTimeGetCurrent() - queuedAt) * 1000)) ms")
             await sync.applyOwnPost(post, pendingPostId: pendingPostId, uploadedFiles: files, onRewritten: onRewritten)
             self.inFlight.with { _ = $0.remove(pendingPostId) }
+            // A post to a bot that answers in threads opens its thread (AgentThreadFollow.swift): only a send made just
+            // now (Local message under 5 s old), timed from this attempt's start.
+            let sinceSend = tappedAt.map { Date().timeIntervalSince1970 - Double($0) } ?? .infinity
+            await sync.agentOwnPostSent(post, sendElapsedMs: sinceSend < 5.0 ? (CFAbsoluteTimeGetCurrent() - sendStartedAt) * 1000 : nil)
             // The group's other messages recorded their uploads in rows of their own (4F).
             if messageIds.count > 1 {
                 await sync.postbox.mmTransaction { _ in
@@ -343,8 +383,10 @@ final class PostSender: MattermostMessageSender {
                     uploads.removeValue(forKey: id)
                 }
             }
+            sync.dropForwardCopyResults(messageIds)
         case let .failure(error):
             self.inFlight.with { _ = $0.remove(pendingPostId) }
+            sync.dropForwardCopyResults(messageIds)
             await sync.postbox.mmTransaction { _ in
                 sync.store.removePendingPost(pendingPostId: pendingPostId)
             }

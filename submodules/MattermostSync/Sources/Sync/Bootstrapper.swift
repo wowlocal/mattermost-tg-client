@@ -240,6 +240,8 @@ extension MattermostAccountSync {
                 await self?.reloadAllThreads()
             })
         }
+        // Bot topics (BotTopicsSync.swift): the forum DMs as the learned styles and the override say.
+        await self.refreshBotTopics(reason: "bootstrap")
     }
 
     /// The newest page of every channel in `channelIds` (in that order), as the bootstrap needs them (Phase 4B):

@@ -531,6 +531,17 @@ public final class StoryPeerListComponent: Component {
             return self.titleView.frame
         }
         
+        /// Relay: the title's frame where it rests, without the scale of its appear animation (the view's anchor is
+        /// its left middle), and a callback once the title's animations are over: the Hub's hint over the title
+        /// follows it (HUB-025), as it follows `ChatListTitleView.relayLayoutChanged`.
+        public func relayTitleFrame() -> CGRect {
+            let center = self.titleView.center
+            let size = self.titleView.bounds.size
+            return CGRect(x: center.x, y: center.y - size.height * 0.5, width: size.width, height: size.height)
+        }
+        
+        public var relayTitleSettled: (() -> Void)?
+        
         public func lockViewFrame() -> CGRect? {
             if let titleLockView = self.titleLockView {
                 return titleLockView.frame
@@ -1682,6 +1693,9 @@ public final class StoryPeerListComponent: Component {
             } else if let animator = self.animator {
                 self.animator = nil
                 animator.invalidate()
+                if let relayTitleSettled = self.relayTitleSettled {
+                    DispatchQueue.main.async(execute: relayTitleSettled)
+                }
             }
             
             self.component = component

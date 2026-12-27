@@ -1,0 +1,542 @@
+{
+ "name": "list",
+ "data": {
+  "title": "Печати «Пашпарта вандроўніка»",
+  "items": [
+   {
+    "group": "Готовый маршрут",
+    "title": "Пешком от вокзала до Верхнего города",
+    "subtitle": "7 печатей для «па Менску»",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/27.552758,53.891598%7C27.550854,53.89519%7C27.551761,53.897419%7C27.555543,53.897212%7C27.557492,53.89944%7C27.559145,53.901721%7C27.558274,53.903711"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Ворота Минска",
+    "subtitle": "Paragraph · Бобруйская, 15",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.552758,53.891598"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Красный костёл",
+    "subtitle": "Пункт питания · Ленинградская, 2",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.550854,53.89519"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Главпочтамт",
+    "subtitle": "Bubble Coffee · Володарского, 11",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.551761,53.897419"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Национальный художественный музей",
+    "subtitle": "У Янки · Карла Маркса, 21",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.555543,53.897212"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "ГУМ",
+    "subtitle": "MARUMI · пр. Независимости, 18",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.557492,53.89944"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Нулевой километр",
+    "subtitle": "Daily Dose · Энгельса, 8",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.559145,53.901721"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Ратуша",
+    "subtitle": "Paul · Интернациональная, 21",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.558274,53.903711"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Архикафедральный костёл",
+    "subtitle": "Tapioca · Немига, 5",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.549955,53.902321"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Свято-Духов собор",
+    "subtitle": "Янцзы · пл. Свободы, 8",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.555579,53.904289"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Улица Зыбицкая",
+    "subtitle": "Zavtraki · Зыбицкая, 2",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.560007,53.905827"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Свято-Петро-Павловский собор",
+    "subtitle": "Личи · пр. Победителей, 1",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.552264,53.905143"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Раковское предместье",
+    "subtitle": "Раковский бровар · Витебская, 10",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.548653,53.904284"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Революционная",
+    "subtitle": "Zalkind Kitchen · Революционная, 24",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.55106,53.902395"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Немига",
+    "subtitle": "Beans&Leaves, ТЦ «Галерея», 1-й этаж · пр. Победителей, 9",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.548608,53.90857"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Театр Янки Купалы",
+    "subtitle": "Лакин · Ленина, 9",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.560268,53.900172"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Стадион «Динамо»",
+    "subtitle": "Phoniks · Ульяновская, 34",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.553845,53.891439"
+    }
+   },
+   {
+    "group": "Па Менску · Вокзал и Верхний город",
+    "title": "Улица Октябрьская",
+    "subtitle": "Red Coffee Store · Октябрьская, 19/4",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.573024,53.891227"
+    }
+   },
+   {
+    "group": "Па Менску · Осмоловка и Комаровка",
+    "title": "Троицкое предместье",
+    "subtitle": "Urban Hostel · Архитектора Заборского, 3",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.557771,53.910564"
+    }
+   },
+   {
+    "group": "Па Менску · Осмоловка и Комаровка",
+    "title": "Большой оперный театр",
+    "subtitle": "Пункт питания · Богдановича, 8",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.56078,53.912468"
+    }
+   },
+   {
+    "group": "Па Менску · Осмоловка и Комаровка",
+    "title": "Белорусский государственный цирк",
+    "subtitle": "Хэппи Паппи · Янки Купалы, 19",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.565433,53.904666"
+    }
+   },
+   {
+    "group": "Па Менску · Осмоловка и Комаровка",
+    "title": "Площадь Победы",
+    "subtitle": "Le pigeon · пр. Независимости, 37",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.575584,53.909498"
+    }
+   },
+   {
+    "group": "Па Менску · Осмоловка и Комаровка",
+    "title": "Парк Горького",
+    "subtitle": "Пиццерия Жуй · Фрунзе, 7",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.574964,53.905668"
+    }
+   },
+   {
+    "group": "Па Менску · Осмоловка и Комаровка",
+    "title": "Костёл Святого Роха",
+    "subtitle": "Veg Harmony · Золотая Горка, 2",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.581342,53.909503"
+    }
+   },
+   {
+    "group": "Па Менску · Осмоловка и Комаровка",
+    "title": "Церковь Александра Невского",
+    "subtitle": "Bro bakery · Берестянская, 4",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.586822,53.905541"
+    }
+   },
+   {
+    "group": "Па Менску · Осмоловка и Комаровка",
+    "title": "Минская телебашня",
+    "subtitle": "Sopso · Киселёва, 11",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.571443,53.910988"
+    }
+   },
+   {
+    "group": "Па Менску · Осмоловка и Комаровка",
+    "title": "Осмоловка",
+    "subtitle": "Oxy · Куйбышева, 25",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.566251,53.912102"
+    }
+   },
+   {
+    "group": "Па Менску · Осмоловка и Комаровка",
+    "title": "Музей пивоварения «Аливария»",
+    "subtitle": "Eclair Delicious · Киселёва, 28",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.563583,53.914802"
+    }
+   },
+   {
+    "group": "Па Менску · Осмоловка и Комаровка",
+    "title": "Комаровка",
+    "subtitle": "Remarka · Веры Хоружей, 5",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.578216,53.917676"
+    }
+   },
+   {
+    "group": "Па Менску · Осмоловка и Комаровка",
+    "title": "Площадь Якуба Коласа",
+    "subtitle": "Paragraph · пр. Независимости, 58А",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.590362,53.91828"
+    }
+   },
+   {
+    "group": "Па Менску · Восток и север",
+    "title": "Академия наук",
+    "subtitle": "Кофеёк · Сурганова, 36",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.593353,53.926616"
+    }
+   },
+   {
+    "group": "Па Менску · Восток и север",
+    "title": "Ботанический сад",
+    "subtitle": "Солнце · пр. Независимости, 91",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.610035,53.923795"
+    }
+   },
+   {
+    "group": "Па Менску · Восток и север",
+    "title": "Часовой завод «Луч»",
+    "subtitle": "Завод «Луч» · Натуралистов, 3",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.617437,53.927554"
+    }
+   },
+   {
+    "group": "Па Менску · Восток и север",
+    "title": "Детская железная дорога",
+    "subtitle": "Mroiva · пр. Независимости, 88",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.622827,53.925025"
+    }
+   },
+   {
+    "group": "Па Менску · Восток и север",
+    "title": "Национальная библиотека",
+    "subtitle": "Сакагучи · Петра Мстиславца, 18",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.65195,53.931573"
+    }
+   },
+   {
+    "group": "Па Менску · Восток и север",
+    "title": "Слепянская водная система",
+    "subtitle": "Красный пищевик · Калиновского, 55г",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.628711,53.947219"
+    }
+   },
+   {
+    "group": "Па Менску · Восток и север",
+    "title": "Всехсвятская церковь",
+    "subtitle": "Bro bakery, Dana Mall, 1-й этаж · Петра Мстиславца, 11",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.652157,53.933624"
+    }
+   },
+   {
+    "group": "Па Менску · Восток и север",
+    "title": "Усадьба Ваньковичей",
+    "subtitle": "Et Evi · Франциска Скорины, 2",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.643066,53.927984"
+    }
+   },
+   {
+    "group": "Па Менску · Восток и север",
+    "title": "БелЭкспо",
+    "subtitle": "Paragraph · Виталия Цвирко, 69",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.563044,53.962049"
+    }
+   },
+   {
+    "group": "Па Менску · Восток и север",
+    "title": "Цнянское водохранилище",
+    "subtitle": "Black Coffee · Виталия Цвирко, 74",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.56829,53.962049"
+    }
+   },
+   {
+    "group": "Па Менску · Запад города",
+    "title": "Улица Кальварийская",
+    "subtitle": "Сапраўдны шоурум · Кальварийская, 21/8",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.527147,53.905838"
+    }
+   },
+   {
+    "group": "Па Менску · Запад города",
+    "title": "Музей ВОВ",
+    "subtitle": "Таро 9¾ · пр. Победителей, 39",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.535942,53.913995"
+    }
+   },
+   {
+    "group": "Па Менску · Запад города",
+    "title": "Минск-Арена",
+    "subtitle": "Coffee Embassy · пр. Победителей, 115",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.477219,53.936757"
+    }
+   },
+   {
+    "group": "Па Менску · Юг города",
+    "title": "Лошицкий парк",
+    "subtitle": "Домік вартаўніка · пр. Чижевских, 12",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.57712,53.852711"
+    }
+   },
+   {
+    "group": "Па Менску · Юг города",
+    "title": "Первый минский аэровокзал",
+    "subtitle": "Пространство · Белградская, 4",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.541781,53.871222"
+    }
+   },
+   {
+    "group": "Па Менску · Юг города",
+    "title": "Минский международный финансовый центр",
+    "subtitle": "Маркофь · Братская, 9",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.549497,53.864766"
+    }
+   },
+   {
+    "group": "Па Менску · Юг города",
+    "title": "Водонапорная башня",
+    "subtitle": "Бисквит Бисквитыч · Брилевская, 27",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.527983,53.872937"
+    }
+   },
+   {
+    "group": "Па Менску · За городом",
+    "title": "Минское море",
+    "subtitle": "Дом отдыха «Ратомка» · Ждановичский сельсовет, 60",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/car/points/%7C27.367346,53.948623"
+    }
+   },
+   {
+    "group": "Па Менску · За городом",
+    "title": "Поле чудес",
+    "subtitle": "Wowmom.by · Ждановичи, Кольцевая, 8",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/car/points/%7C27.431153,53.941018"
+    }
+   },
+   {
+    "group": "Па Менску · За городом",
+    "title": "Национальный аэропорт Минск",
+    "subtitle": "Life, 1-й этаж · Аэровокзальная, 19",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/car/points/%7C28.034794,53.889635"
+    }
+   },
+   {
+    "group": "Па Беларусі · Минские печати",
+    "title": "Герб Минска",
+    "subtitle": "Тирольский штрудель · Юрово-Завальная, 1",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.546416,53.905005"
+    }
+   },
+   {
+    "group": "Па Беларусі · Минские печати",
+    "title": "Ратуша",
+    "subtitle": "На краю земли · пр. Дзержинского, 34",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.510088,53.885872"
+    }
+   },
+   {
+    "group": "Па Беларусі · Минские печати",
+    "title": "Троицкое предместье",
+    "subtitle": "Urban Hostel · Архитектора Заборского, 3",
+    "detail": "От главного входа сразу направо",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.557771,53.910564"
+    }
+   },
+   {
+    "group": "Па Беларусі · Минские печати",
+    "title": "Национальная библиотека",
+    "subtitle": "Paragraph · пр. Независимости, 111",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.630498,53.929224"
+    }
+   },
+   {
+    "group": "Па Беларусі · Минские печати",
+    "title": "Красный костёл",
+    "subtitle": "Кофе&Вино · Захарова, 42",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.580273,53.903976"
+    }
+   },
+   {
+    "group": "Па Беларусі · Минские печати",
+    "title": "Осмоловка",
+    "subtitle": "Tiden · Куйбышева, 31",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.567553,53.913094"
+    }
+   },
+   {
+    "group": "Па Беларусі · Минские печати",
+    "title": "Старый аэропорт",
+    "subtitle": "Маркофь · Братская, 9",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.549497,53.864766"
+    }
+   },
+   {
+    "group": "Па Беларусі · Минские печати",
+    "title": "Ворота Минска",
+    "subtitle": "Paragraph · Бобруйская, 15",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/pedestrian/points/%7C27.552758,53.891598"
+    }
+   },
+   {
+    "group": "Па Беларусі · Минские печати",
+    "title": "Аэропорт",
+    "subtitle": "Точка Life · Национальный аэропорт Минск",
+    "link": {
+     "open": "app",
+     "url": "https://2gis.ru/minsk/directions/tab/car/points/%7C28.03836,53.886668"
+    }
+   }
+  ]
+ },
+ "caption": "Печати бесплатные, но у «па Менску» и «па Беларусі» разные наборы; для первой прогулки подойдёт маршрут от вокзала до Верхнего города.",
+ "source": "relaybrowser real model, rc-4 row links run 2026-12-21 (stamps-minsk)"
+}

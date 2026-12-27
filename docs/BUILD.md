@@ -331,6 +331,17 @@ tools/relay-remote.py "$UDID" background-refresh          # what the BGAppRefres
 ```
 
 - `RELAY_REMOTE_TIMEOUT=<s>` makes `relay-remote.py` wait longer than 15 s for an answer.
+- **Connection timeline** (2026-12-07: a phone stayed on "Connecting…" for ~4.5 min after returning from iOS Settings,
+  also after a relaunch, with nothing on the device saying why). Every account records its connection story
+  (`ConnectionTimeline`, MattermostSyncCore): bootstrap attempts with their duration and error (the WebSocket starts
+  only after the bootstrap, so a slow or failing bootstrap is "Connecting…" too), the socket's states with attempt and
+  backoff, why an attempt failed, foreground returns, network path changes and early reconnects, each with the time
+  since the account stopped being connected. Each line is logged (`connection: …`); `tools/relay-remote.py "$UDID"
+  state` shows it per account (`accounts[].connection`: `connected`, `notConnectedFor`, `longestOutage`, `timeline`).
+  On foreground, a socket that is not connected reconnects at once whatever the time away (before: only after 10 s in
+  the background; a socket that stays required in the background, for call signalling, could wait out its backoff, up
+  to a minute), and a bootstrap waiting to retry (up to 30 s) retries at once; so does it when the network path comes
+  back.
 - Every launch logs `[Relay] perf: chat list ready <ms> after didFinishLaunching, <ms> after process start` (release builds too, since 4E); the bootstrap logs `bootstrap: newest pages n/N after <ms>` and `bootstrap: done in <ms>`, each catch-up `catch-up since …: N channels, M with new posts …, K stale, in <ms>`, the foreground check `foreground: active after <s> s in the background; websocket alive|…`.
 - `tools/relay-session.py "$UDID" --minutes 10 --out session.jsonl`: a scripted session (chats, profiles, thread, search, Settings screens, threads list, background/foreground) with a memory and parked-request sample every minute; the last line lists every parked function.
 - **Background refresh** (`BGAppRefreshTask` `org.relaychat.Relay.refresh`): the simulator refuses `BGTaskScheduler.submit` (`BGTaskSchedulerErrorDomain` 1, logged as "could not schedule", although `backgroundRefreshStatus` is available), so `_simulateLaunchForTaskWithIdentifier:` has no pending request to launch there. `tools/relay-remote.py "$UDID" background-refresh` runs what the task runs (also while the app is in the background); the app logs `background refresh: started` and `… N account(s) caught up in … ms`. On a device, after the app was put in the background once: attach lldb (Xcode, or `xcrun lldb -p <pid>`), `e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"org.relaychat.Relay.refresh"]`, continue.

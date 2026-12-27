@@ -16,7 +16,20 @@ enum SyntheticConfiguration {
 
     static func appConfigurationData(maxPostSize: Int) -> [String: Any] {
         let maxPostSize = Double(max(1, maxPostSize))
-        return [
+        // Limits: Mattermost users are never Premium, but some of Telegram's screens compare with the Premium limit
+        // (`UserLimitsConfiguration(isPremium: true)`, e.g. "Limit Reached" for more than 10 folders or 100 chats in a
+        // folder). Mattermost has one tier, so both keys carry the same value.
+        let limits: [String: Double] = [
+            "dialog_filters_limit": 100.0,
+            "dialog_filters_chats_limit": 5000.0,
+            "dialogs_pinned_limit": 200.0,
+            "dialogs_folder_pinned_limit": 200.0,
+            "reactions_user_max": 25.0,
+            "message_length_limit": maxPostSize,
+            "caption_length_limit": maxPostSize,
+            "about_length_limit": 128.0,
+        ]
+        var data: [String: Any] = [
             // Premium, Stars, gifts, giveaways, paid messages: all off (≈170 `isPremiumDisabled` checks).
             "premium_purchase_blocked": true,
             "stars_purchase_blocked": true,
@@ -34,16 +47,12 @@ enum SyntheticConfiguration {
             // AI compose (numbers, not bools: the parsers compare with 1).
             "ios_disable_ai_chat": 1.0,
             "ios_disable_ai_attach": 1.0,
-            // Limits (`<key>_default`, since Mattermost users are never Premium).
-            "dialog_filters_limit_default": 100.0,
-            "dialog_filters_chats_limit_default": 5000.0,
-            "dialogs_pinned_limit_default": 200.0,
-            "dialogs_folder_pinned_limit_default": 200.0,
-            "reactions_user_max_default": 25.0,
-            "message_length_limit_default": maxPostSize,
-            "caption_length_limit_default": maxPostSize,
-            "about_length_limit_default": 128.0
         ]
+        for (key, value) in limits {
+            data[key + "_default"] = value
+            data[key + "_premium"] = value
+        }
+        return data
     }
 
     /// Writes the synthetic configuration; returns whether it changed.

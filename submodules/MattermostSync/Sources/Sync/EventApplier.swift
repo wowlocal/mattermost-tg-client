@@ -15,6 +15,15 @@ extension MattermostAccountSync {
             await self.handleRelayCallsEvent(event)
             return
         }
+        // Agent browser commands (`RelayAgentBrowser.swift`): answered whether or not the sync has bootstrapped.
+        if MattermostAccountSync.isAgentBrowserEvent(event.event) {
+            self.handleAgentBrowserEvent(event)
+            return
+        }
+        if event.event == "hello" {
+            // Bot apps pull their list on every (re)connect: an `app_changed` sent while offline is never replayed.
+            self.handleAgentBrowserEvent(event)
+        }
         guard self.state.with({ $0.isBootstrapped }) else {
             return
         }
@@ -186,6 +195,7 @@ extension MattermostAccountSync {
             }
             await self.applyOwnPost(post, pendingPostId: post.pendingPostId, uploadedFiles: [:], onRewritten: nil)
             MMLog.log("live: own post \(post.id) (pending \(post.pendingPostId)) applied from its echo")
+            await self.agentOwnPostSent(post, sendElapsedMs: nil)
             return
         }
         if self.channelState(post.channelId) == nil {
@@ -250,6 +260,8 @@ extension MattermostAccountSync {
             return result
         }
         MMLog.log("live: posted \(post.id) in \(post.channelId) → \(result.writtenCount) message(s) written \(Int((CFAbsoluteTimeGetCurrent() - received) * 1000)) ms after the event (create_at \(post.createAt))")
+        // Agent turns in bots' DMs (AgentThreadFollow.swift).
+        await self.agentPosted(post)
         #if os(macOS)
         // macOS has no push: a new post by someone else goes to Telegram's in-app notifications (muted chats and
         // the notification settings decide there).
@@ -274,6 +286,7 @@ extension MattermostAccountSync {
         guard self.channelState(post.channelId) != nil else {
             return
         }
+        await self.agentEdited(post)
         let mapped = await self.postbox.mmTransaction { _ in
             return self.isMapped(post.id, channelId: post.channelId)
         }
@@ -303,9 +316,13 @@ extension MattermostAccountSync {
         }
         let _ = channelState
         let deletedCount: Int = await self.postbox.mmTransaction { transaction in
-            return self.removePostsLocally([post.id], channelId: post.channelId, transaction: transaction)
+            let count = self.removePostsLocally([post.id], channelId: post.channelId, transaction: transaction)
+            // Bot topics: a deleted root takes its topic's record; a deleted reply changes its topic's counts.
+            self.noteForumTopics(channelId: post.channelId, posts: [post], transaction: transaction)
+            return count
         }
         MMLog.log("live: deleted \(post.id) → \(deletedCount) message(s) removed \(Int((CFAbsoluteTimeGetCurrent() - received) * 1000)) ms after the event")
+        await self.agentDeleted(post)
         // 4H: a deleted reply leaves its root one reply short (`thread_updated` reaches thread followers only).
         if !post.rootId.isEmpty {
             await self.refreshThreadRootCounts(channelId: post.channelId, rootIds: [post.rootId])
@@ -403,6 +420,8 @@ extension MattermostAccountSync {
             category = .thread(Int64(root.localId))
         }
         self.account.mattermostAddRemoteInputActivity(chatPeerId: PeerActivitySpace(peerId: channelState.peerId, category: category), peerId: userPeerId, activity: .typingText)
+        // A bot typing in its DM's channel is working on the person's newest post: shown in that thread too.
+        self.agentTyping(typing, userPeerId: userPeerId)
     }
 
     func applyStatus(_ change: StatusChangeEvent) async {

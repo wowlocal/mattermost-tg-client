@@ -4,8 +4,10 @@ import AsyncDisplayKit
 import Postbox
 import SwiftSignalKit
 import Display
+import MessageWidget
 import ChatSideColumnLayout
 import TelegramCore
+import MattermostSync
 import TelegramPresentationData
 import TelegramUIPreferences
 import TextFormat
@@ -178,6 +180,11 @@ private final class PendingSwitchToChatLocation {
 }
 
 class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
+    /// Relay (rc-3 OTTE-014): where the history's visible top is in the chat's own coordinates (under the navigation bar
+    /// and the pinned or header panels), recorded at each layout; the floating otter sits just below it in a chat.
+    /// Read only: the chat's layout is Telegram's.
+    var relayHistoryTop: CGFloat = 0.0
+
     let context: AccountContext
     private(set) var chatLocation: ChatLocation
     private var chatLocationContextHolder: Atomic<ChatLocationContextHolder?>
@@ -1101,6 +1108,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
         self.panRecognizer = recognizer
         self.view.addGestureRecognizer(recognizer)
+        // MATTERMOST: while a Telegram-format widget's control is held, a finger anywhere else in the chat does
+        // nothing until it lifts (docs/relay-telegram-widgets.md, §3.3; upstream's ChatControllerNode does the same).
+        self.view.addGestureRecognizer(MessageWidgetChatLockRecognizer())
         
         self.view.disablesInteractiveTransitionGestureRecognizerNow = { [weak self] in
             guard let strongSelf = self else {
@@ -2556,6 +2566,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             }
         }
         
+        
         if !self.historyNode.rotated {
             let current = listInsets
             listInsets.top = current.bottom
@@ -2567,6 +2578,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         listInsets.bottom += floatingTopicsPanelInsets.top
         
         childContentInsets.top = listInsets.bottom
+        self.relayHistoryTop = listInsets.bottom
         
         var emptyNodeInsets = insets
         emptyNodeInsets.bottom += inputPanelsHeight
@@ -5083,6 +5095,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             let isNewMessage = effectivePresentationInterfaceState.interfaceState.editMessage == nil
             let requiresPremiumRichContent = isNewMessage
                 && !self.context.isPremium
+                && !RelayPremium.unlocks(.richFormatting) // MATTERMOST: no Premium tier; sent as markdown
                 && !composeContent.isEmpty
                 && !composeContent.isEntityExpressible(options: [])
             let peerSpecificEmojiPack = (self.controller?.contentData?.state.peerView?.cachedData as? CachedChannelData)?.emojiPack
@@ -5108,6 +5121,14 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 return
             }
             
+            // MATTERMOST: a rich message goes as one post of markdown, which can't be split like text: one longer than the
+            // server's MaxPostSize is refused here rather than failing on the server.
+            if !sendWithoutFormatting, let (length, limit) = self.relayRichMessageOverLimit(composeContent, isNewMessage: isNewMessage) {
+                let relayStrings = self.context.sharedContext.currentPresentationData.with { $0 }.strings
+                self.controller?.present(textAlertController(context: self.context, title: relayStrings.Relay_MessageTooLong_Title, text: relayStrings.Relay_MessageTooLong_Text("\(length)", "\(limit)").string, actions: [TextAlertAction(type: .defaultAction, title: relayStrings.Common_OK, action: {})]), in: .window(.root))
+                return
+            }
+
             if sendWithoutFormatting {
                 effectiveInputText = entityPreservingFallbackAttributedString(from: composeContent, preserveCustomEmoji: { [weak self] _, file in
                     guard let self else {
@@ -5317,7 +5338,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     messages.append(.message(text: "", attributes: attributes, inlineStickers: inlineStickers, mediaReference: mediaReference, threadId: self.chatLocation.threadId, replyToMessageId: self.chatPresentationInterfaceState.interfaceState.replyMessageSubject?.subjectModel, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: bubbleUpEmojiOrStickersets))
                 } else {
                 do {
-                    for text in breakChatInputText(trimChatInputText(inputText)) {
+                    for text in breakChatInputText(trimChatInputText(inputText), maxLength: RelayMessageLength.limit(maxMessageLength: self.context.userLimits.maxMessageLength)) { // MATTERMOST: one post up to MaxPostSize
                         if text.length != 0 {
                             var attributes: [MessageAttribute] = []
                             let entities: [MessageTextEntity]

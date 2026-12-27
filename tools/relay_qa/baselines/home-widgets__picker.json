@@ -1,0 +1,8274 @@
+{
+ "gallery-m.hw.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-131709-hw-final"
+  },
+  "png": "94f66f78b74f28dfc5e8ec38099e50276bdf4406251dcbde90748c05b71e3d44",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     36,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Edit",
+    "label": "Edit",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     300,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Done",
+    "label": "Done",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     28,
+     88,
+     68,
+     91
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     33,
+     157,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     88,
+     68,
+     91
+    ],
+    "key": "Watch",
+    "label": "Watch",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     157,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     88,
+     68,
+     91
+    ],
+    "key": "Files",
+    "label": "Files",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     226,
+     157,
+     43,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     88,
+     68,
+     91
+    ],
+    "key": "Utilities",
+    "label": "Utilities folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     188,
+     81,
+     91
+    ],
+    "key": "Reminders",
+    "label": "Reminders",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     23,
+     257,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     188,
+     68,
+     91
+    ],
+    "key": "Preview",
+    "label": "Preview",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     257,
+     61,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     211,
+     188,
+     72,
+     91
+    ],
+    "key": "Contacts",
+    "label": "Contacts",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     213,
+     257,
+     68,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     177,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     76,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     76,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     174,
+     713,
+     11,
+     10
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Messages",
+    "label": "Messages",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     -354,
+     -570,
+     1110,
+     2076
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     122,
+     370,
+     692
+    ],
+    "key": "add-sheet-collection-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     370,
+     66
+    ],
+    "key": "Button:Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     40,
+     151,
+     271,
+     40
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     60,
+     161,
+     22,
+     21
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     267,
+     160,
+     21,
+     21
+    ],
+    "key": "Button:Clear text",
+    "label": "Clear text",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     321,
+     151,
+     40,
+     40
+    ],
+    "key": "Button:Close",
+    "label": "Close",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     151,
+     133,
+     100,
+     24
+    ],
+    "key": "Button:Sheet Grabber",
+    "label": "Sheet Grabber",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     45,
+     444,
+     312,
+     147
+    ],
+    "key": "Button:Relay, Виджет бота",
+    "label": "Relay, Виджет бота",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     766,
+     354,
+     50
+    ],
+    "key": "Button: Add Widget",
+    "label": " Add Widget",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     153,
+     22,
+     21
+    ],
+    "key": "Button:close",
+    "label": "close",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "gallery-m.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "336a60d33ff5b209c14d20a473fef0dfa6f5f171f76ea5c324c7c0272adabcd1",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     44,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Изменить",
+    "label": "Изменить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     292,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Готово",
+    "label": "Готово",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     88,
+     85,
+     91
+    ],
+    "key": "Календарь",
+    "label": "Календарь",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     22,
+     157,
+     81,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     88,
+     68,
+     91
+    ],
+    "key": "Фото",
+    "label": "Фото",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     131,
+     157,
+     46,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     210,
+     88,
+     168,
+     191
+    ],
+    "key": "Карты",
+    "label": "Карты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     257,
+     53,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
+     188,
+     68,
+     91
+    ],
+    "key": "News",
+    "label": "News",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     38,
+     257,
+     48,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     188,
+     68,
+     91
+    ],
+    "key": "Карты",
+    "label": "Карты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     257,
+     53,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     289,
+     168,
+     191
+    ],
+    "key": "Календарь",
+    "label": "Календарь",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     291,
+     164,
+     164
+    ],
+    "key": "widget-stack:<Календарь,News,Фото>",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     194,
+     358,
+     6,
+     6
+    ],
+    "key": "circlebadge.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     194,
+     370,
+     6,
+     6
+    ],
+    "key": "circlebadge.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     194,
+     381,
+     6,
+     6
+    ],
+    "key": "circlebadge.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     68,
+     458,
+     81,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     289,
+     68,
+     91
+    ],
+    "key": "Wallet",
+    "label": "Wallet",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     222,
+     358,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     301,
+     289,
+     78,
+     91
+    ],
+    "key": "Здоровье",
+    "label": "Здоровье",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     303,
+     358,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     389,
+     68,
+     91
+    ],
+    "key": "Siri",
+    "label": "Siri",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     230,
+     458,
+     35,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     297,
+     389,
+     85,
+     91
+    ],
+    "key": "Настройки",
+    "label": "Настройки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     299,
+     458,
+     81,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     164,
+     704,
+     74,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     164,
+     704,
+     74,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     176,
+     713,
+     11,
+     10
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Сообщения",
+    "label": "Сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     -354,
+     -570,
+     1110,
+     2076
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     122,
+     370,
+     692
+    ],
+    "key": "add-sheet-collection-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     370,
+     66
+    ],
+    "key": "Button:Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     40,
+     151,
+     271,
+     40
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     60,
+     161,
+     22,
+     21
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     267,
+     160,
+     21,
+     21
+    ],
+    "key": "Button:Очистить текст",
+    "label": "Очистить текст",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     321,
+     151,
+     40,
+     40
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     151,
+     133,
+     100,
+     24
+    ],
+    "key": "Button:Точка захвата листа",
+    "label": "Точка захвата листа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     45,
+     444,
+     312,
+     147
+    ],
+    "key": "Button:Relay, Виджет бота",
+    "label": "Relay, Виджет бота",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     766,
+     354,
+     50
+    ],
+    "key": "Button: Добавить виджет",
+    "label": " Добавить виджет",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     153,
+     22,
+     21
+    ],
+    "key": "Button:закрыть",
+    "label": "закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     154,
+     14,
+     95,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "gallery-m.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
+  },
+  "png": "35fb61758cb5e426edb5b547b048e7a4ff5a4ea4197d55d063677d1190ed9830",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     450,
+     75
+    ],
+    "key": "StatusBarLegibilityShadow",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     16,
+     60,
+     26
+    ],
+    "key": "Button:Изменить",
+    "label": "Изменить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     758,
+     16,
+     60,
+     26
+    ],
+    "key": "Button:Готово",
+    "label": "Готово",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     117,
+     106,
+     72,
+     96
+    ],
+    "key": "Пароли",
+    "label": "Пароли",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     179,
+     62,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     244,
+     106,
+     81,
+     96
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     246,
+     179,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     378,
+     106,
+     78,
+     96
+    ],
+    "key": "Контакты",
+    "label": "Контакты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     179,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     511,
+     106,
+     76,
+     96
+    ],
+    "key": "Команды",
+    "label": "Команды",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     513,
+     179,
+     72,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     642,
+     106,
+     78,
+     96
+    ],
+    "key": "Здоровье",
+    "label": "Здоровье",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     644,
+     179,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     117,
+     268,
+     72,
+     96
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     342,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     249,
+     268,
+     72,
+     96
+    ],
+    "key": "Wallet",
+    "label": "Wallet",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     259,
+     342,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     381,
+     268,
+     72,
+     96
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     393,
+     342,
+     48,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     513,
+     268,
+     72,
+     96
+    ],
+    "key": "Snippets",
+    "label": "Snippets",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     516,
+     342,
+     67,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     627,
+     268,
+     109,
+     100
+    ],
+    "key": "Snippets iOSUITests-Runner",
+    "label": "Snippets iOSUITests-Runner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     629,
+     336,
+     105,
+     29
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     376,
+     1040,
+     82,
+     41
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     -834,
+     -1210,
+     2502,
+     3630
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     8,
+     150,
+     222,
+     1052
+    ],
+    "key": "add-sheet-collection-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     20,
+     246,
+     198,
+     56
+    ],
+    "key": "Button:Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     160,
+     222,
+     74
+    ],
+    "key": "SBHAddWidgetSheetView",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     180,
+     190,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     46,
+     191,
+     20,
+     20
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     170,
+     191,
+     20,
+     20
+    ],
+    "key": "Button:Очистить текст",
+    "label": "Очистить текст",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     150,
+     222,
+     1052
+    ],
+    "key": "Toolbar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     8,
+     160,
+     818,
+     54
+    ],
+    "key": "SBHAddWidgetDetailSheetView",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     394,
+     555,
+     270,
+     122
+    ],
+    "key": "Button:Relay, Виджет бота",
+    "label": "Relay, Виджет бота",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     298,
+     1085,
+     460,
+     50
+    ],
+    "key": "Button: Добавить виджет",
+    "label": " Добавить виджет",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     150,
+     818,
+     1052
+    ],
+    "key": "Toolbar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     8,
+     150,
+     818,
+     1052
+    ],
+    "key": "Toolbar",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "gallery-m.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-205143-integ2-home-widgets"
+  },
+  "png": "21933381dc7852923901935783b62e9c0cfb5fa47256b8224fd983b2c9148234",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     36,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Изменить",
+    "label": "Изменить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     300,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Готово",
+    "label": "Готово",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     28,
+     88,
+     68,
+     91
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     33,
+     157,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     88,
+     68,
+     91
+    ],
+    "key": "Watch",
+    "label": "Watch",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     157,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     88,
+     68,
+     91
+    ],
+    "key": "Файлы",
+    "label": "Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     219,
+     157,
+     57,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     304,
+     88,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     188,
+     103,
+     91
+    ],
+    "key": "Напоминания",
+    "label": "Напоминания",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     13,
+     257,
+     99,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     114,
+     188,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     116,
+     257,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     209,
+     188,
+     77,
+     91
+    ],
+    "key": "Контакты",
+    "label": "Контакты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     257,
+     73,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     177,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     289,
+     76,
+     91
+    ],
+    "key": "Relay Lab",
+    "label": "Relay Lab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     358,
+     72,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     102,
+     289,
+     104,
+     91
+    ],
+    "key": "Cloud Handoff",
+    "label": "Cloud Handoff",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     104,
+     358,
+     100,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     164,
+     704,
+     74,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     164,
+     704,
+     74,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     176,
+     713,
+     11,
+     10
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Сообщения",
+    "label": "Сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     -354,
+     -570,
+     1110,
+     2076
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     122,
+     370,
+     692
+    ],
+    "key": "add-sheet-collection-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     370,
+     66
+    ],
+    "key": "Button:Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     40,
+     151,
+     271,
+     40
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     60,
+     161,
+     22,
+     21
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     267,
+     160,
+     21,
+     21
+    ],
+    "key": "Button:Очистить текст",
+    "label": "Очистить текст",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     321,
+     151,
+     40,
+     40
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     151,
+     133,
+     100,
+     24
+    ],
+    "key": "Button:Точка захвата листа",
+    "label": "Точка захвата листа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     45,
+     444,
+     312,
+     147
+    ],
+    "key": "Button:Relay, Виджет бота",
+    "label": "Relay, Виджет бота",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     766,
+     354,
+     50
+    ],
+    "key": "Button: Добавить виджет",
+    "label": " Добавить виджет",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     153,
+     22,
+     21
+    ],
+    "key": "Button:закрыть",
+    "label": "закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "gallery-s.hw.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-131709-hw-final"
+  },
+  "png": "539a12dabb88c4f98cb554b2704eee52cd84aa1e638f8c3cc6917f1dfc07834e",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     36,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Edit",
+    "label": "Edit",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     300,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Done",
+    "label": "Done",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     88,
+     354,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
+     289,
+     68,
+     91
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     33,
+     358,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     289,
+     68,
+     91
+    ],
+    "key": "Watch",
+    "label": "Watch",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     358,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     289,
+     68,
+     91
+    ],
+    "key": "Files",
+    "label": "Files",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     226,
+     358,
+     43,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     289,
+     68,
+     91
+    ],
+    "key": "Utilities",
+    "label": "Utilities folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     389,
+     81,
+     91
+    ],
+    "key": "Reminders",
+    "label": "Reminders",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     23,
+     458,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     389,
+     68,
+     91
+    ],
+    "key": "Preview",
+    "label": "Preview",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     458,
+     61,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     211,
+     389,
+     72,
+     91
+    ],
+    "key": "Contacts",
+    "label": "Contacts",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     213,
+     458,
+     68,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     378,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     458,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     76,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     76,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     174,
+     713,
+     11,
+     10
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Messages",
+    "label": "Messages",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     -354,
+     -570,
+     1110,
+     2076
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     122,
+     370,
+     692
+    ],
+    "key": "add-sheet-collection-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     370,
+     66
+    ],
+    "key": "Button:Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     40,
+     151,
+     271,
+     40
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     60,
+     161,
+     22,
+     21
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     267,
+     160,
+     21,
+     21
+    ],
+    "key": "Button:Clear text",
+    "label": "Clear text",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     321,
+     151,
+     40,
+     40
+    ],
+    "key": "Button:Close",
+    "label": "Close",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     151,
+     133,
+     100,
+     24
+    ],
+    "key": "Button:Sheet Grabber",
+    "label": "Sheet Grabber",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     119,
+     435,
+     164,
+     164
+    ],
+    "key": "Button:Relay, Виджет бота",
+    "label": "Relay, Виджет бота",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     766,
+     354,
+     50
+    ],
+    "key": "Button: Add Widget",
+    "label": " Add Widget",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     153,
+     22,
+     21
+    ],
+    "key": "Button:close",
+    "label": "close",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "gallery-s.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "b6be7b5a6ea2a4b9133080589a1543fb0cd1f7f683ec4292236a1bffc38a2ef1",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     44,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Изменить",
+    "label": "Изменить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     292,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Готово",
+    "label": "Готово",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     88,
+     354,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     20,
+     289,
+     85,
+     91
+    ],
+    "key": "Календарь",
+    "label": "Календарь",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     22,
+     358,
+     81,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     289,
+     68,
+     91
+    ],
+    "key": "Фото",
+    "label": "Фото",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     131,
+     358,
+     46,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     210,
+     289,
+     168,
+     191
+    ],
+    "key": "Карты",
+    "label": "Карты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     458,
+     53,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
+     389,
+     68,
+     91
+    ],
+    "key": "News",
+    "label": "News",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     38,
+     458,
+     48,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     389,
+     68,
+     91
+    ],
+    "key": "Карты",
+    "label": "Карты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     458,
+     53,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     489,
+     168,
+     191
+    ],
+    "key": "Календарь",
+    "label": "Календарь",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     491,
+     164,
+     164
+    ],
+    "key": "widget-stack:<Календарь,News,Фото>",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     68,
+     659,
+     81,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     489,
+     68,
+     91
+    ],
+    "key": "Wallet",
+    "label": "Wallet",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     222,
+     558,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     301,
+     489,
+     78,
+     91
+    ],
+    "key": "Здоровье",
+    "label": "Здоровье",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     303,
+     558,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     590,
+     68,
+     91
+    ],
+    "key": "Siri",
+    "label": "Siri",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     230,
+     659,
+     35,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     297,
+     590,
+     85,
+     91
+    ],
+    "key": "Настройки",
+    "label": "Настройки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     299,
+     659,
+     81,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     164,
+     704,
+     74,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     164,
+     704,
+     74,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     176,
+     713,
+     11,
+     10
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Сообщения",
+    "label": "Сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     -354,
+     -570,
+     1110,
+     2076
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     122,
+     370,
+     692
+    ],
+    "key": "add-sheet-collection-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     370,
+     66
+    ],
+    "key": "Button:Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     40,
+     151,
+     271,
+     40
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     60,
+     161,
+     22,
+     21
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     267,
+     160,
+     21,
+     21
+    ],
+    "key": "Button:Очистить текст",
+    "label": "Очистить текст",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     321,
+     151,
+     40,
+     40
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     151,
+     133,
+     100,
+     24
+    ],
+    "key": "Button:Точка захвата листа",
+    "label": "Точка захвата листа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     119,
+     435,
+     164,
+     164
+    ],
+    "key": "Button:Relay, Виджет бота",
+    "label": "Relay, Виджет бота",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     766,
+     354,
+     50
+    ],
+    "key": "Button: Добавить виджет",
+    "label": " Добавить виджет",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     153,
+     22,
+     21
+    ],
+    "key": "Button:закрыть",
+    "label": "закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     154,
+     14,
+     95,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "gallery-s.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
+  },
+  "png": "028693e91582ffa2baf33cd72dcc9180402644b931bb96d5f7557b455d12b249",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     450,
+     75
+    ],
+    "key": "StatusBarLegibilityShadow",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     16,
+     60,
+     26
+    ],
+    "key": "Button:Изменить",
+    "label": "Изменить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     758,
+     16,
+     60,
+     26
+    ],
+    "key": "Button:Готово",
+    "label": "Готово",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     101,
+     72,
+     304,
+     164
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     463,
+     106,
+     72,
+     96
+    ],
+    "key": "Пароли",
+    "label": "Пароли",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     468,
+     179,
+     62,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     622,
+     106,
+     81,
+     96
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     624,
+     179,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     132,
+     268,
+     78,
+     96
+    ],
+    "key": "Контакты",
+    "label": "Контакты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     134,
+     342,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     297,
+     268,
+     76,
+     96
+    ],
+    "key": "Команды",
+    "label": "Команды",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     299,
+     342,
+     72,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     463,
+     268,
+     72,
+     96
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     470,
+     342,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     627,
+     268,
+     72,
+     96
+    ],
+    "key": "Wallet",
+    "label": "Wallet",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     637,
+     342,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     135,
+     430,
+     72,
+     96
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     147,
+     504,
+     48,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     296,
+     430,
+     78,
+     96
+    ],
+    "key": "Здоровье",
+    "label": "Здоровье",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     298,
+     504,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     463,
+     430,
+     72,
+     96
+    ],
+    "key": "Snippets",
+    "label": "Snippets",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     466,
+     504,
+     67,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     609,
+     430,
+     109,
+     100
+    ],
+    "key": "Snippets iOSUITests-Runner",
+    "label": "Snippets iOSUITests-Runner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     611,
+     499,
+     105,
+     29
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     376,
+     1040,
+     82,
+     41
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     -834,
+     -1210,
+     2502,
+     3630
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     8,
+     150,
+     222,
+     1052
+    ],
+    "key": "add-sheet-collection-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     20,
+     246,
+     198,
+     56
+    ],
+    "key": "Button:Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     160,
+     222,
+     74
+    ],
+    "key": "SBHAddWidgetSheetView",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     180,
+     190,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     46,
+     191,
+     20,
+     20
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     170,
+     191,
+     20,
+     20
+    ],
+    "key": "Button:Очистить текст",
+    "label": "Очистить текст",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     150,
+     222,
+     1052
+    ],
+    "key": "Toolbar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     8,
+     160,
+     818,
+     54
+    ],
+    "key": "SBHAddWidgetDetailSheetView",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     460,
+     548,
+     136,
+     136
+    ],
+    "key": "Button:Relay, Виджет бота",
+    "label": "Relay, Виджет бота",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     298,
+     1085,
+     460,
+     50
+    ],
+    "key": "Button: Добавить виджет",
+    "label": " Добавить виджет",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     150,
+     818,
+     1052
+    ],
+    "key": "Toolbar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     8,
+     150,
+     818,
+     1052
+    ],
+    "key": "Toolbar",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "gallery-s.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-205143-integ2-home-widgets"
+  },
+  "png": "655dcbe30a710973c2f5f5099dddf38fad1c31ef9979a4dedae29564b0aad556",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     36,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Изменить",
+    "label": "Изменить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     300,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Готово",
+    "label": "Готово",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     88,
+     354,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
+     289,
+     68,
+     91
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     33,
+     358,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     289,
+     68,
+     91
+    ],
+    "key": "Watch",
+    "label": "Watch",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     358,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     289,
+     68,
+     91
+    ],
+    "key": "Файлы",
+    "label": "Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     219,
+     358,
+     57,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     304,
+     289,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     389,
+     103,
+     91
+    ],
+    "key": "Напоминания",
+    "label": "Напоминания",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     13,
+     458,
+     99,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     114,
+     389,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     116,
+     458,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     209,
+     389,
+     77,
+     91
+    ],
+    "key": "Контакты",
+    "label": "Контакты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     458,
+     73,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     378,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     458,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     489,
+     76,
+     91
+    ],
+    "key": "Relay Lab",
+    "label": "Relay Lab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     558,
+     72,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     102,
+     489,
+     104,
+     91
+    ],
+    "key": "Cloud Handoff",
+    "label": "Cloud Handoff",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     104,
+     558,
+     100,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     164,
+     704,
+     74,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     164,
+     704,
+     74,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     176,
+     713,
+     11,
+     10
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Сообщения",
+    "label": "Сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     -354,
+     -570,
+     1110,
+     2076
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     122,
+     370,
+     692
+    ],
+    "key": "add-sheet-collection-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     370,
+     66
+    ],
+    "key": "Button:Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     40,
+     151,
+     271,
+     40
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     60,
+     161,
+     22,
+     21
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     267,
+     160,
+     21,
+     21
+    ],
+    "key": "Button:Очистить текст",
+    "label": "Очистить текст",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     321,
+     151,
+     40,
+     40
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     151,
+     133,
+     100,
+     24
+    ],
+    "key": "Button:Точка захвата листа",
+    "label": "Точка захвата листа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     119,
+     435,
+     164,
+     164
+    ],
+    "key": "Button:Relay, Виджет бота",
+    "label": "Relay, Виджет бота",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     766,
+     354,
+     50
+    ],
+    "key": "Button: Добавить виджет",
+    "label": " Добавить виджет",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     153,
+     22,
+     21
+    ],
+    "key": "Button:закрыть",
+    "label": "закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "picked-weather.hw.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-131709-hw-final"
+  },
+  "png": "21c442b6dd3d5b9bd0ebf730c97260f4b1924595102bd16668bca511a538bdb9",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     88,
+     354,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
+     289,
+     68,
+     91
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     33,
+     358,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     289,
+     68,
+     91
+    ],
+    "key": "Watch",
+    "label": "Watch",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     358,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     289,
+     68,
+     91
+    ],
+    "key": "Files",
+    "label": "Files",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     226,
+     358,
+     43,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     289,
+     68,
+     91
+    ],
+    "key": "Utilities",
+    "label": "Utilities folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     389,
+     81,
+     91
+    ],
+    "key": "Reminders",
+    "label": "Reminders",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     23,
+     458,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     389,
+     68,
+     91
+    ],
+    "key": "Preview",
+    "label": "Preview",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     458,
+     61,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     211,
+     389,
+     72,
+     91
+    ],
+    "key": "Contacts",
+    "label": "Contacts",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     213,
+     458,
+     68,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     378,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     458,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     174,
+     713,
+     11,
+     11
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Messages",
+    "label": "Messages",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     314,
+     26,
+     18,
+     13
+    ],
+    "key": "3 of 3 Wi-Fi bars",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     311,
+     24,
+     23,
+     18
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   }
+  ]
+ },
+ "picked-weather.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "f1915b105eed7a76ce6b069dafac543590d3f5271d86137476dcfeaa83e35129",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     88,
+     354,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     20,
+     289,
+     85,
+     91
+    ],
+    "key": "Календарь",
+    "label": "Календарь",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     22,
+     358,
+     81,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     289,
+     68,
+     91
+    ],
+    "key": "Фото",
+    "label": "Фото",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     131,
+     358,
+     46,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     210,
+     289,
+     168,
+     191
+    ],
+    "key": "Карты",
+    "label": "Карты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     458,
+     53,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
+     389,
+     68,
+     91
+    ],
+    "key": "News",
+    "label": "News",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     38,
+     458,
+     48,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     389,
+     68,
+     91
+    ],
+    "key": "Карты",
+    "label": "Карты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     458,
+     53,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     489,
+     168,
+     191
+    ],
+    "key": "Календарь",
+    "label": "Календарь",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     491,
+     164,
+     164
+    ],
+    "key": "widget-stack:<Календарь,News,Фото>",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     194,
+     559,
+     6,
+     6
+    ],
+    "key": "circlebadge.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     194,
+     570,
+     6,
+     6
+    ],
+    "key": "circlebadge.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     194,
+     582,
+     6,
+     6
+    ],
+    "key": "circlebadge.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     68,
+     659,
+     81,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     489,
+     68,
+     91
+    ],
+    "key": "Wallet",
+    "label": "Wallet",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     222,
+     558,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     301,
+     489,
+     78,
+     91
+    ],
+    "key": "Здоровье",
+    "label": "Здоровье",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     303,
+     558,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     590,
+     68,
+     91
+    ],
+    "key": "Siri",
+    "label": "Siri",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     230,
+     659,
+     35,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     297,
+     590,
+     85,
+     91
+    ],
+    "key": "Настройки",
+    "label": "Настройки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     299,
+     659,
+     81,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     175,
+     713,
+     11,
+     11
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Сообщения",
+    "label": "Сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     154,
+     14,
+     95,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     307,
+     26,
+     17,
+     13
+    ],
+    "key": "3 из 3 полосы Wi-Fi",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     304,
+     24,
+     23,
+     18
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   }
+  ]
+ },
+ "picked-weather.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
+  },
+  "png": "fac9a87e63c1649c79b4529961136d25d1b2e05607ce09071ca8614a8f770ca6",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     450,
+     75
+    ],
+    "key": "StatusBarLegibilityShadow",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     101,
+     72,
+     304,
+     164
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     463,
+     106,
+     72,
+     96
+    ],
+    "key": "Пароли",
+    "label": "Пароли",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     468,
+     179,
+     62,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     622,
+     106,
+     81,
+     96
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     624,
+     179,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     132,
+     268,
+     78,
+     96
+    ],
+    "key": "Контакты",
+    "label": "Контакты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     134,
+     342,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     297,
+     268,
+     76,
+     96
+    ],
+    "key": "Команды",
+    "label": "Команды",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     299,
+     342,
+     72,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     463,
+     268,
+     72,
+     96
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     470,
+     342,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     627,
+     268,
+     72,
+     96
+    ],
+    "key": "Wallet",
+    "label": "Wallet",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     637,
+     342,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     135,
+     430,
+     72,
+     96
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     147,
+     504,
+     48,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     296,
+     430,
+     78,
+     96
+    ],
+    "key": "Здоровье",
+    "label": "Здоровье",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     298,
+     504,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     463,
+     430,
+     72,
+     96
+    ],
+    "key": "Snippets",
+    "label": "Snippets",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     466,
+     504,
+     67,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     609,
+     430,
+     109,
+     100
+    ],
+    "key": "Snippets iOSUITests-Runner",
+    "label": "Snippets iOSUITests-Runner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     611,
+     499,
+     105,
+     29
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     385,
+     1040,
+     64,
+     41
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     0,
+     1095,
+     834,
+     115
+    ],
+    "key": "Multitasking Dock",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     47,
+     1095,
+     457,
+     107
+    ],
+    "key": "user icon list view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     66,
+     1114,
+     68,
+     68
+    ],
+    "key": "Сообщения",
+    "label": "Сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     154,
+     1114,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     242,
+     1114,
+     68,
+     68
+    ],
+    "key": "Календарь",
+    "label": "Календарь",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     329,
+     1114,
+     68,
+     68
+    ],
+    "key": "Фото",
+    "label": "Фото",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     416,
+     1114,
+     68,
+     68
+    ],
+    "key": "Siri",
+    "label": "Siri",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     524,
+     1114,
+     156,
+     68
+    ],
+    "key": "Recent icon list view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     525,
+     1114,
+     68,
+     68
+    ],
+    "key": "Snippets",
+    "label": "Snippets",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     612,
+     1114,
+     68,
+     68
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     680,
+     1095,
+     20,
+     107
+    ],
+    "key": "utilities icon list view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     698,
+     1112,
+     72,
+     72
+    ],
+    "key": "AppLibrary",
+    "label": "Библиотека приложений",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     708,
+     1124,
+     22,
+     22
+    ],
+    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     708,
+     1151,
+     22,
+     22
+    ],
+    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     736,
+     1124,
+     22,
+     22
+    ],
+    "key": "SBHLibraryCategoryStackView-innerIcon-1:com.khm.snippets.iOSUITests.xctrunner",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     759,
+     8,
+     18,
+     16
+    ],
+    "key": "3 из 3 полосы Wi-Fi",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     759,
+     9,
+     18,
+     14
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   }
+  ]
+ },
+ "picked-weather.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-205143-integ2-home-widgets"
+  },
+  "png": "e849e338c39f4bddc7c8f9ea7d735cc54a3e1bee23e010d299d9792165b47710",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     88,
+     354,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
+     289,
+     68,
+     91
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     33,
+     358,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     289,
+     68,
+     91
+    ],
+    "key": "Watch",
+    "label": "Watch",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     358,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     289,
+     68,
+     91
+    ],
+    "key": "Файлы",
+    "label": "Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     219,
+     358,
+     57,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     304,
+     289,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     11,
+     389,
+     103,
+     91
+    ],
+    "key": "Напоминания",
+    "label": "Напоминания",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     13,
+     458,
+     99,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     114,
+     389,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     116,
+     458,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     209,
+     389,
+     77,
+     91
+    ],
+    "key": "Контакты",
+    "label": "Контакты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     458,
+     73,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     378,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     458,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     489,
+     76,
+     91
+    ],
+    "key": "Relay Lab",
+    "label": "Relay Lab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     558,
+     72,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     102,
+     489,
+     104,
+     91
+    ],
+    "key": "Cloud Handoff",
+    "label": "Cloud Handoff",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     104,
+     558,
+     100,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     175,
+     713,
+     11,
+     11
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Сообщения",
+    "label": "Сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     314,
+     26,
+     18,
+     13
+    ],
+    "key": "3 из 3 полосы Wi-Fi",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     311,
+     24,
+     23,
+     18
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   }
+  ]
+ },
+ "picker-list.hw.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-131709-hw-final"
+  },
+  "png": "14bdb1fe10559ca1825c5984b4ad80b255d0fce7d8c8879e72476bfcfa2b28b4",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     123,
+     319,
+     172
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     45,
+     303,
+     62,
+     82
+    ],
+    "key": "Fitness",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     38,
+     296,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     129,
+     303,
+     62,
+     82
+    ],
+    "key": "Watch",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     121,
+     296,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     212,
+     303,
+     62,
+     82
+    ],
+    "key": "Files",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     205,
+     296,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     303,
+     62,
+     82
+    ],
+    "key": "Utilities",
+    "label": "Utilities folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     39,
+     394,
+     74,
+     82
+    ],
+    "key": "Reminders",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     38,
+     387,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     129,
+     394,
+     62,
+     82
+    ],
+    "key": "Preview",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     121,
+     387,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     210,
+     394,
+     65,
+     82
+    ],
+    "key": "Contacts",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     205,
+     387,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     384,
+     72,
+     92
+    ],
+    "key": "Relay",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     288,
+     387,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     167,
+     677,
+     69,
+     26
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     166,
+     677,
+     70,
+     32
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     167,
+     677,
+     69,
+     26
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     177,
+     686,
+     10,
+     9
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     131,
+     738,
+     62,
+     62
+    ],
+    "key": "Safari",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     124,
+     731,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     210,
+     738,
+     62,
+     62
+    ],
+    "key": "Messages",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     203,
+     731,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "picker-list.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "c263040dbb73ae5dd34d09db6840f1d639120c69417ef877f8b8bc3ad2c59f37",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     123,
+     319,
+     172
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     38,
+     303,
+     77,
+     82
+    ],
+    "key": "Календарь",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     38,
+     296,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     129,
+     303,
+     62,
+     82
+    ],
+    "key": "Фото",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     121,
+     296,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     209,
+     303,
+     152,
+     172
+    ],
+    "key": "Карты",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     205,
+     299,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     45,
+     394,
+     62,
+     82
+    ],
+    "key": "News",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     38,
+     387,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     129,
+     394,
+     62,
+     82
+    ],
+    "key": "Карты",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     121,
+     387,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     42,
+     484,
+     152,
+     172
+    ],
+    "key": "Календарь",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     38,
+     480,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     212,
+     484,
+     62,
+     82
+    ],
+    "key": "Wallet",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     205,
+     477,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     291,
+     484,
+     70,
+     82
+    ],
+    "key": "Здоровье",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     288,
+     477,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     212,
+     574,
+     62,
+     82
+    ],
+    "key": "Siri",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     205,
+     567,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     287,
+     574,
+     77,
+     82
+    ],
+    "key": "Настройки",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     288,
+     567,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     168,
+     677,
+     66,
+     26
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     167,
+     677,
+     68,
+     32
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     168,
+     677,
+     66,
+     26
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     178,
+     686,
+     10,
+     9
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     131,
+     738,
+     62,
+     62
+    ],
+    "key": "Safari",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     124,
+     731,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     210,
+     738,
+     62,
+     62
+    ],
+    "key": "Сообщения",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     203,
+     731,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     154,
+     14,
+     95,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "picker-list.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
+  },
+  "png": "24299b2bf00272a11d21e3205ce557c0c7329ee544157dfcd1d263d841151125",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     450,
+     75
+    ],
+    "key": "StatusBarLegibilityShadow",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     132,
+     125,
+     274,
+     148
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     458,
+     155,
+     65,
+     86
+    ],
+    "key": "Пароли",
+    "label": "Пароли",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     463,
+     222,
+     55,
+     18
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     602,
+     155,
+     73,
+     86
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     604,
+     222,
+     69,
+     18
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     160,
+     302,
+     70,
+     86
+    ],
+    "key": "Контакты",
+    "label": "Контакты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     162,
+     368,
+     66,
+     18
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     309,
+     302,
+     68,
+     86
+    ],
+    "key": "Команды",
+    "label": "Команды",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     311,
+     368,
+     64,
+     18
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     458,
+     302,
+     65,
+     86
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     465,
+     368,
+     52,
+     18
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     606,
+     302,
+     65,
+     86
+    ],
+    "key": "Wallet",
+    "label": "Wallet",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     615,
+     368,
+     47,
+     18
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     163,
+     448,
+     65,
+     86
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     514,
+     43,
+     18
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     308,
+     448,
+     71,
+     86
+    ],
+    "key": "Здоровье",
+    "label": "Здоровье",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     310,
+     514,
+     67,
+     18
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     458,
+     448,
+     65,
+     86
+    ],
+    "key": "Snippets",
+    "label": "Snippets",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     461,
+     514,
+     60,
+     18
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     590,
+     448,
+     98,
+     90
+    ],
+    "key": "Snippets iOSUITests-Runner",
+    "label": "Snippets iOSUITests-Runner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     592,
+     510,
+     94,
+     26
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     388,
+     996,
+     58,
+     37
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     759,
+     8,
+     18,
+     16
+    ],
+    "key": "3 из 3 полосы Wi-Fi",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     759,
+     9,
+     18,
+     14
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   }
+  ]
+ },
+ "picker-list.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-205143-integ2-home-widgets"
+  },
+  "png": "35918a409fcf1bc5c0f42ac0ec2b5736b56d37db6d06e9bd5de631cc77a2554c",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     123,
+     319,
+     172
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     45,
+     303,
+     62,
+     82
+    ],
+    "key": "Fitness",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     38,
+     296,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     129,
+     303,
+     62,
+     82
+    ],
+    "key": "Watch",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     121,
+     296,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     212,
+     303,
+     62,
+     82
+    ],
+    "key": "Файлы",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     205,
+     296,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     303,
+     64,
+     82
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     29,
+     394,
+     93,
+     82
+    ],
+    "key": "Напоминания",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     38,
+     387,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     394,
+     73,
+     82
+    ],
+    "key": "Просмотр",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     121,
+     387,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     208,
+     394,
+     70,
+     82
+    ],
+    "key": "Контакты",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     205,
+     387,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     384,
+     72,
+     92
+    ],
+    "key": "Relay",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     288,
+     387,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     42,
+     484,
+     68,
+     82
+    ],
+    "key": "Relay Lab",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     38,
+     477,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     112,
+     484,
+     94,
+     82
+    ],
+    "key": "Cloud Handoff",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     121,
+     477,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     168,
+     677,
+     66,
+     26
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     167,
+     677,
+     68,
+     32
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     168,
+     677,
+     66,
+     26
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     178,
+     686,
+     10,
+     9
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     131,
+     738,
+     62,
+     62
+    ],
+    "key": "Safari",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     124,
+     731,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     210,
+     738,
+     62,
+     62
+    ],
+    "key": "Сообщения",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     203,
+     731,
+     23,
+     23
+    ],
+    "key": "DeleteButton",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "settings-list.hw.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-131709-hw-final"
+  },
+  "png": "ca2afbf4a0793de3979e880d7ea16f72deadabeeb757b26f39cc1f8349b5bcc9",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     64
+    ],
+    "key": "Button:📝 Дела",
+    "label": "📝 Дела",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     231,
+     370,
+     64
+    ],
+    "key": "Button:⛅ Погода",
+    "label": "⛅ Погода",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     295,
+     370,
+     64
+    ],
+    "key": "Button:📦 Посылка DHL",
+    "label": "📦 Посылка DHL",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings-list.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "6f026dcd9ef3864ce8c33454d6d8a5d52b79c05411bee2a1265883785f530565",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     64
+    ],
+    "key": "Button:📝 Дела",
+    "label": "📝 Дела",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     231,
+     370,
+     64
+    ],
+    "key": "Button:⛅ Погода",
+    "label": "⛅ Погода",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     295,
+     370,
+     64
+    ],
+    "key": "Button:📦 Посылка DHL",
+    "label": "📦 Посылка DHL",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings-list.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
+  },
+  "png": "6420a13de129e9295aa552772dd44569a4ba090a79cc74d9f02aeb9f67cc5bd4",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     64
+    ],
+    "key": "Button:📝 Дела",
+    "label": "📝 Дела",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     231,
+     370,
+     64
+    ],
+    "key": "Button:⛅ Погода",
+    "label": "⛅ Погода",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     295,
+     370,
+     64
+    ],
+    "key": "Button:📦 Посылка DHL",
+    "label": "📦 Посылка DHL",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "two-widgets.hw.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-131709-hw-final"
+  },
+  "png": "c1c0a332b78b61940a1612aa409ff418c88268282f457ac91eace159cfb49c97",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     88,
+     168,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     85,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     88,
+     68,
+     91
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     219,
+     157,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     88,
+     68,
+     91
+    ],
+    "key": "Watch",
+    "label": "Watch",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     314,
+     157,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     188,
+     68,
+     91
+    ],
+    "key": "Files",
+    "label": "Files",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     226,
+     257,
+     43,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     188,
+     68,
+     91
+    ],
+    "key": "Utilities",
+    "label": "Utilities folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     289,
+     354,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     458,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     21,
+     489,
+     81,
+     91
+    ],
+    "key": "Reminders",
+    "label": "Reminders",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     23,
+     558,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     489,
+     68,
+     91
+    ],
+    "key": "Preview",
+    "label": "Preview",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     558,
+     61,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     211,
+     489,
+     72,
+     91
+    ],
+    "key": "Contacts",
+    "label": "Contacts",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     213,
+     558,
+     68,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     478,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     558,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     174,
+     713,
+     11,
+     11
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Messages",
+    "label": "Messages",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     314,
+     26,
+     18,
+     13
+    ],
+    "key": "3 of 3 Wi-Fi bars",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     311,
+     24,
+     23,
+     18
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   }
+  ]
+ },
+ "two-widgets.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "fbcc261d8348e5d1971c2d41cf8780fbba64b88cdf48950b5720bbd51406d558",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     88,
+     168,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     85,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     210,
+     88,
+     168,
+     191
+    ],
+    "key": "Карты",
+    "label": "Карты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     267,
+     257,
+     53,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     289,
+     354,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     458,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     20,
+     489,
+     85,
+     91
+    ],
+    "key": "Календарь",
+    "label": "Календарь",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     22,
+     558,
+     81,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     489,
+     68,
+     91
+    ],
+    "key": "Фото",
+    "label": "Фото",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     131,
+     558,
+     46,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     489,
+     68,
+     91
+    ],
+    "key": "News",
+    "label": "News",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     224,
+     558,
+     48,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     489,
+     68,
+     91
+    ],
+    "key": "Карты",
+    "label": "Карты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     313,
+     558,
+     53,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
+     590,
+     68,
+     91
+    ],
+    "key": "Wallet",
+    "label": "Wallet",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     36,
+     659,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     116,
+     590,
+     78,
+     91
+    ],
+    "key": "Здоровье",
+    "label": "Здоровье",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     659,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     590,
+     68,
+     91
+    ],
+    "key": "Siri",
+    "label": "Siri",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     230,
+     659,
+     35,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     297,
+     590,
+     85,
+     91
+    ],
+    "key": "Настройки",
+    "label": "Настройки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     299,
+     659,
+     81,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     175,
+     713,
+     11,
+     11
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Сообщения",
+    "label": "Сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     154,
+     14,
+     95,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     307,
+     26,
+     17,
+     13
+    ],
+    "key": "3 из 3 полосы Wi-Fi",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     304,
+     24,
+     23,
+     18
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   }
+  ]
+ },
+ "two-widgets.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-010037-ipad-home-widgets"
+  },
+  "png": "3c406a7a7651cf7de75a21d6397461f9b249d4cf7fab3cc3426e72edd6b5ff3a",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     450,
+     75
+    ],
+    "key": "StatusBarLegibilityShadow",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     101,
+     72,
+     304,
+     164
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     463,
+     106,
+     72,
+     96
+    ],
+    "key": "Пароли",
+    "label": "Пароли",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     468,
+     179,
+     62,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     622,
+     106,
+     81,
+     96
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     624,
+     179,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     101,
+     234,
+     140,
+     164
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     296,
+     268,
+     78,
+     96
+    ],
+    "key": "Контакты",
+    "label": "Контакты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     298,
+     342,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     461,
+     268,
+     76,
+     96
+    ],
+    "key": "Команды",
+    "label": "Команды",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     463,
+     342,
+     72,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     627,
+     268,
+     72,
+     96
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     634,
+     342,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     135,
+     430,
+     72,
+     96
+    ],
+    "key": "Wallet",
+    "label": "Wallet",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     145,
+     504,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     299,
+     430,
+     72,
+     96
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     311,
+     504,
+     48,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     460,
+     430,
+     78,
+     96
+    ],
+    "key": "Здоровье",
+    "label": "Здоровье",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     462,
+     504,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     627,
+     430,
+     72,
+     96
+    ],
+    "key": "Snippets",
+    "label": "Snippets",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     630,
+     504,
+     67,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     117,
+     592,
+     109,
+     100
+    ],
+    "key": "Snippets iOSUITests-Runner",
+    "label": "Snippets iOSUITests-Runner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     119,
+     661,
+     105,
+     29
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     385,
+     1040,
+     64,
+     41
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     0,
+     1095,
+     834,
+     115
+    ],
+    "key": "Multitasking Dock",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     47,
+     1095,
+     457,
+     107
+    ],
+    "key": "user icon list view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     66,
+     1114,
+     68,
+     68
+    ],
+    "key": "Сообщения",
+    "label": "Сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     154,
+     1114,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     242,
+     1114,
+     68,
+     68
+    ],
+    "key": "Календарь",
+    "label": "Календарь",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     329,
+     1114,
+     68,
+     68
+    ],
+    "key": "Фото",
+    "label": "Фото",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     416,
+     1114,
+     68,
+     68
+    ],
+    "key": "Siri",
+    "label": "Siri",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     524,
+     1114,
+     156,
+     68
+    ],
+    "key": "Recent icon list view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     525,
+     1114,
+     68,
+     68
+    ],
+    "key": "Snippets",
+    "label": "Snippets",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     612,
+     1114,
+     68,
+     68
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     680,
+     1095,
+     20,
+     107
+    ],
+    "key": "utilities icon list view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     698,
+     1112,
+     72,
+     72
+    ],
+    "key": "AppLibrary",
+    "label": "Библиотека приложений",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     708,
+     1124,
+     22,
+     22
+    ],
+    "key": "SBHLibraryCategoryStackView-innerIcon-0:com.khm.snippets.debug",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     708,
+     1151,
+     22,
+     22
+    ],
+    "key": "SBHLibraryCategoryStackView-innerIcon-2:org.relaychat.Relay",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     736,
+     1124,
+     22,
+     22
+    ],
+    "key": "SBHLibraryCategoryStackView-innerIcon-1:com.khm.snippets.iOSUITests.xctrunner",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     759,
+     8,
+     18,
+     16
+    ],
+    "key": "3 из 3 полосы Wi-Fi",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     759,
+     9,
+     18,
+     14
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   }
+  ]
+ },
+ "two-widgets.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-205143-integ2-home-widgets"
+  },
+  "png": "3570218452e3ad4f087d5ff6ae06449d15dc7910a903328993dad6469f09d80f",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     88,
+     168,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     85,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     88,
+     68,
+     91
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     219,
+     157,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     88,
+     68,
+     91
+    ],
+    "key": "Watch",
+    "label": "Watch",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     314,
+     157,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     188,
+     68,
+     91
+    ],
+    "key": "Файлы",
+    "label": "Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     219,
+     257,
+     57,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     304,
+     188,
+     71,
+     91
+    ],
+    "key": "Утилиты",
+    "label": "Папка Утилиты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     289,
+     354,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     458,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     11,
+     489,
+     103,
+     91
+    ],
+    "key": "Напоминания",
+    "label": "Напоминания",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     13,
+     558,
+     99,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     114,
+     489,
+     81,
+     91
+    ],
+    "key": "Просмотр",
+    "label": "Просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     116,
+     558,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     209,
+     489,
+     77,
+     91
+    ],
+    "key": "Контакты",
+    "label": "Контакты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     558,
+     73,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     478,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     558,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     590,
+     76,
+     91
+    ],
+    "key": "Relay Lab",
+    "label": "Relay Lab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     659,
+     72,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     102,
+     590,
+     104,
+     91
+    ],
+    "key": "Cloud Handoff",
+    "label": "Cloud Handoff",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     104,
+     659,
+     100,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     75,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     175,
+     713,
+     11,
+     11
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Сообщения",
+    "label": "Сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     314,
+     26,
+     18,
+     13
+    ],
+    "key": "3 из 3 полосы Wi-Fi",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     311,
+     24,
+     23,
+     18
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   }
+  ]
+ }
+}

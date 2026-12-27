@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- The second review's item 10: a page where everything has cursor:pointer, many small targets are on screen at once
+     and each sits deep in clipping wrappers (a seat map built from nested components). The snapshot must answer well
+     within the 10 s frozen-page watchdog: past its 1.5 s budget it probes each element once and skips the icon, hint
+     and hoverable passes. -->
+<html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Pointer everywhere</title>
+<style>
+  * { cursor: pointer; }
+  body { margin: 0; font: 9px -apple-system, sans-serif; }
+  .grid { display: flex; flex-wrap: wrap; }
+  .cell { width: 39px; height: 30px; overflow: hidden; position: relative; }
+  .w { overflow: hidden; position: relative; padding: 0; }
+  .cell i { display: block; width: 18px; height: 18px; background: #bbb; border-radius: 4px; }
+  header { display: flex; gap: 6px; padding: 6px; }
+</style></head>
+<body>
+<header><span>Seats</span><button>Reset</button></header>
+<div class=grid id=g></div>
+<script>
+  var depth = 40, cells = 340, html = '';
+  for (var i = 0; i < cells; i++) {
+    var open = '', close = '';
+    for (var d = 0; d < depth; d++) { open += '<div class=w>'; close += '</div>'; }
+    html += '<div class=cell data-seat=' + i + ' onclick="this.style.background=\'#2a2\'"><span>' + i + '</span>' + open + '<i title="seat ' + i + '"></i>' + close + '</div>';
+  }
+  document.getElementById('g').innerHTML = html;
+</script>
+</body></html>

@@ -106,6 +106,22 @@ extension PeerInfoScreenNode {
     }
 }
 
+/// «Модель агента» in the profile of one of the person's agent bots (docs/relay-agent-models.md).
+public struct RelayAgentModelProfileRow {
+    let title: String
+    let value: String
+    let open: () -> Void
+
+    public init(title: String, value: String, open: @escaping () -> Void) {
+        self.title = title
+        self.value = value
+        self.open = open
+    }
+}
+
+/// Set by TelegramUI, which has the page: the row for a bot, nil when it has none (yet); `changed` when that changes.
+public var relayAgentModelProfileRow: ((_ context: AccountContext, _ peerId: EnginePeer.Id, _ changed: @escaping () -> Void) -> RelayAgentModelProfileRow?)?
+
 /// The Mattermost profile rows of a user (after the username): full name (when the title is another name, 4H),
 /// nickname, position, email, local time, custom status. The bio row (the position, see MattermostSync `writeUsers`) is left out for people.
 func mattermostProfileItems(context: AccountContext, user: TelegramUser, presentationData: PresentationData, requestLayout: @escaping (Bool) -> Void) -> [PeerInfoScreenItem] {
@@ -122,6 +138,7 @@ func mattermostProfileItems(context: AccountContext, user: TelegramUser, present
         var text = [profile.customStatusEmoji, profile.customStatusText].filter { !$0.isEmpty }.joined(separator: " ")
         if let expiresAt = profile.customStatusExpiresAt {
             let formatter = DateFormatter()
+            formatter.locale = mattermostLocale(strings)
             formatter.dateStyle = Calendar.current.isDateInToday(expiresAt) ? .none : .medium
             formatter.timeStyle = .short
             text = strings.Relay_Profile_StatusUntil(text, formatter.string(from: expiresAt)).string
@@ -155,6 +172,9 @@ func mattermostProfileItems(context: AccountContext, user: TelegramUser, present
         formatter.timeStyle = .short
         let zone = timeZone.localizedName(for: .shortGeneric, locale: Locale.current) ?? timeZone.identifier
         items.append(PeerInfoScreenLabeledValueItem(id: baseId + 5, label: strings.Relay_Profile_LocalTime, text: strings.Relay_Profile_LocalTimeValue(formatter.string(from: Date()), zone).string, textColor: .primary, action: nil, requestLayout: requestLayout))
+    }
+    if profile.isBot, let row = relayAgentModelProfileRow?(context, user.id, { requestLayout(true) }) {
+        items.append(PeerInfoScreenDisclosureItem(id: baseId + 7, label: .text(row.value), text: row.title, action: row.open))
     }
     return items
 }

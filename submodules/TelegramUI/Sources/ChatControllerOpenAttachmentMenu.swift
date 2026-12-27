@@ -536,6 +536,8 @@ extension ChatControllerImpl {
                         }, updateMediaPickerContext: { [weak attachmentController] mediaPickerContext in
                             attachmentController?.mediaPickerContext = mediaPickerContext
                         }, completion: { [weak self] fromGallery, signals, silentPosting, scheduleTime, parameters, getAnimatedTransitionSource, completion in
+                            // MATTERMOST: the composer's document, read before the composer is cleared (RelayRichCaption.swift).
+                            let relayCaptionDocument = self?.relayCaptionDocumentForSend()
                             if !inputText.string.isEmpty {
                                 self?.clearInputText()
                             }
@@ -543,7 +545,7 @@ extension ChatControllerImpl {
                                 self?.editMessageMediaWithLegacySignals(signals)
                                 completion()
                             } else {
-                                self?.enqueueMediaMessages(fromGallery: fromGallery, signals: signals, silentPosting: silentPosting, scheduleTime: scheduleTime, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, completion: completion)
+                                self?.enqueueMediaMessages(fromGallery: fromGallery, signals: signals, silentPosting: silentPosting, scheduleTime: scheduleTime, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, relayCaptionDocument: relayCaptionDocument, completion: completion)
                             }
                         })
                         return true
@@ -609,7 +611,7 @@ extension ChatControllerImpl {
                                 
                                 messages.append(.message(text: isLast ? text : "", attributes: isLast ? attributes : [], inlineStickers: [:], mediaReference: mediaReference, threadId: strongSelf.chatLocation.threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: groupingKey, correlationId: nil, bubbleUpEmojiOrStickersets: []))
                             }
-                            messages = self.transformEnqueueMessages(messages, silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: nil, postpone: false)
+                            messages = self.transformEnqueueMessages(self.relayAttachingRichCaption(messages, document: self.relayCaptionDocumentForSend()), silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: nil, postpone: false) // MATTERMOST: a caption made from a composer document
                             self.presentPaidMessageAlertIfNeeded(completion: { [weak self] postpone in
                                 self?.sendMessages(messages, media: true, postpone: postpone)
                             })
@@ -695,7 +697,7 @@ extension ChatControllerImpl {
                                 
                                 messages.append(.message(text: isLast ? text : "", attributes: isLast ? attributes : [], inlineStickers: [:], mediaReference: mediaReference, threadId: strongSelf.chatLocation.threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: groupingKey, correlationId: nil, bubbleUpEmojiOrStickersets: []))
                             }
-                            messages = self.transformEnqueueMessages(messages, silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: nil, postpone: false)
+                            messages = self.transformEnqueueMessages(self.relayAttachingRichCaption(messages, document: self.relayCaptionDocumentForSend()), silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: nil, postpone: false) // MATTERMOST: a caption made from a composer document
                             self.presentPaidMessageAlertIfNeeded(completion: { [weak self] postpone in
                                 self?.sendMessages(messages, media: true, postpone: postpone)
                             })

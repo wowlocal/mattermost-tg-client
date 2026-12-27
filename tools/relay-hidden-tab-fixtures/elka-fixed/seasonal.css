@@ -1,0 +1,28 @@
+/* Shared seasonal trim. No layout, hit testing, or native glass changes. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  border-radius: 12px;
+  --winter-gold: #aa660f;
+  --winter-red: #b1374b;
+  --winter-green: #137354;
+  --winter-ice: #397d9e;
+  background:
+    radial-gradient(circle at 5px 3px, var(--winter-gold) 0 1.4px, transparent 2px) top left / 44px 7px repeat-x,
+    radial-gradient(circle at 16px 4px, var(--winter-red) 0 1.3px, transparent 2px) top left / 44px 7px repeat-x,
+    radial-gradient(circle at 27px 3px, var(--winter-green) 0 1.4px, transparent 2px) top left / 44px 7px repeat-x,
+    radial-gradient(circle at 38px 4px, var(--winter-ice) 0 1.3px, transparent 2px) top left / 44px 7px repeat-x,
+    radial-gradient(ellipse at bottom left, rgb(71 156 203 / 13%), transparent 62%) bottom left / 55% 36% no-repeat,
+    radial-gradient(ellipse at top right, rgb(225 153 38 / 15%), transparent 65%) top right / 60% 41% no-repeat;
+}
+@media (prefers-color-scheme: dark) {
+  body::after {
+    --winter-gold: #ffcd70;
+    --winter-red: #ff8795;
+    --winter-green: #6fe0b0;
+    --winter-ice: #a7e0ff;
+  }
+}

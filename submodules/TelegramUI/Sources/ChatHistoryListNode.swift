@@ -1140,15 +1140,16 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         self.beginChatHistoryTransitions(resetScrolling: false, switchedToAnotherSource: false)
         self.beginReadHistoryManagement()
 
-        // MATTERMOST: with collapsed reply threads switched on or off, the main history shows other messages.
-        if MattermostBackend.isEnabled, case .peer = chatLocation, tag == nil {
-            var previous: Bool?
-            self.mattermostCollapsedThreadsDisposable = (MattermostBackend.collapsedThreadsUpdates(accountPeerId: context.account.peerId)
+        // MATTERMOST: with collapsed reply threads switched on or off, or a bot's DM becoming its forum (bot topics),
+        // the main history shows other messages.
+        if MattermostBackend.isEnabled, case let .peer(peerId) = chatLocation, tag == nil {
+            var previous: MessageTags??
+            self.mattermostCollapsedThreadsDisposable = (MattermostBackend.mainHistoryTagUpdates(accountPeerId: context.account.peerId, peerId: peerId)
             |> deliverOnMainQueue).startStrict(next: { [weak self] value in
                 if let previous, previous != value {
                     self?.beginChatHistoryTransitions(resetScrolling: true, switchedToAnotherSource: false)
                 }
-                previous = value
+                previous = .some(value)
             })
         }
 
@@ -2028,7 +2029,9 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         |> distinctUntilChanged
         
         let stopHistoryViewUpdates: Signal<Bool, NoError>
-        if let peerId = chatLocation.peerId, (chatLocation.threadId == EngineMessage.newTopicThreadId || chatLocation.threadId == nil) {
+        // MATTERMOST: only the "New Thread" list freezes (bot topics: the root's post itself moves the message, so the
+        // "New Chat" feed must keep updating, e.g. while a media root uploads).
+        if let peerId = chatLocation.peerId, (chatLocation.threadId == EngineMessage.newTopicThreadId || (chatLocation.threadId == nil && !MattermostBackend.isEnabled)) {
             stopHistoryViewUpdates = Signal<Bool, NoError>.single(false)
             |> then(
                 self.context.account.pendingMessageManager.newTopicEvents(peerId: peerId)

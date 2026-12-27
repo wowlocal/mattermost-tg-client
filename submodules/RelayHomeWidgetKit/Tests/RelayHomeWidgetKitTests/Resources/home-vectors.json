@@ -1,0 +1,1281 @@
+[
+ {
+  "name": "stat percent is tight",
+  "template": "stat",
+  "fields": {
+   "title": "Build",
+   "value": 42,
+   "unit": "%"
+  },
+  "accepted": true,
+  "line": "42%"
+ },
+ {
+  "name": "stat per mille is tight",
+  "template": "stat",
+  "fields": {
+   "value": 3,
+   "unit": "‰"
+  },
+  "accepted": true,
+  "line": "3‰"
+ },
+ {
+  "name": "stat degree is tight",
+  "template": "stat",
+  "fields": {
+   "value": 90,
+   "unit": "°"
+  },
+  "accepted": true,
+  "line": "90°"
+ },
+ {
+  "name": "stat celsius is tight",
+  "template": "stat",
+  "fields": {
+   "title": "Погода",
+   "value": -3,
+   "unit": "°C",
+   "caption": "Москва",
+   "spark": [
+    -5,
+    -4,
+    -4,
+    -3,
+    -2,
+    -3,
+    -3
+   ],
+   "tone": "info"
+  },
+  "accepted": true,
+  "line": "-3°C"
+ },
+ {
+  "name": "stat fahrenheit is tight",
+  "template": "stat",
+  "fields": {
+   "value": 71.5,
+   "unit": "°F"
+  },
+  "accepted": true,
+  "line": "71.5°F"
+ },
+ {
+  "name": "stat other unit is spaced",
+  "template": "stat",
+  "fields": {
+   "title": "Котёл",
+   "value": 1.4,
+   "unit": "бар"
+  },
+  "accepted": true,
+  "line": "1.4 бар"
+ },
+ {
+  "name": "stat unit wins over caption",
+  "template": "stat",
+  "fields": {
+   "value": "3",
+   "unit": "green",
+   "caption": "deploys"
+  },
+  "accepted": true,
+  "line": "3 green"
+ },
+ {
+  "name": "stat value and caption",
+  "template": "stat",
+  "fields": {
+   "value": 1240,
+   "caption": "шагов"
+  },
+  "accepted": true,
+  "line": "1240 шагов"
+ },
+ {
+  "name": "stat empty unit falls to caption",
+  "template": "stat",
+  "fields": {
+   "value": 5,
+   "unit": "",
+   "caption": "задач"
+  },
+  "accepted": true,
+  "line": "5 задач"
+ },
+ {
+  "name": "stat value alone",
+  "template": "stat",
+  "fields": {
+   "value": "OK"
+  },
+  "accepted": true,
+  "line": "OK"
+ },
+ {
+  "name": "stat whole number in full",
+  "template": "stat",
+  "fields": {
+   "value": 12345678
+  },
+  "accepted": true,
+  "line": "12345678"
+ },
+ {
+  "name": "stat whole float has no fraction",
+  "template": "stat",
+  "fields": {
+   "value": 1240.0
+  },
+  "accepted": true,
+  "line": "1240"
+ },
+ {
+  "name": "stat small number never exponent",
+  "template": "stat",
+  "fields": {
+   "value": 1e-05
+  },
+  "accepted": true,
+  "line": "0.00001"
+ },
+ {
+  "name": "stat empty value",
+  "template": "stat",
+  "fields": {
+   "value": "",
+   "unit": "%"
+  },
+  "accepted": true,
+  "line": ""
+ },
+ {
+  "name": "stat delta and trend are not in the line",
+  "template": "stat",
+  "fields": {
+   "value": 7,
+   "delta": -2,
+   "trend": "down"
+  },
+  "accepted": true,
+  "line": "7"
+ },
+ {
+  "name": "stat bool value is not a number",
+  "template": "stat",
+  "fields": {
+   "value": true
+  },
+  "accepted": false
+ },
+ {
+  "name": "stat no value",
+  "template": "stat",
+  "fields": {
+   "title": "x"
+  },
+  "accepted": false
+ },
+ {
+  "name": "stat null value",
+  "template": "stat",
+  "fields": {
+   "value": null
+  },
+  "accepted": false
+ },
+ {
+  "name": "stat unit not a string",
+  "template": "stat",
+  "fields": {
+   "value": 1,
+   "unit": 5
+  },
+  "accepted": false
+ },
+ {
+  "name": "stat spark of 13",
+  "template": "stat",
+  "fields": {
+   "value": 1,
+   "spark": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "stat spark with text",
+  "template": "stat",
+  "fields": {
+   "value": 1,
+   "spark": [
+    1,
+    "2"
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "stat bad tone",
+  "template": "stat",
+  "fields": {
+   "value": 1,
+   "tone": "great"
+  },
+  "accepted": false
+ },
+ {
+  "name": "stat bad trend",
+  "template": "stat",
+  "fields": {
+   "value": 1,
+   "trend": "sideways"
+  },
+  "accepted": false
+ },
+ {
+  "name": "fields not an object",
+  "template": "stat",
+  "fields": [
+   1,
+   2
+  ],
+  "accepted": false
+ },
+ {
+  "name": "progress parcel step",
+  "template": "progress",
+  "fields": {
+   "title": "Посылка DHL",
+   "steps": [
+    "Отправлена",
+    "Сортировка",
+    "В пути",
+    "Доставлена"
+   ],
+   "current": 2,
+   "eta": "завтра"
+  },
+  "accepted": true,
+  "line": "В пути · 67%"
+ },
+ {
+  "name": "progress percent given",
+  "template": "progress",
+  "fields": {
+   "steps": [
+    "Отправлена",
+    "Сортировка",
+    "В пути",
+    "Доставлена"
+   ],
+   "current": 1,
+   "percent": 40
+  },
+  "accepted": true,
+  "line": "Сортировка · 40%"
+ },
+ {
+  "name": "progress last step",
+  "template": "progress",
+  "fields": {
+   "steps": [
+    "Отправлена",
+    "Сортировка",
+    "В пути",
+    "Доставлена"
+   ],
+   "current": 3
+  },
+  "accepted": true,
+  "line": "Доставлена · 100%"
+ },
+ {
+  "name": "progress first step",
+  "template": "progress",
+  "fields": {
+   "steps": [
+    "Отправлена",
+    "Сортировка",
+    "В пути",
+    "Доставлена"
+   ],
+   "current": 0
+  },
+  "accepted": true,
+  "line": "Отправлена · 0%"
+ },
+ {
+  "name": "progress one step is 100",
+  "template": "progress",
+  "fields": {
+   "steps": [
+    "Готово"
+   ],
+   "current": 0
+  },
+  "accepted": true,
+  "line": "Готово · 100%"
+ },
+ {
+  "name": "progress percent alone rounds",
+  "template": "progress",
+  "fields": {
+   "percent": 72.4
+  },
+  "accepted": true,
+  "line": "72%"
+ },
+ {
+  "name": "progress percent half rounds up",
+  "template": "progress",
+  "fields": {
+   "percent": 2.5
+  },
+  "accepted": true,
+  "line": "3%"
+ },
+ {
+  "name": "progress percent bounds",
+  "template": "progress",
+  "fields": {
+   "percent": 100
+  },
+  "accepted": true,
+  "line": "100%"
+ },
+ {
+  "name": "progress eta alone",
+  "template": "progress",
+  "fields": {
+   "eta": "≈ 2 дня"
+  },
+  "accepted": true,
+  "line": "≈ 2 дня"
+ },
+ {
+  "name": "progress steps without current fall to eta",
+  "template": "progress",
+  "fields": {
+   "steps": [
+    "Отправлена",
+    "Сортировка",
+    "В пути",
+    "Доставлена"
+   ],
+   "eta": "в пятницу"
+  },
+  "accepted": true,
+  "line": "в пятницу"
+ },
+ {
+  "name": "progress empty",
+  "template": "progress",
+  "fields": {},
+  "accepted": true,
+  "line": ""
+ },
+ {
+  "name": "progress current past the steps",
+  "template": "progress",
+  "fields": {
+   "steps": [
+    "Отправлена",
+    "Сортировка",
+    "В пути",
+    "Доставлена"
+   ],
+   "current": 4
+  },
+  "accepted": false
+ },
+ {
+  "name": "progress current fraction",
+  "template": "progress",
+  "fields": {
+   "steps": [
+    "Отправлена",
+    "Сортировка",
+    "В пути",
+    "Доставлена"
+   ],
+   "current": 1.5
+  },
+  "accepted": false
+ },
+ {
+  "name": "progress current bool",
+  "template": "progress",
+  "fields": {
+   "steps": [
+    "Отправлена",
+    "Сортировка",
+    "В пути",
+    "Доставлена"
+   ],
+   "current": true
+  },
+  "accepted": false
+ },
+ {
+  "name": "progress percent over 100",
+  "template": "progress",
+  "fields": {
+   "percent": 101
+  },
+  "accepted": false
+ },
+ {
+  "name": "progress percent below 0",
+  "template": "progress",
+  "fields": {
+   "percent": -1
+  },
+  "accepted": false
+ },
+ {
+  "name": "progress seven steps",
+  "template": "progress",
+  "fields": {
+   "steps": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+    "g"
+   ],
+   "current": 0
+  },
+  "accepted": false
+ },
+ {
+  "name": "progress step not text",
+  "template": "progress",
+  "fields": {
+   "steps": [
+    "a",
+    2
+   ],
+   "current": 0
+  },
+  "accepted": false
+ },
+ {
+  "name": "list checklist of 6",
+  "template": "list",
+  "fields": {
+   "title": "Купить",
+   "rows": [
+    {
+     "label": "Молоко"
+    },
+    {
+     "label": "Хлеб"
+    },
+    {
+     "label": "Сыр",
+     "state": "ok"
+    },
+    {
+     "label": "Яйца"
+    },
+    {
+     "label": "Кофе"
+    },
+    {
+     "label": "Яблоки"
+    }
+   ]
+  },
+  "accepted": true,
+  "line": "Молоко +5"
+ },
+ {
+  "name": "list value and more",
+  "template": "list",
+  "fields": {
+   "rows": [
+    {
+     "label": "Фото",
+     "value": "54%"
+    },
+    {
+     "label": "Видео",
+     "value": 31
+    }
+   ]
+  },
+  "accepted": true,
+  "line": "Фото · 54% +1"
+ },
+ {
+  "name": "list one row with a number",
+  "template": "list",
+  "fields": {
+   "rows": [
+    {
+     "label": "A",
+     "value": 2.5
+    }
+   ]
+  },
+  "accepted": true,
+  "line": "A · 2.5"
+ },
+ {
+  "name": "list empty value is the label",
+  "template": "list",
+  "fields": {
+   "rows": [
+    {
+     "label": "Хлеб",
+     "value": ""
+    },
+    {
+     "label": "Сыр"
+    }
+   ]
+  },
+  "accepted": true,
+  "line": "Хлеб +1"
+ },
+ {
+  "name": "list no rows",
+  "template": "list",
+  "fields": {
+   "title": "Пусто",
+   "rows": []
+  },
+  "accepted": true,
+  "line": ""
+ },
+ {
+  "name": "list eight rows",
+  "template": "list",
+  "fields": {
+   "rows": [
+    {
+     "label": "r0",
+     "value": 0
+    },
+    {
+     "label": "r1",
+     "value": 1
+    },
+    {
+     "label": "r2",
+     "value": 2
+    },
+    {
+     "label": "r3",
+     "value": 3
+    },
+    {
+     "label": "r4",
+     "value": 4
+    },
+    {
+     "label": "r5",
+     "value": 5
+    },
+    {
+     "label": "r6",
+     "value": 6
+    },
+    {
+     "label": "r7",
+     "value": 7
+    }
+   ]
+  },
+  "accepted": true,
+  "line": "r0 · 0 +7"
+ },
+ {
+  "name": "list nine rows",
+  "template": "list",
+  "fields": {
+   "rows": [
+    {
+     "label": "r0"
+    },
+    {
+     "label": "r1"
+    },
+    {
+     "label": "r2"
+    },
+    {
+     "label": "r3"
+    },
+    {
+     "label": "r4"
+    },
+    {
+     "label": "r5"
+    },
+    {
+     "label": "r6"
+    },
+    {
+     "label": "r7"
+    },
+    {
+     "label": "r8"
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "list no rows key",
+  "template": "list",
+  "fields": {
+   "title": "x"
+  },
+  "accepted": false
+ },
+ {
+  "name": "list row without label",
+  "template": "list",
+  "fields": {
+   "rows": [
+    {
+     "value": 1
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "list row with empty label",
+  "template": "list",
+  "fields": {
+   "rows": [
+    {
+     "label": ""
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "list row value bool",
+  "template": "list",
+  "fields": {
+   "rows": [
+    {
+     "label": "a",
+     "value": false
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "list row bad state",
+  "template": "list",
+  "fields": {
+   "rows": [
+    {
+     "label": "a",
+     "state": "great"
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "note first non-blank line",
+  "template": "note",
+  "fields": {
+   "title": "Встреча с Анной",
+   "text": "\n  \n  Повестка: бюджет  \n• риски\n• сроки",
+   "when": "2026-12-15T14:30:00+03:00"
+  },
+  "accepted": true,
+  "line": "Повестка: бюджет"
+ },
+ {
+  "name": "note when alone (offset)",
+  "template": "note",
+  "fields": {
+   "title": "Созвон",
+   "when": "2026-12-15T14:30:00+03:00"
+  },
+  "accepted": true,
+  "line": ""
+ },
+ {
+  "name": "note when in UTC",
+  "template": "note",
+  "fields": {
+   "when": "2026-12-15T11:30:00Z"
+  },
+  "accepted": true,
+  "line": ""
+ },
+ {
+  "name": "note when with fraction",
+  "template": "note",
+  "fields": {
+   "when": "2026-12-15T11:30:00.250+00:00"
+  },
+  "accepted": true,
+  "line": ""
+ },
+ {
+  "name": "note when in ms",
+  "template": "note",
+  "fields": {
+   "text": "Позвонить",
+   "when": 1765798200000
+  },
+  "accepted": true,
+  "line": "Позвонить"
+ },
+ {
+  "name": "note caption and tone",
+  "template": "note",
+  "fields": {
+   "text": "Взять ноутбук",
+   "caption": "Переговорка 3",
+   "tone": "warn"
+  },
+  "accepted": true,
+  "line": "Взять ноутбук"
+ },
+ {
+  "name": "note 600 characters",
+  "template": "note",
+  "fields": {
+   "text": "абвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцч"
+  },
+  "accepted": true,
+  "line": "абвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцч"
+ },
+ {
+  "name": "note 601 characters",
+  "template": "note",
+  "fields": {
+   "text": "абвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежзийклмнопрстуфхцчш"
+  },
+  "accepted": false
+ },
+ {
+  "name": "note nothing",
+  "template": "note",
+  "fields": {
+   "title": "x"
+  },
+  "accepted": false
+ },
+ {
+  "name": "note blank text",
+  "template": "note",
+  "fields": {
+   "text": "   \n "
+  },
+  "accepted": false
+ },
+ {
+  "name": "note text not a string",
+  "template": "note",
+  "fields": {
+   "text": 5
+  },
+  "accepted": false
+ },
+ {
+  "name": "note when without offset",
+  "template": "note",
+  "fields": {
+   "text": "x",
+   "when": "2026-12-15T14:30:00"
+  },
+  "accepted": false
+ },
+ {
+  "name": "note when in words",
+  "template": "note",
+  "fields": {
+   "text": "x",
+   "when": "tomorrow"
+  },
+  "accepted": false
+ },
+ {
+  "name": "note when zero",
+  "template": "note",
+  "fields": {
+   "text": "x",
+   "when": 0
+  },
+  "accepted": false
+ },
+ {
+  "name": "note when fraction",
+  "template": "note",
+  "fields": {
+   "text": "x",
+   "when": 1.5
+  },
+  "accepted": false
+ },
+ {
+  "name": "note when bool",
+  "template": "note",
+  "fields": {
+   "text": "x",
+   "when": true
+  },
+  "accepted": false
+ },
+ {
+  "name": "note bad tone",
+  "template": "note",
+  "fields": {
+   "text": "x",
+   "tone": "great"
+  },
+  "accepted": false
+ },
+ {
+  "name": "note caption not a string",
+  "template": "note",
+  "fields": {
+   "text": "x",
+   "caption": 1
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard start",
+  "template": "scoreboard",
+  "fields": {
+   "title": "Пиклбол",
+   "sides": [
+    {
+     "name": "Мы",
+     "score": 0
+    },
+    {
+     "name": "Они",
+     "score": 0
+    }
+   ]
+  },
+  "accepted": true,
+  "line": "Мы 0 : 0 Они"
+ },
+ {
+  "name": "scoreboard full",
+  "template": "scoreboard",
+  "fields": {
+   "title": "Пиклбол",
+   "sides": [
+    {
+     "name": "Мы",
+     "score": 7
+    },
+    {
+     "name": "Они",
+     "score": 5
+    }
+   ],
+   "caption": "Сет 2",
+   "serving": 1,
+   "step": 1,
+   "tone": "ok"
+  },
+  "accepted": true,
+  "line": "Мы 7 : 5 Они"
+ },
+ {
+  "name": "scoreboard max score and step",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "A",
+     "score": 9999
+    },
+    {
+     "name": "B",
+     "score": 10
+    }
+   ],
+   "step": 100
+  },
+  "accepted": true,
+  "line": "A 9999 : 10 B"
+ },
+ {
+  "name": "scoreboard empty name",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "",
+     "score": 3
+    },
+    {
+     "name": "Они",
+     "score": 5
+    }
+   ]
+  },
+  "accepted": true,
+  "line": "3 : 5 Они"
+ },
+ {
+  "name": "scoreboard names trimmed",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": " Мы ",
+     "score": 1
+    },
+    {
+     "name": "Они ",
+     "score": 2
+    }
+   ]
+  },
+  "accepted": true,
+  "line": "Мы 1 : 2 Они"
+ },
+ {
+  "name": "scoreboard 20-character names",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "абвгдежзийклмнопрсту",
+     "score": 1
+    },
+    {
+     "name": "B",
+     "score": 2
+    }
+   ]
+  },
+  "accepted": true,
+  "line": "абвгдежзийклмнопрсту 1 : 2 B"
+ },
+ {
+  "name": "scoreboard whole float score",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "A",
+     "score": 3.0
+    },
+    {
+     "name": "B",
+     "score": 0
+    }
+   ]
+  },
+  "accepted": true,
+  "line": "A 3 : 0 B"
+ },
+ {
+  "name": "scoreboard 21-character name",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "абвгдежзийклмнопрстуф",
+     "score": 1
+    },
+    {
+     "name": "B",
+     "score": 2
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard score below 0",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "A",
+     "score": -1
+    },
+    {
+     "name": "B",
+     "score": 0
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard score over 9999",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "A",
+     "score": 10000
+    },
+    {
+     "name": "B",
+     "score": 0
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard score fraction",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "A",
+     "score": 2.5
+    },
+    {
+     "name": "B",
+     "score": 0
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard score as text",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "A",
+     "score": "3"
+    },
+    {
+     "name": "B",
+     "score": 0
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard score bool",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "A",
+     "score": true
+    },
+    {
+     "name": "B",
+     "score": 0
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard one side",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "A",
+     "score": 0
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard three sides",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "A",
+     "score": 0
+    },
+    {
+     "name": "B",
+     "score": 0
+    },
+    {
+     "name": "C",
+     "score": 0
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard no sides",
+  "template": "scoreboard",
+  "fields": {
+   "title": "x"
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard missing name",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "score": 0
+    },
+    {
+     "name": "B",
+     "score": 0
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard missing score",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "A"
+    },
+    {
+     "name": "B",
+     "score": 0
+    }
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard serving 2",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "A",
+     "score": 0
+    },
+    {
+     "name": "B",
+     "score": 0
+    }
+   ],
+   "serving": 2
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard step 0",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "A",
+     "score": 0
+    },
+    {
+     "name": "B",
+     "score": 0
+    }
+   ],
+   "step": 0
+  },
+  "accepted": false
+ },
+ {
+  "name": "scoreboard step 101",
+  "template": "scoreboard",
+  "fields": {
+   "sides": [
+    {
+     "name": "A",
+     "score": 0
+    },
+    {
+     "name": "B",
+     "score": 0
+    }
+   ],
+   "step": 101
+  },
+  "accepted": false
+ },
+ {
+  "name": "fields of 2048 bytes",
+  "template": "stat",
+  "fields": {
+   "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "value": 1
+  },
+  "accepted": true,
+  "line": "1"
+ },
+ {
+  "name": "fields of 2049 bytes",
+  "template": "stat",
+  "fields": {
+   "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "value": 1
+  },
+  "accepted": false
+ },
+ {
+  "name": "chart is not a home template yet",
+  "template": "chart",
+  "fields": {
+   "kind": "line",
+   "points": [
+    1,
+    2,
+    3
+   ]
+  },
+  "accepted": false
+ },
+ {
+  "name": "snapshot is not a home template yet",
+  "template": "snapshot",
+  "fields": {
+   "app": "a",
+   "widget": "w"
+  },
+  "accepted": false
+ },
+ {
+  "name": "unknown template",
+  "template": "gauge",
+  "fields": {
+   "value": 1
+  },
+  "accepted": false
+ }
+]

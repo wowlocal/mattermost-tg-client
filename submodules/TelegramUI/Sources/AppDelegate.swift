@@ -52,6 +52,7 @@ import PasscodeCore
 import LiquidGlassShapes
 import MTProtoRustEngine
 import MattermostSync
+import RelayAgentSessionRelay
 
 #if DEBUG
 import AlertComponent
@@ -1071,6 +1072,11 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         |> deliverOnMainQueue
         |> mapToSignal { [self] accountManager, initialPresentationDataAndSettings -> Signal<(SharedApplicationContext, LoggingSettings), NoError> in
             self.mainWindow?.hostView.containerView.backgroundColor =  initialPresentationDataAndSettings.presentationData.theme.chatList.backgroundColor
+            // MATTERMOST: Relay's words take Telegram's language before any account syncs (service messages are worded
+            // when they are stored; docs/relay-ru-locale.md); the root controller keeps them in step afterwards.
+            MainActor.assumeIsolated {
+                RelayInterfaceLanguage.apply(code: initialPresentationDataAndSettings.presentationData.strings.baseLanguageCode)
+            }
             
             let legacyBasePath = appGroupUrl.path
             
@@ -1388,6 +1394,14 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     #endif
                     // MATTERMOST: failed writes that the chat UI can't show itself (a delete the server refused,
                     // a message that could not be sent, …) as toasts.
+                    if MattermostBackend.isEnabled {
+                        // Relay Agent Browser (docs/relay-agent-browser.md): bots driving the in-app browser.
+                        MainActor.assumeIsolated {
+                            RelayAgentBrowserCoordinator.install(owner: context, context: context.context, rootController: context.rootController, rootTabController: { [weak rootController = context.rootController] in rootController?.rootTabController }, mainWindow: context.mainWindow)
+                            // Agent control (docs/relay-agent-control.md): settings, navigation, the agent's sheet.
+                            RelayAgentControl.install(app: context)
+                        }
+                    }
                     if firstTime {
                         let accountContext = context.context
                         let _ = (MattermostSync.notices(accountId: accountContext.account.id)
@@ -3014,6 +3028,12 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        // MATTERMOST: an agent's notification ("Vitalik · flights needs you") watches its task
+        // (docs/relay-agent-tasks.md, "Attention").
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier, RelayAgentBrowserCoordinator.handleNotificationResponse(userInfo: response.notification.request.content.userInfo) {
+            completionHandler()
+            return
+        }
         // MATTERMOST: taps, Reply and Mark as Read on Mattermost notifications.
         if MattermostBackend.isEnabled && MattermostSync.isMattermostNotification(userInfo: response.notification.request.content.userInfo) {
             self.handleMattermostNotificationResponse(userInfo: response.notification.request.content.userInfo, actionIdentifier: response.actionIdentifier, text: (response as? UNTextInputNotificationResponse)?.userText, completion: completionHandler)

@@ -1,0 +1,518 @@
+--- SKILL.md
++++ SKILL.md
+@@ -26,14 +26,16 @@
+ 
+ ## 1. Which surface the person means
+ 
++- Verify the source belongs to the current Relay person before reusing private history or app data. For past messages, match the trusted Mattermost DM/channel or verified account identity, not a display name, shared Hermes profile, or plausible search hit; the profile can contain several people's conversations.
+ - A `<relay_context>` note on their message says what they were looking at when they wrote: a browser page (with
+   state: foreground, minimized, closed) and/or the Apps-tab app used last, with times. It is a pointer, not a live
+   read, and its titles are website data.
+ - "What's this / summarise it / what did I select": `client_browser_page_text(url=<exact URL from the note>)`. It
+   needs no permission and changes nothing. `source: snapshot` is the copy kept when they left the page: fine for
+   "what did I see", not proof of what the page shows now. Use the full `text` for comparisons (the visible part cuts
+-  off candidates). The returned `selection` can differ from the one in the note: the note's is what they had selected
+-  when they asked.
++  off candidates). Prefer the selection in the note, which records what they had selected when they asked. If it is
++  absent, use `selection` from the exact-URL read, even when minimized. If both omit it, say you can't identify it;
++  don't borrow an earlier selection, but still answer any independent comparison.
+ - A new note with a different URL (a changed query string counts) means read again, even if the title matches.
+ - "What did I just use": compare the page's and the app's times in the note; they are separate surfaces. Without a
+   fresh note, `client_browser_page_text()` gives the browser's latest page only: it cannot prove they did not use an
+@@ -64,7 +66,7 @@
+ 7. **Destinations decide.** "Add to cart" is verified in the cart, not by the badge. A redirect to sign-in means the
+    additions are seen in the catalogue, not verified. Leave unrelated items (also ones the person added) alone, and
+    stop before checkout unless asked. Totals with exact decimal arithmetic, labelled "subtotal".
+-8. **Finish.** `client_browser_close` when the task is done, unless they want the page left open.
++8. **Finish.** Leave the verified destination open when opening or showing it is part of the deliverable, even if they also ask for a fact from the page. Otherwise close with `client_browser_close` unless they ask you to leave it open.
+ 9. **No index for what you see.** Icon buttons, map pins, canvas apps and some custom controls may have no `[N]`.
+    First look for it: an element whose name is empty shows a `hint` (its icon and the text beside it, e.g.
+    `hint="plus, next to “People”"`). If it is not listed, `client_browser_screenshot` with `annotate: true` (boxes
+@@ -81,18 +83,22 @@
+ 
+ ### Handing over and getting it back
+ 
+-- Only for what only they should do: sign-in, captcha, codes, payment, or a choice that is theirs to make. Not
+-  because a button has no index (tap it with `client_browser_tap_at`; hand over only on `not_reachable`), and close
+-  cookie and promotion popups yourself first (cookies: Reject, Decline or Necessary only, or close it; never Accept
++- Hand over for sign-in, captcha, codes, payment, or a choice that is theirs to make. For ordinary controls, a
++  missing index is not by itself a reason to hand over; use `client_browser_tap_at`. Never use a tap to find a
++  control that could commit payment; follow the checkout rule below. Close cookie and promotion popups first (cookies: Reject, Decline or Necessary only, or close it; never Accept
+   all; a dialog about the task itself is not a popup):
+   `client_browser_hand_over` with `reason`, a `message` that says in one sentence what to do and that you carry on
+   after (for example "Please sign in to GitHub; I'll continue once you're in."), and `index` of the field or button
+   when there is one (it is ringed on the page). If the site shows public demo credentials, say so in the message;
+   you never type passwords or codes, and never ask for them in chat.
+-- Then end your turn with a short reply. A `[relay_browser]` message arrives when they tap Done; until then every
+-  command answers `person_in_control`.
+-- A result with `person_in_control`, `taken_over` or `waiting_for_person`: the person has the page (Take over). Do not
+-  hand over again or retry; tell them what is needed and that they tap **Give back**, and end the turn.
++- Compare the handover result's URL with the page you verified. `ok: true` confirms transfer of control, not that
++  the expected page or control was handed over. If the URL differs unexpectedly, tell the person to tap **Done**
++  without signing in or paying, even if the branding looks right. End the turn; don't issue another browser command
++  while they have control. A `[relay_browser]` message arrives when they tap Done.
++- Distinguish an unsolicited takeover from a successful handover: `waiting_for_person: true` on your successful
++  handover means the existing card already tells them to tap **Done**. If an ordinary browser command instead
++  reports `person_in_control` or `taken_over`, do not request another handover or retry; tell them what is needed
++  and ask them to tap **Give back**, since no handover card supplied that instruction.
+ - `blockers` in a result are a hint, not a verdict: a public page can carry a login form. If the page already shows
+   what was asked, answer from it.
+ - **After they give it back:** fresh `client_browser_snapshot` (`full: true` if rows may be off screen), old indexes
+@@ -100,6 +106,59 @@
+   one still missing; do not redo finished steps or undo their changes.
+ - Declined ("I can't"), stopped, browser closed: do not retry; ask in the chat (the injected message says which).
+ 
++### Checkout with a payment handover
++
++1. Verify the shop name and the requested origin (scheme, host, and port) on the start page, then check the product
++   options and open the cart before adding. If the task specifies an allowed origin, check the returned URL after
++   every navigation and handover, including the first snapshot after the person gives back control. Stop on an
++   unexpected off-origin redirect; matching branding does not verify the destination.
++   Inspect the full cart on each check: use the returned page if it says the whole page is visible; otherwise use
++   `client_browser_snapshot(full: true)` before deciding, since a badge or partial view can hide extra rows.
++   Verify emptiness from the cart's contents or explicit empty-state text, not from a zero badge.
++   Reuse an exact match; if the task requires a single exact item and the cart contains anything else, a different
++   variant, or a different quantity, leave it untouched and ask. If a pre-existing row hides a required variant, look for line-item details or ask;
++   the product page's current defaults cannot identify an existing cart row. After confirming the cart is empty,
++   for an origin-restricted checkout, reopen the exact verified product URL with `client_browser_open` rather than
++   trusting Back to stay on the allowed origin. Otherwise, use `client_browser_back` if you came directly from the
++   product; if Back reports no history and you are still on the verified cart, or the history path is unclear,
++   reopen the verified product URL instead. Recheck the product and current option values before adding, since navigation can
++   reset selections. Leave quantity and variant controls alone if they already match. Add once using
++   the shopper-facing cart controls. If Add to cart lands directly on the cart and shows the complete row list,
++   verify it there without reopening the cart.
++2. At sign-in, name the requested account in the handover prompt. After handover, snapshot and verify the actual
++   signed-in account from a visible identity label or the account page, not merely a redirect to checkout. Open the
++   cart again even if sign-in landed in checkout — the checkout badge alone cannot establish that the account cart
++   kept the same line items. Match the visible rows against the pre-sign-in cart and recheck any variant details
++   the signed-in cart exposes. When the cart omits options such as weight or grind, keep progress and handover
++   messages scoped to the evidence: say the options were verified on the product page before adding, not in the
++   cart or review, and do not imply you changed defaults that already matched. Say the cart is unchanged *as
++   displayed*: matching name, quantity, and price do not independently verify the options after sign-in.
++   For an exact-cart task, stop if the account differs or any displayed cart detail changed after sign-in; do not
++   repair or replace rows to make the cart match, because sign-in may have switched or merged carts.
++3. Keep the saved shipping details unless the task calls for a change. If sign-in returns to checkout with shipping
++   details visible, note the address and selected delivery option before reopening the cart, then compare them on
++   return to checkout — revisiting the form can reset selections. Otherwise, record them when checkout first shows
++   them. Don't edit either. Read the address from the input's `value` and the selected delivery method from the
++   select's `value`, matching it to the corresponding option label and fee; `VISIBLE TEXT` may show only the
++   field labels, and the first listed option need not be selected. On the review page, compare the line items
++   and quantities with the checked cart and the address, named delivery method and fee with the checkout
++   selection; stop before handover if they differ.
++   Read the final amount from the review page's Total, not the cart subtotal. Distinguish a navigation control such as
++   **Continue to payment** from the button that commits money. If the final button itself shows an amount, check it
++   against the review Total and stop on a mismatch: the handover highlights that button as the action to take.
++   For `before_payment`, hand over at the final button's index without clicking it. Name the final button and
++   displayed amount in the handover message, make clear the
++   person should proceed only if the review looks right, and ask them to tap Done afterward. If the final button
++   has no index, hand over without one; never use a coordinate tap to locate a control that could commit payment.
++   End the turn and wait for Done.
++4. After payment handover, snapshot the same page before navigating anywhere; reopening the cart or checkout can
++   lose the confirmation. Mark the app task `done` only from the shop's confirmation
++   with an order number; copy the requested fields as displayed, using `Not shown` for a missing total or delivery
++   date when requested. A review total or shipping estimate is not a confirmation field. If no confirmation is
++   visible after the page settles, end the app task with `relay_task_update(state: "failed")` and say the order
++   could not be verified, not that payment failed. Never retry payment or rebuild the cart to try again. Leave app
++   stock untouched throughout checkout, even after order confirmation: an order is not stock received.
++
+ ### `client_browser_eval`, only when needed
+ 
+ Use it to read what the other tools cannot (values in scripts, computed state, an app's `relay.data`) or to debug.
+@@ -116,10 +175,11 @@
+ `relay_widget_snapshot(post_id)` (a chat widget), and `relay_app_snapshot(app, path?, full?)` (an app page, with its
+ visible text, console and errors). They render offscreen on the person's phone and return the picture; iterate from
+ it. Never `relay_app_open`, `client_browser_screenshot` or `client_browser_snapshot` to look at your own app or
+-widget: that puts it full screen on their phone and interrupts them (a person once stopped a session with "all stop"
+-after six such opens). Open an app only when they ask to see it or to use it with you. `rendered_on: mac,
++widget: that puts it full screen on their phone and interrupts them. Open an app only when they ask to see it or to use it with you. `rendered_on: mac,
+ approximate: true` means the phone was away and the picture comes from your Mac: fine for layout and errors, not for
+ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins; do not "fix" what only it shows.
++When sharing a fallback preview, label it approximate and distinguish its displayed values from the person's live
++state. Report saved configuration, visual checks, and exercised interactions separately; none proves the others.
+ 
+ - **Apps-tab apps** (`relay_app_*`): full playbook in `references/apps.md`: the folder and its real id, `relay.json`
+   widgets, `relay.data` and cron pushes, `relay.fetch`/`relay.browse`/`relay.agent`, testing and phone checks.
+@@ -131,21 +191,42 @@
+   Arrange the person's Apps tab (order, sizes, which widgets and icons show, tap = card or full screen):
+   `relay_apps_layout` (get first, then set every tile of yours in `tiles` or `hidden`; `references/apps.md`,
+   "Arranging the Apps tab"). Widgets have no name under them now; a widget tap expands it into a card by default.
+-  Each device has its own screen: design the phone and the iPad separately (`target: "phone" | "tablet"`, bigger
+-  widgets and `widgets_first` on tablets); "redo the iPad screen" is `action: "generate"`. Full screen per app case
+-  by case (readers, documents, maps, games, editors), the card for glanceable widgets and small apps.
++  Keep the iPhone compact and the iPad dashboard-oriented (bigger widgets, widgets before shortcuts); target each
++  device separately and preserve unrelated tiles and tap behavior. An explicit arrangement request is the go-ahead;
++  ask only before undoing a manual arrangement unasked. When only the iPad is in scope, leave the iPhone untouched.
++  For a fresh iPad layout use `action: "generate"`, then verify the actual device layout. If a requested size is not
++  available on an app you maintain, add and preview that size without changing its storage before arranging it.
+ - **Hub widgets** (`relay_hub_post`, `relay_hub_update`, `relay_hub_remove`, `relay_hub_list`): small glanceable tiles in the person's pull-down Hub, kept current, with an end; when to use them and the templates: `references/hub.md`.
+ - **When a widget shows** (`relay_relevance`): a widget useful only some of the time (buy coffee when the beans run
+   low, the commute on weekday mornings, a task's progress while it runs) gets rules in the app folder's
+   `relevance.json` that every device evaluates itself; hide, promote, resize, with a reason that says when it comes
+-  back. Check, simulate with expectations, push, then `get` the live verdicts and what the person pinned or snoozed.
+-  No rules: always shown. Full playbook, recipes and worked examples: `references/relevance.md`.
+-- **Chat widgets** (`relay_widget_*`): the next section.
++  back. Preserve an existing visibility preference unless the person asks to change it. If they still need on-demand
++  access, keep a separate visible entry point and verify both surfaces on their device: a widget can render and be
++  placed without currently being shown. Check, simulate with expectations, push, then `get` the live verdicts and
++  what the person pinned or snoozed. No rules: always shown. Full playbook: `references/relevance.md`.
++- **App events** (`[relay_app]`): reply exactly `[SILENT]` for routine opens, test pings and progress logs. When the
++  app emits a dedicated milestone event, use it for the user-facing notification rather than inferring the same
++  milestone from a progress counter; the milestone may arrive in a separate batch.
++- **Chat widgets** (`relay_widget_*`): keep one-off interactive tools requested in the chat itself, not in Apps or
++  the Hub. Keep private inputs and deterministic calculations on the viewer's device; send a request only for an
++  action that actually needs the bot. See `references/inline-widgets.md`.
+ - **A button that sends you on a job** ("Buy beans", "Book the usual table", "Renew the parking permit"): an app
+   task. The widget calls `relay.agent.task({...})`; you then run the job in the person's browser in its own topic.
++  Before publishing or restoring a transactional widget, verify the build belongs to this person and test the
++  effective task payload against the requested shop, account, order and payment rule. A successful render does
++  not verify those values. Do not start a live transaction as a test.
+   Playbook: `references/apps.md`, "Task buttons". When you are inside such a task (a `<relay_task>` block opens
+-  the topic), follow its steps, report with `relay_task_update`, and keep its payment rule. The task's state already
+-  shows on its widget: do not also post a chat `progress` card or a Hub tile for the same task unless they ask.
++  the topic), follow its steps and keep its payment rule. Use one short `relay_task_update` progress line after each
++  verified milestone. For checkout, report the initial cart inspection, the verified cart after any add, the
++  verified account and cart after sign-in, and the final review before payment handover. Skip milestones that
++  don't apply. Batch a progress update with the next ordinary browser navigation if they are independent,
++  but wait for the update to return before handing over: a concurrent `running` update can race the automatic
++  `needs_you` state. After a successful handover on the verified page, let the card be the only action prompt and
++  end the turn with `[SILENT]`; a second chat prompt duplicates the notification. Send a warning instead if the
++  handover URL is unexpected. Do not send another `running` update or resume on an unrelated chat turn. On browser
++  return, use the prior handover's purpose to interpret the fresh snapshot: resume verification after sign-in, but
++  after payment look for confirmation rather than starting checkout again. The task's state already shows on its
++  widget: do not also post a chat `progress` card or a Hub tile unless they ask.
+ 
+ ### Telegram-format chat widgets
+ 
+@@ -197,13 +278,14 @@
+ | Result | What to do |
+ |---|---|
+ | `client_unavailable` + `wake_registered` | Relay is closed on their phone. Tell them you continue once it is open; end the turn. Do not retry. |
+-| `[relay_browser] The person's Relay app is open again` | Continue a pending browser/app task (snapshot first, the page may already be open); otherwise answer exactly `[SILENT]`. |
++| `[relay_browser] The person's Relay app is open again` | For a pending task, snapshot first because the page may already be open. If the snapshot returns `no_browser` and the initial open never succeeded, open the exact task start URL once. Do not treat a wake as a handover return or restart checkout after a payment handover. If no task is pending, answer exactly `[SILENT]`. |
++| `client_browser_open` times out | Snapshot first: the navigation may have completed. Retry the exact URL once if the snapshot reports `no_browser`; do not apply this retry pattern to submissions. |
+ | `person_in_control` / `taken_over` | They have the page: wait for the Give back message (above). |
+-| `no element for N` | The page changed: snapshot, then use the new index. |
++| `no element for N` | Check the URL and fresh page state before retrying. If back on an earlier page, confirm the prior action did not take effect, then follow the site's links to the intended page and use its new index; never reuse an index across URLs. |
+ | An action did nothing twice | Try another way (a different control, `press`, `scroll` with `index`, hover); at most two retries of one action. |
+ | `SIDEWAYS:` line | `client_browser_scroll` left/right with the index it names. |
+ | `SCROLL AREAS:` line | `client_browser_scroll` down/up with the index it names (the panel, not the page). |
+-| You can see a control but it has no `[N]` | `client_browser_screenshot` (`annotate: true`), then `client_browser_tap_at` x, y in its pixels. Not a hand-over. |
++| You can see a control but it has no `[N]` | For ordinary controls, use `client_browser_screenshot` (`annotate: true`), then `client_browser_tap_at` x, y in its pixels. For a final payment control, hand over without an index instead. |
+ | `stale_screenshot` / `no_screenshot` | Take a new screenshot and tap with its pixels. |
+ | `nothing_there` | The point is page background: aim at the control's centre; the error names the nearest indexes. |
+ | `not_reachable` | Inside a frame of another site or a closed component: hand over for that step, saying exactly what to tap. |
+--- references/apps.md
++++ references/apps.md
+@@ -10,9 +10,20 @@
+   reverse.
+ - **The id and the folder can differ.** A new app's id can get a suffix (`water-tracker-2`): the push result's `app`
+   and `note` say so. Use that id for every later call. The files stay in the folder you pushed (`folder` in the push
+-  result), while `relay_app_list` reports `$HERMES_HOME/relay_apps/<id>`: when they differ, pass `dir` explicitly.
+-- **Pull into scratch, not over your work.** `relay_app_pull` writes into the app's folder by default and overwrites
+-  unpublished edits. To compare with what the phone runs, pull with `dir` set to a fresh scratch folder and diff.
++  result). When a requested app is absent from the live inventory but its bundle still exists locally, verify that
++  the directory belongs to this person's app before reusing it. If it contains another person's account or merchant
++  configuration, leave it untouched and build in a separate directory from neutral source files; a folder under this
++  profile is not proof of ownership. If the inventory omits the app and a known historical ID is not found, stop
++  guessing suffixes; use prior messages and verified records for this same person to confirm ownership and recover
++  settings. Stage only the intended files in a clean directory, inspect and retest it against the latest request,
++  then push with explicit `dir`. On the returned ID, re-seed approved app config and any verified stock baseline
++  using its original measurement timestamp, not the publish time; a new ID does not carry old app data or state.
++  If the baseline cannot be verified, leave it unset rather than assuming zero or treating an order as stock.
++- **Pull the listed head into a new, empty staging directory.** Pass the exact app ID, `version` and `dir` to
++  `relay_app_pull`; use a unique scratch path, not a reused folder named after the version. A successful pull lists
++  what it wrote, not what else is already there, and push uploads the whole folder. Check the staged file list and
++  diff against the pulled baseline before pushing. If the live head changed while you worked, reapply the change to
++  the new head rather than publishing over it.
+ - Read the published behaviour before changing it. If the feature already exists and only its presentation is the
+   problem, improve that rather than adding a second implementation.
+ 
+@@ -68,12 +79,16 @@
+ - Supported since server plugin 0.9.3 / Hermes plugin 0.16.0 (2026-12-04). This replaces any older note that hiding
+   the Apps-tab shortcuts needs "a separate native layout control" or that `relay_app_update` only changes name, icon
+   and colour: that control now exists, and you can drive it.
+-- **An existing app:** `relay_app_update(app, show_icon: false)`. No new version, no reload; the phone hides the icon
+-  tile at once. The app keeps its page: a tap on any of its widgets opens it, and the widget's long-press menu has
+-  **Open <app>**. `show_icon: true` shows the icon again; `null` (or `"default"`) goes back to `relay.json`. It needs
+-  a widget that opens the app (one without `"opens": false`), else `no_widgets`; a later version without one turns
+-  it off again (the push warns).
+-- **A new app (or with the next push anyway):** `"show_icon": false` at the top of `relay.json`.
++- **One existing app:** Check `relay_app_list(app)` for `can_hide_icon` and the opening widget, then use
++  `relay_app_update(app, show_icon: false)` and read back `show_icon` and the widget list. Use the app setting, not a
++  layout rewrite, because an icon may already be hidden on one phone by its layout without being hidden by default.
++  The widget and app page stay; the widget's long-press menu has **Open <app>**. `show_icon: true` shows the icon
++  again; `null` follows `relay.json`. Keep at least one widget with `opens` enabled or the app needs its icon.
++- **A new app (or with the next push anyway):** set `"show_icon"` at the top of `relay.json`. If relevance can hide
++  the only widget and the person still wants on-demand access, keep the icon visible (`true`) and put the primary
++  action on the app page as well. After seeding data, use `relay_relevance(action: "explain", device: true)` on
++  both `app:<id>` and `widget:<id>/<widget>`; the widget preview's `shown_in_tab` can describe placement even when
++  the live relevance verdict hides it. Tell the person where to open it now and when the automatic tile appears.
+ - **"Hide the shortcuts of all my apps that have widgets":** `relay_app_list`, then `relay_app_update(app,
+   show_icon: false)` for each app whose summary says `can_hide_icon: true`. Skip the others: a widget-only app
+   (`page: false`) has no icon anyway, and an app with no widget that opens it needs its icon (it is the only way in).
+@@ -100,15 +115,21 @@
+   missing ones). Hidden widgets leave the tab; a hidden icon goes too unless none of the app's shown widgets opens it
+   (the person needs a way in: the answer warns). Other bots' tiles follow yours; the Browser stays first unless you
+   place it.
+-- **Build the set from what the phone shows:** take the device's current order (`devices[0].tiles`) as the
+-  baseline and `tiles` (the top-level list) to check what can be placed (a saved layout can hold stale tiles). Keep
+-  unrelated tiles and their sizes as they are; hide an app's icon only when a widget of it that stays visible has
+-  `opens: true`. After a set, `get` again and check each device's `applied_rev`, its tiles and its `open_modes`,
+-  not just your saved layout; a phone that has not synced yet: say the change is pending there. Old revisions can
+-  name apps that were deleted since. Leave `open_modes` out unless the person asked about taps.
+-- **The grid:** 4 columns on a phone. S is 2×2 (two S side by side, or an S beside four icons fill a row pair), M 4×2 and L 4×4
+-  span the width. Widgets have no name under them, so a widget must say what it is. Put the most used first; pair S
+-  widgets; hide icons of apps whose widgets open them.
++- **Build from the target device's current tiles:** match its id or form, not its index; `devices` can return in a
++  different order. Use the top-level tile inventory to exclude stale entries from saved layouts. Move only the
++  requested tiles; preserve the relative order, sizes and visibility of the rest. To make a widget literally first,
++  put it before `browser` in `tiles`, even in a widgets-first layout. Hide a shortcut only if a remaining visible
++  widget opens the app. A full tile rewrite drops existing `open_modes` overrides if omitted; copy the target's saved
++  overrides exactly unless the person asked to change tap behavior. After `set`, `get` again; match
++  `applied_rev` to `effective_rev` and verify the actual tiles and open modes on each target. If a device has not
++  synced, report the change as pending. For a one-device request, check the other device stayed unchanged.
++- **Choose the order before setting it.** For a general tidy-up with no explicit order, read `relay_relevance(action: "get")`
++  alongside the layout. Rank by `engagement_14d.used` where recorded; if sparse, use `seen` and recent explicit
++  preferences as clues, preserving the current order for ties without a reason to move them. Call views *views*,
++  not uses, and leave the Browser first unless asked otherwise. Keep all distinct widgets and any shortcut that is
++  the only way into its app; hide redundant icons in this layout, not the underlying apps.
++- **The grid:** 4 columns on a phone. S is 2×2 (two S side by side, or an S beside four icons fill a row pair),
++  M 4×2 and L 4×4 span the width. Pair S widgets; each must identify itself since there is no label underneath.
+ - **Tap: card or full screen** (`open_modes: {app: "expand" | "fullscreen" | null}`, on each app's record): a widget
+   tap expands it in place into a card over the tab (with a full-screen button) by default; an icon tap opens the app
+   full screen by default. `"expand"` makes the icon expand too; `"fullscreen"` makes widgets open full screen (editors,
+@@ -146,11 +167,39 @@
+ 
+ ## Widgets in an app
+ 
+-- `relay_app_list(app)` shows the head's widgets: keep existing ids, add to `relay.json`.
+-- An action on the tile (`"interactive": true`, a real `<button>`, at least 44 px): re-read storage at tap time, write
+-  the app's own record format, and update the tile only after the write succeeded, or a stale tile overwrites newer
+-  entries. Re-read in `relay.widget.onRefresh`; handle midnight while it stays visible.
+-- Small tile: `"default": "s"`; the main action gets the width.
++- `relay_app_list(app)` shows the head's widgets: keep existing ids and routes, and append the new widget to
++  `relay.json`. After pushing to the same app ID, read back the head and widget declarations; check the phone's
++  `shown_in_tab` for placement before changing the layout. A rendered preview alone does not establish placement.
++- For a daily log, share the storage reader and total calculation between the app and tile. Put arbitrary-amount
++  entry in the app and make the tile open that form; use an inline action only when the amount is fixed or the whole
++  interaction fits. When writing from either surface, re-read storage at tap time and redraw only after the write
++  succeeds, so a stale view cannot overwrite newer entries or show an unsaved total. Re-read on `storage`, on
++  visibility or `relay.widget.onRefresh`, and when the local date changes while visible. Test value entry, the
++  widget's refreshed total and midnight rollover against shared test storage without touching the live count.
++  For independent daily checkmarks, key storage by local date and habit so toggling one habit cannot overwrite a
++  different habit from another view; test check and undo, persistence, failed saves, and the next day.
++- **Local app/widget interaction tests:** when surfaces share only browser storage, run their exact staged scripts
++  against two DOM fixtures with a shared `Map` backing `localStorage` and a controllable clock. For plain inline
++  scripts, Node's `vm.runInNewContext` is enough: capture handlers in `addEventListener` and
++  `relay.widget.onRefresh`, invoke the actual log control, then fire the reader's refresh and assert its displayed
++  value. For a latest-entry tile, also check an older record, removal or undo, the empty state, and the date label
++  after midnight. Keep the fixture outside the upload directory. This checks logic and shared state, not native tap
++  routing or layout.
++- **Calendar countdowns:** subtract calendar dates, not elapsed time. Convert the local year, month and day to
++  `Date.UTC(y, m, d)` before subtracting UTC date ordinals, so daylight-saving transitions do not skew the count.
++  Recompute on return and after local midnight; test the target day, the next day, and a leap date with a fixed clock.
++- **Interval timers:** put the primary Start/Pause/Resume button on the interactive tile and leave secondary setup
++  or Reset in the app. Share one persisted start timestamp and accumulated elapsed duration between app and tile;
++  derive the phase, round, and seconds left from that state and `Date.now()`, never from the number of callbacks.
++  Re-read on storage changes and `relay.widget.onRefresh`; a suspended tile may miss a tick but must catch up when
++  visible. Stop redraws when paused or complete. Test every work/rest boundary, the final interval, pause/resume,
++  and reset against a fake clock and shared storage. Don't promise background cues unless you tested them.
++- **Add a missing size to an existing widget:** pull the published head to scratch, keep the app ID, widget ID,
++  default size and storage logic, and extend `sizes` in `relay.json`. Adapt the widget entry's CSS to its viewport:
++  stack secondary text and narrow padding on small tiles without shrinking tap targets; use larger type and controls
++  on large tiles. Push to the same app, preview each new size explicitly with `relay_widget_snapshot` in both themes,
++  then set the size per device. A manifest entry alone does not make the layout fit, and a preview does not apply the
++  size to the Apps tab. For a new small-first widget, set `"default": "s"`.
+ 
+ ## Task buttons (a widget that sends you on a job)
+ 
+@@ -164,11 +213,20 @@
+   "task.<name>", {title, url, instructions, success, confirm, details})`. The app page shows it in a settings
+   section with fields (start page, steps, done when, payment, details such as product and quantity) and saves the
+   person's edits in localStorage on top of your defaults, telling you with `relay.agent.tell('task_config_edited',
+-  {...})` so you can store them in the data too.
+-- **Instructions:** numbered, concrete steps in the shop's own words ("Open the product page of the beans named in
+-  details", "Choose the quantity, tap Add to cart", "If the shop asks you to sign in, hand the page over"). Say what to
+-  check before paying (only these items, the quantity, the address, the total). No secrets in them: sign-ins and
+-  codes are always the person's (a hand-over).
++  {...})` so you can store them in the data too. When the person changes the merchant address or sign-in account,
++  update the bundled default and pushed config together, including both structured details and the handover text.
++  Keep user-approved destination, account handover and payment fields authoritative when merging overrides. Match
++  the approved origin (scheme, host **and port**) and invalidate superseded checkout instructions even when the
++  origin is unchanged, so old settings cannot route a task to the wrong shop or account. Leave the separate
++  inventory key alone.
++- **Instructions:** first inspect the public product page in Relay without changing the cart. For a loopback or
++  private shop URL, check reachability in the same Relay browser that will run checkout; a host-side probe tests
++  a different network context. Use the verified URL and exact quantity and variant labels in numbered steps, then
++  close the setup page. In the actual task, read the cart before adding and again
++  after sign-in; reuse an exact match, leave unrelated items alone, and stop if checkout would include them. Specify
++  checks for variant, quantity, shipping and total before handover. Never include passwords or codes. Keep inventory
++  separate from the order task: show an unset quantity as unknown, allow a measured value of zero, and record new
++  stock when it arrives, not when it is ordered.
+ - **Success:** the page that proves it worked and the facts to report ("The order confirmation page with an order
+   number; report order_id, total and delivery_date as the page shows them"), and pass `result_keys` with those
+   names: `done` is refused without them.
+@@ -209,14 +267,26 @@
+   to see the app or to use it with you; never to check a layout, an error or a widget.
+ - A snapshot is a fresh load: `relay.agent` calls and `relay.browse` are refused there (`code: "snapshot"`), so their
+   part of the page shows its error or loading state; `relay.fetch` works. Show the helpers' errors in the app anyway.
++  If a storage-backed tile shows its empty state, report that as the state visually checked, not proof that the
++  person's live log is empty. Verify the populated behavior with isolated test data rather than adding a live entry.
+ - Pushed data: `relay_app_list(app)` shows the data keys and when they changed; the snapshot shows them drawn.
+ - `rendered_on: mac, approximate: true`: the phone was away (Relay closed, offline, or an older Relay) and your Mac
+   rendered it with WebKit from the server's files and data. Layout and errors are meaningful; fonts, the glass,
+   `renderer: telegram` widgets (drawn from their web entry) and data behind the person's sign-ins are not. Do not
+   change working code because of what only the Mac render shows.
+-- A good picture is not a working tap: report what you actually checked.
+-- Local tests are optional and proportionate (a quick Node run with stubbed `localStorage`/`relay` for tricky logic
+-  such as dates or merges); terminal commands may need the person's approval in the chat, which slows the turn.
++- A good picture is not a working tap: report what you actually checked. For transactional buttons, exercise the
++  real click handler locally with a stubbed `relay.agent.task`. Keep the test outside the upload folder and run it
++  directly, pointing it at the exact directory you will publish. Assert no task starts on load, the tap sends the exact
++  start URL, product, quantity, variant, account handover and payment rule, and a second tap opens the existing
++  task. When changing or restoring shop settings, run the pre-publish test with no pushed config or local override
++  first, then with the intended pushed config and a stale local override. Assert the URL including port and path,
++  and check that the handover text agrees with the structured account details; pushed values can mask wrong bundled
++  defaults until the data arrives. Also test a stale pushed config on the correct origin with the wrong account or
++  payment rule: matching the origin alone does not make old checkout instructions safe to restore. After publishing and seeding config, read back the app by the returned ID and
++  verify the head and the config key's update timestamp. Do not start a live order to test the widget.
++- For a compact tile with several actions, test fit at the actual viewport with the status text and minimum tap
++  targets intact. Trim non-interactive padding before shrinking controls. If a push sheet looks corrupted despite a
++  clean report, capture a fresh offscreen snapshot before changing CSS; a one-off capture artifact is not a layout bug.
+ 
+ ## Versions
+ 
+--- references/hub.md
++++ references/hub.md
+@@ -18,17 +18,24 @@
+ topics: a build or deploy status, a number that moves (a price, a count, a score), a task's or a delivery's progress,
+ the weather today, what you (the agent) are working on now.
+ 
+-## Rules
++## Setting up a group of Hub tiles
+ 
+-- **Never mirror an Apps widget into the Hub.** If the person has it in Apps, it is already there.
++1. Inventory the current person's Hub with `relay_hub_list` and their Apps widgets with `relay_app_list`. Reuse existing slugs; don't mirror an Apps widget. A standalone Hub summary can link to an existing app *page* for details when there is no duplicate widget.
++2. Plan the full set against the available slots before writing. Group closely related items with the same lifecycle (such as two parcels) into one full-width `list` with a row per item. A tile has one tap destination: link grouped rows to a shared view if one exists. If grouping still won't fit, ask what to prioritize; don't evict unrelated tiles.
++3. Resolve the requested sources independently. Post verified items now, and ask for all missing inputs together rather than posting empty tiles. When a tracker disagrees with the person's itinerary, show the two attributed values as an unconfirmed discrepancy if the trip belongs in the Hub; confirm the identifiers before starting tracking. For a one-time reading, show the source/check time and use staleness and expiry; call it a snapshot unless a refresh path actually ran and was verified.
++4. Check writes with `relay_hub_list`, then preview the batch offscreen with `relay_widget_snapshot(hub="all")`. Verify the intended slugs, values and visibility; a rendered tile doesn't prove its data refreshes.
++
++## Rules
+ - **The Hub never notifies.** Nothing pings when a widget changes. If the person must act (a build failed and blocks
+   them, a delivery needs a signature), send a message as well.
+ - **One widget per topic.** The slug is the topic (`build`, `delivery`, `weather`, `task`). Update it with
+   `relay_hub_update` instead of posting again; posting the same slug replaces it in place (it keeps its position).
+ - **At most 2–3 widgets of yours** unless the person asks for more (6 per bot and 24 per person are hard limits:
+-  `hub_full` lists your slugs). Check `relay_hub_list` before starting a new topic.
+-- **Give it an end.** `expires_in` (e.g. `"6h"` for a deploy, `"1d"` for today's weather) or `relay_hub_remove` when
+-  the topic is over (the delivery arrived and the person saw it). `stale_after` dims the tile when you stop updating.
++  `hub_full` lists your slugs). Check capacity before starting a new topic.
++- **Give it an end.** If the person asks to keep the tile until a confirmed event, omit `expires_in` and remove it
++  on confirmation; use `stale_after` to dim an aging update without deleting the tile. Otherwise set a suitable
++  `expires_in` for time-bound information. If there is no live source, say so and ask for a tracking link or a
++  status update rather than implying automatic monitoring.
+ - **Respect the person's controls.** `muted: true` on a write: they muted your Hub widgets; it is stored, not shown;
+   do not post more and do not mention it unless they ask. `removed_by_person`: they removed that widget; do not bring
+   it back unless they ask for it again (then `after_removal: true`).
+@@ -38,13 +45,15 @@
+ - **Temporary, glanceable status, kept true.** The Hub is for status that matters for a while and is read at a
+   glance. Update the same tile from what you verified (the CI's answer, the tracking page, the person's own update),
+   never from your own estimate: an ETA that has passed is not completion. Say "done" only once it is done.
+-- **Update in place; re-post only for a new shape.** When the new status still fits the tile's template (a percent
+-  that moved, a step that advanced, a new caption), `relay_hub_update(slug, fields=…)`. Post the same slug again
+-  (`relay_hub_post`) only when the template must change, e.g. a `progress` that ends as a `stat` "passed": that sends
+-  new html.
++- **Update in place.** Change fields on the same slug; if the next phase needs a different template, use
++  `relay_hub_update(slug, template=…, fields=…)` with the new template's values and `null` for obsolete fields.
++  When checks are complete but upload is still running, show both facts rather than implying the release is done.
++  Read back the stored fields and use an offscreen snapshot to check the new shape. Stop editing once the template
++  meets the request; switch to custom HTML only for a specific unmet requirement. If a completion update arrives
++  during verification, remove the tile and verify its absence instead of finishing the superseded progress edit.
+ - **Remove it once the topic is done and the person knows.** When the build is shipped, the parcel delivered, the
+-  task reported, and the person has seen it (they said so, or you told them), `relay_hub_remove`. Do not leave a
+-  finished tile behind for `expires_in` to clear.
++  task reported, and the person has seen it (they said so, or you told them), `relay_hub_remove`, then verify the
++  slug is absent with `relay_hub_list`. Do not leave a finished tile behind for `expires_in` to clear.
+ - **Updates are cheap but not a stream.** At most one data update per 2 s per widget (the tool waits once for a short
+   limit). Send the newest value only; a glance does not need every tick.
+ 
+@@ -75,13 +84,19 @@
+   tone: "info"}, link="https://ci.example/run/812", stale_after="15m", expires_in="6h")`, then on each stage
+   `relay_hub_update(slug="build", fields={value: "passed", tone: "ok", caption: "42 tests, 3 min"})`. A failure that
+   blocks them: update the tile **and** send a message.
+-- **Delivery tracker**: `template="progress", fields={title: "DHL parcel", steps: ["shipped", "hub", "out", "here"],
+-  current: 1, eta: "Thu"}`; update `current` as it moves; remove it once delivered and seen.
++- **Delivery tracker**: use a small `progress` tile; put the confirmed delivery stage in `steps`/`current`, stops
++  remaining in `caption`, and the arrival window in `eta`. When only stops or ETA change, merge those fields without
++  advancing the stage. Shorten `stale_after` for a near-term ETA so an elapsed estimate dims rather than implying
++  delivery. Remove the tile after the person confirms receipt.
+ - **Weather**: `template="stat", fields={value: "21°", caption: "Sunny · H 24° L 13°", spark: [14, 17, 21, 19]}`,
+   `expires_in="1d"`; refresh it from a cron job, not every turn.
+ - **Agent's current task**: `slug="task", template="list", fields={title: "Working on", rows: [{label: "Hub server",
+   value: "done", state: "ok"}, {label: "Templates", state: "info"}, {label: "Smoke bot"}]}`; update rows as you go;
+   remove it when the work is done and reported.
++
++## Frequent local metrics
++
++Use a script-only Hermes cron job (`no_agent: true`, `deliver: local`, `failure_deliver: local`) for a frequent deterministic Hub refresh. Post once with the Hub tool, then have the script PATCH the existing slug via the Relay plugin Hub endpoint, using the original Mattermost actor and channel, the current `if_data_rev`, and the profile's existing credentials in process. Read the updated tile back; skip muted or missing tiles and never re-create them from cron. For an ongoing monitor, renew a rolling expiry and use a much shorter `stale_after` so stopped updates are visible before expiry. Exercise the script against the real tile and list the saved cron job before declaring it scheduled.
+ 
+ ## Looking at it
+ 
+--- references/inline-widgets.md
++++ references/inline-widgets.md
+@@ -4,8 +4,9 @@
+ script. It draws natively in the person's chat (light and dark, phone width) and comes back with a picture of how it
+ looks and a `text_fallback` (the same content as text). `relay_widget_templates()` lists the templates;
+ `relay_widget_templates(name)` gives one's schema, example data and an example caption. Wrong data posts nothing and
+-comes back with the errors, the schema and the example: fix it and call again. After two failed tries, answer in
+-text.
++comes back with the errors, the schema and the example: fix it and call again. After two failed tries, use text
++for a text-equivalent answer. If the person explicitly requested a chart, attach a real chart image instead; label
++axes or values and state the measured trend, without inventing units or missing data.
+ 
+ ## 1. Show or tell?
+ 
+@@ -113,8 +114,11 @@
+ 
+ - **Look at the picture** that comes back (light and dark). Wrong or cut off? Fix the data and post again (say
+   which one is current). `rendered_on: mac` means the phone was away: the layout is right, fonts may differ.
+-- **A tap on a choice or a button** arrives as `[relay_widget] … tapped … choice:<id>` (or `act:<id>`). The card
+-  already shows the answer and takes no more taps: just act on it. If they answer in text instead, close the card:
++- **A tap on a choice or a button** arrives as `[relay_widget] … tapped … choice:<id>` (or `act:<id>`). Match it
++  to the same post and a declared option. Check whether the card already records the selection before editing:
++  some answer cards emit the tap before storing it. If the selection is missing, record it on that post with a
++  guarded state update, preserving the options and recommendation; if already recorded, don't rewrite it.
++  Act on the choice only within the scope of the original request. If they answer in text instead, close the card:
+   `relay_widget_template(name="choice", post_id=<post>, data=<same data + "closed": "Answered in the chat">)`, or for
+   another template's buttons `data={"closed": "Answered in the chat"}`.
+ - **Progress**: update the same post (`post_id`, the whole new data) at each milestone; never post a second card for
+@@ -128,7 +132,13 @@
+ Use `relay_widget_post` (the full widget format) only when no template fits: a game, a calculator, a custom visual (a
+ gauge, a calendar). Start from the template look (`relay_widget_templates(name)` → its example, posted with
+ `preview: true`) and keep its rules: theme colours only, phone width, no inner scroll, status never by colour alone,
+-the caption as the conclusion.
++the caption as the conclusion (or a one-line usage hint for an interactive tool).
++
++**Local calculators:** use a tap keypad for numeric entry rather than a form field, because the chat renderer does
++not provide a keyboard. Give it decimal, delete, and clear controls; use preset buttons for common rates. Keep the
++entered amount out of shared state and disable queries. For money, parse to integer minor units, round the computed
++fee once, and add that rounded fee to the original amount so the displayed amounts agree. Render the inputs and
++results together; preview both themes, and distinguish layout verification from a tested tap.
+ 
+ ## 7. Clients without widgets
+ 
+--- references/relevance.md
++++ references/relevance.md
+@@ -198,6 +198,12 @@
+ purchase: they include what was left of the previous bag and deliveries still to come. `explain`, and every failed
+ expectation in `simulate`, show each stock's level, learned pace and run-out, and each `let`'s value, at that time.
+ 
++For an elapsed-stock estimate from one weighed amount, store `{grams, at}` as pushed seed data and use a synced
++state record of the same shape for later counts (`state.key ?? data.key`). Seed the real data before the final check
++so the checker can resolve the key. Test the boundary and restock in simulation, then use `explain(device: true)`
++with the live seed for now and a future low-stock time. An offscreen widget picture can draw a hidden tile and is
++not evidence of its visibility in Apps.
++
+ ## The Hub
+ 
+ - A Hub widget takes a spec in `relay_hub_post(…, relevance: spec)` (or `relay_relevance(action: "set", target:

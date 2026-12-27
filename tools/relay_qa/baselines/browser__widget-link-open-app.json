@@ -1,0 +1,266 @@
+{
+ "default-link.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:19",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-030206-qa-widget-link"
+  },
+  "png": "050d5400536f506062eebac3b17d2807fe0ccf3f109e66ce9b2d5d8ad5df094e",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "open-app-link.rc2-carol.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:19",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261222-030206-qa-widget-link"
+  },
+  "png": "2910dbb4e9b0bd920d83fb960b0e2bdc6a5357397b90a6b0f0fa2478bdc85877",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Maps.Application.Standard",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "AnnotationContainer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     46,
+     62,
+     310,
+     48
+    ],
+    "key": "StatusIndicatorView",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     46,
+     62,
+     310,
+     48
+    ],
+    "key": "StatusIndicatorContent",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     62,
+     76,
+     266,
+     20
+    ],
+    "key": "StatusIndicatorLabel",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     332,
+     79,
+     10,
+     14
+    ],
+    "key": "StatusIndicatorDisclosure",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "ChromeOverlayController",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     332,
+     369,
+     48,
+     48
+    ],
+    "key": "SettingsButton.Explore",
+    "label": "Режимы карт",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     332,
+     425,
+     48,
+     48
+    ],
+    "key": "UserLocationButton",
+    "label": "Отслеживание",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "IOSChromeViewController<0x10b418000>.IOSCardsOverlay<0x108b25c00>",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     110,
+     402,
+     379
+    ],
+    "key": "IOSCardsOverlay.OverlayVC.OverlayView",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     48,
+     110,
+     306,
+     379
+    ],
+    "key": "ChromeViewController.Viewport",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     38,
+     722,
+     326,
+     52
+    ],
+    "key": "Button:Включить уведомления",
+    "label": "Включить уведомления",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     38,
+     784,
+     326,
+     52
+    ],
+    "key": "Button:Не сейчас",
+    "label": "Не сейчас",
+    "type": "Button"
+   }
+  ]
+ }
+}

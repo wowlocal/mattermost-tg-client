@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Relay QA NAME</title>
+  <style>
+    body { font: 16px -apple-system, system-ui; margin: 16px; color: #152336; background: white; }
+    button { padding: 10px 15px; min-height: 42px; border: 0; border-radius: 10px; background: #d9ecff; color: #113e72; }
+    article { padding: 8px 0; border-top: 1px solid #ccd; }
+    article h2 { margin: 0 0 8px; }
+    h1 { font-size: 22px; }
+  </style>
+</head>
+<body>
+  <h1>Welcome back NAME</h1>
+  <a href="/logout">Sign out</a>
+  <p id="status"></p>
+  <button id="phone">Save on phone</button>
+  <button id="cloud">Save in cloud</button>
+  <p id="session"></p>
+  <input type="text" name="memo" id="memo" placeholder="Test note">
+  <button id="report">Report state</button>
+  <article><h2>Mint tea</h2><button id="add">Add to cart</button></article>
+  <article lang="ru"><h2>Чай</h2><button id="tea">В корзину</button></article>
+  <p id="count"></p>
+  <script>
+    (() => {
+      const byId = id => document.getElementById(id);
+      // The marker lives in the document only. Cookie or storage import cannot carry it over.
+      const docId = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+      const audit = step => fetch("/audit/NAME/" + step, {method: "POST"});
+      function show() {
+        byId("status").textContent = "Saved " + (localStorage.getItem("note-NAME") || "none");
+        byId("session").textContent = "Session " + (sessionStorage.getItem("where-NAME") || "none");
+        byId("count").textContent = "Basket " + (localStorage.getItem("count-NAME") || "0");
+      }
+      for (const place of ["phone", "cloud"]) {
+        byId(place).onclick = () => {
+          localStorage.setItem("note-NAME", place + "-NAME");
+          sessionStorage.setItem("where-NAME", place + "-NAME");
+          show();
+          audit(place);
+        };
+      }
+      for (const id of ["add", "tea"]) {
+        byId(id).onclick = () => {
+          localStorage.setItem("count-NAME", String(Number(localStorage.getItem("count-NAME") || 0) + 1));
+          show();
+          audit(id);
+        };
+      }
+      function report(stage) {
+        const n = navigator;
+        const v = window.visualViewport;
+        const state = {
+          documentInstance: docId, href: location.href, referrer: document.referrer, historyDepth: history.length,
+          historyState: history.state, visibility: document.visibilityState, focused: document.hasFocus(),
+          secureContext: window.isSecureContext, online: n.onLine, characterSet: document.characterSet,
+          jsUA: n.userAgent, platform: n.platform, vendor: n.vendor, locale: n.language, languages: [...n.languages],
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, offset: new Date().getTimezoneOffset(),
+          screenWidth: screen.width, screenHeight: screen.height, availWidth: screen.availWidth, availHeight: screen.availHeight,
+          orientation: screen.orientation?.type ?? null, deviceScale: devicePixelRatio,
+          viewportWidth: innerWidth, viewportHeight: innerHeight, visualWidth: Math.round(v.width),
+          visualHeight: Math.round(v.height), zoom: v.scale, colorDepth: screen.colorDepth, touchPoints: n.maxTouchPoints,
+          pointer: matchMedia("(pointer:coarse)").matches, hover: matchMedia("(hover:hover)").matches,
+          cookiesEnabled: n.cookieEnabled, webdriver: n.webdriver ?? null, dark: matchMedia("(prefers-color-scheme:dark)").matches,
+          originStorage: localStorage.getItem("note-NAME"), tabStorage: sessionStorage.getItem("where-NAME"),
+          form: byId("memo").value, cart: byId("count").textContent
+        };
+        return fetch("/observe/NAME/" + stage, {
+          method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(state)
+        });
+      }
+      byId("report").onclick = () => report("check");
+      show();
+      report("load");
+    })();
+  </script>
+</body>
+</html>

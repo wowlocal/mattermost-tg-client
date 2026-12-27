@@ -58,6 +58,7 @@ import ChatMessageReactionsFooterContentNode
 import ChatMessageInstantVideoBubbleContentNode
 import ChatMessageCommentFooterContentNode
 import ChatMessageActionBubbleContentNode
+import ChatMessageWidgetBubbleContentNode
 import ChatMessageContactBubbleContentNode
 import ChatMessageEventLogPreviousDescriptionContentNode
 import ChatMessageEventLogPreviousLinkContentNode
@@ -335,6 +336,12 @@ private func contentNodeMessagesAndClassesForItem(_ item: ChatMessageItem) -> ([
         var messageText = message.text
         if let updatingMedia = itemAttributes.updatingMedia {
             messageText = updatingMedia.text
+        }
+        
+        // MATTERMOST: a Telegram-format widget in a bot's post (docs/relay-telegram-widgets.md, §3.3), above the
+        // text node, which stays as its caption.
+        if message.relayWidget != nil && !isUnsupportedMedia {
+            result.append((message, ChatMessageWidgetBubbleContentNode.self, itemAttributes, BubbleItemAttributes(isAttachment: false, neighborType: .media, neighborSpacing: .default)))
         }
         
         var richText: RichTextMessageAttribute?

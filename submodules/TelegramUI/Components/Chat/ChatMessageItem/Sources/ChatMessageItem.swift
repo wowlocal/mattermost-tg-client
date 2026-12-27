@@ -153,6 +153,11 @@ public func hasCommentButton(item: ChatMessageItem) -> Bool {
         if case .peer = item.chatLocation, let attribute = firstMessage.attributes.first(where: { $0 is ReplyThreadMessageAttribute }) as? ReplyThreadMessageAttribute, attribute.count > 0, attribute.commentsPeerId == firstMessage.id.peerId {
             return true
         }
+        // An agent turn on the person's post in a bot's DM shows on the button before the first reply too
+        // ("Vitalik is replying…", docs/relay-thread-follow.md).
+        if case .peer = item.chatLocation, firstMessage.relayAgentTurnState != nil {
+            return true
+        }
         return false
     }
 

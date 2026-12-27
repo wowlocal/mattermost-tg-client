@@ -1,0 +1,442 @@
+{
+ "under-action-sheet.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "d9a3da70471241f2f95ac8afe0c4eaca50e006895a1e860cdef8d617df3b3984",
+  "tree": [
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:Удалить группу",
+    "label": "Удалить группу",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-action-sheet.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-19T13:58:20",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-130943-uxr2-iphone-ru"
+  },
+  "png": "5ff63c4d5140c7c5afb6d013a4eeb21d381ae0b332ecb0338c8427456c13c287",
+  "tree": [
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:Удалить группу",
+    "label": "Удалить группу",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-attach-menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "20e71238f23c7f38929520de5e7840b124b37cee73e416cfd2182dacbb359e96",
+  "tree": [
+   {
+    "frame": [
+     -61,
+     356,
+     261,
+     261
+    ],
+    "key": "CameraPlaceholder.jpg",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     103,
+     359,
+     29,
+     29
+    ],
+    "key": "Chat/Attach Menu/Camera",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     5,
+     357,
+     130,
+     261
+    ],
+    "key": "Button:Camera",
+    "label": "Camera",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     306,
+     43,
+     43
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-attach-menu.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-19T13:58:20",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-130943-uxr2-iphone-ru"
+  },
+  "png": "3c1d2d17bd8c4303e3c2335e2d19944d42beb0c8c1e33a921abd2a37e14edc05",
+  "tree": [
+   {
+    "frame": [
+     -61,
+     356,
+     261,
+     261
+    ],
+    "key": "CameraPlaceholder.jpg",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     103,
+     359,
+     29,
+     29
+    ],
+    "key": "Chat/Attach Menu/Camera",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     5,
+     357,
+     130,
+     261
+    ],
+    "key": "Button:Camera",
+    "label": "Camera",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     306,
+     43,
+     43
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-media-viewer.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:10:55",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-191233-ip2-otter"
+  },
+  "png": "0d20fd7208f06cba91fe9de8d5006a87cc56c01567a3a94661bbe35adcfef3da",
+  "tree": [
+   {
+    "frame": [
+     26,
+     802,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     332,
+     802,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     179,
+     802,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-media-viewer.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-19T13:58:20",
+   "by": "ux-reviewer r2 (Opus 5.5)",
+   "commit": "65186349fa5ba8562f1ea732679f8d3c3aa31d2d",
+   "run": "20261219-130943-uxr2-iphone-ru"
+  },
+  "png": "add94fdbed5788399befc020abac2de5e1b2ae3be98366e117cf7440f12e9e79",
+  "tree": [
+   {
+    "frame": [
+     26,
+     802,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     332,
+     802,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     179,
+     802,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-message-menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-232048-ip2-otter"
+  },
+  "png": "5bbd98106ed8b9ac8feb265c70382172658d68e6a54c33eb042c5c13895abe2c",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     99,
+     628,
+     220,
+     42
+    ],
+    "key": "Button:Ответить",
+    "label": "Ответить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     99,
+     670,
+     220,
+     42
+    ],
+    "key": "Button:Сохранить",
+    "label": "Сохранить",
+    "type": "Button"
+   }
+  ]
+ },
+ "under-message-menu.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:13",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-174828-integ2-otter"
+  },
+  "png": "718164802eb7add3f11350435e796e5a4ef4341badcf11804e8fbfbb4bb643ab",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     99,
+     628,
+     220,
+     42
+    ],
+    "key": "Button:Ответить",
+    "label": "Ответить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     99,
+     670,
+     220,
+     42
+    ],
+    "key": "Button:Сохранить",
+    "label": "Сохранить",
+    "type": "Button"
+   }
+  ]
+ }
+}

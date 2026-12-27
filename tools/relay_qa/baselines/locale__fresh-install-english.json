@@ -1,0 +1,90 @@
+{
+ "language-list.rc-fresh.light.en": {
+  "approved": {
+   "at": "2026-12-21T05:05:03",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261221-042938-gate-ruf4"
+  },
+  "png": "7a54e8b24fec27c320f667c2fa3af1fd114fb79bc02dff2a3f2226146ea47cca",
+  "tree": [
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "login-server.rc-fresh.light.en": {
+  "approved": {
+   "at": "2026-12-21T06:09:24",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261221-042938-gate-ruf4"
+  },
+  "png": "0394dba5025213262ba0eaa6589d3861088d1a2df6234518354b87901b223066",
+  "tree": [
+   {
+    "frame": [
+     40,
+     468,
+     322,
+     52
+    ],
+    "key": "TextField:Server address",
+    "label": "Server address",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     24,
+     540,
+     354,
+     50
+    ],
+    "key": "Button:Connect",
+    "label": "Connect",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -15,
+     428,
+     36,
+     36
+    ],
+    "key": "Button:Previous Page",
+    "label": "Previous Page",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     103,
+     428,
+     36,
+     36
+    ],
+    "key": "Button:Next Page",
+    "label": "Next Page",
+    "type": "Button"
+   }
+  ]
+ }
+}

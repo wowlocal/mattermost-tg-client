@@ -46,6 +46,24 @@ final class ChatObserver: MattermostChatObserver {
     func threadReadState(peerId: PeerId, threadId: Int64, transaction: Transaction) -> MattermostThreadReadState? {
         return self.sync?.threadReadState(peerId: peerId, threadId: threadId, transaction: transaction)
     }
+
+    func forumTopicRenamed(peerId: PeerId, threadId: Int64, title: String, previousTitle: String?) {
+        guard let sync = self.sync else {
+            return
+        }
+        sync.addTask(Task {
+            let _ = await sync.renameForumTopic(peerId: peerId, threadId: threadId, title: title, previousTitle: previousTitle)
+        })
+    }
+
+    func forumTopicMarkedRead(peerId: PeerId, threadId: Int64) {
+        guard let sync = self.sync else {
+            return
+        }
+        sync.addTask(Task {
+            await sync.markForumTopicRead(peerId: peerId, threadId: threadId)
+        })
+    }
 }
 
 /// Channels whose posts weren't asked for since a given time (`staleChannels` cursor): edits, deletions and

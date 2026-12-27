@@ -70,8 +70,11 @@ public enum MattermostFeatures {
     public static let polls = telegram
     /// Telegram rich-text (Instant View style) posts from the attach menu.
     public static let richTextPosts = telegram
-    /// Telegram's downloadable language packs (the Language row); Relay is English-only for now.
-    public static let languagePacks = telegram
+    /// The Language row and screen: Telegram's downloadable packs, or Relay's bundled ones when it has more than English
+    /// (RelayBundledLanguagePacks.swift).
+    public static var languagePacks: Bool {
+        return telegram || RelayBundledLanguagePacks.hasChoice
+    }
     /// Telegram's server chat themes (Appearance → Chat Themes).
     public static let chatThemes = telegram
 

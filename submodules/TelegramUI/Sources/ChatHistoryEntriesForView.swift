@@ -153,6 +153,11 @@ func chatHistoryEntriesForView(
         if pendingRemovedMessages.contains(message.id) {
             continue
         }
+        // MATTERMOST: an agent's finished progress post that the person (or the bot) removes after the answer
+        // (docs/relay-agent-progress.md §5).
+        if MattermostBackend.isEnabled, message.relayProgress?.hidden == true {
+            continue
+        }
         
         if case let .replyThread(replyThreadMessage) = location, replyThreadMessage.isForumPost {
             for media in message.media {
@@ -462,7 +467,8 @@ func chatHistoryEntriesForView(
     
     var addedThreadHead = false
     // MATTERMOST: a Mattermost thread (a forum-post thread view of its root's id) shows its root post on top too.
-    if case let .replyThread(replyThreadMessage) = location, !replyThreadMessage.isForumPost || MattermostBackend.isEnabled, view.earlierId == nil, !view.holeEarlier, !view.isLoading, !isMusicPlaylist {
+    // MATTERMOST: not in a bot's DM shown as its forum (bot topics): a topic root is in its own topic already.
+    if case let .replyThread(replyThreadMessage) = location, !replyThreadMessage.isForumPost || (MattermostBackend.isEnabled && !MattermostBackend.isForumPeer(accountPeerId: context.account.peerId, peerId: replyThreadMessage.peerId)), view.earlierId == nil, !view.holeEarlier, !view.isLoading, !isMusicPlaylist {
         loop: for entry in view.additionalData {
             switch entry {
             case let .message(id, messages) where id == replyThreadMessage.effectiveTopId:
@@ -515,7 +521,11 @@ func chatHistoryEntriesForView(
                     
                     if !replyThreadMessage.isForumPost || MattermostBackend.isEnabled {
                         let replyCount = view.entries.isEmpty ? 0 : 1
-                        entries.insert(.ReplyCountEntry(messages[0].index, replyThreadMessage.isChannelPost, replyCount, presentationData), at: 1)
+                        // MATTERMOST: no "No replies yet" under a post whose bot is working on the answer (the title
+                        // says "Vitalik is working", docs/relay-thread-follow.md); it comes back if the bot goes silent.
+                        if !(MattermostBackend.isEnabled && replyCount == 0 && messages[0].relayAgentTurnState == .replying) {
+                            entries.insert(.ReplyCountEntry(messages[0].index, replyThreadMessage.isChannelPost, replyCount, presentationData), at: 1)
+                        }
                     }
                 }
                 break loop

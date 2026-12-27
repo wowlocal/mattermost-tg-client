@@ -1,0 +1,40 @@
+{
+ "name": "cards",
+ "data": {
+  "items": [
+   {
+    "detail": "Экран 3,5″ с мультитачем и браузер Safari. Физической клавиатуры нет.",
+    "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/IPhone_First_Generation_8GB_%283677961514%29.jpg/250px-IPhone_First_Generation_8GB_%283677961514%29.jpg",
+    "subtitle": "Телефон, iPod и веб-браузер в одном",
+    "title": "Первый iPhone · 2007",
+    "url": "https://commons.wikimedia.org/wiki/File:IPhone_First_Generation_8GB_(3677961514).jpg"
+   },
+   {
+    "detail": "Первый iPhone с фронтальной камерой. Стекло спереди и сзади, стальная рамка.",
+    "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/IPhone_4_Black.jpg/250px-IPhone_4_Black.jpg",
+    "subtitle": "Retina и видеозвонки FaceTime",
+    "title": "iPhone 4 · 2010",
+    "url": "https://commons.wikimedia.org/wiki/File:IPhone_4_Black.jpg"
+   },
+   {
+    "detail": "Экран почти на всю переднюю панель. Кнопку «Домой» заменили жесты.",
+    "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Apple_iPhone_X_and_included_accessories_%288127%29.jpg/960px-Apple_iPhone_X_and_included_accessories_%288127%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=thumbnail&_=20180225214900",
+    "subtitle": "OLED и Face ID",
+    "title": "iPhone X · 2017",
+    "url": "https://commons.wikimedia.org/wiki/File:Apple_iPhone_X_and_included_accessories_(8127).jpg"
+   },
+   {
+    "detail": "Dynamic Island появился в базовой модели, а основная камера получила 48 Мп.",
+    "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/IPhone_15_Vector.svg/250px-IPhone_15_Vector.svg.png",
+    "subtitle": "USB‑C вместо Lightning",
+    "title": "iPhone 15 · 2023",
+    "url": "https://commons.wikimedia.org/wiki/File:IPhone_15_Vector.svg"
+   }
+  ],
+  "lang": "ru",
+  "layout": "carousel",
+  "title": "Как менялся iPhone"
+ },
+ "caption": "Четыре поколения iPhone: от первого мультитач‑экрана до Dynamic Island. Листай вбок →",
+ "source": "relaybrowser real model, rc-4 run 2026-12-21 (vlad-carousel)"
+}

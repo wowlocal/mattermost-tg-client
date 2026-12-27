@@ -1370,6 +1370,13 @@ public extension TelegramEngine {
         }
         
         public func removeForumChannelThread(id: EnginePeer.Id, threadId: Int64) -> Signal<Never, NoError> {
+            // MATTERMOST: bot topics. Deleting a topic deletes its root post (the server removes the thread with it).
+            // The replies leave with the server's confirmation (MattermostSync removes a deleted root's thread), so a
+            // refused delete keeps the topic whole.
+            if MattermostBackend.isEnabled, let rootId = Int32(exactly: threadId) {
+                return _internal_deleteMessagesInteractively(account: self.account, messageIds: [MessageId(peerId: id, namespace: Namespaces.Message.Cloud, id: rootId)], type: .forEveryone)
+                |> ignoreValues
+            }
             return self.account.postbox.transaction { transaction -> Void in
                 cloudChatAddClearHistoryOperation(transaction: transaction, peerId: id, threadId: threadId, explicitTopMessageId: nil, minTimestamp: nil, maxTimestamp: nil, type: CloudChatClearHistoryType(.forEveryone))
                 

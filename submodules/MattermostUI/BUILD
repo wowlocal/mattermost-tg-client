@@ -40,10 +40,15 @@ swift_library(
         "//submodules/TelegramUIPreferences:TelegramUIPreferences",
         "//submodules/MattermostSyncCore:MattermostSyncCore",
         "//submodules/MattermostKit:MattermostKit",
+        "//submodules/RelayCloudHandoff:RelayCloudHandoff",
         "//submodules/MattermostSync:MattermostSync",
         # Phase 3A: the debug remote's simulated push delivery.
         "//submodules/MattermostPush:MattermostPush",
         "//submodules/MattermostPushService:MattermostPushService",
+        # The Activity tab (docs/relay-nav-activity-hub.md §2): its glass segment control with badges.
+        "//submodules/ComponentFlow:ComponentFlow",
+        "//submodules/TelegramUI/Components/GlassBackgroundComponent:GlassBackgroundComponent",
+        "//submodules/TelegramUI/Components/HorizontalTabsComponent:HorizontalTabsComponent",
     ],
     visibility = [
         "//visibility:public",

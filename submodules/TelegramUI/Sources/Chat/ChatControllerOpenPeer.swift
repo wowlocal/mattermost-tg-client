@@ -423,7 +423,9 @@ extension ChatControllerImpl {
             })))
         } else {
             var canCreateTopics = false
-            if let peer = self.presentationInterfaceState.renderedPeer?.chatMainPeer as? TelegramUser, let botInfo = peer.botInfo, botInfo.flags.contains(.forumManagedByUser) {
+            // MATTERMOST: not for a bot's DM shown as its forum (bot topics): a Mattermost thread starts with a post,
+            // so a topic is created by sending from "New Chat".
+            if let peer = self.presentationInterfaceState.renderedPeer?.chatMainPeer as? TelegramUser, let botInfo = peer.botInfo, botInfo.flags.contains(.forumManagedByUser), !MattermostBackend.isEnabled {
                 canCreateTopics = true
             }
             if canCreateTopics {
@@ -463,9 +465,93 @@ extension ChatControllerImpl {
             }
         }
 
+        if let report = self.relayDialogFeedbackItem() {
+            items.append(report)
+        }
+
         let presentationData = self.presentationData
         
         let contextController = makeContextController(presentationData: presentationData, source: .reference(HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
+        self.presentInGlobalOverlay(contextController)
+    }
+}
+
+extension ChatControllerImpl {
+    /// MATTERMOST: the agent's sheet's ⋯ (docs/relay-agent-control.md «The sheet»; rc-2 UX AGEN-005): «Открыть чат»
+    /// (the full DM; the sheet closes, one live conversation per topic), «Новая тема», «Очистить контекст».
+    func openRelayAgentSheetMenu(peerId: EnginePeer.Id, sourceView: UIView, gesture: ContextGesture?) {
+        let ru = self.presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+        var items: [ContextMenuItem] = []
+        items.append(.action(ContextMenuActionItem(text: ru ? "Открыть чат" : "Open Chat", icon: { theme in
+            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Message"), color: theme.contextMenu.primaryColor)
+        }, action: { [weak self] _, f in
+            f(.default)
+            guard let self, let navigationController = self.navigationController as? NavigationController else {
+                return
+            }
+            let context = self.context
+            // The full DM at the sheet's own topic (rc-2 QA AGEN-013: its top level does not show what was written here).
+            var thread: ChatReplyThreadMessage?
+            if case let .replyThread(message) = self.chatLocation {
+                thread = message
+            }
+            self.dismiss(completion: {
+                if let thread {
+                    context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .replyThread(thread)))
+                    return
+                }
+                let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+                |> deliverOnMainQueue).startStandalone(next: { peer in
+                    guard let peer else {
+                        return
+                    }
+                    context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer)))
+                })
+            })
+        })))
+        if self.chatLocation.threadId != EngineMessage.newTopicThreadId {
+            items.append(.action(ContextMenuActionItem(text: ru ? "Новая тема" : "New Topic", icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.contextMenu.primaryColor)
+            }, action: { [weak self] _, f in
+                f(.default)
+                self?.updateChatLocationThread(threadId: EngineMessage.newTopicThreadId)
+            })))
+        }
+        // The agent's model for this topic or by default (docs/relay-agent-models.md): its own page, pushed on the sheet.
+        if let open = MainActor.assumeIsolated({ relayAgentModelOpener(context: self.context, peerId: peerId, threadId: self.chatLocation.threadId) }) {
+            items.append(.action(ContextMenuActionItem(text: ru ? "Модель агента" : "Agent Model", icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Settings"), color: theme.contextMenu.primaryColor)
+            }, action: { [weak self] _, f in
+                f(.default)
+                guard let self else {
+                    return
+                }
+                self.push(MainActor.assumeIsolated { open() })
+            })))
+        }
+        if let report = self.relayDialogFeedbackItem() {
+            items.append(report)
+        }
+        items.append(.action(ContextMenuActionItem(text: ru ? "Очистить контекст" : "Clear Context", icon: { theme in
+            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Delete"), color: theme.contextMenu.primaryColor)
+        }, action: { _, f in
+            f(.default)
+            MainActor.assumeIsolated {
+                RelayAgentSheetHost.shared.clearContext()
+            }
+        })))
+        // The floating otter while it is hidden (docs/relay-otter.md, decision 9): one way back from the sheet.
+        if !MainActor.assumeIsolated({ RelayOtter.enabled }) {
+            items.append(.action(ContextMenuActionItem(text: ru ? "Показать выдру" : "Show Otter", icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.contextMenu.primaryColor)
+            }, action: { _, f in
+                f(.default)
+                MainActor.assumeIsolated {
+                    RelayOtter.shared.setEnabled(true)
+                }
+            })))
+        }
+        let contextController = makeContextController(presentationData: self.presentationData, source: .reference(HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
         self.presentInGlobalOverlay(contextController)
     }
 }

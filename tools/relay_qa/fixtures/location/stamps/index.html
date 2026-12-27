@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<title>Печати</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f6f9; --card: #ffffff; --text: #101418; --muted: #6a7380; --line: rgba(0,0,0,.08);
+    --accent: #2f7cf6; --good: #1f9d55; --bad: #d64545;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0c1014; --card: #161c22; --text: #f2f5f8; --muted: #93a0ae; --line: rgba(255,255,255,.08); --accent: #4a92ff; --good: #36c07a; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font: 15px/1.35 system-ui, -apple-system, "SF Pro Text", sans-serif;
+    padding: calc(env(safe-area-inset-top) + 58px) 16px calc(env(safe-area-inset-bottom) + 24px); min-height: 100vh; }
+  h1 { font-size: 13px; font-weight: 600; margin: 0 50px; color: var(--muted); text-align: center; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+  .big { font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .btn { font: 600 14px/1 system-ui, sans-serif; border: 0; border-radius: 12px; min-height: 44px; padding: 0 14px;
+    background: var(--accent); color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn.ghost { background: var(--card); color: var(--text); border: 1px solid var(--line); }
+  .btn.small { min-height: 36px; font-size: 13px; padding: 0 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; margin-top: 10px; }
+  .near { display: flex; flex-direction: column; gap: 8px; }
+  .near .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .near .d { font-size: 22px; font-weight: 800; white-space: nowrap; }
+  .near .n { font-weight: 700; }
+  .near .w { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .near .w a { color: var(--muted); }
+  .acts { display: flex; gap: 8px; }
+  .acts .btn { flex: 1; }
+  .acts .btn.on { background: var(--good); }
+  .sec { font-size: 12px; color: var(--muted); margin: 20px 4px 6px; text-transform: uppercase; letter-spacing: .04em; display: flex; justify-content: space-between; }
+  input.search { width: 100%; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--card);
+    color: var(--text); font: 15px system-ui, sans-serif; padding: 0 12px; }
+  .row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .row .grow { flex: 1; min-width: 0; }
+  .row .t { font-weight: 600; }
+  .row .s { color: var(--muted); font-size: 13px; }
+  .row .d2 { color: var(--muted); font-size: 13px; white-space: nowrap; padding-top: 1px; }
+  .chk { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--muted); font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .chk.on { background: var(--good); border-color: var(--good); color: #fff; }
+  .foot { margin: 16px 4px 0; font-size: 12px; color: var(--muted); }
+  .warn { margin-top: 8px; font-size: 13px; color: var(--bad); }
+</style>
+<body>
+  <h1>Печати · белорусский пашпарт</h1>
+  <div class="card">
+    <div class="head">
+      <div>
+        <div class="big" id="got">0 / 99</div>
+        <div class="sub" id="gotsub">собрано печатей</div>
+      </div>
+      <button class="btn ghost small" id="loc" type="button">📍 Обновить гео</button>
+    </div>
+    <div class="sub" id="geoline">гео: —</div>
+    <div class="warn" id="geowarn" hidden></div>
+  </div>
+  <div class="sec"><span>Ближайшие</span><span id="nearsub"></span></div>
+  <div id="near" class="near"></div>
+  <div class="sec"><span>Все печати</span><span>✓ — уже есть</span></div>
+  <input class="search" id="q" placeholder="Поиск по названию или городу" autocomplete="off">
+  <div id="list"></div>
+  <div class="foot">Точки и часы — с карты печатей vander.by (белорусский пашпарт, 99 точек). Отметка «есть» хранится только на этом телефоне. Расстояние — по прямой; маршрут открывается в 2ГИС.</div>
+<script src="points.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var geo = stampGeo.get();
+  var nearList = [];
+  var query = "";
+
+  function clock(ms) { try { return new Date(ms).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } }
+
+  function paintGeoLine() {
+    var g = stampGeo.get();
+    if (!g) { $("geoline").textContent = "гео: ещё не определено — нажми «Обновить гео»"; return; }
+    $("geoline").textContent = "гео: " + (g.src === "gps" ? "📍 по GPS" : "≈ по сети") + " · " + g.lat.toFixed(5) + ", " + g.lng.toFixed(5) + " · " + clock(g.at);
+  }
+  function paintCount() {
+    var c = stampGot.count();
+    $("got").textContent = c + " / " + (window.STAMP_POINTS || []).length;
+    $("gotsub").textContent = c >= 50 ? "собрано печатей · «Вялікі вандроўнік»" : (c ? "собрано печатей · до подарка " + (51 - c) : "собрано печатей");
+  }
+
+  function rowHtml(p, dist, big) {
+    var got = stampGot.has(p.id);
+    var url = stampRoute(p);
+    var sub = p.addr + (p.where && p.addr.indexOf(p.where.replace(/"/g, "")) < 0 ? " · " + p.where : "") + (p.hours ? " · " + p.hours : "");
+    return '<div class="card ' + (big ? "" : "") + '">' +
+      '<div class="row" style="border:0;padding:0">' +
+        '<button class="chk' + (got ? " on" : "") + '" data-id="' + p.id + '" type="button" aria-label="Печать есть">' + (got ? "✓" : "○") + '</button>' +
+        '<div class="grow"><div class="t">' + esc(p.name) + '</div><div class="s">' + esc(sub) + '</div></div>' +
+        (dist != null ? '<div class="d2">' + stampFmt(dist) + '</div>' : '') +
+      '</div>' +
+      (big ? '<div class="sub" style="margin-top:6px">' + (dist != null ? stampWalk(dist) + " · " : "") + 'по прямой</div>' : '') +
+      '<div class="acts" style="margin-top:10px">' +
+        '<a class="btn" style="text-decoration:none" href="' + url + '" target="_blank" rel="noopener">Маршрут в 2ГИС</a>' +
+        '<button class="btn ghost" data-got="' + p.id + '" type="button">' + (got ? "✓ Печать есть" : "Отметить: есть") + '</button>' +
+      '</div></div>';
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; }); }
+  function pointById(id) { var a = window.STAMP_POINTS || []; for (var i = 0; i < a.length; i++) if (a[i][0] === id) return a[i]; return null; }
+  function asObj(p) { return { id: p[0], name: p[1], addr: p[2], where: p[3], hours: p[4], lat: p[5], lng: p[6] }; }
+
+  function paintNear() {
+    var box = $("near");
+    var g = stampGeo.get();
+    if (!g) { box.innerHTML = '<div class="card sub">Гео ещё не определено. Нажми «Обновить гео» — приложение спросит доступ к геолокации.</div>'; $("nearsub").textContent = ""; return; }
+    nearList = stampNearest(g.lat, g.lng, { n: 5, skipGot: true });
+    if (!nearList.length) { box.innerHTML = '<div class="card">Все печати отмечены ✓</div>'; return; }
+    $("nearsub").textContent = "по прямой от тебя";
+    var html = "";
+    for (var i = 0; i < nearList.length; i++) {
+      var p = nearList[i];
+      html += '<div class="card">' +
+        '<div class="top"><div><div class="n">' + esc(p.name) + '</div><div class="w">' + esc(p.where || p.addr) + (p.hours ? " · " + esc(p.hours) : "") + '</div></div>' +
+        '<div class="d">' + stampFmt(p.dist) + '</div></div>' +
+        '<div class="w">' + esc(p.addr) + '</div>' +
+        '<div class="w" style="margin-top:2px">' + stampWalk(p.dist) + ' · по прямой</div>' +
+        '<div class="acts" style="margin-top:10px">' +
+          '<a class="btn" style="text-decoration:none" href="' + stampRoute(p) + '" target="_blank" rel="noopener">Маршрут в 2ГИС</a>' +
+          '<button class="btn ghost" data-got="' + p.id + '" type="button">Отметить: есть</button>' +
+        '</div></div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function paintList() {
+    var g = stampGeo.get();
+    var q = query.trim().toLowerCase();
+    var items = [];
+    var pts = window.STAMP_POINTS || [];
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i];
+      if (q && p[1].toLowerCase().indexOf(q) < 0 && p[2].toLowerCase().indexOf(q) < 0 && (p[3] || "").toLowerCase().indexOf(q) < 0) continue;
+      var dist = g ? stampDist(g.lat, g.lng, p[5], p[6]) : null;
+      items.push({ p: p, dist: dist });
+    }
+    if (g) items.sort(function (a, b) { return a.dist - b.dist; }); else items.sort(function (a, b) { return a.p[0] - b.p[0]; });
+    var html = "";
+    for (var k = 0; k < items.length; k++) {
+      var o = items[k], pp = o.p, got = stampGot.has(pp[0]);
+      html += '<div class="row">' +
+        '<button class="chk' + (got ? " on" : "") + '" data-got="' + pp[0] + '" type="button" aria-label="Печать есть">' + (got ? "✓" : "○") + '</button>' +
+        '<div class="grow"><div class="t">' + esc(pp[1]) + '</div><div class="s">' + esc(pp[2]) + (pp[4] ? " · " + esc(pp[4]) : "") + '</div>' +
+        '<div class="s"><a href="' + stampRoute({ lat: pp[5], lng: pp[6] }) + '" target="_blank" rel="noopener" style="color:var(--accent)">Маршрут в 2ГИС</a></div></div>' +
+        (o.dist != null ? '<div class="d2">' + stampFmt(o.dist) + '</div>' : '') +
+      '</div>';
+    }
+    $("list").innerHTML = html || '<div class="card sub">Ничего не найдено</div>';
+  }
+
+  function paintAll() { paintCount(); paintGeoLine(); paintNear(); paintList(); }
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("[data-got]") : null;
+    if (!b) return;
+    var id = Number(b.getAttribute("data-got"));
+    stampGot.toggle(id);
+    paintAll();
+  });
+  $("q").addEventListener("input", function () { query = $("q").value; paintList(); });
+  $("loc").addEventListener("click", locate);
+
+  function locate() {
+    $("geowarn").hidden = true;
+    if (!navigator.geolocation) {
+      $("geowarn").hidden = false; $("geowarn").textContent = "В этом окне нет доступа к геолокации (navigator.geolocation). Открой приложение полностью.";
+      paintGeoLine(); return;
+    }
+    $("geowarn").hidden = false; $("geowarn").textContent = "Запрашиваю GPS…";
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      stampGeo.set(pos.coords.latitude, pos.coords.longitude, "gps");
+      $("geowarn").hidden = true;
+      geo = stampGeo.get();
+      paintAll();
+    }, function (err) {
+      $("geowarn").hidden = false;
+      var m = err && err.code === 1 ? "Доступ к геолокации не разрешён — включи его в разрешениях и нажми ещё раз."
+        : err && err.code === 3 ? "Геолокация не ответила вовремя." : "Не удалось получить геолокацию (" + (err && err.message || err && err.code) + ").";
+      $("geowarn").textContent = m;
+      paintGeoLine(); paintNear(); paintList();
+    }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 });
+  }
+
+  // hash: #go=<id> (from the widget's 2ГИС button) — offer the route
+  function fromHash() {
+    var m = /#go=(\d+)/.exec(location.hash || "");
+    if (!m) return;
+    var p = pointById(Number(m[1]));
+    if (!p) return;
+    var o = asObj(p);
+    var nb = document.getElementById("go-card");
+    if (!nb) { nb = document.createElement("div"); nb.id = "go-card"; $("near").parentNode.insertBefore(nb, $("near")); }
+    nb.innerHTML = '<div class="card"><div class="n">Маршрут: ' + esc(o.name) + '</div><div class="sub">' + esc(o.addr) + '</div>' +
+      '<div class="acts" style="margin-top:10px"><a class="btn" style="text-decoration:none" href="' + stampRoute(o) + '" target="_blank" rel="noopener">Открыть в 2ГИС</a>' +
+      '<button class="btn ghost" data-got="' + o.id + '" type="button">Печать есть</button></div></div>';
+  }
+  window.addEventListener("hashchange", fromHash);
+
+  paintAll();
+  fromHash();
+  locate();
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) paintAll(); });
+})();
+</script>
+</body>
+</html>

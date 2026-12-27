@@ -242,6 +242,15 @@ struct ScrolledToMessageId: Equatable {
 }
 
 public final class ChatControllerImpl: TelegramBaseController, ChatController, GalleryHiddenMediaTarget, UIDropInteractionDelegate {    
+    // MATTERMOST: agent control (docs/relay-agent-control.md): this chat is the agent's sheet, which minimizes into
+    // Telegram's minimized bar like a mini app (RelayAgentSheet.swift).
+    var relayAgentSheet = false
+    var relayAgentSheetMinimized = false
+    weak var relayFeedbackAlert: AlertController?
+    var relayLastFeedbackScreenshot: TimeInterval = 0
+    /// The agent's name for the sheet's header.
+    var relayAgentSheetTitle: String?
+
     /// iPhone Duo: this screen lays out its own side column, back button included.
     override public var placesNavigationButtonInSideColumn: Bool {
         return false
@@ -259,7 +268,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var didSetupDropToPaste: Bool = false
     
     let context: AccountContext
-    public internal(set) var chatLocation: ChatLocation
+    public internal(set) var chatLocation: ChatLocation {
+        didSet {
+            // MATTERMOST: bot topics. A bot forum DM reopens where the person was (RelayBotTopicMemory).
+            self.relayNoteBotTopic()
+        }
+    }
     public internal(set) var subject: ChatControllerSubject?
     var initialTextInputState: ChatTextInputState?
     
@@ -405,6 +419,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var buttonUnreadCountDisposable: Disposable?
     var chatUnreadMentionCountDisposable: Disposable?
     var peerInputActivitiesDisposable: Disposable?
+    // MATTERMOST: agent turns in bots' DMs (RelayThreadFollow.swift).
+    var relayThreadFollowDisposable: Disposable?
     
     var peerInputActivitiesPromise = Promise<[(EnginePeer, PeerInputActivity)]>()
     var interactiveEmojiSyncDisposable = MetaDisposable()
@@ -2236,7 +2252,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                             }
                         }
                         
-                        if !strongSelf.presentationInterfaceState.isPremium && mappedUpdatedReactions.count > strongSelf.context.userLimits.maxReactionsPerMessage {
+                        if !strongSelf.presentationInterfaceState.isPremium && MattermostFeatures.premium && mappedUpdatedReactions.count > strongSelf.context.userLimits.maxReactionsPerMessage { // MATTERMOST: no Premium upsell toast
                             let _ = (ApplicationSpecificNotice.incrementMultipleReactionsSuggestion(accountManager: strongSelf.context.sharedContext.accountManager)
                                      |> deliverOnMainQueue).startStandalone(next: { [weak self] count in
                                 guard let self else {
@@ -2550,6 +2566,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                                     if let replyMessage = strongSelf.presentationInterfaceState.replyMessage {
                                         targetThreadId = replyMessage.threadId
                                     }
+                                } else if MattermostBackend.isEnabled, case let .message(text, _, _, _, _, _, _, _, _, _) = message, text.hasPrefix("/") {
+                                    // MATTERMOST: a slash command is no topic (bot topics): it goes out top-level.
+                                    targetThreadId = nil
                                 } else {
                                     targetThreadId = EngineMessage.newTopicThreadId
                                 }
@@ -6454,6 +6473,11 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             guard let peerId = self.chatLocation.peerId else {
                 return
             }
+            // MATTERMOST: the agent's sheet has its own ⋯ menu, whatever kind of peer the agent's DM is.
+            if self.relayAgentSheet {
+                self.openRelayAgentSheetMenu(peerId: peerId, sourceView: self.navigationBar?.navigationButtonContextContainer(sourceView: sourceNode.view) ?? sourceNode.view, gesture: gesture)
+                return
+            }
             
             if peerId == self.context.account.peerId {
                 PeerInfoScreenImpl.openSavedMessagesMoreMenu(context: self.context, sourceController: self, isViewingAsTopics: false, sourceView: self.navigationBar?.navigationButtonContextContainer(sourceView: sourceNode.view) ?? sourceNode.view, gesture: gesture)
@@ -7142,6 +7166,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.buttonUnreadCountDisposable?.dispose()
         self.chatUnreadMentionCountDisposable?.dispose()
         self.peerInputActivitiesDisposable?.dispose()
+        self.relayThreadFollowDisposable?.dispose()
         self.interactiveEmojiSyncDisposable.dispose()
         self.recentlyUsedInlineBotsDisposable?.dispose()
         self.unpinMessageDisposable?.dispose()
@@ -7875,6 +7900,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
 
     override public func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        self.relayStartThreadFollow()
+        self.relayObserveFeedbackScreenshots()
         if !self.receiptHistoryVisible, let peerId = self.chatLocation.peerId {
             self.receiptHistoryVisible = true
             mattermostChatHistoryFocused(accountPeerId: self.context.account.peerId, peerId: peerId)
@@ -8308,6 +8335,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     }
     
     override public func viewWillDisappear(_ animated: Bool) {
+        self.relayStopFeedbackScreenshots()
         super.viewWillDisappear(animated)
         if self.receiptHistoryVisible, let peerId = self.chatLocation.peerId {
             self.receiptHistoryVisible = false
@@ -8326,6 +8354,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         
         self.chatDisplayNode.historyNode.canReadHistory.set(.single(false))
         self.saveInterfaceState()
+        self.relayNoteBotTopic()
         
         self.dismissAllTooltips()
         
@@ -9255,14 +9284,15 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         replyToSubject: ChatInterfaceState.ReplyMessageSubject? = nil,
         parameters: ChatSendMessageActionSheetController.SendParameters? = nil,
         getAnimatedTransitionSource: ((String) -> UIView?)? = nil,
+        relayCaptionDocument: ChatInputContent? = nil,
         completion: @escaping () -> Void = {}
     ) {
         if let _ = self.presentationInterfaceState.sendPaidMessageStars {
             self.presentPaidMessageAlertIfNeeded(count: Int32(signals?.count ?? 1), forceDark: fromGallery, completion: { [weak self] postpone in
-                self?.commitEnqueueMediaMessages(signals: signals, silentPosting: silentPosting, scheduleTime: scheduleTime, postpone: postpone, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, completion: completion)
+                self?.commitEnqueueMediaMessages(signals: signals, silentPosting: silentPosting, scheduleTime: scheduleTime, postpone: postpone, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, relayCaptionDocument: relayCaptionDocument, completion: completion)
             })
         } else {
-            self.commitEnqueueMediaMessages(signals: signals, originalMediaReference: originalMediaReference, silentPosting: silentPosting, scheduleTime: scheduleTime, replyToSubject: replyToSubject, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, completion: completion)
+            self.commitEnqueueMediaMessages(signals: signals, originalMediaReference: originalMediaReference, silentPosting: silentPosting, scheduleTime: scheduleTime, replyToSubject: replyToSubject, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, relayCaptionDocument: relayCaptionDocument, completion: completion)
         }
     }
     
@@ -9275,6 +9305,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         replyToSubject: ChatInterfaceState.ReplyMessageSubject? = nil,
         parameters: ChatSendMessageActionSheetController.SendParameters? = nil,
         getAnimatedTransitionSource: ((String) -> UIView?)? = nil,
+        relayCaptionDocument: ChatInputContent? = nil,
         completion: @escaping () -> Void = {}
     ) {
         var animateTransition = true
@@ -9374,7 +9405,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                     mappedMessages.append(message)
                 }
                 
-                let messages = strongSelf.transformEnqueueMessages(mappedMessages, silentPosting: silentPosting, scheduleTime: scheduleTime, postpone: postpone)
+                let messages = strongSelf.transformEnqueueMessages(strongSelf.relayAttachingRichCaption(mappedMessages, document: relayCaptionDocument), silentPosting: silentPosting, scheduleTime: scheduleTime, postpone: postpone) // MATTERMOST: a caption made from a composer document
                 let replyMessageSubject = replyToSubject ?? strongSelf.presentationInterfaceState.interfaceState.replyMessageSubject
                 
                 var targetThreadId: Int64?

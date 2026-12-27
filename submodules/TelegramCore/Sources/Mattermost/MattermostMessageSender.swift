@@ -31,8 +31,9 @@ public protocol MattermostMessageSender: AnyObject {
     /// and completes; an error fails every message of the group.
     func sendMessageGroup(messageIds: [MessageId]) -> Signal<[MessageId], MattermostSendError>
 
-    /// Edits the text of a sent message. Emits `.done` after the edited message is written to Postbox.
-    func editMessage(messageId: MessageId, text: String, entities: TextEntitiesMessageAttribute?) -> Signal<RequestEditMessageResult, RequestEditMessageError>
+    /// Edits the text of a sent message, or its document (`richText`: an edited rich message). Emits `.done` after the
+    /// edited message is written to Postbox.
+    func editMessage(messageId: MessageId, text: String, entities: TextEntitiesMessageAttribute?, richText: RichTextMessageAttribute?) -> Signal<RequestEditMessageResult, RequestEditMessageError>
 }
 
 public extension Account {

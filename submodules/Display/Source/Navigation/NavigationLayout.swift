@@ -4,7 +4,8 @@ import AsyncDisplayKit
 import SwiftSignalKit
 
 enum RootNavigationLayout {
-    case split([ViewController], [ViewController])
+    /// `fillMaster`: the master takes the whole width (`ViewController.prefersFullWidthMaster`).
+    case split([ViewController], [ViewController], fillMaster: Bool)
     case flat([ViewController])
 }
 
@@ -120,7 +121,13 @@ func makeNavigationLayout(mode: NavigationControllerMode, layout: ContainerViewL
                     return true
                 }
             }
-            rootLayout = .split(masterControllers, detailControllers)
+            // The Duo's hinge split (a fold through the whole height) keeps its two panes.
+            var hingeSplit = false
+            if let division = layout.division, division.width < layout.size.width, division.minY <= 0.5, division.maxY >= layout.size.height - 0.5 {
+                hingeSplit = true
+            }
+            let fillMaster = !hingeSplit && masterControllers.last?.prefersFullWidthMaster == true
+            rootLayout = .split(masterControllers, detailControllers, fillMaster: fillMaster)
         }
     }
     return NavigationLayout(root: rootLayout, modal: modalStack)

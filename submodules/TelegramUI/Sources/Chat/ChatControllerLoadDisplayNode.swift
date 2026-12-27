@@ -218,6 +218,10 @@ extension ChatControllerImpl {
                     }
                     if chatLocation.peerId != peerId {
                         self.updateInitialChatBotForumLocationThread(linkedForumId: peerId, threadId: threadId)
+                    } else if threadId == EngineMessage.newTopicThreadId {
+                        // MATTERMOST: bot topics. The new topic's root failed: back to the "New Chat" feed, where the
+                        // failed message shows (the "New Thread" list froze when the root went out).
+                        self.updateChatLocationThread(threadId: nil, animationDirection: nil, replaceInline: true, transferInputState: true)
                     } else {
                         self.updateChatLocationThread(threadId: threadId, animationDirection: nil, replaceInline: true, transferInputState: true)
                     }
@@ -1793,7 +1797,7 @@ extension ChatControllerImpl {
                                     break
                                 }
                             }
-                            var inputTextMaxLength: Int32 = 4096
+                            var inputTextMaxLength: Int32 = Int32(RelayMessageLength.limit(maxMessageLength: strongSelf.context.userLimits.maxMessageLength)) // MATTERMOST: MaxPostSize
                             var webpageUrl: String?
                             for media in message.media {
                                 if media is TelegramMediaImage || media is TelegramMediaFile {
@@ -1806,6 +1810,10 @@ extension ChatControllerImpl {
                             let editInputState: ChatTextInputState
                             if let richTextAttribute = message.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute {
                                 let content = chatInputContent(fromInstantPage: richTextAttribute.instantPage)
+                                editInputState = ChatTextInputState(content: content, selectionRange: content.length ..< content.length)
+                            } else if RelayPremium.unlocks(.richFormatting), let source = message.attributes.first(where: { $0 is RelayMarkdownSourceMessageAttribute }) as? RelayMarkdownSourceMessageAttribute, let content = chatInputContentFromPastedMarkdown(context: strongSelf.context, plainText: source.markdown) {
+                                // MATTERMOST: an own post with headings, lists or tables is edited from its markdown, as a rich
+                                // document, so the structure survives the edit (saved through the rich edit path).
                                 editInputState = ChatTextInputState(content: content, selectionRange: content.length ..< content.length)
                             } else {
                                 let inputText = chatInputStateStringWithAppliedEntities(message.text, entities: entities)
@@ -2555,6 +2563,16 @@ extension ChatControllerImpl {
             })
             return true
         }, sendBotCommand: { [weak self] botPeer, command in
+            // MATTERMOST: a bot's command goes out as if typed and sent: the server runs it first (an unknown one is the
+            // bot's and is posted), in the topic or thread it was picked in (never a new topic from "New Chat").
+            if MattermostBackend.isEnabled, let strongSelf = self, canSendMessagesToChat(strongSelf.presentationInterfaceState), strongSelf.presentationInterfaceState.interfaceState.editMessage == nil, let textInputPanelNode = strongSelf.chatDisplayNode.textInputPanelNode {
+                textInputPanelNode.text = command
+                strongSelf.chatDisplayNode.sendCurrentMessage()
+                strongSelf.interfaceInteraction?.updateShowCommands { _ in
+                    return false
+                }
+                return
+            }
             if let strongSelf = self, canSendMessagesToChat(strongSelf.presentationInterfaceState) {
                 if let peer = strongSelf.presentationInterfaceState.renderedPeer?.peer {
                     let messageText: String
@@ -4556,7 +4574,7 @@ extension ChatControllerImpl {
                             break
                         }
                     }
-                    var inputTextMaxLength: Int32 = 4096
+                    var inputTextMaxLength: Int32 = Int32(RelayMessageLength.limit(maxMessageLength: self.context.userLimits.maxMessageLength)) // MATTERMOST: MaxPostSize
                     var webpageUrl: String?
                     for media in message.media {
                         if media is TelegramMediaImage || media is TelegramMediaFile {

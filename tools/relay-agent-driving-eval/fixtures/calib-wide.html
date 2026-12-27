@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>calibration, desktop layout</title>
+<!-- No viewport meta: WebKit lays it out 980 px wide and shows it zoomed out on a phone. -->
+<style>body{margin:0;width:980px;height:3000px;background:#fff} .f{position:absolute;width:60px;height:60px}</style></head>
+<body>
+<div class="f" id="red" style="left:80px;top:200px;background:#ff0000"></div>
+<div class="f" id="green" style="left:840px;top:700px;background:#00ff00"></div>
+<div class="f" id="blue" style="left:450px;top:1300px;background:#0000ff"></div>
+<script>
+  window.__hits = [];
+  document.querySelectorAll('.f').forEach(function (f) { f.addEventListener('click', function () { window.__hits.push(f.id); }); });
+</script>
+</body></html>

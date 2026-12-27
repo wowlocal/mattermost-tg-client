@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OAuth Test Client</title>
+<style>body{font:16px -apple-system,sans-serif;margin:20px;max-width:520px}button{font:inherit;padding:10px;margin:4px 0;width:100%;box-sizing:border-box}
+#status{font-weight:700;font-size:20px}#log{font:12px ui-monospace,monospace;white-space:pre-wrap;color:#444}</style></head>
+<body>
+<!--
+  The client half of a fake sign-in (docs/relay-agent-browser.md, "Sign-in popups"). Serve on 127.0.0.1:8893; the
+  provider (oauth-provider.html) on localhost:8893, another site, as a real identity provider is.
+    Popup        window.open(provider), the provider posts {code, state} to window.opener and closes itself
+                 (Google Identity Services' popup mode, Sign in with Apple's usePopup).
+    Popup blank  window.open('') first, then the popup's location set (sites that open the window on the tap and
+                 learn the address afterwards).
+    Redirect     the tab goes to the provider, which comes back with ?code=&state= (redirect mode).
+    Written      window.open('') and document.write into it, no navigation (receipts, print views); the window must
+               show what was written, and its button posts back to the opener.
+  POST popup   a form with target=_blank and method POST to the session server's /echo (port 8894): the popup must
+                 show the POST body (a browser that loads the popup's address again sends a GET without it).
+  ?auto=<ms> is passed to the provider, which then signs in by itself after that long. window.__oauth holds the log.
+-->
+<h1>OAuth Test Client</h1>
+<p id="status">Signed out</p>
+<button id="popup">Sign in with Provider (popup)</button>
+<button id="popup-blank">Sign in with Provider (popup, blank first)</button>
+<button id="redirect">Sign in with Provider (redirect)</button>
+<button id="written">Open a window the page writes</button>
+<form id="post" method="POST" action="http://localhost:8894/echo" target="_blank">
+<input type="hidden" name="relay_post_field" value="kept-in-popup">
+<button type="submit">POST to a new window</button>
+</form>
+<div id="log"></div>
+<script>
+const PROVIDER = location.protocol + '//' + (location.hostname === 'localhost' ? '127.0.0.1' : 'localhost') + ':' + location.port + '/oauth-provider.html';
+const params = new URLSearchParams(location.search);
+const auto = params.get('auto') || '';
+window.__oauth = {events: [], status: 'signed-out', popupClosedSeen: false};
+function log(text) {
+  const line = new Date().toISOString().slice(11, 23) + ' ' + text;
+  window.__oauth.events.push(line);
+  document.getElementById('log').textContent = window.__oauth.events.join('\n');
+}
+function setStatus(text, key) {
+  document.getElementById('status').textContent = text;
+  window.__oauth.status = key;
+}
+function newState() {
+  const state = Math.random().toString(36).slice(2, 10);
+  sessionStorage.setItem('oauth_state', state);
+  return state;
+}
+let popup = null;
+function watchPopup() {
+  // As Google Identity Services does: poll popup.closed to notice the person closing it.
+  const timer = setInterval(() => {
+    if (!popup || popup.closed) {
+      clearInterval(timer);
+      window.__oauth.popupClosedSeen = true;
+      log('popup.closed is true');
+    }
+  }, 300);
+}
+function providerUrl(mode, state) {
+  let u = PROVIDER + '?mode=' + mode + '&state=' + state + '&client=' + encodeURIComponent(location.origin);
+  if (mode === 'redirect') u += '&redirect_uri=' + encodeURIComponent(location.origin + location.pathname);
+  if (auto) u += '&auto=' + auto;
+  return u;
+}
+document.getElementById('popup').onclick = () => {
+  const state = newState();
+  popup = window.open(providerUrl('popup', state), 'oauth_popup', 'width=500,height=600');
+  log('window.open -> ' + (popup ? 'a window' : 'null (blocked)'));
+  setStatus('Waiting for the popup…', 'waiting');
+  if (popup) watchPopup();
+};
+document.getElementById('popup-blank').onclick = () => {
+  const state = newState();
+  popup = window.open('', 'oauth_popup_blank', 'width=500,height=600');
+  log('window.open(\'\') -> ' + (popup ? 'a window' : 'null (blocked)'));
+  setStatus('Waiting for the popup…', 'waiting');
+  if (!popup) return;
+  watchPopup();
+  setTimeout(() => {
+    try {
+      popup.location.href = providerUrl('popup', state);
+      log('popup.location set');
+    } catch (e) {
+      log('popup.location failed: ' + e);
+    }
+  }, 400);
+};
+document.getElementById('written').onclick = () => {
+  popup = window.open('', 'written_popup', 'width=500,height=600');
+  log('window.open(\'\') for writing -> ' + (popup ? 'a window' : 'null (blocked)'));
+  if (!popup) return;
+  popup.document.write('<!doctype html><meta name="viewport" content="width=device-width"><title>Written Window</title>' +
+    '<body style="font:18px -apple-system;margin:20px;background:#fff8e0"><h1>Written by the opener</h1>' +
+    '<button style="font:inherit;padding:12px;width:100%" onclick="window.opener.postMessage({type:\'written\'}, \'*\');window.close()">Done</button></body>');
+  popup.document.close();
+  setStatus('Waiting for the written window…', 'waiting');
+  watchPopup();
+};
+document.getElementById('redirect').onclick = () => {
+  const state = newState();
+  log('redirecting');
+  location.href = providerUrl('redirect', state);
+};
+window.addEventListener('message', (event) => {
+  log('message from ' + event.origin + ': ' + JSON.stringify(event.data));
+  if (event.origin === location.origin && event.data && event.data.type === 'written') {
+    setStatus('Written window done', 'written-done');
+    return;
+  }
+  if (event.origin !== new URL(PROVIDER).origin || !event.data || event.data.type !== 'oauth') return;
+  if (event.data.state !== sessionStorage.getItem('oauth_state')) {
+    setStatus('State mismatch', 'state-mismatch');
+    return;
+  }
+  setStatus('Signed in (popup) code=' + event.data.code, 'signed-in-popup');
+});
+if (params.get('code')) {
+  if (params.get('state') === sessionStorage.getItem('oauth_state')) {
+    setStatus('Signed in (redirect) code=' + params.get('code'), 'signed-in-redirect');
+  } else {
+    setStatus('State mismatch', 'state-mismatch');
+  }
+  log('came back with code ' + params.get('code'));
+}
+document.addEventListener('visibilitychange', () => log('visibility ' + document.visibilityState));
+log('loaded, provider ' + PROVIDER);
+</script>
+</body></html>

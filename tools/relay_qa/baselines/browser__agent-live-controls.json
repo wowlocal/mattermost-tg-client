@@ -1,0 +1,651 @@
+{
+ "dock-menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
+  },
+  "png": "41a3d5c883c87128794ffa2ce2d9cd2f2f12d2cb7238dad524001e1105772a76",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · QA 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     143,
+     679,
+     247,
+     73
+    ],
+    "key": "Button:</> Может выполнять свой код на разрешён",
+    "label": "</> Может выполнять свой код на разрешённых сайтах без вопросов",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     143,
+     772,
+     247,
+     62
+    ],
+    "key": "Button:Остановить и забыть разрешение",
+    "label": "Остановить и забыть разрешение",
+    "type": "Button"
+   }
+  ]
+ },
+ "given-back.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
+  },
+  "png": "99fd5f19ee7cc380aad91a77756ae16e321071700a89798c51c99e86bb6bec1f",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · QA 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     84,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     108,
+     402,
+     653
+    ],
+    "key": "relay-agent-page-glow",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     134,
+     831,
+     134,
+     33
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     831,
+     33,
+     33
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     823,
+     402,
+     51
+    ],
+    "key": "relay-browser-show-bar",
+    "label": "Показать панель",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     761,
+     402,
+     64
+    ],
+    "key": "relay-agent-browser-bar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     60,
+     773,
+     238,
+     22
+    ],
+    "key": "relay-agent-browser-step",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     306,
+     775,
+     36,
+     36
+    ],
+    "key": "relay-agent-browser-take-over",
+    "label": "Взять управление",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     350,
+     775,
+     36,
+     36
+    ],
+    "key": "relay-agent-browser-stop",
+    "label": "Стоп",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     653,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     659,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "taken-over.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:54:40",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-173916-ip2-browser"
+  },
+  "png": "c4e5c543821e845b1dc3869daefaf6622df06efa49de69223a15648a5da7ad14",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · QA 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     84,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     734,
+     402,
+     64
+    ],
+    "key": "relay-agent-browser-bar",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     60,
+     746,
+     196,
+     22
+    ],
+    "key": "relay-agent-browser-step",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     264,
+     748,
+     122,
+     36
+    ],
+    "key": "relay-agent-browser-give-back",
+    "label": "Продолжить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     626,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     632,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "two-tasks.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215757-ip2-browser"
+  },
+  "png": "ef26b92b38bcbdf8c7049aa607b1d18c82ba34ca995cac0c62757a8ee26031a0",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · QA +1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     84,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     108,
+     402,
+     690
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     337,
+     170,
+     47,
+     37
+    ],
+    "key": "relay-start-live-all",
+    "label": "Все · 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     206,
+     176,
+     134
+    ],
+    "key": "relay-start-task-wkknx6834ty1bbq367n5w99btr/qa-otter-bars",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
+     298,
+     92,
+     30
+    ],
+    "key": "relay-start-task-open-wkknx6834ty1bbq367n5w99btr/qa-otter-bars",
+    "label": "Смотреть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     202,
+     206,
+     176,
+     134
+    ],
+    "key": "relay-start-task-wkknx6834ty1bbq367n5w99btr/qa-sheet-drag",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     298,
+     92,
+     30
+    ],
+    "key": "relay-start-task-open-wkknx6834ty1bbq367n5w99btr/qa-sheet-drag",
+    "label": "Смотреть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     390,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     460,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     496,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA qa-rc3 Start: Payment: I stop befo, example.com · Agent Browser · 28 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     602,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     688,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-10",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     688,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-9",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     688,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-12",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     688,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-12",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     688,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-12",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

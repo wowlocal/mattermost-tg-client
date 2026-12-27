@@ -1,0 +1,123 @@
+{
+ "button-menu.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:48:20",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-173720-and-android"
+  },
+  "png": "eee4782803fdbef0fe0ea97f24b17df674f08dae8470b8363bf28253d0b23d64",
+  "tree": [
+   {
+    "frame": [
+     8,
+     714,
+     194,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     762,
+     194,
+     48
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "button-one-tab.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:48:20",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-173720-and-android"
+  },
+  "png": "8fac611df259976b4ed39a0f133230e6eec3a9a42a7f8ae3dedb2e6784d6760c",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     108
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     303,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Свернуть",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     357,
+     52,
+     54,
+     56
+    ],
+    "key": "Button:Дополнительные параметры",
+    "label": "Дополнительные параметры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     12,
+     108,
+     387,
+     61
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     353,
+     122,
+     32,
+     32
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ }
+}

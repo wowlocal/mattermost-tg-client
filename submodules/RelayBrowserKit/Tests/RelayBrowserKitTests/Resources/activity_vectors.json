@@ -1,0 +1,30 @@
+[
+  {
+    "name": "needs you, the generic lock screen",
+    "content": {"s": "needs", "a": "7", "t": "bot1/mid", "b": "Виталик", "i": "✋", "n": 6, "st": 1765630800, "sp": 1765631040, "m": 1, "bg": 0, "pl": false, "l": "ru", "ld": false, "u": 1765631040, "ti": "Запись МИД · Минск", "si": "mid.by", "x": "", "ms": "Введи код с картинки", "su": ""},
+    "lock": "needs: Виталику нужны вы — Откройте Relay (+1)",
+    "island": "needs: Нужны вы · Запись МИД · Минск — Введи код с картинки (+1)",
+    "url": "relay://agent?account=7&task=bot1/mid"
+  },
+  {
+    "name": "working, the server leaves fields out",
+    "content": {"s": "working", "a": "7", "t": "bot1/dns", "b": "Виталик", "i": "👆", "n": 3, "st": 1765630800, "x": "👆 Нажимаю «В корзину»", "ti": "DNS · корзина"},
+    "lock": "working: Виталик работает — 3 шага",
+    "island": "working: 👆 Нажимаю «В корзину» — Виталик · DNS · корзина",
+    "url": "relay://agent?account=7&task=bot1/dns"
+  },
+  {
+    "name": "done in English",
+    "content": {"s": "done", "a": "7", "t": "bot1/dns", "b": "Vitalik", "i": "✓", "n": 9, "st": 1765630800, "sp": 1765631040, "l": "en", "su": "✓ 9 steps · 4 min", "ms": "Added the RTX 5070 to the cart."},
+    "lock": "done: ✓ 9 steps · 4 min — Vitalik",
+    "island": "done: ✓ 9 steps · 4 min — Added the RTX 5070 to the cart.",
+    "url": "relay://agent?account=7&task=bot1/dns"
+  },
+  {
+    "name": "an unknown state from a newer server reads as working",
+    "content": {"s": "launching", "b": "Виталик"},
+    "lock": "working: Виталик работает",
+    "island": "working: Виталик работает",
+    "url": "relay://agent"
+  }
+]

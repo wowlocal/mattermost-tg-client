@@ -1,0 +1,519 @@
+{
+ "score-3-0.rc2-android.light.ru": {
+  "approved": {
+   "at": "2026-12-21T18:48:20",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "a41336750ea5ba9e6c13ef51041173dfa9884c02",
+   "run": "20261221-173720-and-android"
+  },
+  "png": "09c64de96970a38edb750a0b78c3bed1d6851ccfdfc62f4cad9ed01b7737f838",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "content",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "launcher",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "drag_layer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "scrim_view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     411,
+     914
+    ],
+    "key": "workspace",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     26,
+     88,
+     360,
+     224
+    ],
+    "key": "background",
+    "label": "Пиклбол, Мы 3 : 0 Они, Обновлено в 17:59",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     88,
+     360,
+     224
+    ],
+    "key": "relay_home_frame",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     102,
+     332,
+     18
+    ],
+    "key": "relay_home_header",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     102,
+     332,
+     18
+    ],
+    "key": "relay_home_title",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     124,
+     332,
+     156
+    ],
+    "key": "relay_home_body",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     124,
+     332,
+     156
+    ],
+    "key": "relay_home_body_root",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     112,
+     149,
+     22,
+     19
+    ],
+    "key": "relay_home_name0",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     112,
+     168,
+     23,
+     47
+    ],
+    "key": "relay_home_score0",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     82,
+     219,
+     82,
+     36
+    ],
+    "key": "relay_home_buttons0",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     82,
+     219,
+     36,
+     36
+    ],
+    "key": "relay_home_minus0",
+    "label": "Мы, −1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     219,
+     36,
+     36
+    ],
+    "key": "relay_home_plus0",
+    "label": "Мы, +1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     205,
+     184,
+     6,
+     35
+    ],
+    "key": "relay_home_colon",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     279,
+     149,
+     26,
+     19
+    ],
+    "key": "relay_home_name1",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     281,
+     168,
+     23,
+     47
+    ],
+    "key": "relay_home_score1",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     251,
+     219,
+     82,
+     36
+    ],
+    "key": "relay_home_buttons1",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     251,
+     219,
+     36,
+     36
+    ],
+    "key": "relay_home_minus1",
+    "label": "Они, −1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     297,
+     219,
+     36,
+     36
+    ],
+    "key": "relay_home_plus1",
+    "label": "Они, +1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     42,
+     280,
+     332,
+     24
+    ],
+    "key": "relay_home_footer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     284,
+     304,
+     16
+    ],
+    "key": "relay_home_stamp",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     346,
+     280,
+     28,
+     24
+    ],
+    "key": "relay_home_refresh",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     328,
+     360,
+     224
+    ],
+    "key": "background",
+    "label": "Посылка DHL, Виджет удалён",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     328,
+     360,
+     224
+    ],
+    "key": "relay_home_frame",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     342,
+     332,
+     18
+    ],
+    "key": "relay_home_header",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     342,
+     332,
+     18
+    ],
+    "key": "relay_home_title",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     364,
+     332,
+     180
+    ],
+    "key": "relay_home_body",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     364,
+     332,
+     180
+    ],
+    "key": "relay_home_body_root",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     42,
+     432,
+     332,
+     23
+    ],
+    "key": "relay_home_message",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     42,
+     459,
+     332,
+     18
+    ],
+    "key": "relay_home_message_sub",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     0,
+     52,
+     411,
+     838
+    ],
+    "key": "accessibility_action_view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     690,
+     411,
+     24
+    ],
+    "key": "page_indicator",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     714,
+     411,
+     201
+    ],
+    "key": "hotseat",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     32,
+     714,
+     66,
+     74
+    ],
+    "key": "Button:Phone",
+    "label": "Phone",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     126,
+     714,
+     66,
+     74
+    ],
+    "key": "Button:Messages",
+    "label": "Messages",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     220,
+     714,
+     66,
+     74
+    ],
+    "key": "Button:Chrome",
+    "label": "Chrome",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     314,
+     714,
+     66,
+     74
+    ],
+    "key": "Button:Gmail",
+    "label": "Gmail",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     34,
+     810,
+     343,
+     63
+    ],
+    "key": "search_container_hotseat",
+    "label": "Google search",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     38,
+     817,
+     48,
+     48
+    ],
+    "key": "g_icon",
+    "label": "Google app",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     277,
+     810,
+     96,
+     63
+    ],
+    "key": "end_part",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     277,
+     810,
+     48,
+     63
+    ],
+    "key": "mic_icon",
+    "label": "Voice search",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     325,
+     810,
+     48,
+     63
+    ],
+    "key": "lens_icon",
+    "label": "Google Lens",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     766,
+     411,
+     149
+    ],
+    "key": "overview_actions_view",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

@@ -4,6 +4,13 @@ import UrlWhitelist
 
 final class UrlWhitelistTests: XCTestCase {
     // Each of these opens evil.org while reading as a link to telegram.org or t.me.
+    func testRelayPlacesOpenWithoutAsking() {
+        XCTAssertFalse(parseUrl(url: "relay://go?to=settings&page=appearance", wasConcealed: true).concealed)
+        XCTAssertTrue(isConcealedUrlWhitelisted(URL(string: "relay://go?to=thread&post=abc")!))
+        XCTAssertFalse(isConcealedUrlWhitelisted(URL(string: "relay://elsewhere?x=1")!))
+        XCTAssertTrue(parseUrl(url: "https://relay.example/go", wasConcealed: true).concealed)
+    }
+
     func testLoginPartInFrontOfTheHostIsDetected() {
         let urls = [
             "https://telegram.org\u{2215}test\u{2215}@evil.org", // U+2215 DIVISION SLASH is not a slash

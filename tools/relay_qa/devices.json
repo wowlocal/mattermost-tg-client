@@ -1,0 +1,983 @@
+{
+  "mojo": {
+    "host": "Mojo",
+    "session": "mojo-build-jobs",
+    "local_session": "relay-coordination",
+    "port": 8871,
+    "root": "~/relay-builds/relay-qa"
+  },
+  "axe_local": "~/relay-builds/axe/pkg/package/bundled",
+  "share_ports": [
+    8065,
+    8895,
+    8893,
+    8903
+  ],
+  "default_device": "qa-1",
+  "devices": {
+    "ru-1": {
+      "udid": "A83CA88C-A289-4765-8078-940C5854FEFC",
+      "platform": "ios",
+      "model": "iPhone 18 Pro",
+      "size": "large",
+      "note": "ru-locale lane; Relay, ru-test logged in to mmdev"
+    },
+    "qa-1": {
+      "udid": "DB22EFF6-4A92-4FA7-A9B2-78D5639A4C72",
+      "platform": "ios",
+      "model": "iPhone 17 Pro",
+      "size": "large",
+      "note": "pipeline lane; Relay, dave logged in to mmdev"
+    },
+    "qa-small": {
+      "udid": "A24A727E-E078-4586-9F62-C47115A6228D",
+      "platform": "ios",
+      "model": "iPhone 17e",
+      "size": "small",
+      "note": "default sim reused for the small-screen matrix"
+    },
+    "android-1": {
+      "udid": "emulator-5600",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "note": "Mojo, ANDROID_AVD_HOME=~/Android/avd; one emulator per agent"
+    },
+    "qa-hub": {
+      "udid": "58C08412-AD8A-4590-A8A4-0309E0B67A5C",
+      "platform": "ios",
+      "model": "iPhone 18 Pro",
+      "size": "large",
+      "note": "Hub/Apps QA lane (relay/qa-hub). dave on mmdev, logged in through the conditioner 127.0.0.1:18065 (q.net); seeded as the dev bot agent-browser (q.seed).",
+      "person": "dave",
+      "net_port": 18065
+    },
+    "qa-chat": {
+      "udid": "64BB3B0E-D8C3-4647-BC17-C4BF01EC11E2",
+      "platform": "ios",
+      "model": "iPhone 18 Pro Max",
+      "size": "large",
+      "note": "chat-with-bots QA lane; Relay, bob logged in to mmdev"
+    },
+    "rc-qa": {
+      "udid": "50C89706-9F27-4A37-9142-71231DAF2529",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay Agent Browser iPhone)",
+      "size": "large",
+      "note": "rc-1 QA lane; Relay, qa-rc on mmdev through the conditioner 127.0.0.1:18066 (q.net); carol's account also on the device, not used",
+      "person": "qa-rc",
+      "net_port": 18066
+    },
+    "rc-qa-max": {
+      "udid": "64BB3B0E-D8C3-4647-BC17-C4BF01EC11E2",
+      "platform": "ios",
+      "model": "iPhone 18 Pro Max",
+      "size": "large",
+      "note": "rc-1 QA lane; Relay, qa-rc on mmdev through the conditioner 127.0.0.1:18067 (q.net); bob's account also on the device, not used",
+      "person": "qa-rc",
+      "net_port": 18067
+    },
+    "rc-android": {
+      "udid": "emulator-5630",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "note": "rc-1 QA lane, port 5630; qa-rc-android logged in to mmdev",
+      "person": "qa-rc-android"
+    },
+    "rc-ux-small": {
+      "udid": "A24A727E-E078-4586-9F62-C47115A6228D",
+      "platform": "ios",
+      "model": "iPhone 17e",
+      "size": "small",
+      "person": "qa-rc2-ux",
+      "note": "rc-1 UX lane (small); qa-rc2-ux on mmdev (rc-2 UX review) 8065"
+    },
+    "rc-ux-large": {
+      "udid": "B59EDA82-E188-4A4D-8B49-3FF3C55C40A5",
+      "platform": "ios",
+      "model": "iPhone 18 Pro Max",
+      "size": "large",
+      "person": "qa-rc2-ux-l",
+      "note": "rc-1 UX lane (large); qa-rc2-ux-l on mmdev (rc-2 UX review) 8065"
+    },
+    "rc-ux-ipad": {
+      "udid": "DF046C53-CFD5-4206-851D-95683DE23209",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5)",
+      "size": "ipad",
+      "person": "qa-rc2-ux-i",
+      "note": "rc-1 UX lane (iPad); qa-rc2-ux-i on mmdev (rc-2 UX review) 8065"
+    },
+    "rc-smoke": {
+      "udid": "91B48C46-9B54-420B-B994-9688DCEEED01",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "qa-rc-smoke",
+      "note": "rc-1 coordinator lane (relay_qa_smoke.py --agent, final runs); qa-rc-smoke on mmdev 8065, its own person so the dev bot's commands reach only this device"
+    },
+    "rc-fix": {
+      "udid": "7CCCB3F6-7939-40CE-B22F-734B75ED48F2",
+      "platform": "ios",
+      "model": "iPhone (Relay Speed iPhone)",
+      "size": "large",
+      "person": "qa-rc-fix",
+      "note": "rc-1 fixer lane, then the coordinator's evidence lane; qa-rc-fix through the conditioner 127.0.0.1:18068 (q.net)",
+      "net_port": 18068
+    },
+    "rc-fix-ipad": {
+      "udid": "D2986AD2-94EF-430D-B7AB-4AF6CB9A33CD",
+      "platform": "ios",
+      "model": "iPad Pro 13-inch (M5)",
+      "size": "ipad",
+      "person": "qa-rc-fix",
+      "note": "rc-1 fixer lane (iPad); qa-rc-fix on mmdev 8065"
+    },
+    "rc-fresh": {
+      "udid": "38AEBB2B-95F2-477C-B58B-ABAA0866F9B0",
+      "platform": "ios",
+      "model": "iPhone 17",
+      "size": "default",
+      "note": "rc-1 RU-F4 lane: the unit-test iPhone (unit.sh boots and shuts it down); Relay freshly installed on an English simulator before locale/fresh-install-english (its precondition), its person logged in by the scenario and logged out after. rc-3: person qa-rc3-fresh.",
+      "person": "qa-rc3-fresh"
+    },
+    "ac-1": {
+      "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "agentctl",
+      "net_port": 18070,
+      "note": "agent-control lane (QA relay/qa-agent-control); agentctl on mmdev through the conditioner 127.0.0.1:18070 (q.net)"
+    },
+    "ac-ipad": {
+      "udid": "3F7BEE63-47E5-41A2-AA78-D25673B6B077",
+      "platform": "ios",
+      "model": "iPad Pro 13-inch (M5)",
+      "size": "ipad",
+      "person": "agentctl",
+      "note": "agent-control lane (iPad split view); agentctl on mmdev 8065"
+    },
+    "qa-consent": {
+      "udid": "84081F02-3BAA-4E11-A669-EC48FC91FC94",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay QA Consent iPhone)",
+      "size": "large",
+      "person": "qa-consent",
+      "note": "consent-alert lane; Relay, qa-consent on mmdev"
+    },
+    "qa-consent-ipad": {
+      "udid": "33E6BD2A-F047-4728-A58C-A25CFC57490F",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5) (Relay QA Consent iPad)",
+      "size": "ipad",
+      "person": "qa-consent",
+      "note": "consent-alert lane (iPad); Relay, qa-consent on mmdev"
+    },
+    "rc2": {
+      "udid": "7CCCB3F6-7939-40CE-B22F-734B75ED48F2",
+      "platform": "ios",
+      "model": "iPhone (Relay Speed iPhone)",
+      "size": "large",
+      "person": "qa-rc3",
+      "net_port": 18069,
+      "note": "rc-3 integration lane (relay/rc-3; was rc-2's), Relay Speed iPhone; qa-rc3 through the conditioner 127.0.0.1:18069 (q.net), single account"
+    },
+    "rc2-ipad": {
+      "udid": "D2986AD2-94EF-430D-B7AB-4AF6CB9A33CD",
+      "platform": "ios",
+      "model": "iPad Pro 13-inch (M5)",
+      "size": "ipad",
+      "person": "qa-rc3-ipad",
+      "note": "rc-3 integration lane (iPad; was rc-2's); qa-rc3-ipad on mmdev 8065 (its own person, so the bot's commands for the iPhone lane never reach it)"
+    },
+    "rc2-android": {
+      "udid": "emulator-5640",
+      "platform": "android",
+      "avd": "relay-hw-api36",
+      "model": "Android emulator API 36 (Pixel launcher)",
+      "size": "large",
+      "person": "qa-rc3-android",
+      "note": "rc-3 integration lane (was rc-2's), port 5640, AVD relay-hw-api36; qa-rc3-android on mmdev"
+    },
+    "ac-android": {
+      "udid": "emulator-5650",
+      "platform": "android",
+      "avd": "relay-ru-api35",
+      "model": "Android emulator API 35",
+      "size": "large",
+      "person": "qa-ac-android",
+      "note": "agent-control QA lane (relay/qa-agent-control), port 5650, reusing the finished RU lane's AVD relay-ru-api35; qa-ac-android on mmdev"
+    },
+    "hw": {
+      "udid": "84081F02-3BAA-4E11-A669-EC48FC91FC94",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay QA Consent iPhone)",
+      "size": "large",
+      "person": "qa-widgets",
+      "note": "home-widgets QA lane (relay/qa-home-widgets), reusing the finished consent lane's iPhone; qa-widgets through the conditioner 127.0.0.1:18077 (18070 is ac-1's) (q.net: the app and the widget extension go offline together); qa-widgets-2 as a second account for HOME-F12",
+      "net_port": 18077
+    },
+    "hw-ipad": {
+      "udid": "33E6BD2A-F047-4728-A58C-A25CFC57490F",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5) (Relay QA Consent iPad)",
+      "size": "ipad",
+      "person": "qa-widgets-2",
+      "note": "home-widgets QA lane (iPad), reusing the finished consent lane's iPad; qa-widgets-2 on mmdev 8065 (its own person, so the iPhone lane's card resets never reach it)"
+    },
+    "hw-android": {
+      "udid": "emulator-5660",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36 (Pixel launcher)",
+      "size": "large",
+      "person": "qa-hw-android",
+      "note": "home-widgets QA lane (Android), port 5660, AVD relay-api36 started -read-only (so the AVD stays free for others); qa-hw-android on mmdev"
+    },
+    "hw-carol": {
+      "udid": "33E6BD2A-F047-4728-A58C-A25CFC57490F",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5) (Relay QA Consent iPad)",
+      "size": "ipad",
+      "person": "carol",
+      "note": "home-widgets HOME-F17 only: the iPad lane logged in as carol (lent exclusively for the real-model flow; the dev bot answers only carol, bob and dave); logged out again after the run"
+    },
+    "android-otter": {
+      "udid": "emulator-5680",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "agentctl",
+      "note": "floating otter lane (Android, relay-otter), port 5680, AVD relay-api36 started -read-only (the AVD stays free for others); agentctl on mmdev, who is also on ac-1/ac-ipad: the otter scenarios route the bot's commands to agent_device (args.origin_device)",
+      "agent_device": "android-282400e6-250b-497d-9142-97aff12042f0"
+    },
+    "bui-iphone": {
+      "udid": "50C89706-9F27-4A37-9142-71231DAF2529",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay Agent Browser iPhone)",
+      "size": "large",
+      "person": "qa-browserui",
+      "note": "browser UI v4 lane (relay/browser-ui), the rc-qa simulator; qa-browserui on mmdev 8065"
+    },
+    "bui-ipad": {
+      "udid": "C538B0DA-A37F-4402-8257-D4F5B7DAE4CC",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5)",
+      "size": "ipad",
+      "person": "qa-browserui",
+      "note": "browser UI v4 lane (relay/browser-ui), iPad; qa-browserui on mmdev 8065"
+    },
+    "bui-android": {
+      "udid": "emulator-5690",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "qa-browserui",
+      "note": "browser UI v4 lane (relay-browser-ui), port 5690; qa-browserui on mmdev"
+    },
+    "otter-1": {
+      "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "qa-otter",
+      "note": "otter QA lane (relay/qa-otter), the ac-1 simulator; qa-otter on mmdev 8065 (its own person: the dev bot's ui_* commands reach only this lane)"
+    },
+    "otter-ipad": {
+      "udid": "3F7BEE63-47E5-41A2-AA78-D25673B6B077",
+      "platform": "ios",
+      "model": "iPad Pro 13-inch (M5)",
+      "size": "ipad",
+      "person": "qa-otter-ipad",
+      "note": "otter QA lane (iPad split view), the ac-ipad simulator; qa-otter-ipad on mmdev 8065 (its own person, so the bot's ui_* commands for the iPhone lane never reach it)"
+    },
+    "otter-dave": {
+      "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "dave",
+      "note": "otter QA lane, OTTER-F11 only: ac-1 logged in as dave (lent for the real dev bot, which answers only carol, bob and dave); logged out after the run"
+    },
+    "otter-android": {
+      "udid": "emulator-5650",
+      "platform": "android",
+      "avd": "relay-ru-api35",
+      "model": "Android emulator API 35",
+      "size": "large",
+      "person": "qa-otter-android",
+      "note": "otter QA lane (Android), port 5650, reusing ac-android's AVD relay-ru-api35; qa-otter-android on mmdev"
+    },
+    "otter-android-dave": {
+      "udid": "emulator-5650",
+      "platform": "android",
+      "avd": "relay-ru-api35",
+      "model": "Android emulator API 35",
+      "size": "large",
+      "person": "dave",
+      "note": "otter QA lane (Android), real-bot flows only: emulator-5650 logged in as dave (lent for the real dev bot); logged out after the run"
+    },
+    "rc3-full": {
+      "udid": "50C89706-9F27-4A37-9142-71231DAF2529",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay Agent Browser iPhone)",
+      "size": "large",
+      "person": "qa-rc3-full",
+      "net_port": 18081,
+      "note": "rc-3 full-suite QA lane (relay/qa-rc3-full), the rc-qa/bui-iphone simulator; qa-rc3-full through the conditioner 127.0.0.1:18081 (q.net)"
+    },
+    "rc3-full-ipad": {
+      "udid": "C538B0DA-A37F-4402-8257-D4F5B7DAE4CC",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5)",
+      "size": "ipad",
+      "person": "qa-rc3-full-ipad",
+      "net_port": 18082,
+      "note": "rc-3 full-suite QA lane (iPad), the bui-ipad simulator; its own person qa-rc3-full-ipad (the bot's commands for the iPhone lane never reach it), through the conditioner 127.0.0.1:18082"
+    },
+    "rc2-carol": {
+      "udid": "7CCCB3F6-7939-40CE-B22F-734B75ED48F2",
+      "platform": "ios",
+      "model": "iPhone (Relay Speed iPhone)",
+      "size": "large",
+      "person": "carol",
+      "note": "real-bot flows only (rc-4): the rc2 iPhone with carol signed in as a second, active account (the dev bot answers only carol, bob and dave); logged out again after the run (tmp/lane-sign-out-active)"
+    },
+    "rc3-full-carol": {
+      "udid": "50C89706-9F27-4A37-9142-71231DAF2529",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay Agent Browser iPhone)",
+      "size": "large",
+      "person": "carol",
+      "note": "real-bot flows only (chat/slash-confirm-buttons, home-widgets/bot-conversation): the rc3-full iPhone with carol signed in as a second, active account (lent: the dev bot answers only carol, bob and dave); logged out again after the run"
+    },
+    "cloud-first": {
+      "udid": "DB22EFF6-4A92-4FA7-A9B2-78D5639A4C72",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay QA Pipeline iPhone)",
+      "size": "large",
+      "person": "dave",
+      "note": "cloud-first lane (relay/cloud-first, 2026-12-19): the qa-1 simulator, dave on mmdev 8065 (dave lent exclusively to this lane); lab 8978 and beds 8982-8987/8991 shared to Mojo"
+    },
+    "cloud-first-android": {
+      "udid": "emulator-5700",
+      "platform": "android",
+      "avd": "relay-cloudfirst-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "dave",
+      "note": "cloud-first lane (relay-cloud-first, 2026-12-19), port 5700, its own AVD relay-cloudfirst-api36 (same image as relay-api36); dave on mmdev 8065, after the iOS lane"
+    },
+    "sheet-drag": {
+      "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "carol",
+      "note": "browser sheet drag lane (relay/browser-sheet-drag, BROW-073), the ac-1/otter-1 simulator; carol on mmdev 8065 (lent exclusively for the dev bot relaybrowser, which answers only carol, bob and dave); logged out after the run"
+    },
+    "rc3-full-android": {
+      "udid": "emulator-5690",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "qa-rc3-full-android",
+      "note": "rc-3 full-suite QA lane (Android), port 5690, AVD relay-api36; qa-rc3-full-android on mmdev (the UX re-check r2 uses it)"
+    },
+    "links-android": {
+      "udid": "emulator-5710",
+      "platform": "android",
+      "avd": "relay-voice-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "dave",
+      "note": "widget links lane (relay-widget-links, 2026-12-21), port 5710, AVD relay-voice-api36; dave on mmdev (the real dev bot relaybrowser answers carol, bob and dave)"
+    },
+    "links-ios": {
+      "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "dave",
+      "note": "widget links lane (relay/widget-links-app, 2026-12-21): the ac-1 simulator (otter-dave), dave on mmdev 8065"
+    },
+    "selftest-android": {
+      "udid": "emulator-5660",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36 (Pixel launcher)",
+      "size": "large",
+      "person": "qa-hw-android",
+      "net_port": 18090,
+      "note": "selftest 2026-12-21 lane (the owner's phone checks on emulators): the hw-android emulator (port 5660, AVD relay-api36), qa-hw-android signed in through the conditioner 127.0.0.1:18090 (q.net; the emulator reaches it by adb reverse: prepare with ports)"
+    },
+    "hubcond-android": {
+      "udid": "emulator-5710",
+      "platform": "android",
+      "avd": "relay-voice-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "voice-android",
+      "note": "hub-conditional QA (relay-hub-conditional), the voice lane's AVD lent for it; port 5710"
+    },
+    "models-ios": {
+      "udid": "38AEBB2B-95F2-477C-B58B-ABAA0866F9B0",
+      "platform": "ios",
+      "model": "iPhone 17",
+      "size": "default",
+      "person": "carol",
+      "note": "agent-models lane (relay/agent-models, 2026-12-21): rc-fresh's iPhone 17 simulator, carol on mmdev; the real dev bot relaybrowser (agent-browser)"
+    },
+    "models-android": {
+      "udid": "emulator-5720",
+      "platform": "android",
+      "avd": "relay-cloudfirst-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "dave",
+      "note": "agent-models lane (relay-agent-models, 2026-12-21), port 5720, the cloud-first lane's AVD relay-cloudfirst-api36 (not running), already signed in as dave on mmdev"
+    }
+  },
+  "matrix": {
+    "default": [
+      {
+        "device": "qa-1",
+        "appearance": "light",
+        "lang": "ru"
+      }
+    ],
+    "ux": [
+      {
+        "device": "qa-small",
+        "appearance": "light",
+        "lang": "en"
+      },
+      {
+        "device": "qa-1",
+        "appearance": "dark",
+        "lang": "ru"
+      },
+      {
+        "device": "qa-1",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL"
+      }
+    ],
+    "rc-ux": [
+      {
+        "device": "rc-ux-small",
+        "appearance": "light",
+        "lang": "en"
+      },
+      {
+        "device": "rc-ux-large",
+        "appearance": "dark",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc-ux-large",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc-ux-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc": [
+      {
+        "device": "rc-qa",
+        "appearance": "light",
+        "lang": "ru"
+      }
+    ],
+    "rc-ux-large": [
+      {
+        "device": "rc-ux-large",
+        "appearance": "dark",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc-ux-large",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc-strip": [
+      {
+        "device": "rc-fix",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc-fix",
+        "appearance": "dark",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "rc-fix",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc-fix-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc2-ax": [
+      {
+        "device": "rc2",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc-fresh": [
+      {
+        "device": "rc-fresh",
+        "appearance": "light",
+        "lang": "en"
+      }
+    ],
+    "ac": [
+      {
+        "device": "ac-1",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "ac-1",
+        "appearance": "dark",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "ac-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "consent-ux": [
+      {
+        "device": "qa-consent",
+        "appearance": "light",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "qa-consent",
+        "appearance": "dark",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "qa-consent",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "qa-consent-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc2": [
+      {
+        "device": "rc2",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc2-ux": [
+      {
+        "device": "rc2",
+        "appearance": "light",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "rc2",
+        "appearance": "dark",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc2",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc2-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc2-android": [
+      {
+        "device": "rc2-android",
+        "appearance": "light",
+        "lang": "en"
+      }
+    ],
+    "ac-android": [
+      {
+        "device": "ac-android",
+        "appearance": "light",
+        "lang": "en"
+      }
+    ],
+    "hw": [
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "hw-ux": [
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "hw",
+        "appearance": "dark",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "hw-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "hw-android": [
+      {
+        "device": "hw-android",
+        "appearance": "light",
+        "lang": "en"
+      }
+    ],
+    "hw-ux-en": [
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "hw",
+        "appearance": "dark",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      }
+    ],
+    "hw-ux-en-only": [
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "en",
+        "telegram_lang": "en"
+      }
+    ],
+    "b338": [
+      {
+        "device": "rc-ux-small",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc-ux-large",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "bui": [
+      {
+        "device": "bui-iphone",
+        "appearance": "light",
+        "lang": "ru"
+      },
+      {
+        "device": "bui-iphone",
+        "appearance": "dark",
+        "lang": "en"
+      }
+    ],
+    "bui-ipad": [
+      {
+        "device": "bui-ipad",
+        "appearance": "light",
+        "lang": "ru"
+      },
+      {
+        "device": "bui-ipad",
+        "appearance": "dark",
+        "lang": "ru"
+      }
+    ],
+    "rc3-ipad": [
+      {
+        "device": "rc2-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc3": [
+      {
+        "device": "rc2",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc2-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "otter": [
+      {
+        "device": "otter-1",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "otter-ux": [
+      {
+        "device": "otter-1",
+        "appearance": "dark",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "otter-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "otter-android": [
+      {
+        "device": "otter-android",
+        "appearance": "light",
+        "lang": "en"
+      }
+    ],
+    "otter-android-dave": [
+      {
+        "device": "otter-android-dave",
+        "appearance": "light",
+        "lang": "en"
+      }
+    ],
+    "otter-dave": [
+      {
+        "device": "otter-dave",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc3-full": [
+      {
+        "device": "rc3-full",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc3-full-ipad": [
+      {
+        "device": "rc3-full-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc3-full-bui": [
+      {
+        "device": "rc3-full",
+        "appearance": "light",
+        "lang": "ru"
+      },
+      {
+        "device": "rc3-full",
+        "appearance": "dark",
+        "lang": "en"
+      }
+    ],
+    "rc3-full-carol": [
+      {
+        "device": "rc3-full-carol",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc3-fresh-ru": [
+      {
+        "device": "rc-fresh",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc3-ax": [
+      {
+        "device": "rc-fresh",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc3-full-dark-en": [
+      {
+        "device": "rc3-full",
+        "appearance": "dark",
+        "lang": "en"
+      }
+    ],
+    "sheet-drag": [
+      {
+        "device": "sheet-drag",
+        "appearance": "light",
+        "lang": "ru"
+      },
+      {
+        "device": "sheet-drag",
+        "appearance": "dark",
+        "lang": "ru"
+      }
+    ],
+    "ux-r2-iphone-light-ru": [
+      {
+        "device": "rc3-full",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "ux-r2-iphone-dark-en": [
+      {
+        "device": "rc3-full",
+        "appearance": "dark",
+        "lang": "en",
+        "telegram_lang": "en"
+      }
+    ],
+    "ux-r2-ipad-light-ru": [
+      {
+        "device": "rc3-full-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "ux-r2-ipad-dark-en": [
+      {
+        "device": "rc3-full-ipad",
+        "appearance": "dark",
+        "lang": "en",
+        "telegram_lang": "en"
+      }
+    ],
+    "ux-r2-android-light-ru": [
+      {
+        "device": "rc3-full-android",
+        "appearance": "light",
+        "lang": "ru"
+      }
+    ],
+    "ux-r2-android-dark-en": [
+      {
+        "device": "rc3-full-android",
+        "appearance": "dark",
+        "lang": "en"
+      }
+    ],
+    "rc4-vlad-ios": [
+      {
+        "device": "rc-fresh",
+        "appearance": "light",
+        "lang": "en"
+      },
+      {
+        "device": "rc-fresh",
+        "appearance": "dark",
+        "lang": "en"
+      }
+    ],
+    "rc4-vlad-android": [
+      {
+        "device": "hw-android",
+        "appearance": "light",
+        "lang": "en"
+      },
+      {
+        "device": "hw-android",
+        "appearance": "dark",
+        "lang": "en"
+      }
+    ]
+  },
+  "env": {
+    "server": "mmdev (OrbStack) 127.0.0.1:8065",
+    "fixtures": "8895 browser-v2, 8893 agent-browser test page"
+  }
+}

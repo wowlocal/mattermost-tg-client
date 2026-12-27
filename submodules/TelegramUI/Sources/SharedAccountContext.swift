@@ -1118,11 +1118,18 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         if MattermostBackend.isEnabled && applicationBindings.isMainApp {
             MattermostSync.startLifecycle(accountManager: self.accountManager, rootPath: rootPath, encryptionParameters: encryptionParameters)
             MattermostAppHooks.sharedContextCreated(self)
+            // Home Screen widgets that bots build (docs/relay-home-widgets.md).
+            MainActor.assumeIsolated {
+                RelayHomeWidgets.install(sharedContext: self)
+            }
         }
 
         self.updateNotificationTokensRegistration()
         
-        if applicationBindings.isMainApp {
+        // MATTERMOST: Telegram's widget data (chats and avatars) feeds a widget Relay does not embed, and its
+        // `reloadAllTimelines()` would spend the budget of Relay's Home Screen widgets (docs/relay-home-widgets.md,
+        // review decision 14).
+        if applicationBindings.isMainApp && !MattermostBackend.isEnabled {
             self.widgetDataContext = WidgetDataContext(basePath: self.basePath, inForeground: self.applicationBindings.applicationInForeground, activeAccounts: self.activeAccountContexts
             |> map { _, accounts, _ in
                 return accounts.map { $0.1.account }

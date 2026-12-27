@@ -37,7 +37,7 @@ public final class MattermostAccountSync: @unchecked Sendable {
         /// The "@" mention badge: channels only. Mattermost counts every DM and GM message as a mention, so
         /// DMs and GMs show the unread count alone (product decision, docs/PROGRESS.md 2D).
         var showsMentionBadge: Bool {
-            return self.kind == .channel && self.channel.type != .groupMessage
+            return MentionTotals.showsMentionBadge(isChannel: self.kind == .channel, isGroupMessage: self.channel.type == .groupMessage)
         }
 
         /// The server counters; with collapsed reply threads the `_root` ones (replies count in their threads).
@@ -104,6 +104,14 @@ public final class MattermostAccountSync: @unchecked Sendable {
         /// The members each public or private channel's picture shows, and when they were chosen (`ChannelPictures.swift`).
         var channelPictureUserIds: [String: [String]] = [:]
         var channelPicturesCheckedAt: [String: Int64] = [:]
+        /// Bot topics (`BotTopicsSync.swift`): the bot DMs shown as the bot's forum, and their topic titles (channel →
+        /// root post id → title) from the org.relaychat.browser plugin.
+        var forumChannels: Set<String> = []
+        var topicTitles: [String: [String: String]] = [:]
+        /// Channels whose titles were loaded since the start (a live event alone doesn't make a channel's map whole),
+        /// and when each live title event arrived (a load that started earlier doesn't undo it).
+        var topicTitlesLoaded: Set<String> = []
+        var topicTitleEventAt: [String: [String: Double]] = [:]
     }
 
     let state = MMLocked(SyncState())
@@ -144,6 +152,10 @@ public final class MattermostAccountSync: @unchecked Sendable {
     /// Changes of the followed threads (`Threads.swift`), for the threads list and its badge.
     let threadsVersion = MMLocked<Int>(0)
     let threadsVersionPromise = ValuePromise<Int>(0, ignoreRepeated: true)
+    /// Changes of the channels' mention counts (`applyMentionCount`), for the Activity tab's Mentions counter
+    /// (`MattermostMentionsAPI.swift`).
+    let mentionsVersion = MMLocked<Int>(0)
+    let mentionsVersionPromise = ValuePromise<Int>(0, ignoreRepeated: true)
     /// Changes of the saved posts (`SavedPosts.swift`), for the saved posts list and the message menu.
     let savedPostsVersion = MMLocked<Int>(0)
     let savedPostsVersionPromise = ValuePromise<Int>(0, ignoreRepeated: true)
@@ -173,6 +185,12 @@ public final class MattermostAccountSync: @unchecked Sendable {
     /// Phase 4B: the WebSocket waits out its backoff (`reconnectSoon`); when the last early reconnect was asked for.
     let isWaitingToReconnect = MMLocked<Bool>(false)
     private let lastEarlyReconnect = MMLocked<Double>(0)
+    /// The connection story for diagnostics (`ConnectionTimeline`): bootstrap attempts, socket states, foreground
+    /// returns, path changes. In the debug state and the log (`connection: …`).
+    let connectionTimeline = MMLocked<ConnectionTimeline>(ConnectionTimeline(startedAt: CFAbsoluteTimeGetCurrent()))
+    /// The bootstrap's retry wait ends early (foreground, network back, the server answered): set by `wakeBootstrap`.
+    private let bootstrapWake = MMLocked<Bool>(false)
+    private let isBootstrapped = MMLocked<Bool>(false)
     private var chatObserver: ChatObserver?
 
     init(account: Account, client: MattermostClient, store: MattermostSyncStore, server: MattermostServerInfo) {
@@ -206,7 +224,11 @@ public final class MattermostAccountSync: @unchecked Sendable {
         MattermostResourceClients.shared.register(postbox: self.postbox, client: self.client)
         // Collapsed reply threads as last known, before any chat opens (the bootstrap checks the server).
         self.restoreCollapsedThreads()
+        // Bot topics: the forum DMs as last known (BotTopicsSync.swift).
+        self.restoreBotTopics()
         self.restoreRichContent()
+        // Agent progress: a change of the person's choices re-renders progress posts (AgentProgressSettingsSync.swift).
+        self.observeAgentProgressSettings()
         // 4H: users named as last known.
         self.restoreNameFormat()
         // Channel pictures as last chosen, so the bootstrap writes the channels with them.
@@ -250,30 +272,77 @@ public final class MattermostAccountSync: @unchecked Sendable {
         // Ephemeral answers last until a reload in Mattermost (4F).
         await self.removeEphemeralMessages()
         await self.writeSyntheticConfiguration()
-        // Bootstrap until it succeeds (the server may be unreachable at launch).
+        // Bootstrap until it succeeds (the server may be unreachable at launch). The WebSocket starts after it, so
+        // until then the app shows "Connecting…".
         var attempt = 0
         while !Task.isCancelled {
+            let started = CFAbsoluteTimeGetCurrent()
+            // A wake that arrives while this attempt runs (the app came back from Settings) cuts the next wait short.
+            self.bootstrapWake.with { $0 = false }
+            self.noteConnection("bootstrap", "attempt \(attempt + 1)")
             do {
                 try await self.bootstrap()
+                self.noteConnection("bootstrap", "done in \(String(format: "%.1f", CFAbsoluteTimeGetCurrent() - started)) s")
                 break
             } catch {
                 attempt += 1
                 let delay = min(30.0, pow(2.0, Double(min(attempt, 5))))
                 MMLog.log("bootstrap failed (\(error)); retrying in \(Int(delay)) s")
-                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                self.noteConnection("bootstrap", "failed after \(String(format: "%.1f", CFAbsoluteTimeGetCurrent() - started)) s (\(error)); retrying in \(Int(delay)) s")
+                await self.waitBeforeBootstrapRetry(delay)
             }
         }
         if Task.isCancelled {
             return
         }
+        self.isBootstrapped.with { $0 = true }
         self.bootstrapped.set(true)
         // The consumers need the channel map that the bootstrap wrote.
         self.startOperationConsumers()
         self.startSocket()
         self.startOutgoingReadPolling()
+        // Whether the server copies forwards (docs/relay-forward-copy.md), before the first forward picker asks.
+        self.addTask(Task { [weak self] in
+            await self?.refreshForwardCopyFeature()
+        })
         await self.refreshSyntheticConfiguration()
         // Phase 3F: own status, profile fields and notification preferences for Settings.
         await self.refreshOwnProfile()
+    }
+
+    /// Waits `delay` seconds before the next bootstrap attempt, or less when `wakeBootstrap` is called meanwhile.
+    private func waitBeforeBootstrapRetry(_ delay: Double) async {
+        let deadline = CFAbsoluteTimeGetCurrent() + delay
+        while !Task.isCancelled, CFAbsoluteTimeGetCurrent() < deadline {
+            if self.bootstrapWake.with({ value -> Bool in
+                let woken = value
+                value = false
+                return woken
+            }) {
+                return
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+    }
+
+    /// The bootstrap (before the WebSocket starts) retries now instead of waiting out its backoff (up to 30 s).
+    func wakeBootstrap(reason: String) {
+        guard !self.isStopped, !self.isBootstrapped.current else {
+            return
+        }
+        self.bootstrapWake.with { $0 = true }
+        self.noteConnection("bootstrap", "retry now (\(reason))")
+    }
+
+    /// Records a step of the connection story (`ConnectionTimeline`) and logs it. `connected` true ends an outage,
+    /// false starts one.
+    func noteConnection(_ kind: String, _ detail: String, connected: Bool? = nil, log: Bool = true) {
+        let line = self.connectionTimeline.with { timeline in
+            return timeline.record(kind, detail, at: CFAbsoluteTimeGetCurrent(), connected: connected)
+        }
+        if log {
+            MMLog.log("connection: \(line)")
+        }
     }
 
     func addTask(_ task: Task<Void, Never>) {
@@ -362,11 +431,19 @@ public final class MattermostAccountSync: @unchecked Sendable {
         switch state {
         case let .connected(info):
             MMLog.log("websocket connected (connection \(info.connectionId), resumed: \(info.resumed))")
+            self.noteConnection("ws", "connected (resumed: \(info.resumed))", connected: true)
             self.isConnected.with { $0 = true }
             self.isWaitingToReconnect.with { $0 = false }
             self.connectionGeneration.with { $0 += 1 }
             self.addTask(Task { [weak self] in await self?.reportPresenceActivity() })
             self.account.network.mattermostSetConnectionState(isConnected: true, isNetworkAvailable: true)
+            // Agent turns (AgentThreadFollow.swift): back on the indicators after a reconnect.
+            self.addTask(Task { [weak self] in await self?.agentResume() })
+            // Bot topics: the forum DMs, and their titles (the plugin's events are not replayed).
+            self.addTask(Task { [weak self] in
+                await self?.refreshBotTopics(reason: "connected")
+                await self?.reloadAllTopicTitles()
+            })
             // Relay calls: the plugin's events are not replayed, so every (re)connect reloads the live calls.
             self.addTask(Task { [weak self] in
                 await self?.refreshRelayCalls(reason: info.resumed ? "resumed connection" : "new connection")
@@ -380,18 +457,22 @@ public final class MattermostAccountSync: @unchecked Sendable {
                     await self?.refreshOwnProfile()
                 })
             }
-        case .connecting:
+        case let .connecting(attempt):
+            self.noteConnection("ws", "connecting, attempt \(attempt)", connected: false)
             self.isConnected.with { $0 = false }
             self.isWaitingToReconnect.with { $0 = false }
             self.account.network.mattermostSetConnectionState(isConnected: false, isNetworkAvailable: true)
-        case .waitingToReconnect:
+        case let .waitingToReconnect(attempt, delay):
+            self.noteConnection("ws", "waiting \(String(format: "%.1f", delay)) s before attempt \(attempt)", connected: false)
             self.isConnected.with { $0 = false }
             self.isWaitingToReconnect.with { $0 = true }
             self.account.network.mattermostSetConnectionState(isConnected: false, isNetworkAvailable: true)
         case .disconnected:
+            self.noteConnection("ws", "disconnected", connected: false)
             self.isConnected.with { $0 = false }
             self.account.network.mattermostSetConnectionState(isConnected: false, isNetworkAvailable: true)
         case .unauthorized:
+            self.noteConnection("ws", "unauthorized", connected: false)
             self.isConnected.with { $0 = false }
             MMLog.log("websocket: the server rejected the session token")
             self.account.network.mattermostSetConnectionState(isConnected: false, isNetworkAvailable: true)
@@ -405,6 +486,8 @@ public final class MattermostAccountSync: @unchecked Sendable {
     func appBecameActive(afterBackground seconds: Double) {
         guard !self.isStopped else { return }
         MMLog.log("foreground: active after \(Int(seconds)) s; scheduling socket verification")
+        self.noteConnection("foreground", "after \(Int(seconds)) s away, connected: \(self.isConnected.current); checking the socket")
+        self.wakeBootstrap(reason: "foreground")
         self.updateSocketIntent(verify: true)
     }
 
@@ -413,12 +496,17 @@ public final class MattermostAccountSync: @unchecked Sendable {
     func reconnectNow(reason: String) {
         guard !self.isStopped else { return }
         MMLog.log("websocket: reconnect requested (\(reason))")
+        self.noteConnection("ws", "reconnect requested (\(reason))")
         self.updateSocketIntent(reconnect: true)
     }
 
     /// Phase 4B: the server answered a REST request, or the network path came back, while the WebSocket waits out
     /// its backoff (up to a minute after a long outage): reconnect now, at most every 5 s.
-    func reconnectSoon(reason: String) {
+    func reconnectSoon(reason: String, wakesBootstrap: Bool = true) {
+        if wakesBootstrap {
+            // Before the WebSocket exists the bootstrap's retry wait is what holds "Connecting…".
+            self.wakeBootstrap(reason: reason)
+        }
         guard !self.isStopped, self.isWaitingToReconnect.current else {
             return
         }
@@ -434,6 +522,7 @@ public final class MattermostAccountSync: @unchecked Sendable {
             return
         }
         MMLog.log("websocket: reconnecting now (\(reason))")
+        self.noteConnection("ws", "reconnecting early (\(reason))")
         self.updateSocketIntent(reconnect: true)
     }
 
@@ -537,7 +626,7 @@ public final class MattermostAccountSync: @unchecked Sendable {
                 continue
             }
             // 4H: named as the user's display setting has them (`DisplayNames.swift`).
-            peers.append(PeerConverter.user(user, peerId: peerId, names: self.peerNames(for: user)))
+            peers.append(PeerConverter.user(user, peerId: peerId, names: self.peerNames(for: user), forumBot: user.isBot && self.isForumBot(userId: user.id)))
             usersByPeerId[peerId] = user
             // Phase 3F: the custom status emoji (the name's emoji status) needs its file stored to render.
             if let file = PeerConverter.customStatusEmojiFile(user) {
@@ -665,7 +754,14 @@ public final class MattermostAccountSync: @unchecked Sendable {
         transaction.updatePeerChatListInclusion(peerId, inclusion: .ifHasMessagesOrOneOf(groupId: groupId, pinningIndex: nil, minTimestamp: self.chatListMinTimestamp(channel)))
 
         let muted = member.notifyProps["mark_unread"] == "mention"
-        let notificationSettings = TelegramPeerNotificationSettings.defaultSettings.withUpdatedMuteState(muted ? .muted(until: Int32.max) : .unmuted)
+        // A mute for a time made on this device keeps its end (the plugin unmutes the server then): the sync must not
+        // turn it into a mute for good.
+        var muteUntil = Int32.max
+        if muted, let current = transaction.getPeerNotificationSettings(id: peerId) as? TelegramPeerNotificationSettings,
+           case let .muted(until) = current.muteState, until > Int32(Date().timeIntervalSince1970) {
+            muteUntil = until
+        }
+        let notificationSettings = TelegramPeerNotificationSettings.defaultSettings.withUpdatedMuteState(muted ? .muted(until: muteUntil) : .unmuted)
         transaction.updateCurrentPeerNotificationSettings([peerId: notificationSettings])
 
         let channelState = ChannelState(channel: channel, member: member, kind: kind, peerId: peerId, teamId: teamId, mentionCount: self.memberMentionCount(member))
@@ -688,7 +784,8 @@ public final class MattermostAccountSync: @unchecked Sendable {
             maxIncomingReadId: readState.maxIncomingReadId,
             maxOutgoingReadId: channelState.kind == .direct ? self.outgoingReadMaxId(channelId: channelId) : 0,
             maxKnownId: readState.maxKnownId,
-            count: readState.unreadCount,
+            // Bot topics: a forum DM also counts its topics' unread replies (`BotTopicsSync.swift`).
+            count: readState.unreadCount + self.forumUnreadReplies(channelId: channelId),
             markedUnread: false
         )]])
         // Before the count: removing a tag lowers the stored count.
@@ -706,6 +803,11 @@ public final class MattermostAccountSync: @unchecked Sendable {
         // `maxId` at the top of the id space: tagged messages added later don't count themselves again; live
         // mentions update the count explicitly.
         transaction.replaceMessageTagSummary(peerId: peerId, threadId: nil, tagMask: .unseenPersonalMessage, namespace: Namespaces.Message.Cloud, customTag: nil, count: showsBadge ? max(0, count) : 0, maxId: Int32.max - 1)
+        // Every change of a channel's count lands here, after the state has it: the Mentions counter reads again.
+        self.mentionsVersionPromise.set(self.mentionsVersion.with { value -> Int in
+            value += 1
+            return value
+        })
     }
 
     /// Read mentions stop being mentions. Telegram drops the tag when a mention is consumed
@@ -728,7 +830,7 @@ public final class MattermostAccountSync: @unchecked Sendable {
             return nil
         }
         let store = self.store
-        return PostConversionContext(
+        var context = PostConversionContext(
             ownUserId: self.ownUserId,
             showsMentionBadge: channelState.showsMentionBadge,
             ownUsername: self.ownUsername.lowercased(),
@@ -775,6 +877,22 @@ public final class MattermostAccountSync: @unchecked Sendable {
                 return MessageId(peerId: channelState.peerId, namespace: Namespaces.Message.Cloud, id: entry.localId)
             }
         )
+        context.approvalState = { [weak self] postId in
+            return self?.approvalAnswers().state(postId: postId) ?? .open
+        }
+        let ownUserId = self.ownUserId
+        let isDirect = channelState.kind == .direct
+        let partnerId = isDirect ? channelState.channel.directMessagePartnerId(myUserId: ownUserId) : nil
+        context.approvalBotAllowed = { [weak self] userId in
+            if isDirect {
+                return userId == partnerId
+            }
+            // Channels and groups: only the person's own agents (bots they have a DM with).
+            return self?.state.with { state in
+                state.channels.values.contains(where: { $0.kind == .direct && $0.channel.directMessagePartnerId(myUserId: ownUserId) == userId })
+            } ?? false
+        }
+        return context
     }
 }
 

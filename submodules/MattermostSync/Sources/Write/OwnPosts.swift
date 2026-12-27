@@ -9,6 +9,9 @@ import MattermostSyncCore
 struct OutgoingDraft {
     var post: PostDraft
     var globallyUniqueId: Int64
+    /// The post's markdown is longer than the server takes (`MaxPostSize`): `(length, limit)`. Sending it would only get
+    /// a 400, so the message fails with a notice instead.
+    var tooLong: (length: Int, limit: Int)? = nil
 }
 
 extension MattermostAccountSync {
@@ -22,7 +25,11 @@ extension MattermostAccountSync {
 
     func messageHasMedia(_ id: MessageId) async -> Bool {
         return await self.postbox.mmTransaction { transaction in
-            return transaction.getMessage(id)?.media.contains(where: { $0 is TelegramMediaImage || $0 is TelegramMediaFile }) ?? false
+            guard let message = transaction.getMessage(id) else {
+                return false
+            }
+            // A rich message's photos and files are in its document (`OutgoingRichText.pageMedia`).
+            return message.media.contains(where: { $0 is TelegramMediaImage || $0 is TelegramMediaFile }) || !OutgoingRichText.pageMedia(of: message).isEmpty
         }
     }
 
@@ -164,8 +171,8 @@ extension MattermostAccountSync {
             let groupMessages = [message] + groupMessageIds.filter { $0 != messageId }.compactMap { transaction.getMessage($0) }
             // A group's captions (usually one) become the post's text.
             let texts = groupMessages.compactMap { item -> String? in
-                let entities = (item.attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities ?? []
-                let markdown = OutgoingText.markdown(text: item.text, entities: entities, username: { peerId in
+                // Text and entities, a rich message's document or a caption's composer document (`OutgoingPostText`).
+                let markdown = OutgoingPostText.markdown(text: item.text, attributes: item.attributes, username: { peerId in
                     return (transaction.getPeer(peerId) as? TelegramUser)?.username
                 })
                 return markdown.isEmpty ? nil : markdown
@@ -178,10 +185,17 @@ extension MattermostAccountSync {
                 props[VideoFilesMarker.propsKey] = videos
             }
             // 4H: Telegram's forward (with the sender's name) goes as Mattermost's forward: the permalink alone.
-            if let permalink = self.forwardPermalink(of: message, channelId: channelId, transaction: transaction) {
+            if case let .permalink(permalink)? = self.forwardPlan(of: message, channelId: channelId, transaction: transaction) {
                 markdown = PermalinkForward.message(permalink: permalink)
                 fileIds = []
                 props = [:]
+            } else if let copied = self.forwardCopyProps(messageIds: groupMessages.map { $0.id }) {
+                // The server's copy of a forward (docs/relay-forward-copy.md): the author marker and the media markers of
+                // the copied files; channel-wide mentions of the forwarded text don't page the target again.
+                for (key, value) in copied {
+                    props[key] = value
+                }
+                markdown = RelayForwardCopy.quietingChannelMentions(markdown)
             }
             var rootId = ""
             if let reply = message.attributes.first(where: { $0 is ReplyMessageAttribute }) as? ReplyMessageAttribute, reply.messageId.peerId == messageId.peerId {
@@ -189,11 +203,48 @@ extension MattermostAccountSync {
             } else if channelState.kind != .saved, let threadId = message.threadId, threadId != 1, let rootLocalId = Int32(exactly: threadId) {
                 rootId = self.postReference(for: MessageId(peerId: messageId.peerId, namespace: Namespaces.Message.Cloud, id: rootLocalId))?.postId ?? ""
             }
+            // Browsing context: a post the person writes to a bot in their DM carries what they were looking at in
+            // Relay (docs/relay-agent-browser.md, "Browsing context"), when it changed since the last one in that
+            // thread (docs/relay-agent-tasks.md: what a DM was told is kept per channel and thread root). The DM's bot
+            // is named so only its own tasks' titles go out.
+            let toBot = channelState.kind == .direct && (transaction.getPeer(messageId.peerId) as? TelegramUser)?.botInfo != nil
+            if toBot,
+               let data = MattermostSync.relayContextProvider?(self.account.id, channelId, rootId, self.userId(forPeerId: messageId.peerId)),
+               let value = try? JSONDecoder().decode(JSONValue.self, from: data), case .object = value {
+                props[MattermostSync.relayContextPropsKey] = value
+            }
+            // Agent control (docs/relay-agent-control.md): the device this was written on, and the screen under the
+            // agent's sheet when it was written there.
+            if toBot, let deviceId = MattermostSync.relayDeviceIdProvider?(self.account.id), !deviceId.isEmpty {
+                props["relay_device"] = .string(deviceId)
+            }
+            if toBot,
+               let data = MattermostSync.relayScreenProvider?(self.account.id, channelId, rootId),
+               let value = try? JSONDecoder().decode(JSONValue.self, from: data), case .object = value {
+                props["relay_screen"] = value
+            }
+            // Agent progress options (experimental, docs/relay-agent-progress.md "0.25.4"): once the person changed them
+            // in Settings, every post to a bot carries them; the plugin keeps the newest change (`at`) per person.
+            if toBot, let preferences = transaction.getPreferencesEntry(key: RelayAgentProgressPreferences.key)?.get(RelayAgentProgressPreferences.self), let changedAt = preferences.changedAt {
+                props[RelayAgentProgressPreferences.propsKey] = .object([
+                    "v": .int(1),
+                    "summary": .string(preferences.effectiveLiveSummary),
+                    "cadence": .int(Int64(preferences.effectiveCadence)),
+                    "reasoning": .string(preferences.effectiveReasoningMode),
+                    "at": .int(changedAt),
+                ])
+            }
             let globallyUniqueId = message.globallyUniqueId ?? Int64(messageId.id)
             let pendingPostId = String(globallyUniqueId)
             self.store.registerPendingPost(MattermostPendingPost(pendingPostId: pendingPostId, channelId: channelId, globallyUniqueId: globallyUniqueId, localMessageId: messageId.id))
             // A voice recording (5A) or a round video (5B) carries the marker that makes it one in Relay (`props`, above).
-            return OutgoingDraft(post: PostDraft(channelId: channelId, message: markdown, rootId: rootId, fileIds: fileIds, pendingPostId: pendingPostId, props: props), globallyUniqueId: globallyUniqueId)
+            var draft = OutgoingDraft(post: PostDraft(channelId: channelId, message: markdown, rootId: rootId, fileIds: fileIds, pendingPostId: pendingPostId, props: props), globallyUniqueId: globallyUniqueId)
+            let limit = OutgoingPostText.maxPostSize(transaction: transaction)
+            let length = OutgoingPostText.postLength(markdown)
+            if length > limit {
+                draft.tooLong = (length, limit)
+            }
+            return draft
         }
     }
 
@@ -274,6 +325,7 @@ extension MattermostAccountSync {
                 MMLog.log("send: own post \(post.id) is not mapped")
                 return
             }
+            self.applyForumContext(&context, channelId: post.channelId, posts: [post])
             let overrides = self.writeOverridePeers([post], transaction: transaction)
             context.authorOverride = { item in
                 return overrides[item.id]
@@ -369,6 +421,13 @@ extension MattermostAccountSync {
                 let _ = transaction.addMessages(remaining, location: .Random)
             }
             self.bumpThreadRoot(of: post, transaction: transaction)
+            self.noteForumTopics(channelId: post.channelId, posts: [post], transaction: transaction)
+            // Bot topics: a new topic's root is on the server. The messages sent from "New Thread" after it move into
+            // the topic in this same transaction, so a kill before PendingMessageManager moves them can't make one of
+            // them another root after a relaunch.
+            if localMessages.contains(where: { $0.threadId == Message.newTopicThreadId }), let topicId = rewritten.first.flatMap({ transaction.getMessage($0)?.threadId }), topicId != Message.newTopicThreadId {
+                self.moveNewTopicWaiters(peerId: channelState.peerId, topicId: topicId, except: Set(localMessages.map(\.id)), transaction: transaction)
+            }
             self.syncHoles(channelId: post.channelId, channelState: channelState, ranges: touched, transaction: transaction)
             MMLog.log("send: \(localMessages.map { $0.id }) rewritten to \(rewritten) (post \(post.id), \(layout.count) part(s))")
             onRewritten?(rewritten)
@@ -405,6 +464,10 @@ extension MattermostAccountSync {
 
     /// A new reply: one more on the root's reply counter, with the author first among the latest repliers.
     func bumpThreadRoot(of post: Post, transaction: Transaction) {
+        // Bot topics: a forum DM's roots have no "N replies" button (the topic shows its replies).
+        if self.isForumChannel(post.channelId) {
+            return
+        }
         let marker: PeerId? = self.isCollapsedThreads ? self.channelState(post.channelId)?.peerId : nil
         guard !post.rootId.isEmpty, let channelState = self.channelState(post.channelId), let rootEntry = self.store.entries(channelId: post.channelId, postIds: [post.rootId])[post.rootId], !rootEntry.isDeleted else {
             return
@@ -436,15 +499,22 @@ extension MattermostAccountSync {
 
     /// `PUT /posts/{id}/patch` with the composer's text as markdown; the returned post replaces the message.
     /// Nil on success.
-    func editPost(messageId: MessageId, text: String, entities: [MessageTextEntity]) async -> RequestEditMessageError? {
+    /// An edited rich message (`richText`: headings, lists, tables, …) goes as its document's markdown.
+    func editPost(messageId: MessageId, text: String, entities: [MessageTextEntity], richText: RichTextMessageAttribute? = nil) async -> RequestEditMessageError? {
         guard let reference = self.postReference(for: messageId) else {
             self.notice(.editTooEarly)
             return .generic
         }
-        let markdown = await self.postbox.mmTransaction { transaction in
-            return OutgoingText.markdown(text: text, entities: entities, username: { peerId in
+        let (markdown, limit) = await self.postbox.mmTransaction { transaction in
+            let markdown = OutgoingPostText.editMarkdown(text: text, entities: entities, richText: richText, username: { peerId in
                 return (transaction.getPeer(peerId) as? TelegramUser)?.username
             })
+            return (markdown, OutgoingPostText.maxPostSize(transaction: transaction))
+        }
+        let length = OutgoingPostText.postLength(markdown)
+        if length > limit {
+            self.notice(.editFailed(detail: "The message is \(length) characters as Mattermost markdown; this server takes up to \(limit)."))
+            return .generic
         }
         do {
             var post = try await self.client.patchPost(id: reference.postId, patch: PostPatch(message: markdown))
@@ -524,6 +594,32 @@ private func moveUploadedMedia(from localMessage: Message, to media: [Media], up
             } else {
                 mediaBox.copyResourceData(from: source.id, to: target.id)
             }
+        }
+    }
+
+}
+
+extension MattermostAccountSync {
+    /// Bot topics: pending messages aimed at "New Thread" become replies in the topic just created.
+    func moveNewTopicWaiters(peerId: PeerId, topicId: Int64, except: Set<MessageId>, transaction: Transaction) {
+        var waiting: [MessageId] = []
+        transaction.withAllMessages(peerId: peerId, namespace: Namespaces.Message.Local, { message in
+            if message.threadId == Message.newTopicThreadId, !except.contains(message.id), message.flags.contains(.Unsent), !message.flags.contains(.Failed) {
+                waiting.append(message.id)
+            }
+            return true
+        })
+        for id in waiting {
+            transaction.updateMessage(id, update: { current in
+                var attributes = current.attributes
+                if !attributes.contains(where: { $0 is ReplyMessageAttribute }) {
+                    attributes.append(ReplyMessageAttribute(messageId: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: topicId)), threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil))
+                }
+                return .update(StoreMessage.mmCopy(of: current, id: current.id, threadId: topicId, attributes: attributes))
+            })
+        }
+        if !waiting.isEmpty {
+            MMLog.log("send: \(waiting.count) message(s) from New Thread moved into topic \(topicId)")
         }
     }
 }

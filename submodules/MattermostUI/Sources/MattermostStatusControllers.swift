@@ -106,14 +106,17 @@ public enum MattermostStatusAppearance {
     public static func label(_ status: MattermostOwnStatus, strings: PresentationStrings) -> String {
         let title = self.title(status.status, strings: strings)
         if status.status == .dnd, let end = status.dndEnd, end > Date() {
-            return title + " · " + strings.Relay_Status_Until(self.shortDate(end)).string
+            return title + " · " + strings.Relay_Status_Until(self.shortDate(end, strings: strings)).string
         }
         return title
     }
 
-    /// "17:30" today, else "Tue 9:00", else a date.
-    public static func shortDate(_ date: Date) -> String {
+    /// "17:30" today, else "Tue 9:00", else a date; in Telegram's language when `strings` is given.
+    public static func shortDate(_ date: Date, strings: PresentationStrings? = nil) -> String {
         let formatter = DateFormatter()
+        if let strings {
+            formatter.locale = mattermostLocale(strings)
+        }
         let calendar = Calendar.current
         if calendar.isDateInToday(date) {
             formatter.dateStyle = .none
@@ -140,7 +143,7 @@ public enum MattermostStatusAppearance {
         case .tomorrow:
             return strings.Relay_Status_Dnd_Tomorrow
         case let .until(date):
-            return strings.Relay_Status_Until(self.shortDate(date)).string
+            return strings.Relay_Status_Until(self.shortDate(date, strings: strings)).string
         }
     }
 
@@ -159,7 +162,7 @@ public enum MattermostStatusAppearance {
         case .thisWeek:
             return strings.Relay_CustomStatus_Duration_ThisWeek
         case let .dateAndTime(date):
-            return strings.Relay_CustomStatus_Until(self.shortDate(date)).string
+            return strings.Relay_CustomStatus_Until(self.shortDate(date, strings: strings)).string
         }
     }
 
@@ -411,7 +414,7 @@ public func mattermostStatusController(context: AccountContext, openCustomStatus
         for (index, status) in MattermostOwnStatus.Status.allCases.enumerated() {
             var subtitle: String?
             if status == .dnd, current == .dnd, let end = ownStatus?.dndEnd, end > Date() {
-                subtitle = strings.Relay_Status_Until(MattermostStatusAppearance.shortDate(end)).string
+                subtitle = strings.Relay_Status_Until(MattermostStatusAppearance.shortDate(end, strings: strings)).string
             }
             entries.append(.status(index: index, status: status, title: MattermostStatusAppearance.title(status, strings: strings), subtitle: subtitle, checked: current == status))
         }
@@ -946,4 +949,14 @@ public func mattermostCustomStatusController(context: AccountContext, pickEmoji:
     ]
     #endif
     return controller
+}
+
+/// Telegram's locale for Relay's dates, as TelegramStringFormatting's `localeWithStrings`: the interface language
+/// (`strings.baseLanguageCode`) with the system's region, so a date reads in Telegram's language, never the device's.
+public func mattermostLocale(_ strings: PresentationStrings) -> Locale {
+    let identifier = Locale.current.identifier
+    if let range = identifier.range(of: "_") {
+        return Locale(identifier: strings.baseLanguageCode + String(identifier[range.lowerBound...]))
+    }
+    return Locale(identifier: strings.baseLanguageCode)
 }

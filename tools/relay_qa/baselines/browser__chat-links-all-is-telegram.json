@@ -1,0 +1,2477 @@
+{
+ "chat-links-all-closed.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T18:33:14",
+   "by": "ux-consent-reviewer",
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
+  },
+  "png": "1220dc159cf93cbd92c2a6c63d5b5f1eb8103dfaa02651dd1264a9f8ce1d8459",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     232,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     268,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with, example.com · QA · 14 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     324,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved49125, example.com · QA · 1 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     486,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     572,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-5",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     572,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-5",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     572,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-5",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     572,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-5",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     572,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-6-5",
+    "label": "Tap Counter 6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     804,
+     242,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all-closed.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "1ad9d149de899a724ae023f0250025d53d88ae3dbc1012babc968b1a4077d3c8",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     232,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     268,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "saved9508, example.com · QA · 3 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     324,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     486,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-2",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     486,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     804,
+     242,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all-closed.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
+  },
+  "png": "9773e2357d261eaca3cc15b12a134b836bdb49dd43ed1f4ba666e4ed831ce3c6",
+  "tree": [
+   {
+    "frame": [
+     0,
+     69,
+     420,
+     767
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     167,
+     388,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     368,
+     237,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     273,
+     388,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Открой и скажи его заголовок. Ничего не нажимай., 127.0.0.1 · QA · 4 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     329,
+     388,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     385,
+     388,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     491,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-4",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     842,
+     260,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     308,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     360,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all-closed.rc-ux-large.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:32",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-220102-b338-a2r"
+  },
+  "png": "fef006acca3ee55d76e277802ec56894b5c7f447d0e1dbed3fb5860e4f3809b9",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     440,
+     816
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     388,
+     126,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     408,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Страница для проверки, 127.0.0.1 · qa-rc2-ux · «Town Square» · 4 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     218,
+     408,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA UX L Start: Payment: I stop before, example.com · Agent Browser · 24 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     274,
+     408,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "saved53003, example.com · QA · 31 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-8",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     380,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-7",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     380,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-7",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     380,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-7",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     380,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-7",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     886,
+     280,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all-closed.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T05:13:38",
+   "by": "ux-reviewer",
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
+  },
+  "png": "de4ab1ccb4ecc6d0b99f270f8202c2b0945a20242e0518addf895c05db0b0028",
+  "tree": [
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     711
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     155,
+     358,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     338,
+     225,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "All",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     261,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Read later, news.ycombinator.com · Agent Browser · 1 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     317,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Order status, dhl.com · Agent Browser · 1 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     373,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "Build software better, together, github.com · Agent Browser · 1 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     479,
+     66,
+     74
+    ],
+    "key": "relay-start-app-ux-tracker-2",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     479,
+     66,
+     74
+    ],
+    "key": "relay-start-app-ux-budget",
+    "label": "Monthly Budget Planner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     479,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-3",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     479,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-2",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Back",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     774,
+     230,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Address",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Tabs",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Menu",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all-closed.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-17T01:12:43",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2s"
+  },
+  "png": "c19301557bee86e8e89df8c82b79ca9c3ddce1f286913aa7483918243a570135",
+  "tree": [
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     711
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     155,
+     358,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     338,
+     225,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     261,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Страница для проверки, 127.0.0.1 · QA · «Town Square» · 2 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     367,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     774,
+     230,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all-closed.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215757-ip2-browser"
+  },
+  "png": "3bfb73c2a3cee91356976dfb17fe91b9e14fd0cd9f7a972a573672d9e9fbdc91",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     804,
+     178,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     80,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     186,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     242,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     312,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     348,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "QA start-hold https://start-hold-1.example.org/ https://start-hold-2.example.org/ https://, start-hold-0.example.org · qa-rc3-full-ipad · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     404,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "start-hold-1.example.org, start-hold-1.example.org · qa-rc3-full-ipad · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     460,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "start-hold-2.example.org, start-hold-2.example.org · qa-rc3-full-ipad · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     566,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     610,
+     226,
+     36
+    ],
+    "key": "relay-start-ask-localhost-whatsNew",
+    "label": "Что нового · DHL Tracking",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     696,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-10",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     696,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-9",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     696,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-12",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     696,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-12",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     696,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-12",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "chat-links-all-closed.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-221002-ipad-browser"
+  },
+  "png": "a523d3e1d55a488f6274196ed65f790a0745d80a0d73824683ae4b8f4f2625db",
+  "tree": [
+   {
+    "frame": [
+     20,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     64,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     108,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-forward",
+    "label": "Вперёд",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     770,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     726,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     222,
+     30,
+     390,
+     76
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     100,
+     834,
+     1110
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     117,
+     198,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     254,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     681,
+     324,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     117,
+     360,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "QA chat-links-all https://chat-links-all-1.example.org/ https://chat-links-all-2.example.o, chat-links-all-0.example.org · QA · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     416,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "chat-links-all-1.example.org, chat-links-all-1.example.org · QA · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     472,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "chat-links-all-2.example.org, chat-links-all-2.example.org · QA · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     578,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     287,
+     578,
+     226,
+     36
+    ],
+    "key": "relay-start-ask-localhost-whatsNew",
+    "label": "Что нового · DHL Tracking",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     117,
+     664,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-12",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     191,
+     664,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-11",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     265,
+     664,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-9",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     664,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-9",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     413,
+     664,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-9",
+    "label": "Reading 3",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all-closed.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-181336-integ2-browser"
+  },
+  "png": "9d89141c48c96188c8a0005e131216af592d28fc849029db2c0f9c6bc056a72e",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     24
+    ],
+    "key": "relay-browser-grabber",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     106,
+     804,
+     190,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-minimize",
+    "label": "Свернуть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     402,
+     710
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     186,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     242,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     312,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     348,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "QA chat-links-all https://chat-links-all-1.example.org/ https://chat-links-all-2.example.o, chat-links-all-0.example.org · QA · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     404,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "chat-links-all-1.example.org, chat-links-all-1.example.org · QA · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     460,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "chat-links-all-2.example.org, chat-links-all-2.example.org · QA · «Town Square» · сейчас",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     566,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     610,
+     226,
+     36
+    ],
+    "key": "relay-start-ask-localhost-whatsNew",
+    "label": "Что нового · DHL Tracking",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     696,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-14",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     696,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-13",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     696,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-10",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     696,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-10",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     696,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-10",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     690,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     696,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "chat-links-all.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T18:33:14",
+   "by": "ux-consent-reviewer",
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
+  },
+  "png": "ca986c435f249d61df3b4a8f8af9a8888ec96a1734ad0844123ecfe2b4088566",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     810
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     156,
+     370,
+     68
+    ],
+    "key": "Button:▶️ Drawer tap check (from my app Drawer ",
+    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     224,
+     370,
+     68
+    ],
+    "key": "Button:saved49125",
+    "label": "saved49125",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     292,
+     370,
+     87
+    ],
+    "key": "Button:Local models are good enough now",
+    "label": "Local models are good enough now",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     379,
+     370,
+     87
+    ],
+    "key": "Button:How Hot Are Mitochondria?",
+    "label": "How Hot Are Mitochondria?",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     466,
+     370,
+     87
+    ],
+    "key": "Button:OpenSSH adds a hybrid signature",
+    "label": "OpenSSH adds a hybrid signature",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "c51fcbbbbf624ef2f030cbbe1b7d1c8bdc2e333bcae1f6cc7fa4ebc1e8eca9b8",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     810
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     156,
+     370,
+     68
+    ],
+    "key": "Button:saved9508",
+    "label": "saved9508",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     224,
+     370,
+     87
+    ],
+    "key": "Button:Local models are good enough now",
+    "label": "Local models are good enough now",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     311,
+     370,
+     87
+    ],
+    "key": "Button:How Hot Are Mitochondria?",
+    "label": "How Hot Are Mitochondria?",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     398,
+     370,
+     87
+    ],
+    "key": "Button:OpenSSH adds a hybrid signature",
+    "label": "OpenSSH adds a hybrid signature",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     485,
+     370,
+     87
+    ],
+    "key": "Button:Microsoft’s MAI Transcribe 2.5",
+    "label": "Microsoft’s MAI Transcribe 2.5",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     572,
+     370,
+     87
+    ],
+    "key": "Button:Anthropic and OpenAI on cryptography",
+    "label": "Anthropic and OpenAI on cryptography",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     659,
+     370,
+     87
+    ],
+    "key": "Button:Gaia’s new map",
+    "label": "Gaia’s new map",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
+  },
+  "png": "6a3ea73c2a4cee034574c5e437075875c5c3731a087eca05adce1789528665f4",
+  "tree": [
+   {
+    "frame": [
+     0,
+     69,
+     420,
+     843
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     161,
+     388,
+     68
+    ],
+    "key": "Button:Открой и скажи его заголовок. Ничего не ",
+    "label": "Открой и скажи его заголовок. Ничего не нажимай.",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     229,
+     388,
+     87
+    ],
+    "key": "Button:Local models are good enough now",
+    "label": "Local models are good enough now",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     316,
+     388,
+     87
+    ],
+    "key": "Button:How Hot Are Mitochondria?",
+    "label": "How Hot Are Mitochondria?",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     403,
+     388,
+     87
+    ],
+    "key": "Button:OpenSSH adds a hybrid signature",
+    "label": "OpenSSH adds a hybrid signature",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     490,
+     388,
+     87
+    ],
+    "key": "Button:Microsoft’s MAI Transcribe 2.5",
+    "label": "Microsoft’s MAI Transcribe 2.5",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     577,
+     388,
+     87
+    ],
+    "key": "Button:Anthropic and OpenAI on cryptography",
+    "label": "Anthropic and OpenAI on cryptography",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     664,
+     388,
+     87
+    ],
+    "key": "Button:Gaia’s new map",
+    "label": "Gaia’s new map",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all.rc-ux-large.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:32",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-220102-b338-a2r"
+  },
+  "png": "2af633a2cbd1be67c614a8294cff59a16434b88507f5f728ee2eb38b709b28fb",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     440,
+     892
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     156,
+     408,
+     87
+    ],
+    "key": "Button:Страница для проверки",
+    "label": "Страница для проверки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     243,
+     408,
+     68
+    ],
+    "key": "Button:Drawer tap check Task from Drawer Cart 🛒",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA UX L Start: Payment: I stop before",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     311,
+     408,
+     68
+    ],
+    "key": "Button:saved53003",
+    "label": "saved53003",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T05:13:38",
+   "by": "ux-reviewer",
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
+  },
+  "png": "f38c695a93006169f2545942e7f9c53a72920ab973808310ca6176ecb7e94f9c",
+  "tree": [
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     787
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     149,
+     358,
+     87
+    ],
+    "key": "Button:Read later",
+    "label": "Read later",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     236,
+     358,
+     68
+    ],
+    "key": "Button:Order status",
+    "label": "Order status",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     304,
+     358,
+     68
+    ],
+    "key": "Button:Build software better, together",
+    "label": "Build software better, together",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     372,
+     358,
+     87
+    ],
+    "key": "Button:Local models are good enough now",
+    "label": "Local models are good enough now",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     459,
+     358,
+     87
+    ],
+    "key": "Button:How Hot Are Mitochondria?",
+    "label": "How Hot Are Mitochondria?",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     546,
+     358,
+     87
+    ],
+    "key": "Button:OpenSSH adds a hybrid signature",
+    "label": "OpenSSH adds a hybrid signature",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     633,
+     358,
+     87
+    ],
+    "key": "Button:Microsoft’s MAI Transcribe 2.5",
+    "label": "Microsoft’s MAI Transcribe 2.5",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     720,
+     358,
+     87
+    ],
+    "key": "Button:Anthropic and OpenAI on cryptography",
+    "label": "Anthropic and OpenAI on cryptography",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-17T01:12:43",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2s"
+  },
+  "png": "bb15e7c8923c9aeda031e27b0a3811c416a971c74671d576576970d6bdd4ea79",
+  "tree": [
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     787
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     149,
+     358,
+     68
+    ],
+    "key": "Button:Страница для проверки",
+    "label": "Страница для проверки",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:15",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-215757-ip2-browser"
+  },
+  "png": "e43b406052f1d0e01f688657fc6e859323ec5685a053c26197680921201f1ccb",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     810
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     156,
+     370,
+     87
+    ],
+    "key": "Button:QA start-hold https://start-hold-1.examp",
+    "label": "QA start-hold https://start-hold-1.example.org/ https://start-hold-2.example.org/ https://",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     243,
+     370,
+     87
+    ],
+    "key": "Button:start-hold-1.example.org",
+    "label": "start-hold-1.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     330,
+     370,
+     87
+    ],
+    "key": "Button:start-hold-2.example.org",
+    "label": "start-hold-2.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     417,
+     370,
+     87
+    ],
+    "key": "Button:start-hold-3.example.org",
+    "label": "start-hold-3.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     504,
+     370,
+     87
+    ],
+    "key": "Button:start-hold-4.example.org",
+    "label": "start-hold-4.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     591,
+     370,
+     87
+    ],
+    "key": "Button:start-hold-5.example.org",
+    "label": "start-hold-5.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     678,
+     370,
+     87
+    ],
+    "key": "Button:QA chat-links-all https://chat-links-all",
+    "label": "QA chat-links-all https://chat-links-all-1.example.org/ https://chat-links-all-2.example.o",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     765,
+     370,
+     87
+    ],
+    "key": "Button:chat-links-all-1.example.org",
+    "label": "chat-links-all-1.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "chat-links-all.rc3-full-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-22T03:30:16",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-221002-ipad-browser"
+  },
+  "png": "a1f052e3d21cb4f1911c79b5ef1ea71cbf7ae1ee6f895dd6507bdd81ae3ee31c",
+  "tree": [
+   {
+    "frame": [
+     114,
+     232,
+     605,
+     746
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     130,
+     324,
+     573,
+     68
+    ],
+    "key": "Button:QA chat-links-all https://chat-links-all",
+    "label": "QA chat-links-all https://chat-links-all-1.example.org/ https://chat-links-all-2.example.o",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     392,
+     573,
+     68
+    ],
+    "key": "Button:chat-links-all-1.example.org",
+    "label": "chat-links-all-1.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     460,
+     573,
+     68
+    ],
+    "key": "Button:chat-links-all-2.example.org",
+    "label": "chat-links-all-2.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     528,
+     573,
+     68
+    ],
+    "key": "Button:chat-links-all-3.example.org",
+    "label": "chat-links-all-3.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     596,
+     573,
+     68
+    ],
+    "key": "Button:chat-links-all-4.example.org",
+    "label": "chat-links-all-4.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     664,
+     573,
+     68
+    ],
+    "key": "Button:chat-links-all-5.example.org",
+    "label": "chat-links-all-5.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     732,
+     573,
+     68
+    ],
+    "key": "Button:Drawer tap check Task from Drawer Cart 🛒",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full iPad Start: Payment: I st",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     800,
+     573,
+     68
+    ],
+    "key": "Button:saved81256",
+    "label": "saved81256",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-181336-integ2-browser"
+  },
+  "png": "a25827f6eeabc7be28a0404808ef1c394edac2eb600f6edd3aac0bcd54955c2a",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     810
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     156,
+     370,
+     87
+    ],
+    "key": "Button:QA chat-links-all https://chat-links-all",
+    "label": "QA chat-links-all https://chat-links-all-1.example.org/ https://chat-links-all-2.example.o",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     243,
+     370,
+     87
+    ],
+    "key": "Button:chat-links-all-1.example.org",
+    "label": "chat-links-all-1.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     330,
+     370,
+     87
+    ],
+    "key": "Button:chat-links-all-2.example.org",
+    "label": "chat-links-all-2.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     417,
+     370,
+     87
+    ],
+    "key": "Button:chat-links-all-3.example.org",
+    "label": "chat-links-all-3.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     504,
+     370,
+     87
+    ],
+    "key": "Button:chat-links-all-4.example.org",
+    "label": "chat-links-all-4.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     591,
+     370,
+     87
+    ],
+    "key": "Button:chat-links-all-5.example.org",
+    "label": "chat-links-all-5.example.org",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     678,
+     370,
+     68
+    ],
+    "key": "Button:Drawer tap check Task from Drawer Cart 🛒",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA rc3 full Start: Payment: I stop be",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

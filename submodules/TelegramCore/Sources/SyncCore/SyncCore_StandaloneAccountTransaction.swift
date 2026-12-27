@@ -3,6 +3,8 @@ import SwiftSignalKit
 import Postbox
 
 public let telegramPostboxSeedConfiguration: SeedConfiguration = {
+    // MATTERMOST: see `chatListKeepsTopicLineOfRegularChats` (Postbox).
+    chatListKeepsTopicLineOfRegularChats = MattermostBackend.isEnabled
     var messageHoles: [PeerId.Namespace: [MessageId.Namespace: Set<MessageTags>]] = [:]
     for peerNamespace in peerIdNamespacesWithInitialCloudMessageHoles {
         messageHoles[peerNamespace] = [
@@ -102,6 +104,12 @@ public let telegramPostboxSeedConfiguration: SeedConfiguration = {
                     return (false, false)
                 }
             } else if let user = peer as? TelegramUser, let botInfo = user.botInfo, botInfo.flags.contains(.hasForum) {
+                // MATTERMOST: a bot's DM shown as its forum (bot topics) counts like a DM: its unread root posts plus
+                // its topics' unread replies (MattermostSync), so a flat bot post (cron output) still badges the chat;
+                // the thread-based count would count unread topics only.
+                if MattermostBackend.isEnabled {
+                    return (false, false)
+                }
                 return (true, false)
             } else {
                 return (false, false)

@@ -35,6 +35,7 @@ swift_library(
         "//submodules/GalleryUI:GalleryUI",
         "//submodules/Geocoding:Geocoding",
         "//submodules/ItemListUI:ItemListUI",
+        "//submodules/RelayCloudHandoff:RelayCloudHandoff", # MATTERMOST: Settings › Cloud browser
         "//submodules/ItemListStickerPackItem:ItemListStickerPackItem",
         "//submodules/ItemListPeerItem:ItemListPeerItem",
         "//submodules/ItemListPeerActionItem:ItemListPeerActionItem",

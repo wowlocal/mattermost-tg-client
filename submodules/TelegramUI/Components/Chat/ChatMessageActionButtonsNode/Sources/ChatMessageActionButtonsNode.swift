@@ -304,6 +304,11 @@ private final class ChatMessageActionButtonNode: ASDisplayNode {
             let minimumSideInset: CGFloat = 4.0 + (iconImage?.size.width ?? 0.0)
             
             var title = button.title
+            // MATTERMOST: Relay's «На экран «Домой»» (a bot's home-card announcement, `relay://home/add`): worded in the
+            // app's language when drawn, so a language switch reaches posts stored before it (rc-2 HOME-001).
+            if case let .url(url) = button.action, url.hasPrefix("relay://home/add") {
+                title = strings.baseLanguageCode.lowercased().hasPrefix("ru") ? "На экран «Домой»" : "Add to Home Screen"
+            }
             if case .payment = button.action {
                 for media in message.media {
                     if let invoice = media as? TelegramMediaInvoice {
@@ -600,6 +605,14 @@ private final class ChatMessageActionButtonNode: ASDisplayNode {
                     // MATTERMOST: a Mattermost menu button ("Choose ▾", MattermostSync's AttachmentConverter) reads as
                     // its name with a hint instead of "down-pointing small triangle"; a disabled button says so.
                     if MattermostBackend.isEnabled {
+                        // An agent approval button (`mm-reply`) is found by its choice: relay-approval-once, -cancel…
+                        var identifier: String?
+                        if case let .callback(_, data) = button.action, let object = try? JSONSerialization.jsonObject(with: data.makeData()) as? [String: Any], object["kind"] as? String == "mm-reply", let choice = object["choice"] as? String {
+                            identifier = "relay-approval-\(choice)"
+                        } else if case .disabled = button.action {
+                            identifier = "relay-approval-answered"
+                        }
+                        node.accessibilityArea.view.accessibilityIdentifier = identifier
                         if title.hasSuffix(" ▾") {
                             node.accessibilityArea.accessibilityLabel = String(title.dropLast(2))
                             node.accessibilityArea.accessibilityHint = strings.Relay_Accessibility_MenuHint

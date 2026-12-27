@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import Display
 import AccountContext
+import SettingsUI
 import TelegramPresentationData
 import TelegramCore
 import PhoneNumberFormat
@@ -22,6 +23,7 @@ enum SettingsSection: Int, CaseIterable {
     case wallet
     case proxy
     case apps
+    case relayAgent
     case shortcuts
     case advanced
     case payment
@@ -235,9 +237,43 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     }))
     // MATTERMOST: Saved Posts (Phase 3C, `MattermostSettingsSections.swift`). Recent Mentions is a root tab.
     if MattermostBackend.isEnabled {
+        // Relay's own rows follow Telegram's language (Relay's rule: "ru", "ru-…", "ru_…" are Russian).
+        let relayLanguage = presentationData.strings.baseLanguageCode.lowercased()
+        let relayRussian = relayLanguage == "ru" || relayLanguage.hasPrefix("ru-") || relayLanguage.hasPrefix("ru_")
+        if relayAgentDestinationPage != nil {
+            let selected = relaySelectedAgent?(context)
+            items[.relayAgent]!.append(PeerInfoScreenDisclosureItem(id: 106, label: .text(selected?.title ?? ""), text: relayRussian ? "Мой агент" : "My Agent", icon: MattermostSettingsIcons.agent, action: {
+                interaction.openSettings(.relayAgentPage(.agent, nil))
+            }))
+            if let selected {
+                items[.relayAgent]!.append(PeerInfoScreenDisclosureItem(id: 107, text: relayRussian ? "Модели" : "Models", icon: MattermostSettingsIcons.models, action: {
+                    interaction.openSettings(.relayAgentPage(.models, selected.id))
+                }))
+                items[.relayAgent]!.append(PeerInfoScreenDisclosureItem(id: 108, text: relayRussian ? "Память" : "Memory", icon: MattermostSettingsIcons.memory, action: {
+                    interaction.openSettings(.relayAgentPage(.memory, selected.id))
+                }))
+                items[.relayAgent]!.append(PeerInfoScreenDisclosureItem(id: 109, text: relayRussian ? "Навыки" : "Skills", icon: MattermostSettingsIcons.skills, action: {
+                    interaction.openSettings(.relayAgentPage(.skills, selected.id))
+                }))
+            }
+        }
         items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 102, text: presentationData.strings.Relay_Saved_Title, icon: MattermostSettingsIcons.savedPosts, action: {
             interaction.openSettings(.mattermostSavedPosts)
         }))
+        // MATTERMOST: Cloud browser (docs/relay-cloud-handoff.md): agent pages keep running in the cloud while Relay is closed.
+        items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 103, text: relayRussian ? "Облачный браузер" : "Cloud Browser", icon: MattermostSettingsIcons.cloudBrowser, action: {
+            interaction.openSettings(.relayCloudBrowser)
+        }))
+        // MATTERMOST: Agent progress (docs/relay-agent-progress.md): how agents' steps show in the chat.
+        items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 104, text: relayRussian ? "Ход работы агентов" : "Agent Progress", icon: MattermostSettingsIcons.agentProgress, action: {
+            interaction.openSettings(.relayAgentProgress)
+        }))
+        // MATTERMOST: Home Screen widgets (docs/relay-home-widgets.md, review decision 13): the cards bots made for it.
+        if MattermostUIHooks.makeHomeWidgetsController != nil {
+            items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 105, text: relayRussian ? "Виджеты на экране «Домой»" : "Home Screen Widgets", icon: MattermostSettingsIcons.homeWidgets, action: {
+                interaction.openSettings(.relayHomeWidgets)
+            }))
+        }
     }
     // MATTERMOST: no calls.
     if MattermostFeatures.calls {

@@ -133,6 +133,15 @@ and is dropped once that session is gone (logout); registering a token under a n
 entry. `environment` picks `api.sandbox.push.apple.com` or `api.push.apple.com`. Without a configured key the
 plugin sends no VoIP pushes (rings still arrive over WebSocket).
 
+**The sender for other Relay plugins (0.3.0).** The same sender (one team key, read here only) sends the browser
+plugin's Live Activity pushes (docs/relay-live-activity.md, phase B), plugin to plugin: `GET /apns/status`
+(`{configured, push_types}`) and `POST /apns/send {environment, token, topic, push_type, priority, expiration,
+collapse_id, payload}` → `{status, reason}` (APNs' own answer; the caller drops dead tokens). Only inter-plugin
+requests reach them (`Mattermost-Plugin-ID` from the allowlist, no session, no user, no client address: a request from
+outside always has an address, and the header is refused from anyone else), and only the push types allowed per
+plugin (org.relaychat.browser: `liveactivity`, topic `<bundle>.push-type.liveactivity`, priority 5 or 10, payload a
+JSON object ≤ 4 KB, token up to 256 bytes: an activity's is 128). They answer without LiveKit configured.
+
 ### Call records
 
 The plugin posts one `custom_relay_call` post per call and updates it (`UpdatePost`) when the call ends:

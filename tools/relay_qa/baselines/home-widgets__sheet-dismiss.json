@@ -1,0 +1,321 @@
+{
+ "row-action-sheet.hw.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-131709-hw-final"
+  },
+  "png": "0ac831347f49cced028d86418586dda942c653d378ea7056296149c1c0a84cae",
+  "tree": [
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:Удалить виджет",
+    "label": "Удалить виджет",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   }
+  ]
+ },
+ "row-action-sheet.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-122914-rerun2-142b"
+  },
+  "png": "9f6c7e6bacbd915b058605d8e5833050007b725900cb18ceaeb853cb846d5835",
+  "tree": [
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:Удалить виджет",
+    "label": "Удалить виджет",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   }
+  ]
+ },
+ "row-action-sheet.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-205143-integ2-home-widgets"
+  },
+  "png": "737d96be16178aea1f433034a6ccfe51f8eb39716325c9b663295490319f62ad",
+  "tree": [
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     677,
+     382,
+     57
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     734,
+     382,
+     57
+    ],
+    "key": "Button:Удалить виджет",
+    "label": "Удалить виджет",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     799,
+     382,
+     57
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings-list.hw.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-131709-hw-final"
+  },
+  "png": "e11e9e4f4fe3cfa058c95a49ca71169e48abf2852825c72d4817a31a6e76edf5",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     64
+    ],
+    "key": "Button:📦 Посылка DHL",
+    "label": "📦 Посылка DHL",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings-list.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-122914-rerun2-142b"
+  },
+  "png": "96c32fefda7c6db2ca846ec4c85184ab4429ff546730debd5005bd888430e58a",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     64
+    ],
+    "key": "Button:📦 Посылка DHL",
+    "label": "📦 Посылка DHL",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings-list.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-22T07:22:39",
+   "by": "ux-reviewer rc-4 final (Opus)",
+   "commit": "ff094a16354283af8dea026ed692ca738d157391",
+   "run": "20261221-233048-ip1-home-widgets"
+  },
+  "png": "86c805431fa3f39ce13c6504da39f15ac8948ea94ff65382a5f473720fedbd70",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     64
+    ],
+    "key": "Button:📦 Посылка DHL",
+    "label": "📦 Посылка DHL",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     732,
+     96,
+     104
+    ],
+    "key": "relay-otter",
+    "label": "Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     738,
+     22,
+     22
+    ],
+    "key": "relay-otter-badge",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ }
+}

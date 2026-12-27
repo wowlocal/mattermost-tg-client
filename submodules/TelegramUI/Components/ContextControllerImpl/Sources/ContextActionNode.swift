@@ -165,9 +165,16 @@ public final class ContextActionNode: ASDisplayNode, ContextActionNodeProtocol {
             case .inactive:
                 badgeForegroundColor = presentationData.theme.contextMenu.badgeInactiveForegroundColor
                 badgeFillColor = presentationData.theme.contextMenu.badgeInactiveFillColor
+            case .new:
+                badgeForegroundColor = .white
+                badgeFillColor = .systemGreen
             }
             self.badgeBackgroundNode.image = generateStretchableFilledCircleImage(diameter: 18.0, color: badgeFillColor)
-            self.badgeTextNode.attributedText = NSAttributedString(string: badge.value, font: Font.regular(14.0), textColor: badgeForegroundColor)
+            if case .new = badge.color {
+                self.badgeTextNode.attributedText = NSAttributedString(string: badge.value.uppercased(), font: Font.bold(11.0), textColor: badgeForegroundColor)
+            } else {
+                self.badgeTextNode.attributedText = NSAttributedString(string: badge.value, font: Font.regular(14.0), textColor: badgeForegroundColor)
+            }
         }
         self.badgeTextNode.isAccessibilityElement = false
         self.badgeTextNode.isUserInteractionEnabled = false

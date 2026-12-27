@@ -29,6 +29,8 @@ final class CallStatusBarWavesLayer: SimpleLayer {
         static let levelSmoothing: CGFloat = 0.93
         static let maxLevel: CGFloat = 1.5
         static let speedMultiplier: CGFloat = 0.85
+        /// How long the waves take to slow to a stop after a burst (`playMotion(for:)`).
+        static let settleDuration: Double = 0.9
     }
 
     private struct WaveMotion {
@@ -142,6 +144,50 @@ final class CallStatusBarWavesLayer: SimpleLayer {
         }
     }
 
+    /// MATTERMOST (PERF-004, docs/relay-agent-status-strip.md): whether the waves move for as long as the bar shows
+    /// (a call's bar, Telegram's own), or only while `playMotion(for:)` asks (Relay's agent strip, which can stay up for
+    /// minutes). Off: the waves keep their current shape as a still frame and the display link stops, so nothing is
+    /// drawn until the next burst.
+    var movesContinuously: Bool = true {
+        didSet {
+            if self.movesContinuously != oldValue {
+                self.motionEnd = nil
+                self.shapesLayer.isAnimating = self.movesContinuously
+            }
+        }
+    }
+
+    /// When a burst's full-speed part ends (it then eases to a stop over `Constants.settleDuration`); nil: no burst.
+    private var motionEnd: Double?
+
+    /// Moves the waves for `duration` seconds at full speed, then slows them to a stop (an eased settle, no snap) and
+    /// stops drawing. A burst under way is extended, never shortened. Only with `movesContinuously` off.
+    func playMotion(for duration: Double) {
+        guard !self.movesContinuously else {
+            return
+        }
+        let end = CACurrentMediaTime() + duration
+        if let motionEnd = self.motionEnd, motionEnd >= end {
+            return
+        }
+        self.motionEnd = end
+        self.shapesLayer.isAnimating = true
+    }
+
+    /// Stops a burst at once: the waves stay where they are (the app went to the background, Low Power Mode came on).
+    func stopMotion() {
+        guard !self.movesContinuously else {
+            return
+        }
+        self.motionEnd = nil
+        self.shapesLayer.isAnimating = false
+    }
+
+    /// Whether a burst is under way (the debug remote's state).
+    var isMoving: Bool {
+        return self.movesContinuously || self.motionEnd != nil
+    }
+
     var isDarkAppearance: Bool {
         get {
             return self.shapesLayer.isDarkAppearance
@@ -213,8 +259,25 @@ extension CallStatusBarWavesLayer: LiquidGlassShapesSource {
     func liquidGlassShapesAdvance(by deltaTime: CGFloat) {
         let smoothing = pow(Constants.levelSmoothing, deltaTime * 60.0)
         self.presentationAudioLevel = self.presentationAudioLevel * smoothing + self.audioLevel * (1.0 - smoothing)
+        var speed: CGFloat = 1.0
+        if !self.movesContinuously {
+            guard let motionEnd = self.motionEnd else {
+                self.shapesLayer.isAnimating = false
+                return
+            }
+            let settled = (CACurrentMediaTime() - motionEnd) / Constants.settleDuration
+            if settled >= 1.0 {
+                // Settled: this frame is the last one drawn until the next burst.
+                self.motionEnd = nil
+                self.shapesLayer.isAnimating = false
+                return
+            } else if settled > 0.0 {
+                // Decelerating to rest: the morph slows down, the shape stays where it got to.
+                speed = CGFloat((1.0 - settled) * (1.0 - settled))
+            }
+        }
         for wave in self.waves {
-            wave.advance(by: deltaTime)
+            wave.advance(by: deltaTime * speed)
         }
     }
 

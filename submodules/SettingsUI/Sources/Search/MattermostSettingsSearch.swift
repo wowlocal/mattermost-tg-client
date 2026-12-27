@@ -1,5 +1,7 @@
 import Foundation
 import TelegramCore
+import TelegramPresentationData
+import AccountContext
 
 // MATTERMOST: which settings-search results stay reachable (docs/research/ui-inventory.md §1.18, §2.5).
 // Applied once to the assembled list in `settingsSearchableItems`.
@@ -92,4 +94,35 @@ extension MattermostFeatures {
         }
         return true
     }
+}
+
+/// Relay's own pages in Settings search (added to Telegram's list in `settingsSearchableItems`).
+func relaySettingsSearchableItems(context: AccountContext, strings: PresentationStrings) -> [SettingsSearchableItem] {
+    var items: [SettingsSearchableItem] = []
+    let russian = strings.baseLanguageCode.lowercased().hasPrefix("ru")
+    if let make = relayAgentDestinationPage {
+        let routes: [(String, String, [String], RelayAgentDestination)] = [
+            ("agent", russian ? "Мой агент" : "My Agent", ["выдра", "агент", "agent", "otter"], .agent),
+            ("memory", russian ? "Память" : "Memory", ["память", "записи", "обо мне", "memory", "notes"], .memory),
+            ("skills", russian ? "Навыки" : "Skills", ["навыки", "скиллы", "skills", "skill"], .skills)
+        ]
+        for (key, title, words, route) in routes {
+            items.append(SettingsSearchableItem(id: "relay/" + key, title: title, alternate: words,
+                icon: .myProfile, breadcrumbs: [russian ? "Мой агент" : "My Agent"],
+                present: { context, _, present in present(.push, make(context, route, nil)) }))
+        }
+    }
+    if let page = relayAgentModelPage, page.isAvailable(context) {
+        items.append(SettingsSearchableItem(
+            id: "relay/agent-model",
+            title: russian ? "Модель агента" : "Agent Model",
+            alternate: ["модель", "model", "провайдер", "provider", "GigaChat", "Cloud.ru", "агент", "agent"],
+            icon: .myProfile,
+            breadcrumbs: [russian ? "Мой агент" : "My Agent"],
+            present: { context, _, present in
+                present(.push, page.make(context))
+            }
+        ))
+    }
+    return items
 }

@@ -1,0 +1,919 @@
+{
+ "_doc": "Every bug the owner or QA found, with the scenario that reproduces it (red on the bad build, green on the fix). The suite only grows. quarantine: scenario id -> {reason, until (ISO date, at most 7 days)}.",
+ "bugs": {
+  "BROW-001": {
+   "title": "«+» in the tab overview replaces the current tab",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "browser/tab-plus-new-tab",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "1 (spec had no post-condition) and 3 (no real-tap QA)"
+  },
+  "BROW-008": {
+   "title": "✕ on the only minimized browser does nothing (B8)",
+   "found_by": "qa-browser",
+   "platform": "ios",
+   "scenario": "browser/tab-close-one",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "1 (no close post-condition) and 3"
+  },
+  "BROW-007": {
+   "title": "a scheme-less IP:port/path typed in the bar does nothing (B7)",
+   "found_by": "qa-browser + pipeline",
+   "platform": "ios",
+   "scenario": "browser/typed-local-address",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "1 (no edge case for local addresses) and 3"
+  },
+  "BROW-011": {
+   "title": "Browser bar buttons are plain groups without the button trait or identifiers; Back stays English in RU",
+   "found_by": "pipeline",
+   "platform": "ios",
+   "scenario": "browser/bar-buttons-are-buttons",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "4 (UX lint: labelled elements without the button trait)"
+  },
+  "BROW-012": {
+   "title": "Long-press on tab cards and start-page tiles is a system UIMenu, not Telegram's ContextController",
+   "found_by": "pipeline",
+   "platform": "ios",
+   "scenario": "browser/card-menu-is-telegram",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "4 (paritylint UIMenu/UIAction)"
+  },
+  "BROW-014": {
+   "title": "VoiceOver reaches the chat list and the tab bar behind the start page and the overview",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "browser/voiceover-only-the-browser",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "4 (UX review of the accessibility tree)"
+  },
+  "BROW-020": {
+   "title": "Tab card title cut in Russian: «Новая вкл…»",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "browser/card-title-full",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "4 (lint: truncation)"
+  },
+  "BROW-006": {
+   "title": "The empty bar's first focus over the start page shows a blank sheet (B6)",
+   "found_by": "qa-browser",
+   "platform": "ios",
+   "scenario": "browser/address-first-focus-lists-sites",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "3 (no real-tap QA of the address bar)"
+  },
+  "BROW-009": {
+   "title": "A minimized start page reads about:blank in Telegram's strip (B9)",
+   "found_by": "qa-browser",
+   "platform": "ios",
+   "scenario": "browser/minimized-start-page-title",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "3"
+  },
+  "CHAT-001": {
+   "title": "Relay strings follow iOS while Telegram's follow its in-app language (the browser's ⋯ menu mixed languages, B16)",
+   "found_by": "pipeline + qa-browser",
+   "platform": "ios",
+   "scenario": "browser/menu-one-language",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "1 (spec had no RU/EN variant) and 4"
+  },
+  "CHAT-023": {
+   "title": "Deleting a message in Saved Messages never reaches the server; it comes back",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "chat/saved-delete-sticks",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "CHAT-020": {
+   "title": "Deleting the only reply leaves «1 Reply»; its thread is empty and untitled",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "chat/delete-only-reply",
+   "bad": "45a8f9d8ca",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "CHAT-021": {
+   "title": "Saved Messages' info screen is blank",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "chat/saved-messages-info",
+   "bad": "45a8f9d8ca",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "BROW-042": {
+   "title": "Focused address bar: field and ✕ have no VoiceOver label or identifier",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/address-typing-controls-labelled",
+   "bad": "45a8f9d8ca",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "BROW-043": {
+   "title": "No browsing history: focusing the bar shows a blank white sheet",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/address-focus-empty-history",
+   "bad": "45a8f9d8ca",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "HUB-021": {
+   "title": "After scrolling the chat list the first tap on the Hub hint does nothing",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "hub/hint-tap-opens-band",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "BROW-039": {
+   "title": "Android: browser start page in the other language than the app's",
+   "found_by": "qa-rc1",
+   "platform": "android",
+   "scenario": "android/browser-start-one-language",
+   "bad": "9dc368777",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "BROW-040": {
+   "title": "Android: consent card, pill and dock in the other language than the app's",
+   "found_by": "qa-rc1",
+   "platform": "android",
+   "scenario": "android/agent-task-chrome",
+   "bad": "9dc368777",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "BROW-041": {
+   "title": "Android: pill and dock keep «working» after the bot answered",
+   "found_by": "qa-rc1",
+   "platform": "android",
+   "scenario": "android/agent-task-chrome",
+   "bad": "9dc368777",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "CHAT-024": {
+   "title": "Android (Russian app): the agent progress block is English",
+   "found_by": "qa-rc1",
+   "platform": "android",
+   "scenario": "android/agent-progress-language",
+   "bad": "1c4cbfc29",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "CHAT-030": {
+   "title": "A chat that rises to the top of the chat list is hidden behind the header (no Archive row or pinned chat above it)",
+   "found_by": "slim experiment's QA",
+   "platform": "ios",
+   "scenario": "chat/risen-chat-visible",
+   "bad": "533ae8670f",
+   "stage_should_have_caught": "3 (the phone lanes have an Archive row, which hides it)"
+  },
+  "CHAT-025": {
+   "title": "Russian: the Apps pill menu cuts update times and clips the «НОВОЕ» badge",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "chat/apps-pill-menu-fits",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA of rc-1, Russian)"
+  },
+  "CHAT-027": {
+   "title": "Russian: VoiceOver reads the Apps pill as «Приложения, new»",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "chat/apps-pill-voiceover-language",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA of rc-1, Russian)"
+  },
+  "BROW-055": {
+   "title": "⋯ menu swiped down hangs below the screen; a ghost dismiss layer eats the next tap",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/menu-swipe-dismiss",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "BROW-056": {
+   "title": "Russian: the agent consent card cuts its text (the password sentence ends in «о…»)",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/agent-consent-fits",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA of rc-1, Russian)"
+  },
+  "BROW-057": {
+   "title": "Candidate: the bot can no longer open pages on the iPhone (no consent, no island)",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/agent-consent-fits",
+   "bad": "378e0ea47d",
+   "stage_should_have_caught": "3 (black-box QA of rc-1 candidate)"
+  },
+  "BROW-049": {
+   "title": "Start page «Все» (From your chats) opened a UIKit sheet, not Telegram's list",
+   "found_by": "ux-rc1",
+   "platform": "ios",
+   "scenario": "browser/chat-links-all-is-telegram",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "4 (UX parity)"
+  },
+  "BROW-052": {
+   "title": "Start page: a hold on a From your chats row or an Apps tile opened it instead of Telegram's menu",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/start-hold-menu",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA)"
+  },
+  "BROW-024": {
+   "title": "B12: the compact island covers the chat list's and chats' navigation titles",
+   "found_by": "qa-browser",
+   "platform": "ios",
+   "scenario": "strip/regress-brow024-titles",
+   "bad": "1fe0345b29",
+   "stage_should_have_caught": "4 (UX review of the island on every bar; fixed by the call-bar strip, docs/relay-agent-status-strip.md)"
+  },
+  "BROW-044": {
+   "title": "iPhone 17e: the compact island covers «Chats», half of the Hub button and a chat's title",
+   "found_by": "ux-rc1",
+   "platform": "ios",
+   "scenario": "strip/regress-brow044-hub-hint",
+   "bad": "1fe0345b29",
+   "stage_should_have_caught": "4 (UX review of the island on every bar; fixed by the call-bar strip, docs/relay-agent-status-strip.md)"
+  },
+  "BROW-045": {
+   "title": "iPad: the island covers the address field, the chat list's compose button, the chat's ✕ and title",
+   "found_by": "ux-rc1",
+   "platform": "ios",
+   "scenario": "strip/regress-brow045-ipad-bars",
+   "bad": "1fe0345b29",
+   "stage_should_have_caught": "4 (UX review of the island on every bar; fixed by the call-bar strip, docs/relay-agent-status-strip.md)"
+  },
+  "BROW-053": {
+   "title": "Dark/RU: the island hides «Чаты» and the chat's name; expanded it cuts «Изм.» and the back counter",
+   "found_by": "ux-rc1",
+   "platform": "ios",
+   "scenario": "strip/regress-brow053-edit-counter",
+   "bad": "1fe0345b29",
+   "stage_should_have_caught": "4 (UX review of the island on every bar; fixed by the call-bar strip, docs/relay-agent-status-strip.md)"
+  },
+  "CHAT-010": {
+   "title": "Island keeps the last step icon after done and covers navigation titles",
+   "found_by": "qa-chat",
+   "platform": "ios",
+   "scenario": "strip/regress-chat010-done",
+   "bad": "1fe0345b29",
+   "stage_should_have_caught": "4 (UX review of the island on every bar; fixed by the call-bar strip, docs/relay-agent-status-strip.md)"
+  },
+  "BROW-060": {
+   "title": "Consent card tells the person to touch the island; the strip replaced it",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/agent-consent-mentions-strip",
+   "bad": "1bcf0ed232",
+   "stage_should_have_caught": "3 (black-box QA of rc-1 final)"
+  },
+  "BROW-050": {
+   "title": "The bot's permission prompt is a custom card with UIKit buttons, not Telegram's alert",
+   "found_by": "ux-rc1",
+   "platform": "ios",
+   "scenario": "browser/agent-consent-telegram-alert",
+   "bad": "45a8f9d8ca",
+   "stage_should_have_caught": "1 (the spec named no Telegram component) and 4 (paritylint: system-button)"
+  },
+  "AGEN-002": {
+   "title": "With the agent minimized, the change toast covers the tab bar",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "agent-control/toast-above-bar",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "AGEN-009": {
+   "title": "Open Text Size screen does not follow the agent's change; its Apply puts the old size back",
+   "found_by": "qa-agent-control",
+   "platform": "ios",
+   "scenario": "agent-control/live-screen",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "AGEN-010": {
+   "title": "Night mode off under system auto-night answers ok/unchanged instead of blocked_by",
+   "found_by": "qa-agent-control",
+   "platform": "ios",
+   "scenario": "agent-control/set-blocked",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "AGEN-011": {
+   "title": "Settings ▸ Уведомления opened by hand is «other» for the agent (sheet context lost)",
+   "found_by": "qa-agent-control",
+   "platform": "ios",
+   "scenario": "agent-control/sheet-context",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "AGEN-012": {
+   "title": "A tab-switching jump from the sheet closes the sheet; «Вернуться» never shows",
+   "found_by": "qa-agent-control",
+   "platform": "ios",
+   "scenario": "agent-control/nav-tab-switch-sheet",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "AGEN-013": {
+   "title": "Opening the agent's full DM keeps the minimized sheet alive; the DM lacks the sheet's messages",
+   "found_by": "qa-agent-control",
+   "platform": "ios",
+   "scenario": "agent-control/sheet-vs-dm",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "AGEN-014": {
+   "title": "✕ on the agent's minimized bar does not stick: the bar is back after every relaunch",
+   "found_by": "qa-agent-control",
+   "platform": "ios",
+   "scenario": "agent-control/bar-close-relaunch",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (sheet-minimize closed with the sheet's ✕ and never relaunched after the bar's ✕)"
+  },
+  "HOME-007": {
+   "title": "Android widget: ↻ (refresh) has no TalkBack label",
+   "found_by": "qa-home-widgets",
+   "platform": "android",
+   "scenario": "android/home-refresh-labelled",
+   "bad": "e27175e95 (APK relay-rc-2)",
+   "stage_should_have_caught": "2 (a11y review of RemoteViews) and 3"
+  },
+  "HOME-008": {
+   "title": "Opening Relay while offline drops the widget's queued scoreboard taps",
+   "found_by": "qa-home-widgets",
+   "platform": "ios",
+   "scenario": "home-widgets/score-offline-open-relay",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "1 (F6 never opens Relay offline) and 2 (the queue's unit tests)"
+  },
+  "HOME-009": {
+   "title": "Note widget's «when» is a seconds countdown cut off with «…» and no «через»",
+   "found_by": "qa-home-widgets",
+   "platform": "ios",
+   "scenario": "home-widgets/note-when-small",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "2 (review 17 said per-minute entries) and 3"
+  },
+  "HOME-010": {
+   "title": "Live home cards are never checked by the phone: the widget keeps the bot's placeholder",
+   "found_by": "qa-home-widgets",
+   "platform": "ios",
+   "scenario": "home-widgets/live-card",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "1 (as-built deferred it while the server and skill offer it)"
+  },
+  "HOME-011": {
+   "title": "Add sheet of a removed card still lists the four add steps and «Понятно»",
+   "found_by": "qa-home-widgets",
+   "platform": "ios",
+   "scenario": "home-widgets/sheet-removed-card",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "1"
+  },
+  "BROW-062": {
+   "title": "Dark theme: the address bar on the keyboard has a white panel and a light-grey field over the start page",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "browser/address-bar-dark-theme",
+   "bad": "3c097a6290",
+   "stage_should_have_caught": "3"
+  },
+  "BROW-063": {
+   "title": "The empty address field over the start page shows no placeholder («Поиск или адрес»)",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "browser/address-field-placeholder",
+   "bad": "3c097a6290",
+   "stage_should_have_caught": "3"
+  },
+  "BROW-064": {
+   "title": "Typing suggestions list the same page twice (a pull request and its /files tab, same title)",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "browser/address-suggestions-one-per-page",
+   "bad": "3c097a6290",
+   "stage_should_have_caught": "3"
+  },
+  "BROW-065": {
+   "title": "Switching to night mode with the browser's start page or typing list open leaves a white list with white text",
+   "found_by": "barfix-agent",
+   "platform": "ios",
+   "scenario": "browser/address-bar-dark-theme",
+   "bad": "3c097a6290",
+   "stage_should_have_caught": "3"
+  },
+  "AGEN-001": {
+   "title": "Agent's change toast covers the chat's composer",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "agent-control/toast-above-composer",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "HUB-024": {
+   "title": "Passcode set: the chat list's title opens the Hub instead of locking Relay",
+   "found_by": "integration-lead",
+   "platform": "ios",
+   "scenario": "hub/title-locks-with-passcode",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "3 (rc-2 moved the Hub hint over the title; no scenario tapped the title with a passcode set)"
+  },
+  "AGEN-020": {
+   "title": "Android: with the floating otter on, the agent's navigation from the open sheet does not open the page",
+   "found_by": "rc-3 integration",
+   "platform": "android",
+   "scenario": "android/agent-control-navigate",
+   "bad": "ec78423b5a",
+   "stage_should_have_caught": "3 (the otter's Android scenarios never ran agent navigation with the otter on)"
+  },
+  "AGEN-016": {
+   "title": "Sheet ↔ minimized bar: the title doubles on the way down; the card rises headerless, the header fades in after it lands",
+   "found_by": "ux-reviewer (Opus 5.5)",
+   "platform": "ios",
+   "scenario": "agent-control/sheet-morph",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "4 (motion was not recorded frame by frame)"
+  },
+  "AGEN-017": {
+   "title": "iPad: the agent's form sheet cannot be minimized (no drag; a tap outside closes it)",
+   "found_by": "ux-reviewer (Opus 5.5)",
+   "platform": "ios",
+   "scenario": "agent-control/sheet-minimize",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "3 (the sheet scenarios were limited to phones)"
+  },
+  "AGEN-018": {
+   "title": "Agent toast over the browser covers its bottom toolbar / address bar for 5 s",
+   "found_by": "ux-reviewer (Opus 5.5)",
+   "platform": "ios",
+   "scenario": "agent-control/toast-above-browser-bar",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "3 (toast placement was checked over the tab bar and composer only)"
+  },
+  "AGEN-019": {
+   "title": "Never-yank misses chat-list and message long-press menus: the agent's navigation pulls the person out from under an open context menu",
+   "found_by": "otter reviewer (Opus)",
+   "platform": "ios",
+   "scenario": "agent-control/nav-under-menu",
+   "bad": "fdc456ae61",
+   "stage_should_have_caught": "2b (independent review) and 3 (no scenario opened a menu before a navigation)"
+  },
+  "HUB-025": {
+   "title": "Passcode set and Hub cards: the hint's blue dot is drawn on the last letter of «Чаты»",
+   "found_by": "ux-reviewer-2",
+   "platform": "ios",
+   "scenario": "hub/hint-dot-clear-of-padlock",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "4 (UX review with a passcode set)"
+  },
+  "SETT-001": {
+   "title": "Glass switch rows: a long title runs under the switch (ItemListSwitchItem reserved 64 pt)",
+   "found_by": "ux-reviewer (Opus 5.5)",
+   "platform": "ios",
+   "scenario": "settings/switch-title-clear",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "4 (lint: truncation)"
+  },
+  "BROW-067": {
+   "title": "«Из ваших чатов» › «Все»: «мин» wraps alone onto its own line",
+   "found_by": "ux-reviewer-2",
+   "platform": "ios",
+   "scenario": "browser/chat-links-age-one-line",
+   "bad": "b338052cc5",
+   "stage_should_have_caught": "4"
+  },
+  "CHAT-028": {
+   "title": "Service messages synced in English stay English after switching Telegram to Russian",
+   "found_by": "ux-reviewer-2",
+   "platform": "ios",
+   "scenario": "chat/service-messages-follow-language",
+   "bad": "b338052cc5",
+   "stage_should_have_caught": "1 (ru-locale spec: service messages worded at sync)"
+  },
+  "BROW-068": {
+   "title": "Hold ⧉ «Открыть закрытую вкладку» misses a tab closed with ✕ in Telegram's minimized strip",
+   "found_by": "browser UI v4 review",
+   "platform": "ios",
+   "scenario": "browser/strip-close-reopen",
+   "bad": "7b30414360",
+   "stage_should_have_caught": "3 (the review listed it for QA)"
+  },
+  "HOME-012": {
+   "title": "Widget gallery sample: the progress card's eta is a bare «Чт» / «Thu» line",
+   "found_by": "ux-reviewer (Opus 5.5)",
+   "platform": "ios",
+   "scenario": "home-widgets/gallery-sample",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "3 (UX review of the gallery)"
+  },
+  "HOME-013": {
+   "title": "Large widgets centre their content vertically: an 80–130 pt band under the title",
+   "found_by": "ux-reviewer (Opus 5.5)",
+   "platform": "ios",
+   "scenario": "home-widgets/large-top-aligned",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "3 (templates-sizes screenshots had no layout assertion)"
+  },
+  "HOME-014": {
+   "title": "Scoreboard widget: after quick «+» taps an older score comes back for a moment",
+   "found_by": "ux-reviewer-2",
+   "platform": "ios",
+   "scenario": "home-widgets/score-quick-taps",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "2 (the fetch and the answer writing one file concurrently) and 3 (F6 read the score once)"
+  },
+  "OTTE-001": {
+   "title": "Android: at rc-3's bottom-right default the otter sits on the chat list's «New Message» pencil",
+   "found_by": "rc-3 integration",
+   "platform": "android",
+   "scenario": "android/otter-always-there",
+   "bad": "9e72ada0e2",
+   "stage_should_have_caught": "2 (the default corner changed without checking Telegram-Android's floating button)"
+  },
+  "OTTE-004": {
+   "title": "Reopened from the otter, the agent's sheet gets the otter back over it ~1.4 s later",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "otter/sheet-collapse",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (sheet-collapse checked the otter's absence on the first open only)"
+  },
+  "OTTE-006": {
+   "title": "Sheet → otter collapse: the card stops ~0.2 s at the release, the dim drops in one frame",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "otter/collapse-motion",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "4 (motion not recorded frame by frame)"
+  },
+  "OTTE-013": {
+   "title": "A real agent turn that works on after its answer ends without the otter's «done» (real-bot check: otter/moods-hermes on the dave lane)",
+   "found_by": "qa (Opus 5.5, real dev bot)",
+   "platform": "ios",
+   "scenario": "otter/moods-turn-done",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (moods-reply seeded a turn that ends with its answer)"
+  },
+  "BROW-069": {
+   "title": "The otter covers the browser's agent bar («Стоп», «Взять управление»), ⧉/⋯ and the overview's «Готово»",
+   "found_by": "qa rc3-full",
+   "platform": "ios",
+   "scenario": "browser/otter-clear-of-browser-bars",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (the otter's own QA never opened a watched agent page in the browser)"
+  },
+  "BROW-070": {
+   "title": "A sideways swipe on the collapsed address capsule closes the tab (Telegram's swipe back)",
+   "found_by": "qa rc3-full",
+   "platform": "ios",
+   "scenario": "browser/collapsed-bar-swipe-keeps-tab",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "1 (the spec's edge case named the collapsed bar but no flow or scenario swiped it)"
+  },
+  "BROW-071": {
+   "title": "The bar swipe's tab switch goes through the chat list (minimize, rest, maximize: ~1.4 s)",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "browser/bar-swipe-direct-slide",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "ux (the spec chose Telegram's minimize/maximize for the switch; no scenario recorded the motion)"
+  },
+  "OTTE-011": {
+   "title": "The otter covers the newest outgoing message's «1 ответ», time and checks in a chat",
+   "found_by": "qa rc3-full",
+   "platform": "ios",
+   "scenario": "otter/chat-last-message-clear",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (the otter's QA checked the composer and the tab bar, not the last bubbles above them; chat/delete-only-reply shows it only on some phone widths)"
+  },
+  "OTTE-007": {
+   "title": "Android: the otter never leaves «thinking» after the agent's turn (no done, no idle)",
+   "found_by": "qa (otter, rc-3)",
+   "platform": "android",
+   "scenario": "android/otter-moods-task",
+   "bad": "526e07ab2",
+   "stage_should_have_caught": "3 (known before rc-3 QA, F10 not run on Android)"
+  },
+  "OTTE-008": {
+   "title": "Android: the otter keeps the previous session's «thinking» after logging out and in",
+   "found_by": "qa (otter, rc-3)",
+   "platform": "android",
+   "scenario": "android/otter-relogin-mood",
+   "bad": "526e07ab2",
+   "stage_should_have_caught": "3"
+  },
+  "OTTE-010": {
+   "title": "Android: a top-corner otter lies on the «Floating Otter» switch its menu opens",
+   "found_by": "qa / ux-reviewer",
+   "platform": "android",
+   "scenario": "android/otter-menu-settings",
+   "bad": "526e07ab2",
+   "stage_should_have_caught": "4 (UX compared only the iOS page)"
+  },
+  "OTTE-002": {
+   "title": "iOS: in the browser the otter covers the bar's ⧉ and ⋯; a tap on ⋯'s top opens the agent's sheet",
+   "found_by": "qa (otter, rc-3)",
+   "platform": "ios",
+   "scenario": "otter/browser-bar",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "2 (spec left «the browser's bar counts as a composer?» open) and 3"
+  },
+  "OTTE-003": {
+   "title": "iOS: the otter stays up over the agent's permission alert and takes taps (opens the sheet behind it)",
+   "found_by": "qa (otter, rc-3)",
+   "platform": "ios",
+   "scenario": "otter/hidden-under-consent",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (OTTER-F12 checked only a chat row's menu)"
+  },
+  "OTTE-009": {
+   "title": "iOS: the hide toast's hint names «Настройки › Агент» (no such row) and runs to 5 lines on the iPad",
+   "found_by": "qa (otter, rc-3)",
+   "platform": "ios",
+   "scenario": "otter/hide-toast-undo",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (hide-restore never read or used the toast)"
+  },
+  "OTTE-012": {
+   "title": "iOS: on the chat list's search the otter covers the right end of the search filter strip",
+   "found_by": "qa (otter, rc-3)",
+   "platform": "ios",
+   "scenario": "otter/search-tabs",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "2 (obstruction list: tab bar, composer, minimized bar, keyboard; not the search strip) and 3"
+  },
+  "CHAT-029": {
+   "title": "A long message's context menu (taller than ~2.5 screens) closes itself on the finger's lift after dragging it to read the start (BROW-055's fix in Telegram's shared menu code)",
+   "found_by": "ux-reviewer (rc-3 r2)",
+   "platform": "ios",
+   "scenario": "chat/long-message-menu-stays-open",
+   "bad": "65186349fa",
+   "stage_should_have_caught": "2 (a change in Telegram's shared menu code reviewed only for the browser's menu) and 3"
+  },
+  "OTTE-014": {
+   "title": "OTTE-011's room under a chat's newest message leaves a ~230 pt band that reads as a chat not scrolled to the bottom",
+   "found_by": "ux-reviewer (rc-3 r2)",
+   "platform": "ios",
+   "scenario": "otter/chat-last-message-clear",
+   "bad": "65186349fa",
+   "stage_should_have_caught": "4 (UX review of the chat with the otter in a bottom corner)"
+  },
+  "LOCA-001": {
+   "title": "After a live switch Русский → English, Settings' «Edit» still reads «Изм.» until a relaunch",
+   "found_by": "ux-reviewer (rc-3 r2)",
+   "platform": "ios",
+   "scenario": "locale/live-switch-settings-edit",
+   "bad": "65186349fa",
+   "stage_should_have_caught": "3 (the scenario covered only English → Русский)"
+  },
+  "OTTE-015": {
+   "title": "Android: an otter in a bottom corner of a chat covers the first words of the newest messages",
+   "found_by": "ux-reviewer (rc-3 r2)",
+   "platform": "android",
+   "scenario": "android/otter-always-there",
+   "bad": "645c9e7d5",
+   "stage_should_have_caught": "4 (UX compared only the iOS chat)"
+  },
+  "BROW-074": {
+   "title": "The agent's finished-task card over its watched page lets the page's text show through",
+   "found_by": "coordinator",
+   "platform": "ios",
+   "scenario": "browser/agent-done-card-opaque",
+   "bad": "2edb519847",
+   "stage_should_have_caught": "4 (no pixel check of the docked panel over a page)"
+  },
+  "BROW-072": {
+   "title": "iPad: the otter covers the tab overview's «Готово»; the tap hits the otter",
+   "found_by": "qa rc3-full",
+   "platform": "ios",
+   "scenario": "strip/tap-opens-task",
+   "bad": "d7aac2b422",
+   "stage_should_have_caught": "3 (the otter's iPad QA did not open the tab overview)"
+  },
+  "BROW-073": {
+   "title": "The browser sheet is hard to swipe down: no header (Relay's bottom chrome), a drag at the top scrolls the page; impossible while the agent has scrolled the page down",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "browser/sheet-drag-agent-scrolled",
+   "bad": "65186349fa",
+   "stage_should_have_caught": "1 (the bottom-chrome spec kept the swipe down «at the top of the sheet», which had become the page; no flow dragged the sheet with the page scrolled)"
+  },
+  "BROW-076": {
+   "title": "Android: the agent's dock under its watched page is covered by the person's minimized web-tabs strip",
+   "found_by": "qa-rc3-final",
+   "platform": "android",
+   "scenario": "browser/android-agent-dock-over-minimized-tab",
+   "bad": "6c64af8b5",
+   "stage_should_have_caught": "3 (no flow with the person's own tab minimized)"
+  },
+  "OTTE-017": {
+   "title": "iOS browser: the otter at its default corner covers a web page's own bottom bar (checkout button)",
+   "found_by": "qa-rc3-final",
+   "platform": "ios",
+   "scenario": "browser/otter-clear-of-page-bottom-bar",
+   "bad": "e8b56c112d",
+   "stage_should_have_caught": "1 (decision 3 lists only Relay's own bottom controls)"
+  },
+  "BROW-077": {
+   "title": "Night theme: the browser's bottom bar over a light page is a disabled-looking mid-grey",
+   "found_by": "qa-rc3-final",
+   "platform": "ios",
+   "scenario": "browser/bar-dark-theme-light-page",
+   "bad": "e8b56c112d",
+   "stage_should_have_caught": "4 (dark matrix only over dark pages)"
+  },
+  "BROW-078": {
+   "title": "Theme switched while the browser is open: the tab overview keeps the old theme's background with the new theme's text",
+   "found_by": "qa-rc3-recheck",
+   "platform": "ios",
+   "scenario": "browser/tab-overview-theme-switch",
+   "bad": "7619020b67",
+   "stage_should_have_caught": "3 (theme switch with the browser open covered only the bar and the start page)"
+  },
+  "BROW-079": {
+   "title": "Android: after «Стоп» with a tab of the person's minimized, the page left to the person is cut by the sheet's edge above the web-tabs strip",
+   "found_by": "qa-rc3-recheck",
+   "platform": "android",
+   "scenario": "browser/android-stop-page-clear-of-minimized-tab",
+   "bad": "785a8c2e9",
+   "stage_should_have_caught": "3 (BROW-076's scenario stops at watching; nothing checks the page after Stop)"
+  },
+  "BROW-080": {
+   "title": "Browser bar: the strip under the bar (home indicator, ~14 pt) takes the theme's colour, not the page's: black under a light page in night",
+   "found_by": "qa-rc3-recheck",
+   "platform": "ios",
+   "scenario": "browser/bar-home-strip-page-colour",
+   "bad": "7619020b67",
+   "stage_should_have_caught": "4 (BROW-077's report named the strip; only the bar's glass was fixed)"
+  },
+  "GENU-210": {
+   "title": "A bot's widget card (props.relay_widget) that the bot updates shows «изменено» / «edited»",
+   "found_by": "ux-reviewer (genui r3)",
+   "platform": "ios+android",
+   "scenario": "chat/widget-card-not-edited",
+   "bad": "d8f0d3a1f7",
+   "stage_should_have_caught": "4 (the settled card states were reviewed without their status line)"
+  },
+  "BROW-081": {
+   "title": "Bottom bar after it re-expands: a grey patch with a hard edge in the address capsule (the reading-progress fill over the page under the glass)",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "browser/bar-glass-even-after-expand",
+   "bad": "d8f0d3a1f7",
+   "stage_should_have_caught": "4"
+  },
+  "BROW-075": {
+   "title": "Bottom bar: ⌄ and ‹ are two identical glass chevrons 8 pt apart (read as a back/forward pair)",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "browser/bar-minimize-apart",
+   "bad": "d8f0d3a1f7",
+   "stage_should_have_caught": "4"
+  },
+  "OTTE-016": {
+   "title": "Android: the visiting otter stays on screen while the chat's ⋮ menu grows over it (re-read only on the 4 Hz tick)",
+   "found_by": "ux-review",
+   "platform": "android",
+   "scenario": "android/otter-hidden-under-modals",
+   "bad": "bd54eca279",
+   "stage_should_have_caught": "3"
+  },
+  "PERF-004": {
+   "title": "The agent strip's call-bar waves redraw at 60 fps for the whole agent task (~43 % of a core on the simulator: render server, its IOSurface fault log, the app's Metal drawing)",
+   "found_by": "qa-selftest-2026-12-21",
+   "platform": "ios",
+   "scenario": "strip/waves-settle",
+   "bad": "d8f0d3a1f7",
+   "stage_should_have_caught": "perf (no heat check before the selftest harness)"
+  },
+  "APPS-001": {
+   "title": "A card opened from the Apps drawer stops answering after a slow short drag on it (tap outside, swipe and ⤢ ignored, the drawer frozen)",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "apps/drawer-card-slow-drag",
+   "bad": "46b08064d3",
+   "stage_should_have_caught": "3 (the card's swipe was only checked as a full swipe; no short or returning drag)"
+  },
+  "HUB-026": {
+   "title": "Android: a Relay App opened from the Apps drawer usually draws at ~4× its size (page cut, the rest off screen)",
+   "found_by": "qa (black box, rc-4)",
+   "platform": "android",
+   "scenario": "android/apps-card-scale",
+   "bad": "a41336750",
+   "stage_should_have_caught": "3 (the Android apps scenario stopped at the first missing text; nobody looked at the card)"
+  },
+  "OTTE-019": {
+   "title": "Android: the otter at its default top-right place lies on the search field and the «Engineering» folder tab",
+   "found_by": "qa (black box, rc-4)",
+   "platform": "android",
+   "scenario": "android/otter-clear-of-folder-tabs",
+   "bad": "a41336750",
+   "stage_should_have_caught": "4 (otter-always-there asserts the corner, not what it covers)"
+  },
+  "BROW-083": {
+   "title": "Android: a minimized start page reads «Веб-страница», not «Новая вкладка»",
+   "found_by": "qa (black box, rc-4)",
+   "platform": "android",
+   "scenario": "android/browser-start-page-title",
+   "bad": "a41336750",
+   "stage_should_have_caught": "3 (T10 checked on iOS only)"
+  },
+  "BROW-082": {
+   "title": "Tab bar: the browser button (TABS-F9) has no glass circle — a bare grey compass glyph",
+   "found_by": "ux-reviewer + qa",
+   "platform": "ios",
+   "scenario": "browser/tabbar-button-glass",
+   "bad": "f545982894",
+   "stage_should_have_caught": "4 (tabbar-button-opens checks behaviour, not the look)"
+  },
+  "BROW-085": {
+   "title": "Double tap on the tab bar's browser button opens a start page and minimizes it (the bar's ⌄ is under the finger)",
+   "found_by": "qa (black box, rc-4)",
+   "platform": "ios",
+   "scenario": "browser/tabbar-button-double-tap",
+   "bad": "f545982894",
+   "stage_should_have_caught": "3 (no double tap on the new button)"
+  },
+  "HUB-027": {
+   "title": "Apps drawer: a widget's tile shows an old moment (the owner's watch read 19:05 in the drawer at 21:00)",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "apps/drawer-tiles-live",
+   "bad": "c1e562b684",
+   "stage_should_have_caught": "3 (no exploratory check of a time-driven widget in the drawer)"
+  },
+  "BROW-084": {
+   "title": "Browser: links jump to native apps instead of staying in Relay's browser",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "browser/links-stay-in-browser",
+   "bad": "1737c7e230",
+   "stage_should_have_caught": "3 (no check of universal links in the browser)"
+  },
+  "HUB-028": {
+   "title": "Apps drawer: a tap on a live tile of a widget that is not interactive does nothing (its card never opens)",
+   "found_by": "rc-4 gate regression",
+   "platform": "ios",
+   "scenario": "apps/drawer-card-slow-drag",
+   "bad": "519d625010",
+   "stage_should_have_caught": "2 (HUB-027's fix made every tile live; the drawer still left a live tile's taps to its page)"
+  },
+  "APPS-002": {
+   "title": "Apps drawer: after the app's card changed its data, the closed card leaves the live tile on the old value until the drawer is reopened",
+   "found_by": "qa (black box, rc-4 delta)",
+   "platform": "ios",
+   "scenario": "apps/drawer-tile-after-card",
+   "bad": "ff094a1635",
+   "stage_should_have_caught": "2 (the drawer's live pages never got the tab's «app closed» refresh)"
+  },
+  "APPS-003": {
+   "title": "relay_app_log live: true reports no tiles while the person sees one in the Apps drawer",
+   "found_by": "qa (black box, rc-4 delta)",
+   "platform": "ios",
+   "scenario": "apps/live-view-in-drawer",
+   "bad": "ff094a1635",
+   "stage_should_have_caught": "1 (the live view was specified for the Apps tab only)"
+  }
+ },
+ "quarantine": {
+  "home-widgets/lock-screen": {
+   "reason": "HOME-F14: Lock Screen redaction is device-only (the spec: «device only»; the simulator does not redact a locked Lock Screen's widgets); on rc2 the iOS 27 widget gallery's Edit Widget sheet stays half-open, on hw the simulator stalls (axe tap TimeoutExpired). Covered by the coordinator's device smoke on a real iPhone before the wide release. Selftest 2026-12-21 (rc2, d8f0d3a1f7): with the gallery closed, the editor's «Добавить виджет» reticle (#grouped-widgets-reticle-view, 360x90) lies over both placed Relay widgets and takes every tap, short or long (it reopens the gallery); with the gallery open the placed widgets are Groups, not Buttons, and no tap (edge, centre, long press) opens Edit Widget, so the «Виджет» parameter cannot be chosen on the simulator and a placed accessory widget keeps «Нажмите на виджет в настройке».",
+   "until": "2026-12-28"
+  },
+  "home-widgets/bot-conversation": {
+   "reason": "HOME-F17 needs an mmdev user on the dev bot's allow-list (carol, bob, dave only — QA may not use them; changing the list needs a gateway restart, not allowed); server and plugin sides covered by the Hermes plugin tests and home_test.go",
+   "until": "2026-12-28"
+  },
+  "home-widgets/score-offline-open-relay": {
+   "reason": "needs the network conditioner, which only the hw lane has, and the hw simulator stalls on it (axe button home TimeoutExpired; 20261216-194755-hw4-142b: timed out). HOME-008's fix is proven by the offline repro (~/relay-builds/rc2/hw008: a queued tap survives an offline relaunch, the server reads it once) and is in the coordinator's device smoke before the wide release",
+   "until": "2026-12-28"
+  },
+  "cloud-first/start-in-cloud": {
+   "reason": "cloud-first ships switched off in rc-4 (server setting CloudPhoneFirst=true); mmdev has no cloud browser tier for the QA lanes, so the task runs on the phone (runs_on None; ff094a1635 20261221-215148-ip1-smoke). To be run on the cloud-first lane before the flip.",
+   "until": "2026-12-28"
+  },
+  "cloud-first/handover-done-returns": {
+   "reason": "cloud-first ships switched off in rc-4 (server setting CloudPhoneFirst=true); mmdev has no cloud browser tier for the QA lanes, so the task runs on the phone (runs_on None; ff094a1635 20261221-215148-ip1-smoke). To be run on the cloud-first lane before the flip.",
+   "until": "2026-12-28"
+  },
+  "cloud-first/take-over-cloud-task": {
+   "reason": "cloud-first ships switched off in rc-4 (server setting CloudPhoneFirst=true); mmdev has no cloud browser tier for the QA lanes, so the task runs on the phone (runs_on None; ff094a1635 20261222-013944-ip2-cloud), as the two cloud-first smoke scenarios. To be run on the cloud-first lane before the flip.",
+   "until": "2026-12-28"
+  },
+  "apps/live-view-in-drawer": {
+   "reason": "APPS-003 (open minor, found by QA on ff094a1635): relay_app_log live: true answers for the Apps tab only, so it reports no tiles while the person sees one in the Apps drawer. The person sees nothing wrong; the bot may say «not checked yet». Red on ff094a1635 (20261222-025600-qa-live-drawer); fix planned after rc-4.",
+   "until": "2026-12-28"
+  },
+  "location/home-list-no-permission": {
+   "reason": "LOCA-002 (open minor): without the location permission the list widget shows only «Нажмите, чтобы разрешить геопозицию», not the points in the bot's order (LOC-F6). Everything else in the flow passes: the system prompt after the tap, sorted by distance once allowed, nothing else asked (iPad 20261222-054202-ipadh, same app code). Fix planned after rc-4.",
+   "until": "2026-12-28"
+  }
+ }
+}

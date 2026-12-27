@@ -1153,7 +1153,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             resourceAvailable = false
         }
         
-        if !isPremium && isDownloading {
+        if !isPremium && isDownloading && MattermostFeatures.premium { // MATTERMOST: no Premium upsell (faster downloads are Telegram's servers)
             var isLargeFile = false
             for media in message.effectiveMedia {
                 if let file = media as? TelegramMediaFile {
@@ -1608,6 +1608,10 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         }
         // MATTERMOST: Save Post / Remove from Saved (`MattermostFinding.swift`).
         actions.append(contentsOf: mattermostSavedPostContextMenuItems(context: context, message: messages[0], controllerInteraction: controllerInteraction, strings: chatPresentationInterfaceState.strings))
+        // MATTERMOST: «Спросить Виталика» (agent control, docs/relay-agent-control.md): the agent's sheet about this message.
+        if let item = MainActor.assumeIsolated({ relayAskAgentContextMenuItem(context: context, message: messages[0], strings: chatPresentationInterfaceState.strings) }) {
+            actions.append(item)
+        }
         // MATTERMOST: Copy Link / Share Link with the post's permalink (`MattermostLinks.swift`).
         actions.append(contentsOf: mattermostPermalinkContextMenuItems(context: context, message: messages[0], controllerInteraction: controllerInteraction, strings: chatPresentationInterfaceState.strings))
         if let _ = threadId, !isPinnedMessages {

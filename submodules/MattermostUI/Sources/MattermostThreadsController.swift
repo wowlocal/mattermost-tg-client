@@ -154,7 +154,7 @@ private func threadsEntries(list: MattermostThreadList?, strings: PresentationSt
 
 /// The threads screen for a team (`teamId`), with tabs for the account's other teams.
 public func mattermostThreadsController(context: AccountContext, teamId: String) -> ViewController {
-    return makeThreadsController(context: context, initialTeamId: teamId, selectedFolderId: nil)
+    return makeThreadsController(context: context, initialTeamId: teamId, selectedFolderId: nil, teamSwitch: nil)
 }
 
 /// The Threads tab of the root tab bar (TelegramRootController; it replaced the chat list's threads button). It is
@@ -162,10 +162,32 @@ public func mattermostThreadsController(context: AccountContext, teamId: String)
 /// switches to the team of the chat list's selected team folder (`selectedFolderId`; "All" keeps the team). Its
 /// badge counts the unread followed threads of all teams, with "@" in front when one of them mentions the user.
 public func mattermostThreadsTabController(context: AccountContext, selectedFolderId: @escaping () -> Int32?) -> ViewController {
-    return makeThreadsController(context: context, initialTeamId: nil, selectedFolderId: selectedFolderId)
+    return makeThreadsController(context: context, initialTeamId: nil, selectedFolderId: selectedFolderId, teamSwitch: nil)
 }
 
-private func makeThreadsController(context: AccountContext, initialTeamId: String?, selectedFolderId: (() -> Int32?)?) -> ViewController {
+/// The team switch of the Activity tab's Threads segment (docs/relay-nav-activity-hub.md §2): a menu button in the
+/// Activity's navigation bar instead of the screen's own team tabs, for any team count.
+public final class MattermostThreadsTeamSwitch {
+    /// The account's teams, in the server's order.
+    public fileprivate(set) var teams: () -> [MattermostTeamInfo] = { [] }
+    /// The team the segment shows.
+    public fileprivate(set) var selectedTeamId: () -> String? = { nil }
+    /// Shows `teamId`'s threads.
+    public fileprivate(set) var select: (String) -> Void = { _ in }
+    /// The teams or the selected team changed (the menu button's title follows).
+    public var updated: (() -> Void)?
+
+    public init() {
+    }
+}
+
+/// The Threads segment of the Activity tab: the Threads tab's screen (it follows the chat list's team folder each
+/// time it appears) without its own title tabs and tab bar item; `teamSwitch` drives its team.
+public func mattermostThreadsSegmentController(context: AccountContext, selectedFolderId: @escaping () -> Int32?, teamSwitch: MattermostThreadsTeamSwitch) -> ViewController {
+    return makeThreadsController(context: context, initialTeamId: nil, selectedFolderId: selectedFolderId, teamSwitch: teamSwitch)
+}
+
+private func makeThreadsController(context: AccountContext, initialTeamId: String?, selectedFolderId: (() -> Int32?)?, teamSwitch: MattermostThreadsTeamSwitch?) -> ViewController {
     let accountId = context.account.id
     let actionsDisposable = DisposableSet()
     var teamsValue = MattermostSync.teams(accountId: accountId)
@@ -223,10 +245,26 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
         presentControllerImpl?(actionSheet)
     }, unfollow: unfollowThread)
 
+    // The Activity tab's team menu: the team the person picked and the chat list's folder then.
+    var manualTeamPick: (teamId: String, folderId: Int32?)?
     let selectTeam: (String) -> Void = { teamId in
         selectedTeamValue = teamId
         selectedTeam.set(teamId)
         MattermostSync.reloadThreads(accountId: accountId, teamId: teamId)
+        teamSwitch?.updated?()
+    }
+    if let teamSwitch {
+        teamSwitch.teams = {
+            return teamsValue
+        }
+        teamSwitch.selectedTeamId = {
+            return selectedTeamValue
+        }
+        teamSwitch.select = { teamId in
+            // The person's pick holds until the chat list's team folder changes.
+            manualTeamPick = (teamId, selectedFolderId?())
+            selectTeam(teamId)
+        }
     }
     // The Threads tab, made before the account synced: pick the first team once it has. Started with the
     // controller's state (below): `actionsDisposable` is disposed only when that ends, and a tab bar whose
@@ -244,6 +282,7 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
             if selectedTeamValue == nil, let first = value.first {
                 selectTeam(first.id)
             }
+            teamSwitch?.updated?()
         }))
     }
 
@@ -260,7 +299,7 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
     |> map { presentationData, list, teamId, teams, teamsReady -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let strings = presentationData.strings
         let title: ItemListControllerTitle
-        if teams.count > 1 && teams.count <= 4 {
+        if teamSwitch == nil && teams.count > 1 && teams.count <= 4 {
             title = .textWithTabs(strings.Relay_Threads_Title, teams.map { $0.name }, teams.firstIndex(where: { $0.id == teamId }) ?? 0)
         } else {
             title = .text(strings.Relay_Threads_Title)
@@ -283,7 +322,7 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
     }
 
     var tabBarItem: Signal<ItemListControllerTabBarItem, NoError>?
-    if selectedFolderId != nil {
+    if selectedFolderId != nil && teamSwitch == nil {
         tabBarItem = combineLatest(context.sharedContext.presentationData, MattermostSync.totalThreadsBadge(accountId: accountId))
         |> map { presentationData, badge -> ItemListControllerTabBarItem in
             return threadsTabBarItem(presentationData: presentationData, badge: badge)
@@ -291,7 +330,7 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
     }
 
     let controller = ItemListController(context: context, state: signal, tabBarItem: tabBarItem)
-    if selectedFolderId != nil {
+    if selectedFolderId != nil && teamSwitch == nil {
         // The tab bar reads the item when the tabs are set up, before the signal's first value arrives.
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         let icons = relayTabBarIcons(.threads, theme: presentationData.theme)
@@ -325,10 +364,16 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
                 teamsValue = value
                 teams.set(value)
                 teamsReady.set(true)
+                teamSwitch?.updated?()
             }
             var teamId = selectedTeamValue.flatMap { id in teamsValue.contains(where: { $0.id == id }) ? id : nil } ?? teamsValue.first?.id
-            if let folderId = selectedFolderId(), let folderTeamId = MattermostSync.teamId(accountId: accountId, chatListFilterId: folderId) {
-                teamId = folderTeamId
+            if let pick = manualTeamPick, pick.folderId == selectedFolderId(), teamsValue.contains(where: { $0.id == pick.teamId }) {
+                teamId = pick.teamId
+            } else {
+                manualTeamPick = nil
+                if let folderId = selectedFolderId(), let folderTeamId = MattermostSync.teamId(accountId: accountId, chatListFilterId: folderId) {
+                    teamId = folderTeamId
+                }
             }
             if let teamId = teamId {
                 selectTeam(teamId)
@@ -500,7 +545,7 @@ private final class MattermostThreadItemNode: ListViewItemNode, ItemListItemNode
             let rightInset: CGFloat = params.rightInset + 16.0
             let width = params.width - leftInset - rightInset
 
-            let dateText = stringForThreadDate(thread.lastReplyAt)
+            let dateText = stringForThreadDate(thread.lastReplyAt, strings: strings)
             let (dateLayout, dateApply) = makeDate(TextNodeLayoutArguments(attributedString: NSAttributedString(string: dateText, font: Font.regular(fontSize(14.0)), textColor: isUnread ? theme.list.itemAccentColor : theme.list.itemSecondaryTextColor), maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: width, height: 100.0)))
             let authorName = thread.author.map { EnginePeer($0).displayTitle(strings: strings, displayOrder: item.presentationData.nameDisplayOrder) } ?? ""
             let (authorLayout, authorApply) = makeAuthor(TextNodeLayoutArguments(attributedString: NSAttributedString(string: authorName, font: Font.semibold(fontSize(16.0)), textColor: theme.list.itemPrimaryTextColor), maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: width - dateLayout.size.width - 8.0, height: 100.0)))
@@ -596,7 +641,8 @@ private final class MattermostThreadItemNode: ListViewItemNode, ItemListItemNode
                 }
 
                 let separatorHeight = UIScreenPixel
-                self.separatorNode.frame = CGRect(x: leftInset, y: height - separatorHeight, width: params.width - leftInset, height: separatorHeight)
+                // Within the list's own side insets, as the row's content (it ran to the screen's edge).
+                self.separatorNode.frame = CGRect(x: leftInset, y: height - separatorHeight, width: params.width - leftInset - params.rightInset, height: separatorHeight)
                 self.highlightedBackgroundNode.frame = CGRect(x: 0.0, y: -UIScreenPixel, width: params.width, height: height + UIScreenPixel)
             })
         }
@@ -641,10 +687,11 @@ private final class MattermostThreadItemNode: ListViewItemNode, ItemListItemNode
 }
 
 /// "14:05" today, the weekday this week, else the date (as the chat list shows times).
-private func stringForThreadDate(_ milliseconds: Int64) -> String {
+private func stringForThreadDate(_ milliseconds: Int64, strings: PresentationStrings) -> String {
     let date = Date(timeIntervalSince1970: Double(milliseconds) / 1000.0)
     let calendar = Calendar.current
     let formatter = DateFormatter()
+    formatter.locale = mattermostLocale(strings)
     if calendar.isDateInToday(date) {
         formatter.timeStyle = .short
         formatter.dateStyle = .none

@@ -1,0 +1,9 @@
+/* Виджеты на экране «Домой» (docs/relay-home-widgets.md): галерея и «Изменить виджет», на языке системы. */
+"Bot widget" = "Виджет бота";
+"A widget one of your bots made: pick it after adding." = "Виджет, который сделал ваш бот: выберите его после добавления.";
+"Shows a widget one of your bots made." = "Показывает виджет, который сделал ваш бот.";
+"Widget" = "Виджет";
+"Refresh" = "Обновить";
+"Score" = "Счёт";
+"Side" = "Сторона";
+"Delta" = "Изменение";

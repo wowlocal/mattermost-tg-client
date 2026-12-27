@@ -1,0 +1,508 @@
+{
+ "push-page-offline.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
+  },
+  "png": "013433872dd5382ac60258f0d1746b78044e7399f291d1e08d7764c8ddf24b20",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     52
+    ],
+    "key": "Button:Вся активность",
+    "label": "Вся активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     219,
+     370,
+     52
+    ],
+    "key": "Button:Упоминания, личные и групповые сообщения",
+    "label": "Упоминания, личные и групповые сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     271,
+     370,
+     52
+    ],
+    "key": "Button:Не присылать",
+    "label": "Не присылать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     370,
+     52
+    ],
+    "key": "Button:В сети, отошёл или не в сети",
+    "label": "В сети, отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     432,
+     370,
+     52
+    ],
+    "key": "Button:Отошёл или не в сети",
+    "label": "Отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     484,
+     370,
+     52
+    ],
+    "key": "Button:Не в сети",
+    "label": "Не в сети",
+    "type": "Button"
+   }
+  ]
+ },
+ "push-page-offline.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-194625-integ2-agent-control"
+  },
+  "png": "4e921701979db39d107d4ca5fafb138ae33de6d798c715ed9bf580ff99ce90c5",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     52
+    ],
+    "key": "Button:Вся активность",
+    "label": "Вся активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     219,
+     370,
+     52
+    ],
+    "key": "Button:Упоминания, личные и групповые сообщения",
+    "label": "Упоминания, личные и групповые сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     271,
+     370,
+     52
+    ],
+    "key": "Button:Не присылать",
+    "label": "Не присылать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     370,
+     52
+    ],
+    "key": "Button:В сети, отошёл или не в сети",
+    "label": "В сети, отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     432,
+     370,
+     52
+    ],
+    "key": "Button:Отошёл или не в сети",
+    "label": "Отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     484,
+     370,
+     52
+    ],
+    "key": "Button:Не в сети",
+    "label": "Не в сети",
+    "type": "Button"
+   }
+  ]
+ },
+ "push-page-online.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
+  },
+  "png": "013433872dd5382ac60258f0d1746b78044e7399f291d1e08d7764c8ddf24b20",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     52
+    ],
+    "key": "Button:Вся активность",
+    "label": "Вся активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     219,
+     370,
+     52
+    ],
+    "key": "Button:Упоминания, личные и групповые сообщения",
+    "label": "Упоминания, личные и групповые сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     271,
+     370,
+     52
+    ],
+    "key": "Button:Не присылать",
+    "label": "Не присылать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     370,
+     52
+    ],
+    "key": "Button:В сети, отошёл или не в сети",
+    "label": "В сети, отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     432,
+     370,
+     52
+    ],
+    "key": "Button:Отошёл или не в сети",
+    "label": "Отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     484,
+     370,
+     52
+    ],
+    "key": "Button:Не в сети",
+    "label": "Не в сети",
+    "type": "Button"
+   }
+  ]
+ },
+ "push-page-online.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-194625-integ2-agent-control"
+  },
+  "png": "4e921701979db39d107d4ca5fafb138ae33de6d798c715ed9bf580ff99ce90c5",
+  "tree": [
+   {
+    "frame": [
+     16,
+     167,
+     370,
+     52
+    ],
+    "key": "Button:Вся активность",
+    "label": "Вся активность",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     219,
+     370,
+     52
+    ],
+    "key": "Button:Упоминания, личные и групповые сообщения",
+    "label": "Упоминания, личные и групповые сообщения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     271,
+     370,
+     52
+    ],
+    "key": "Button:Не присылать",
+    "label": "Не присылать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     370,
+     52
+    ],
+    "key": "Button:В сети, отошёл или не в сети",
+    "label": "В сети, отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     432,
+     370,
+     52
+    ],
+    "key": "Button:Отошёл или не в сети",
+    "label": "Отошёл или не в сети",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     484,
+     370,
+     52
+    ],
+    "key": "Button:Не в сети",
+    "label": "Не в сети",
+    "type": "Button"
+   }
+  ]
+ },
+ "push-toast.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
+  },
+  "png": "4c7d1afdf44aacd2e1345433424465e452d67c1802c56c6088b4542c4dcd9cc8",
+  "tree": [
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "push-toast.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-194625-integ2-agent-control"
+  },
+  "png": "7b8d2f0c63b0a5fc7942652bc5e0fbb0ee9c8ae380a53a2faac9c74814fb53e8",
+  "tree": [
+   {
+    "frame": [
+     184,
+     64,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "undo-offline-error.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-21T20:25:58",
+   "by": "ux-reviewer rc-4 (Opus 5.5)",
+   "commit": "f5459828941f4037721f1a8d2b7f70f986746475",
+   "run": "20261221-194559-ip2-agent-control"
+  },
+  "png": "948bf4bf8b1548a53ac3b65e6e8955069ee3e5eb2735ea80da3103bd454bedbb",
+  "tree": [
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-browser-entry-tabbar",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "undo-offline-error.rc3-full.light.ru": {
+  "approved": {
+   "at": "2026-12-21T03:09:14",
+   "by": "ux-reviewer r4 (Opus 5.5)",
+   "commit": "d8f0d3a1f76e5f8ac3ab997fd08177e9a10e2c6e",
+   "run": "20261220-194625-integ2-agent-control"
+  },
+  "png": "65f99a6ae1045cb71f5babec48937289c788c4499354be8b9be10389c967888f",
+  "tree": [
+   {
+    "frame": [
+     158,
+     64,
+     133,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ }
+}

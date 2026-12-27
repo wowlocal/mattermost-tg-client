@@ -1,0 +1,5 @@
+{"page": false,
+ "widgets": [
+  {"id": "status", "name": "Server", "entry": "status.html", "sizes": ["s", "m"], "default": "s"},
+  {"id": "streak", "name": "Streak", "entry": "streak.html", "sizes": ["s"], "interactive": true}
+ ]}

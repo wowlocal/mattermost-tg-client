@@ -21,6 +21,11 @@ public protocol MattermostChatObserver: AnyObject {
     /// above it, when the user follows the thread and it has unread replies (Postbox keeps no read state for
     /// these threads). Called inside a Postbox transaction.
     func threadReadState(peerId: PeerId, threadId: Int64, transaction: Transaction) -> MattermostThreadReadState?
+    /// Bot topics: the person marked a topic of a bot's forum DM read (its menu, the chat list's "Mark as Read"): its
+    /// Mattermost thread is marked read on the server (Telegram would send `messages.readDiscussion`).
+    func forumTopicMarkedRead(peerId: PeerId, threadId: Int64)
+    /// Bot topics: the person renamed a topic (its menu's Edit).
+    func forumTopicRenamed(peerId: PeerId, threadId: Int64, title: String, previousTitle: String?)
 }
 
 /// See `MattermostChatObserver.threadReadState`.
@@ -65,6 +70,14 @@ func mattermostPeerDataRequested(accountPeerId: PeerId, peerId: PeerId) {
 
 func mattermostChatHistoryOpened(accountPeerId: PeerId, peerId: PeerId) {
     mattermostChatObservers.with({ $0[accountPeerId]?.observer })?.chatHistoryOpened(peerId: peerId)
+}
+
+func mattermostForumTopicRenamed(accountPeerId: PeerId, peerId: PeerId, threadId: Int64, title: String, previousTitle: String?) {
+    mattermostChatObservers.with({ $0[accountPeerId]?.observer })?.forumTopicRenamed(peerId: peerId, threadId: threadId, title: title, previousTitle: previousTitle)
+}
+
+func mattermostForumTopicMarkedRead(accountPeerId: PeerId, peerId: PeerId, threadId: Int64) {
+    mattermostChatObservers.with({ $0[accountPeerId]?.observer })?.forumTopicMarkedRead(peerId: peerId, threadId: threadId)
 }
 
 func mattermostThreadReadState(accountPeerId: PeerId, peerId: PeerId, threadId: Int64, transaction: Transaction) -> MattermostThreadReadState? {

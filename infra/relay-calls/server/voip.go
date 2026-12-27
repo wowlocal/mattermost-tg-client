@@ -160,8 +160,25 @@ func (s *apnsSender) resetBearer() {
 	s.mu.Unlock()
 }
 
-// send posts one VoIP push and returns the APNs status and reason.
-func (s *apnsSender) send(environment, deviceToken, topic string, payload []byte, expiration int64, collapseID string) (int, string, error) {
+// apnsPush is one push: the device (token, environment), the APNs headers and the JSON payload. VoIP rings and the
+// browser plugin's Live Activity pushes (relaypush.go) go through the same sender, so the team key is read in one place.
+type apnsPush struct {
+	Environment string
+	Token       string
+	Topic       string
+	// PushType: apns-push-type (voip, liveactivity).
+	PushType string
+	// Priority: apns-priority, 10 (at once) or 5 (when the device sees fit).
+	Priority int
+	// Expiration: apns-expiration in Unix seconds; 0 means deliver now or never.
+	Expiration int64
+	// CollapseID: apns-collapse-id, left out when empty.
+	CollapseID string
+	Payload    []byte
+}
+
+// send posts one push and returns the APNs status and reason.
+func (s *apnsSender) send(push apnsPush) (int, string, error) {
 	bearer, err := s.bearer()
 	if err != nil {
 		return 0, "", err
@@ -169,22 +186,24 @@ func (s *apnsSender) send(environment, deviceToken, topic string, payload []byte
 	host := s.baseURL
 	if host == "" {
 		host = apnsSandboxURL
-		if environment == "production" {
+		if push.Environment == "production" {
 			host = apnsProductionURL
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/3/device/"+deviceToken, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/3/device/"+push.Token, bytes.NewReader(push.Payload))
 	if err != nil {
 		return 0, "", err
 	}
 	req.Header.Set("authorization", "bearer "+bearer)
-	req.Header.Set("apns-push-type", "voip")
-	req.Header.Set("apns-topic", topic)
-	req.Header.Set("apns-priority", "10")
-	req.Header.Set("apns-expiration", strconv.FormatInt(expiration, 10))
-	req.Header.Set("apns-collapse-id", collapseID)
+	req.Header.Set("apns-push-type", push.PushType)
+	req.Header.Set("apns-topic", push.Topic)
+	req.Header.Set("apns-priority", strconv.Itoa(push.Priority))
+	req.Header.Set("apns-expiration", strconv.FormatInt(push.Expiration, 10))
+	if push.CollapseID != "" {
+		req.Header.Set("apns-collapse-id", push.CollapseID)
+	}
 	req.Header.Set("content-type", "application/json")
 	response, err := s.client.Do(req)
 	if err != nil {
@@ -257,7 +276,8 @@ func (p *Plugin) sendRings(call *callState, caller *model.User, users []string) 
 	callID := call.ID
 	p.goAsync(func() {
 		for _, job := range jobs {
-			status, reason, err := sender.send(job.environment, job.token, job.topic, job.payload, expiration, callID)
+			status, reason, err := sender.send(apnsPush{Environment: job.environment, Token: job.token, Topic: job.topic,
+				PushType: "voip", Priority: 10, Expiration: expiration, CollapseID: callID, Payload: job.payload})
 			switch {
 			case err != nil:
 				p.API.LogWarn("Could not send a VoIP push", "call_id", callID, "user_id", job.userID)

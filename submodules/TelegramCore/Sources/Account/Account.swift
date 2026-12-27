@@ -1774,6 +1774,11 @@ public class Account {
     public func mattermostAddRemoteInputActivity(chatPeerId: PeerActivitySpace, peerId: PeerId, activity: PeerInputActivity) {
         self.peerInputActivityManager.addActivity(chatPeerId: chatPeerId, peerId: peerId, activity: activity)
     }
+
+    // MATTERMOST: an agent's typing mirrored into its thread ends with its answer (MattermostSync `AgentTurns`).
+    public func mattermostRemoveRemoteInputActivity(chatPeerId: PeerActivitySpace, peerId: PeerId, activity: PeerInputActivity) {
+        self.peerInputActivityManager.removeActivity(chatPeerId: chatPeerId, peerId: peerId, activity: activity)
+    }
     
     // MATTERMOST: the user's own typing and upload activities per chat (the newest one per chat), with an id that
     // changes when the user keeps typing; MattermostSync sends them as WebSocket `user_typing`.

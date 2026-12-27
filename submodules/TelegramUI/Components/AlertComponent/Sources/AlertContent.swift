@@ -66,6 +66,9 @@ public final class AlertTitleComponent: Component {
             let environment = environment[AlertComponentEnvironment.self]
             
             let inset: CGFloat = -6.0
+            self.isAccessibilityElement = true
+            self.accessibilityLabel = component.title
+            self.accessibilityTraits = [.header]
             let titleConstrainedSize = CGSize(width: availableSize.width - inset * 2.0, height: availableSize.height)
             let titleSize = self.title.update(
                 transition: transition,
