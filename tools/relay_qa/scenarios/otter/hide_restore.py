@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _otter_common import (H, OTTER, agent_button, expect, menu_open, open_chat, otter, otter_state, reset, to_root)  # noqa: E402
 
 META = {"id": "otter/hide-restore", "title": "Hide the otter; it stays hidden; Settings and the agent button bring it back; one agent entry at a time",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F8"], "tags": ["otter", "regression"], "surfaces": [OTTER, "relay-browser-entry-tabbar"]}
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F8"], "tags": ["otter", "regression", "ipad"], "surfaces": [OTTER, "relay-browser-entry-tabbar"]}
 
 
 def hide(q):

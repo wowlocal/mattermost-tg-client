@@ -10,7 +10,7 @@ from _otter_common import (H, OTTER, agent_button, composer, drag_to, expect, ex
                            to_root)
 
 META = {"id": "otter/drag-snap", "title": "Drag the otter to a corner: it snaps there, above the tab bar and the composer, and stays",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F2"], "tags": ["otter", "smoke"], "surfaces": [OTTER]}
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F2"], "tags": ["otter", "smoke", "ipad"], "surfaces": [OTTER]}
 
 
 def untucked(q, o, when):

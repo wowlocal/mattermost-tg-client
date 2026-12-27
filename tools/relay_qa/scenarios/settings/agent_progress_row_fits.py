@@ -5,7 +5,7 @@ META = {
     "id": "settings/agent-progress-row-fits",
     "title": "Settings: the Agent Progress row is not cut",
     "flows": [],
-    "tags": ["settings", "regression", "l10n"],
+    "tags": ["settings", "regression", "l10n", "ipad"],
     "bugs": ["CHAT-022"],
 }
 

@@ -14,7 +14,7 @@ META = {
     "title": "The Hub hint opens the band",
     "spec": "docs/relay-hub-apps-qa.md",
     "flows": ["HUB-F1"],
-    "tags": ["hub", "regression"],
+    "tags": ["hub", "regression", "ipad"],
     "bugs": ["HUB-007", "HUB-021"],
     "surfaces": ["relay-hub-hint"],
 }

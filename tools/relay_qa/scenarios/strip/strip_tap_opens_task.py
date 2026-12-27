@@ -10,7 +10,7 @@ META = {
     "title": "A tap on the strip opens the task list; closing it leaves the strip as it was",
     "spec": "docs/relay-agent-status-strip.md",
     "flows": ["STRIP-F3"],
-    "tags": ["browser", "strip", "smoke"],
+    "tags": ["browser", "strip", "smoke", "ipad"],
     "surfaces": ["relay-agent-status-bar"],
 }
 

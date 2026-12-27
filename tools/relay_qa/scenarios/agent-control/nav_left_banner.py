@@ -13,7 +13,7 @@ META = {
     "title": "Left the DM before the command: a banner, swipe away changes nothing",
     "spec": "docs/relay-agent-control.md",
     "flows": ["AC-NAV-F6"],
-    "tags": ["agent-control", "navigation"],
+    "tags": ["agent-control", "navigation", "ipad"],
     "surfaces": ["relay-agent-nav-banner"],
 }
 

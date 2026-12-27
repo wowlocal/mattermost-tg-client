@@ -20,7 +20,7 @@ META = {
     "id": "chat/saved-messages-info",
     "title": "Saved Messages' title opens its shared media, never a blank screen",
     "flows": ["CHAT-OLD-INFO"],
-    "tags": ["chat", "regression"],
+    "tags": ["chat", "regression", "ipad"],
     "bugs": ["CHAT-021"],
 }
 

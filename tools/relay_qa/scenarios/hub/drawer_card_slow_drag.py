@@ -16,7 +16,7 @@ META = {
     "title": "Drawer: a card still closes by a tap outside after a slow short drag on it",
     "spec": "docs/relay-apps-layout.md",
     "flows": ["APPS-CARD-DRAG"],
-    "tags": ["hub", "apps", "drawer", "card", "regression"],
+    "tags": ["hub", "apps", "drawer", "card", "regression", "ipad"],
     "bugs": ["APPS-001"],
     "surfaces": ["relay-tabbar-accessory"],
 }

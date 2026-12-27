@@ -18,7 +18,7 @@ META = {
     "title": "The bot's permission question is Telegram's alert; Cancel denies",
     "spec": "docs/relay-consent-alert.md",
     "flows": ["CONSENT-F1", "CONSENT-F4", "CONSENT-F8", "CONSENT-F10"],
-    "tags": ["browser", "agent", "regression"],
+    "tags": ["browser", "agent", "regression", "ipad"],
     "bugs": ["BROW-050"],
 }
 

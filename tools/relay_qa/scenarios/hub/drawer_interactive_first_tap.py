@@ -10,7 +10,7 @@ META = {
     "title": "Drawer: an interactive widget's button works at the first tap",
     "spec": "docs/relay-hub-apps-qa.md",
     "flows": ["DRAWER-F2"],
-    "tags": ["hub", "apps", "drawer", "regression"],
+    "tags": ["hub", "apps", "drawer", "regression", "ipad"],
     "bugs": ["HUB-010"],
     "surfaces": ["relay-tabbar-accessory"],
 }

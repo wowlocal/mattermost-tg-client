@@ -13,7 +13,7 @@ META = {
     "title": "⋯ is in Telegram's language only",
     "spec": "docs/relay-qa-checklist.md",
     "flows": [],
-    "tags": ["browser", "regression", "l10n"],
+    "tags": ["browser", "regression", "l10n", "ipad"],
     "bugs": ["CHAT-001"],
     "surfaces": ["relay-browser-menu"],
 }

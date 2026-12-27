@@ -15,7 +15,7 @@ META = {
     "title": "A message's menu is open: the agent's navigation is a banner, nothing moves under the menu",
     "spec": "docs/relay-agent-control.md",
     "flows": ["AC-NAV-F4"],
-    "tags": ["agent-control", "navigation", "regression"],
+    "tags": ["agent-control", "navigation", "regression", "ipad"],
     "bugs": ["AGEN-019"],
     "surfaces": ["relay-agent-nav-banner"],
 }

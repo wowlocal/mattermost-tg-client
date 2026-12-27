@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _otter_common import H, OTTER, drag_to, expect, open_chat, otter, otter_state, place, reset, to_root  # noqa: E402
 
 META = {"id": "otter/chat-last-message-clear", "title": "In a chat the otter moves to the top; the newest message rests on the composer",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F1"], "tags": ["otter", "chat", "regression"],
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F1"], "tags": ["otter", "chat", "regression", "ipad"],
         "bugs": ["OTTE-011", "OTTE-014"], "surfaces": [OTTER]}
 
 

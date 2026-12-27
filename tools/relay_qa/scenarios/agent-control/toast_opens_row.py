@@ -12,7 +12,7 @@ META = {
     "title": "Tap on the change toast opens the setting's row; Back returns",
     "spec": "docs/relay-agent-control.md",
     "flows": ["AC-SET-F3"],
-    "tags": ["agent-control", "settings", "smoke"],
+    "tags": ["agent-control", "settings", "smoke", "ipad"],
     "surfaces": ["relay-agent-toast"],
 }
 

@@ -5,7 +5,7 @@ META = {
     "id": "smoke/saved-messages-send",
     "title": "Send a message in Saved Messages",
     "flows": ["SMOKE-F2"],
-    "tags": ["smoke"],
+    "tags": ["smoke", "ipad"],
 }
 
 

@@ -15,7 +15,7 @@ META = {
     "title": "The strip on every surface: chat list, Hub band, chat, Apps drawer, browser, Settings",
     "spec": "docs/relay-agent-status-strip.md",
     "flows": ["STRIP-F1", "STRIP-F5"],
-    "tags": ["browser", "strip"],
+    "tags": ["browser", "strip", "ipad"],
     "surfaces": ["relay-agent-status-bar"],
 }
 

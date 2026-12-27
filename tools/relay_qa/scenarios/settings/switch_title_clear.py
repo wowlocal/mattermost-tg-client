@@ -13,7 +13,7 @@ META = {
     "id": "settings/switch-title-clear",
     "title": "Switch rows: a long title is cut before the switch, not under it",
     "flows": [],
-    "tags": ["settings", "regression", "l10n"],
+    "tags": ["settings", "regression", "l10n", "ipad"],
     "bugs": ["SETT-001"],
     # The title fits beside the switch in English; the Russian one is the long one.
     "run_on": {"lang": ["ru"]},

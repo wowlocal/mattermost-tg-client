@@ -21,7 +21,7 @@ META = {
     "title": "The tab overview follows a theme switch made while the browser is open",
     "spec": "docs/relay-browser-ui-v4.md",
     "flows": ["N9"],
-    "tags": ["browser", "regression"],
+    "tags": ["browser", "regression", "ipad"],
     "bugs": ["BROW-078"],
     "surfaces": ["relay-tab-overview"],
     "run_on": {"device": ["rc3-full", "rc2", "ac-1", "rc3-full-ipad"]},

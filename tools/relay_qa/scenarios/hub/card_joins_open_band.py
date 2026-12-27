@@ -13,7 +13,7 @@ META = {
     "title": "A card posted while the band shows joins it",
     "spec": "docs/relay-hub-apps-qa.md",
     "flows": ["HUB-F4"],
-    "tags": ["hub", "regression"],
+    "tags": ["hub", "regression", "ipad"],
     "bugs": ["HUB-008"],
     "surfaces": ["relay-hub-card-"],
 }

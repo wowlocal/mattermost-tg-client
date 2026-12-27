@@ -16,7 +16,7 @@ META = {
     "title": "Agent consent alert names the strip, not the island",
     "spec": "docs/relay-ru-locale.md",
     "flows": ["RU-F7", "G1"],
-    "tags": ["browser", "agent", "regression"],
+    "tags": ["browser", "agent", "regression", "ipad"],
     "bugs": ["BROW-060"],
 }
 

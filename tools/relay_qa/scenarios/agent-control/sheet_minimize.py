@@ -17,7 +17,7 @@ def open_sheet_quick(q):
     q.setup("otter", do="enable", on="0")
 
 META = {"id": "agent-control/sheet-minimize", "title": "The agent's sheet: open, minimize, everywhere, relaunch",
-        "spec": "docs/relay-agent-control.md", "flows": ["AC-ANY-F1", "AC-ANY-F3", "OTTER-F14"], "tags": ["agent-control", "sheet", "regression"],
+        "spec": "docs/relay-agent-control.md", "flows": ["AC-ANY-F1", "AC-ANY-F3", "OTTER-F14"], "tags": ["agent-control", "sheet", "regression", "ipad"],
         "bugs": ["AGEN-017"],
         "surfaces": ["relay-agent-sheet"],
         }

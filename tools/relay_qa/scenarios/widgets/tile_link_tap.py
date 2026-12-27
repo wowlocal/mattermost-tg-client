@@ -15,7 +15,7 @@ META = {
     "title": "A web tile's link opens on one tap with no dialog; without a tap nothing opens",
     "spec": "docs/relay-inline-widgets.md",
     "flows": ["LINK-F4", "LINK-F5"],
-    "tags": ["widgets", "hub", "apps", "regression"],
+    "tags": ["widgets", "hub", "apps", "regression", "ipad"],
     "run_on": {"size": ["default", "small", "large", "ipad"]},
 }
 

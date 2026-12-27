@@ -14,7 +14,7 @@ META = {
     "title": "Swipe a card sideways to close it",
     "spec": "docs/relay-browser-ui-v4.md",
     "flows": ["UI4-F8"],
-    "tags": ["browser", "smoke"],
+    "tags": ["browser", "smoke", "ipad"],
     "bugs": [],
     "surfaces": ["relay-tab-"],
 }

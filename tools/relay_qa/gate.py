@@ -23,6 +23,9 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import lanes  # noqa: E402
+
 REPO = os.path.dirname(os.path.dirname(HERE))
 QA_HOME = os.path.expanduser(os.environ.get("RELAY_QA_HOME", "~/relay-builds/qa"))
 EVIDENCE = os.path.join(QA_HOME, "evidence")
@@ -162,6 +165,16 @@ def changed_areas(base, commit, areas):
     return hit, files
 
 
+def parts_missing(by_id):
+    """{scenario: {part: why}}: parts no good result of the scenario ran."""
+    out = {}
+    for sid, rs in by_id.items():
+        missing = lanes.uncovered([dict(r, status="pass" if good(r) else "fail") for r in rs])
+        if missing:
+            out[sid] = missing
+    return out
+
+
 def helper_areas(files, areas):
     """Areas whose scenarios import a changed shared helper (tools/relay_qa/scenarios/<dir>/_name.py)."""
     names = {os.path.splitext(os.path.basename(f))[0] for f in files
@@ -267,6 +280,8 @@ def main():
     # a scenario passes only when its latest result passes in every variant it ran in
     passing = {sid for sid, rs in by_id.items() if all(good(r) for r in rs)}
     failing = {sid: next(r for r in rs if not good(r)) for sid, rs in by_id.items() if not all(good(r) for r in rs)}
+    # a part its lane could not run (scoreboard's offline step without a net_port) needs a pass that ran it
+    partial = parts_missing(by_id)
     crashed = [r for r in results if r.get("crashes")]
     if not results:
         reasons.append("runs: no QA runs recorded for this commit's build (qa.py install --commit %s; qa.py run)"
@@ -282,9 +297,12 @@ def main():
             if sid in quarantine:
                 notes.append("карантин: %s (%s, до %s)" % (sid, quarantine[sid].get("reason"), quarantine[sid]["until"]))
                 continue
-            if sid in passing:
+            if sid in passing and sid not in partial:
                 continue
-            if sid in failing:
+            if sid in passing:
+                reasons.append("%s: %s passed, but not covered on this build: %s" % (why, sid, "; ".join(
+                    "%s (%s)" % x for x in sorted(partial[sid].items()))))
+            elif sid in failing:
                 f = failing[sid]
                 reasons.append("%s: %s %s on this build: %s" % (why, sid, f["status"].upper(),
                                                                 (f.get("error") or "no real input/assertion")
@@ -331,7 +349,7 @@ def main():
             c_by_id.setdefault(sid, []).append(r)
         c_fresh = fresh(runs_for(carried))
         c_crashed = {r["id"] for r in c_fresh if r.get("crashes")}
-        c_pass = {sid for sid, rs in c_by_id.items() if all(good(r) for r in rs)} - c_crashed
+        c_pass = {sid for sid, rs in c_by_id.items() if all(good(r) for r in rs)} - c_crashed - set(parts_missing(c_by_id))
         # passes C0 itself carried (a chain C0 <- C1 <- C2): still valid while the scenario is unchanged
         c_pass |= {sid for sid, c in (g0.get("carried") or {}).items()
                    if sid in scenarios and c.get("sha256") == scenarios[sid]["sha256"]} - c_crashed
@@ -370,7 +388,7 @@ def main():
         flow_runs = {}
         pool = list(latest.values()) + (list(latest_by_scenario(fresh(runs_for(carried))).values()) if carried else [])
         for s in pool:
-            if good(s):
+            if good(s) and not s.get("not_covered"):
                 for fl in s.get("flows", []):
                     flow_runs.setdefault(fl, []).append(s["id"])
         for spec in args.spec:

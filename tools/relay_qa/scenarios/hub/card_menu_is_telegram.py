@@ -15,7 +15,7 @@ META = {
     "title": "A Hub card's long press is Telegram's context menu",
     "spec": "docs/relay-hub-apps-qa.md",
     "flows": ["HUB-F3"],
-    "tags": ["hub", "regression", "parity"],
+    "tags": ["hub", "regression", "parity", "ipad"],
     "bugs": ["HUB-004"],
     "surfaces": ["relay-hub-card-"],
 }

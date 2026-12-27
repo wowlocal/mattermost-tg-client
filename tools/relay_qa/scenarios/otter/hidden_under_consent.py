@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _otter_common import H, OTTER, close_sheet, expect, otter, otter_or_none, reset, tab, to_root  # noqa: E402
 
 META = {"id": "otter/hidden-under-consent", "title": "The otter steps aside for the agent's permission alert",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F12"], "tags": ["otter", "regression"], "bugs": ["OTTE-003"],
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F12"], "tags": ["otter", "regression", "ipad"], "bugs": ["OTTE-003"],
         "surfaces": [OTTER]}
 
 TITLE = ("Allow Browser", "Разрешить доступ")

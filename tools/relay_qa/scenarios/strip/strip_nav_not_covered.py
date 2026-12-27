@@ -16,7 +16,7 @@ META = {
     "title": "The agent's state covers nothing in the navigation bars (chat list, chat, browser; working and needs you)",
     "spec": "docs/relay-agent-status-strip.md",
     "flows": ["STRIP-F5"],
-    "tags": ["browser", "strip", "smoke"],
+    "tags": ["browser", "strip", "smoke", "ipad"],
     "surfaces": ["relay-agent-status-bar"],
 }
 

@@ -3,7 +3,7 @@ META = {
     "id": "smoke/chat-list-launch",
     "title": "Launch shows the chat list",
     "flows": ["SMOKE-F1"],
-    "tags": ["smoke"],
+    "tags": ["smoke", "ipad"],
 }
 
 

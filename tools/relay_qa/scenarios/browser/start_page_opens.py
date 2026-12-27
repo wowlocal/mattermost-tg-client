@@ -13,7 +13,7 @@ META = {
     "title": "The start page opens without a keyboard; a typed address loads",
     "spec": "docs/relay-browser-tabs-spec.md",
     "flows": ["TABS-F1", "START-F1"],
-    "tags": ["browser", "smoke"],
+    "tags": ["browser", "smoke", "ipad"],
 }
 
 

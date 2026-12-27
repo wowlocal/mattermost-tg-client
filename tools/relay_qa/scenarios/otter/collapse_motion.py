@@ -13,7 +13,7 @@ from _otter_common import H, OTTER, close_sheet, expect, otter, reset, to_root  
 from _qa_common import open_sheet, swipe_sheet_down  # noqa: E402
 
 META = {"id": "otter/collapse-motion", "title": "The sheet goes on from the release into the otter (no stop at the release point)",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F5"], "tags": ["otter", "agent-control", "regression"],
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F5"], "tags": ["otter", "agent-control", "regression", "ipad"],
         "bugs": ["OTTE-006"], "surfaces": [OTTER, "relay-agent-sheet"]}
 
 STILL = 0.6        # mean pixel change (0–255, quarter-size grey) below which two frames are the same picture

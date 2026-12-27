@@ -16,7 +16,7 @@ META = {
     "title": "Ask from the sheet over Settings ▸ Notifications: the screen goes with the message",
     "spec": "docs/relay-agent-control.md",
     "flows": ["AC-ANY-F2"],
-    "tags": ["agent-control", "sheet", "smoke", "regression"],
+    "tags": ["agent-control", "sheet", "smoke", "regression", "ipad"],
     "bugs": ["AGEN-011"],
     "surfaces": ["relay-agent-sheet"],
 }

@@ -23,7 +23,7 @@ META = {
     "flows": ["OTTER-F1"],
     # Phones and the iPad: the iPad keeps Telegram's top bar (⧉ and ⋯ up there), but the agent's bar and the overview's
     # «Готово» are at the bottom where the otter sits (rc-3 BROW-072, BROW-069 re-check).
-    "tags": ["browser", "otter", "regression"],
+    "tags": ["browser", "otter", "regression", "ipad"],
     "bugs": ["BROW-069", "BROW-072"],
     "surfaces": ["relay-agent-browser-"],
 }

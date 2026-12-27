@@ -16,7 +16,7 @@ META = {
     "title": "The empty address field shows «Поиск или адрес»",
     "spec": "docs/relay-browser-v2.md",
     "flows": ["N9"],
-    "tags": ["browser", "regression"],
+    "tags": ["browser", "regression", "ipad"],
     "bugs": ["BROW-063"],
     "surfaces": ["relay-browser-address"],
 }

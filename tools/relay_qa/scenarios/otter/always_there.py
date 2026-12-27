@@ -9,7 +9,7 @@ from _otter_common import (H, OTTER, agent_button, composer, expect, expect_abov
                            to_root)
 
 META = {"id": "otter/always-there", "title": "The otter is on every screen, bottom right, over nothing it must not cover",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F1"], "tags": ["otter", "smoke"], "surfaces": [OTTER]}
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F1"], "tags": ["otter", "smoke", "ipad"], "surfaces": [OTTER]}
 
 
 def run(q):

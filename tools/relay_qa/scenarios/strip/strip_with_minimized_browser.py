@@ -14,7 +14,7 @@ META = {
     "title": "The strip and Telegram's minimized browser strip together",
     "spec": "docs/relay-agent-status-strip.md",
     "flows": ["STRIP-F5"],
-    "tags": ["browser", "strip"],
+    "tags": ["browser", "strip", "ipad"],
     "surfaces": ["relay-agent-status-bar"],
 }
 
