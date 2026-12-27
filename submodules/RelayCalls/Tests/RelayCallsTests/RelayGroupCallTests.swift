@@ -131,6 +131,51 @@ final class RelayGroupCallTests: XCTestCase {
         XCTAssertEqual(call.participants[0].screenShare?.track.sid, "TR_screen")
     }
 
+    func testAFailedJoinIsToldAndHangsUp() async {
+        self.api.joinResult = .success(Fixtures.join(self.channelCall))
+        self.engine.connectError = RelayCallsError.invalidResponse
+        let call = RelayGroupCall.join(api: self.api, engine: self.engine, ownUserId: Fixtures.me, deviceId: Fixtures.myDevice, channelId: Fixtures.channel, callId: "room1", scheduler: self.scheduler)
+        call.start()
+        await waitUntil("ended") { call.state.isEnded }
+        XCTAssertEqual(call.failure, .join(starting: false, refused: false))
+        await waitUntil("hangup") { self.api.requests.contains(.hangup(callId: "room1", deviceId: Fixtures.myDevice)) }
+
+        self.api.joinResult = .failure(RelayCallsError.server(409, "full"))
+        let refused = RelayGroupCall.join(api: self.api, engine: self.engine, ownUserId: Fixtures.me, deviceId: Fixtures.myDevice, channelId: Fixtures.channel, callId: "room1", scheduler: self.scheduler)
+        refused.start()
+        await waitUntil("refused") { refused.state.isEnded }
+        XCTAssertEqual(refused.failure, .join(starting: false, refused: true))
+    }
+
+    func testADroppedCallIsToldAndALeftOneIsNot() async {
+        self.api.joinResult = .success(Fixtures.join(self.channelCall))
+        self.api.callResult = .success(self.channelCall)
+        let dropped = RelayGroupCall.join(api: self.api, engine: self.engine, ownUserId: Fixtures.me, deviceId: Fixtures.myDevice, channelId: Fixtures.channel, scheduler: self.scheduler)
+        dropped.start()
+        await waitUntil("connected") { dropped.state == .connected }
+        self.engine.onDisconnect?(.failed("lost"))
+        await waitUntil("dropped") { dropped.state.isEnded }
+        XCTAssertEqual(dropped.failure, .dropped)
+
+        let left = RelayGroupCall.join(api: self.api, engine: self.engine, ownUserId: Fixtures.me, deviceId: Fixtures.myDevice, channelId: Fixtures.channel, scheduler: self.scheduler)
+        left.start()
+        await waitUntil("connected again") { left.state == .connected }
+        left.leave()
+        XCTAssertNil(left.failure)
+    }
+
+    func testTheBannerWaitsOnlyForTheOwnTrace() {
+        func isOwnTrace(_ justEnded: Bool, _ users: [String]) -> Bool {
+            return RelayGroupCallBanner.isOwnTrace(justEnded: justEnded, participantCount: users.count, participants: users, own: Fixtures.me)
+        }
+        // The last one out: the call is about to end.
+        XCTAssertTrue(isOwnTrace(true, [Fixtures.me]))
+        // A failed join: the other one is still in the call, the banner is back at once.
+        XCTAssertFalse(isOwnTrace(true, [Fixtures.peer]))
+        XCTAssertFalse(isOwnTrace(true, [Fixtures.me, Fixtures.peer]))
+        XCTAssertFalse(isOwnTrace(false, [Fixtures.me]))
+    }
+
     func testLeaveHangsUpAndEndForEveryoneEnds() async {
         self.api.joinResult = .success(Fixtures.join(self.channelCall))
         let call = RelayGroupCall.join(api: self.api, engine: self.engine, ownUserId: Fixtures.me, deviceId: Fixtures.myDevice, channelId: Fixtures.channel, scheduler: self.scheduler)

@@ -16,6 +16,7 @@ swift_library(
         "//submodules/AccountContext",
         "//submodules/TelegramUIPreferences",
         "//submodules/TelegramCallsUI",
+        "//submodules/RelayCalls:RelayCallsCore",
         "//submodules/Display",
         "//submodules/UndoUI",
     ],
