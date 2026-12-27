@@ -598,6 +598,9 @@ def cmd_run(args):
                       "commit": inst["commit"], "ipa_sha256": inst["sha256"], "retried": attempt > 0})
             print("  -> %s%s" % (r["status"].upper(), (": " + r["error"].splitlines()[0]) if r["error"] else ""))
             results.append(r)
+            # Written at once: results.json comes at the end, and a run cut off by its host lost everything (2026-12-27).
+            with open(os.path.join(run_dir, "results.partial.jsonl"), "a") as f:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
             by_commit.setdefault(inst["commit"], []).append(r)
     for variant in variants:
         try:
