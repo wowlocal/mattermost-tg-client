@@ -15,6 +15,7 @@ Ops (each returns the plugin's JSON answer):
   hub_mute muted=bool            the person mutes or unmutes the bot (as the person, as Relay's menu does)
   bot_post message [props] / bot_edit id message / bot_typing
                                  the dev bot posts, edits (a streamed answer) or types in its DM with the person
+  scripted_turn threaded=bool   two fixture posts in a QA DM outside the bot's allow-list (scripted_dm lanes)
   widget_template name data caption
                                  the dev bot posts a template widget (an inline Telegram-format card) in its DM
   app_push slug name files icon color
@@ -257,18 +258,32 @@ class Seeder:
                                        "message": p.get("message", ""), "props": p.get("props") or {},
                                        "create_at": p.get("create_at")} for p in posts]}
 
-    def op_bot_post(self, message, props=None):
+    def op_bot_post(self, message, props=None, root_id=None):
         """The dev bot posts `message` in its DM with the person (the floating otter's «speaking»); {"id"}. `props`: the
         post's props (e.g. `relay_progress`, the progress block Hermes' plugin sets on its turn's post)."""
         self._use_bot()
         _, channel = self._target
         post = {"channel_id": channel, "message": message}
+        if root_id:
+            post["root_id"] = root_id
         if props:
             post["props"] = props
         status, body = self._request("POST", "/api/v4/posts", self._bot_token(), post)
         if status // 100 != 2:
             raise SeedError("bot_post: HTTP %s %s" % (status, body))
         return {"ok": True, "id": body.get("id")}
+
+    def op_scripted_turn(self, threaded):
+        """A pair of posts in a QA DM that no live model answers. The test scripts both sides."""
+        if not self.cfg.get("scripted_dm") or not (self.person or "").startswith("qa-"):
+            raise SeedError("scripted turns require a dedicated QA account outside the dev bot's allow-list")
+        self._use_bot()
+        _, channel = self._target
+        root = self.op_person_post(channel=channel, message="QA topic " + uuid.uuid4().hex[:8])
+        # Let the client's subscription to that root precede the reply.
+        time.sleep(1.0)
+        self.op_bot_post("QA answer " + uuid.uuid4().hex[:8], root_id=root["id"] if threaded else None)
+        return {"ok": True, "channel": channel}
 
     def op_widget_template(self, name, data, caption, **kw):
         """The dev bot posts a template widget (Telegram-format inline card; relay_widget_template, as Hermes runs it)
