@@ -107,7 +107,9 @@ class Queue:
 
     def done(self, job, result):
         result["retried"] = bool(job.attempts)
-        job.attempts.append(dict(result, lane=job.running))
+        # A late picture failure is attached to the same attempt before verdicts are computed.
+        result["lane"] = job.running
+        job.attempts.append(result)
         job.running = None
 
     def lane_out(self, lane, why):

@@ -222,6 +222,7 @@ def cmd_queue(args):
         run_queue(queue, names, start, log, on_result)
     except KeyboardInterrupt:
         log("stopped by hand")
+    qa.check_pictures(results)
     verdicts = queue.verdicts()
     qa.write_results(run_id, run_dir, results, suite=args.suite if not args.scenarios else "explicit", matrix="queue",
                      env=qa.load_config().get("env", {}), lanes=names, lanes_out=queue.out, verdicts=verdicts,

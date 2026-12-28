@@ -302,6 +302,25 @@ class Parts(unittest.TestCase):
 
 
 class Evidence(unittest.TestCase):
+    def test_a_missing_capture_cannot_give_a_clean_queue_verdict(self):
+        with tempfile.TemporaryDirectory() as out:
+            path = os.path.join(out, "sample.png")
+            for kind in ("no receipt", "lost transfer", "no tree", "complete"):
+                with self.subTest(kind=kind):
+                    if kind in ("no tree", "complete"):
+                        with open(path, "wb") as f:
+                            f.write(b"picture")
+                    if kind == "complete":
+                        with open(os.path.join(out, "sample.tree.json"), "w") as f:
+                            f.write("[]")
+                    shot = dict(state="after", path=path, sha256="" if kind == "no receipt" else "present")
+                    r = dict(id="sample", status="pass", real_inputs=1, assertions=1, shots=[shot])
+                    q = lanes.Queue([dict(id="sample")], [dict(name="lane", kind="phone")])
+                    q.done(q.take("lane"), r)
+                    qa.check_pictures([r])
+                    self.assertEqual("pass" if kind == "complete" else "partial", q.verdicts()[0]["verdict"])
+                    self.assertEqual(kind == "complete", not gate.parts_missing({"sample": [r]}))
+
     def test_device_input_error_saves_the_screen_once_without_repeating_the_action(self):
         import types
         for by_device in (True, False):

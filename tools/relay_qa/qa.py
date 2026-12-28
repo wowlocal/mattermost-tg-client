@@ -740,18 +740,31 @@ def keep(run_dir, r):
         f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
 
-def write_results(run_id, run_dir, results, **about):
+def check_pictures(results):
+    """Run after the picture threads have finished and before computing the queue verdicts."""
     for r in results:
         if r.get("failure_picture") and not os.path.isfile(r["failure_picture"]):
             r["failure_picture"] = None
             r.setdefault("warnings", []).append("the failure picture did not arrive")
         for s in r["shots"]:
-            if s["sha256"] and not os.path.exists(s["path"]):
+            tree = os.path.splitext(s["path"])[0] + ".tree.json"
+            if not s.get("sha256") or not os.path.isfile(s["path"]) or not os.path.getsize(s["path"]):
                 s["sha256"] = ""
-                r.setdefault("warnings", []).append("the picture %s did not arrive" % s["state"])
+                missing = "picture"
+            elif not os.path.isfile(tree) or not os.path.getsize(tree):
+                missing = "accessibility tree"
+            else:
+                continue
+            message = "the %s for %s did not arrive" % (missing, s["state"])
+            r.setdefault("warnings", []).append(message)
+            r.setdefault("not_covered", {})["evidence/" + s["state"]] = message
+
+
+def write_results(run_id, run_dir, results, **about):
     summary = dict({"run_id": run_id, "started": run_id[:15], "host": socket.gethostname(),
                     "finished": datetime.datetime.now().isoformat(timespec="seconds"),
-                    "passed": sum(r["status"] == "pass" for r in results), "total": len(results)}, **about)
+                    "passed": sum(r["status"] == "pass" and not r.get("not_covered") for r in results),
+                    "total": len(results)}, **about)
     with open(os.path.join(run_dir, "results.json"), "w") as f:
         json.dump(dict(summary, scenarios=results), f, ensure_ascii=False, indent=1)
     by_commit = {}
@@ -835,6 +848,7 @@ def cmd_run(args):
         finally:
             waited += lane.host_waited
             lane.close()
+    check_pictures(results)
     summary = write_results(run_id, run_dir, results, suite=args.suite if not args.scenarios else "explicit",
                             matrix=args.matrix, env=cfg.get("env", {}), host_waited=round(waited))
     print("%d/%d passed; %s" % (summary["passed"], summary["total"], run_dir))
