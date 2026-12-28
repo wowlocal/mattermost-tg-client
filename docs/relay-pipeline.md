@@ -55,16 +55,18 @@ Example written for the dry run: `docs/relay-browser-tabs-spec.md`.
 
 ### 2. Implementation
 
-As today, plus testability. `tools/relay_qa/unit.sh <worktree>` runs RelayBrowserKit on Mojo (`mojo-run`), the Hermes
-plugin's unittest suite and the Go plugin tests (Docker) and writes `evidence/<commit>/unit.json`; it refuses a dirty
-tree. The lead's own scripts stay useful smoke but do not count as QA.
+`tools/relay_qa/unit.sh <worktree>` writes `evidence/<commit>/unit.json` and checks the working tree. Its Swift
+package commands use `mojo-run`. Its Python and Docker commands run on the invoking host. Keep those on a worker.
+On the coordination Mac, select only suites that dispatch all test work to the worker, for example
+`tools/relay_qa/unit.sh "$PWD" --suites browserkit,homewidgetkit`. This subset alone cannot satisfy the release gate.
 
 ### 3. Black-box QA: the runner `tools/relay_qa/`
 
-```
-qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (Mojo, session mojo-build-jobs)
-  scenarios, bot/API steps (tokens stay on the mini)          AXe, simctl, Vision OCR, debug remote, adb
-```
+The machine that invokes `qa.py run` or `qa.py queue` executes the scenarios, processes the recordings and
+writes evidence. Run them on a worker. For the one-phone measurements the coordinator on the mini handled
+fixture requests over a private Rex connection. Mojo ran the scenarios, the device agent and OCR. The stock
+`seed.py` expects local fixture access. Use the private fixture connection for worker runs and keep all
+credentials on the coordinator. Forwarding only the device port still leaves the test process on the caller.
 
 - `qa.py up` starts or refreshes the Mojo agent (restarts it when its source changed), the forward, and checks that
   mmdev 8065 and the fixtures 8895/8893 are shared to Mojo.
@@ -125,7 +127,8 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
 - On a QA account without model access, `scripted_dm` enables a pair of scripted exchanges for CHAT-003.
   The first establishes a forum, the second checks that a flat reply clears it. This exercises the client
   without relying on a model response.
-- The runner's own tests: `python3 -m unittest discover -s tools/relay_qa/tests`.
+- Run the Python tests on the worker with
+  `~/.local/bin/mojo-run -C "$PWD" --jobs 2 -- python3 -m unittest discover -s tools/relay_qa/tests`.
 - `qa.py install --ipa X --commit C -d qa-1` archives the IPA by commit (`~/relay-builds/qa/ipa/`), copies it to Mojo
   and installs it keeping the login (whole-`.app` copy); records commit + SHA-256 on the device.
 - `qa.py run [ids] --suite smoke|regression|area:<a>|all --matrix default|ux -d <dev>` runs scenarios, writes

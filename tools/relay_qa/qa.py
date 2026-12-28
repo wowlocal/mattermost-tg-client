@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Relay QA runner (docs/relay-pipeline.md). Runs on the mini; the device side runs on Mojo (mojo_agent.py).
+"""Relay QA runner (docs/relay-pipeline.md). Run scenarios on a worker. The device side is mojo_agent.py on Mojo.
 
   qa.py up                                   # Mojo agent + forwards (8871 to Mojo; mmdev 8065, fixtures 8895/8893 back)
   qa.py sims                                 # the configured devices and their state
