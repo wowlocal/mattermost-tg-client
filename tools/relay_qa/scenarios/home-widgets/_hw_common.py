@@ -175,7 +175,10 @@ def remove_all(q, pages=(1, 2, 3)):
     WPAGE[0] = None
     to_page(q, 1)
     total = page(q)[1] or 1
-    for n in pages:
+    # Removing a large widget lets icons flow back from the next page. SpringBoard then
+    # drops a page and a swipe to the old last page lands in the App Library ("3 of 2").
+    # Clean from the end so we have already visited any page that disappears.
+    for n in sorted(pages, reverse=True):
         if n > total:
             continue
         to_page(q, n, exact=True)
@@ -636,20 +639,42 @@ def text_colour(q, el):
     return best
 
 
+def score_names(q, w, texts):
+    """Find both side labels without counting a duplicate OCR box as another side."""
+    names = {}
+
+    def collect(items):
+        for t in items:
+            side = int(t.cx >= w.cx)
+            if t.label.strip() in (("Мы", "Us"), ("Они", "Them"))[side]:
+                names.setdefault(side, t)
+
+    collect(texts)
+    if len(names) < 2:
+        # Vision can read a short label upside down on the whole board ("Мы" as "I9W").
+        # Isolate that column and exclude the widget title, using the other name as a guide.
+        top = next((t.y - 9 for t in names.values()), w.y + (w.h - 18) * 0.2)
+        for side in (0, 1):
+            if side not in names:
+                collect(q.d.texts_in(w.x + side * w.w / 2, max(w.y, top), w.w / 2, 70))
+    return [names[k] for k in sorted(names)]
+
+
 def scores(q, w=None, els=None):
     """The scoreboard's two scores as the widget shows them: OCR finds the two names (a lone digit is below Vision's
     reach), then AXe's hit test reads the number texts under each name."""
     w = w or widget_at(q, 0)
     if els is None:
         texts = widget_text(q, w=w)
-        names = sorted([t for t in texts if t.label.strip() in ("Мы", "Они", "Us", "Them")], key=lambda t: t.x)
+        names = score_names(q, w, texts)
         pts = [(n.cx, n.y + n.h + dy) for n in names[:2] for dy in (8, 16, 24, 32)]
-        els = q.widget_probe(w, pts) if pts else q.widget_elements(w)
-    nums = {}
+        els = q.widget_probe(w, pts) if len(names) == 2 else q.widget_elements(w)
+    nums = (set(), set())
     for e in els:
         if e.type == "StaticText" and e.label.strip().isdigit():
-            nums[round(e.x)] = int(e.label)
-    return tuple(nums[k] for k in sorted(nums)[:2])
+            nums[int(e.cx >= w.cx)].add(int(e.label))
+    # Two hits on a shifting digit never count as a complete board.
+    return tuple(next(iter(side)) for side in nums if len(side) == 1)
 
 
 def controls(q, w=None):
@@ -658,7 +683,8 @@ def controls(q, w=None):
     w = w or widget_at(q, 0)
     texts = widget_text(q, w=w)
     pts = []
-    for n in [t for t in texts if t.label.strip() in ("Мы", "Они", "Us", "Them")]:
+    names = score_names(q, w, texts)
+    for n in names:
         for dx in (-38, -30, 30, 38):
             # 58, 66: the iPhone 17 Pro's widget. The iPhone Air's is taller, its buttons 70..100 pt under the name's
             # top: with two rows only, scoreboard never found its «+» there. A hit counts only by the button's id.
@@ -667,7 +693,7 @@ def controls(q, w=None):
     for t in texts:
         if "бновлено" in t.label or "pdated" in t.label:
             pts += [(w.x + w.w - 34, t.cy), (w.x + w.w - 28, t.cy)]
-    els = q.widget_probe(w, pts)
+    els = q.widget_probe(w, pts) if len(names) == 2 else q.widget_elements(w)
     seen, out = set(), []
     for e in els:
         if e.type == "Button" and (e.id, e.label) not in seen:
@@ -679,7 +705,7 @@ def controls(q, w=None):
 
 def score_band(q, w):
     """The strip of the widget with the side names and the scores under them (screen points: x, y, w, h)."""
-    names = [t for t in widget_text(q, w=w) if t.label.strip() in ("Мы", "Они", "Us", "Them")]
+    names = score_names(q, w, widget_text(q, w=w))
     if len(names) < 2:
         q.fail("the scoreboard's side names were not found in the widget")
     top = min(n.y for n in names) - 4
