@@ -537,6 +537,9 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
         status, error = "not-run", str(e)
     except QAError as e:
         status, error = "fail", str(e)
+        # A device error (e.g. ambiguous touch delivery) bypasses q.fail. Capture what was on screen
+        # before the health check relaunches the app. A failed read must not replace the input error.
+        q.save_failure()
     except Exception as e:  # noqa: BLE001
         status, error = "error", "%s: %s\n%s" % (type(e).__name__, e, traceback.format_exc(limit=4))
         try:
@@ -546,14 +549,20 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
     if dc and dc.get("net_port") and q.seeder:
         try:
             q.seeder.net("pass")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:
+            message = "could not restore the test network (%s)" % type(e).__name__
+            q.warn(message)
+            if status == "pass":
+                status, error = "error", message
     crashes = []
     try:
         time.sleep(2.5)  # ReportCrash writes the report a few seconds after the crash
         crashes = d.op("crashes", since=since)["crashes"]
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:
+        message = "could not check for crashes (%s)" % type(e).__name__
+        q.warn(message)
+        if status == "pass":
+            status, error = "error", message
     if crashes and status in ("pass", "not-run"):
         status, error = "fail", "the app crashed: %s" % ", ".join(c["name"] for c in crashes)
     shots = []
@@ -568,7 +577,8 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
         "timing_id": meta.get("timing_id", meta["id"]),
         "real_inputs": q.real_inputs, "assertions": q.assertions, "setup_calls": len(q.setup_calls),
         "seed_calls": len(q.seed_calls),
-        "shots": shots, "crashes": crashes, "seen_ids": sorted(q.seen_ids), "tapped_ids": sorted(q.tapped_ids),
+        "shots": shots, "failure_picture": q.failure_picture, "crashes": crashes,
+        "seen_ids": sorted(q.seen_ids), "tapped_ids": sorted(q.tapped_ids),
         "spent": {k: [n, round(t, 1)] for k, (n, t) in sorted(SPENT.items(), key=lambda x: -x[1][1])},
         "warnings": q.warnings, "covered": q.covered_parts, "not_covered": q.not_covered_parts,
         "log": q.log_lines, "waited": round(d.clock.waited - waited, 1),
@@ -732,6 +742,9 @@ def keep(run_dir, r):
 
 def write_results(run_id, run_dir, results, **about):
     for r in results:
+        if r.get("failure_picture") and not os.path.isfile(r["failure_picture"]):
+            r["failure_picture"] = None
+            r.setdefault("warnings", []).append("the failure picture did not arrive")
         for s in r["shots"]:
             if s["sha256"] and not os.path.exists(s["path"]):
                 s["sha256"] = ""

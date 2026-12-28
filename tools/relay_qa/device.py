@@ -387,6 +387,7 @@ class Q:
         self._launched_at = 0.0
         self._fleeting = False        # see at_once
         self._picture_sha = {}        # path -> sha256 of a picture still on its way from the device host
+        self.failure_picture = None
         device.on_input = self._input
         os.makedirs(out_dir, exist_ok=True)
 
@@ -620,9 +621,13 @@ class Q:
                 _sleep(0.1)
         return self._wait_for(label, timeout, ocr=ocr, **kw), False
 
+    def save_failure(self):
+        """One read after a failure, even for an uncertain input. Never touch the control again."""
+        if self.failure_picture is None:
+            self.failure_picture = self._save("fail-%d" % (len(self.shots) + 1))
+
     def fail(self, message):
-        tag = "fail-%d" % (len(self.shots) + 1)
-        self._save(tag)
+        self.save_failure()
         self.log("FAIL " + message)
         raise QAError(message)
 

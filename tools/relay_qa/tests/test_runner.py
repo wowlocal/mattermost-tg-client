@@ -293,6 +293,43 @@ class Parts(unittest.TestCase):
 
 
 class Evidence(unittest.TestCase):
+    def test_device_input_error_saves_the_screen_once_without_repeating_the_action(self):
+        import types
+        for by_device in (True, False):
+            def action(q):
+                if by_device:
+                    raise device.QAError("inputFailed")
+                q.fail("missing button")
+
+            d = FakeDevice()
+            d.op = Mock(side_effect=[{}, {"crashes": []}])
+            mod = types.SimpleNamespace(run=Mock(side_effect=action))
+            meta = dict(id="sample", file="sample.py", sha256="test", flows=[], tags=[], bugs=[])
+            with tempfile.TemporaryDirectory() as out, patch.object(device.Q, "launch"), \
+                    patch.object(device.Q, "_save", return_value="fail-1.png") as save, patch.object(qa.time, "sleep"), \
+                    patch.object(device.Q, "log"):
+                result = qa.run_one(mod, meta, d, {}, out)
+            mod.run.assert_called_once()
+            save.assert_called_once_with("fail-1")
+            self.assertEqual("fail", result["status"])
+            self.assertEqual("inputFailed" if by_device else "missing button", result["error"])
+            self.assertEqual("fail-1.png", result["failure_picture"])
+
+    def test_a_missing_crash_check_is_visible_and_cannot_pass(self):
+        def action(q):
+            q.real_inputs = q.assertions = 1
+
+        d = FakeDevice()
+        d.op = Mock(side_effect=[{}, TimeoutError()])
+        mod = Mock()
+        mod.run.side_effect = action
+        meta = dict(id="sample", file="sample.py", sha256="test", flows=[], tags=[], bugs=[])
+        with tempfile.TemporaryDirectory() as out, patch.object(device.Q, "launch"), \
+                patch.object(qa.time, "sleep"), patch.object(device.Q, "log"):
+            result = qa.run_one(mod, meta, d, {}, out)
+        self.assertEqual("error", result["status"])
+        self.assertIn("could not check for crashes", result["warnings"][0])
+
     def test_passing_retry_cannot_clear_failure_until_next_run(self):
         failed = dict(id="x", status="fail", _run="1", variant={"device": "a"})
         passed = dict(failed, status="pass", real_inputs=1, assertions=1, retried=True)
