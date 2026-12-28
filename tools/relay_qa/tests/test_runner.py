@@ -248,6 +248,15 @@ class Guard(unittest.TestCase):
 
 
 class Parts(unittest.TestCase):
+    def test_ipad_plan_includes_split_view_and_widget_bounds(self):
+        chosen = [m for _, m in qa.select([], "area:home-widgets,regression")]
+        pad = dict(name="test", kind="ipad", size="ipad", lang="ru", net=True)
+        planned = {j.id for j in lanes.Queue(chosen, [pad]).jobs}
+        self.assertTrue({"browser/tab-close-one", "chat/risen-chat-visible",
+                         "home-widgets/language-size", "home-widgets/picker"} <= planned)
+        self.assertNotIn("browser/bar-swipe-direct-slide", planned)
+        self.assertNotIn("home-widgets/bot-updates-real", planned)
+
     def test_setup_is_not_part_of_an_area_or_all(self):
         for names, suite in (([], "all"), (["widgets"], ""), ([], "area:widgets")):
             ids = {m["id"] for _, m in qa.select(names, suite)}

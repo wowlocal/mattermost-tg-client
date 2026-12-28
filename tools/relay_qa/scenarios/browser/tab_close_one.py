@@ -14,7 +14,7 @@ META = {
     "title": "✕ closes exactly that tab",
     "spec": "docs/relay-browser-tabs-spec.md",
     "flows": ["TABS-F3"],
-    "tags": ["browser", "regression"],
+    "tags": ["browser", "regression", "ipad"],  # split view creates a second tab without a minimized strip
     "bugs": ["BROW-008"],
     "surfaces": ["relay-tab-"],
 }

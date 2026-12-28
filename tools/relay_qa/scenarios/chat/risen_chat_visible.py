@@ -11,7 +11,7 @@ META = {
     "title": "A chat that rises to the top of the chat list is visible",
     "spec": "docs/relay-qa-checklist.md",
     "flows": [],
-    "tags": ["chat", "regression"],
+    "tags": ["chat", "regression", "ipad"],  # the header covers a different part of the list in split view
     "bugs": ["CHAT-030"],
 }
 
