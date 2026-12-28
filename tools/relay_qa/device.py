@@ -1006,6 +1006,9 @@ class Q:
         self.d.op("record_start")
         try:
             action()
+            # The last input's settle used to happen inside action(). A fast local connection
+            # can otherwise stop the recording on finger-up, before the page even starts moving.
+            self.d.clock.pay(settle_only=True)
         finally:
             out = self.d.op("record_stop", timeout=120)
         mp4 = os.path.join(self.out, "%s.%s.mp4" % (name, self._variant_suffix()))

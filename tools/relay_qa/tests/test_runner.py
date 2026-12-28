@@ -79,6 +79,31 @@ class Strips(unittest.TestCase):
 
 
 class Pace(unittest.TestCase):
+    def test_motion_records_the_whole_settle_after_finger_up(self):
+        q = q_with(Seeder(0))
+        q.d.clock = device.Clock(2.0)
+        q.screen = Mock()
+        events = []
+
+        def capture(op, **kw):
+            events.append(op)
+            if op == "record_stop":
+                raise StopIteration()  # no video to decode in this unit test
+
+        q.d.op = capture
+        with patch.object(device.time, "time", return_value=100), patch.object(device, "_sleep", side_effect=events.append):
+            with self.assertRaises(StopIteration):
+                q.record("test", lambda: q._settle(2.0))
+        self.assertEqual(["record_start", 2.0, "record_stop"], events)
+
+    def test_a_failed_action_still_stops_the_recording(self):
+        q = q_with(Seeder(0))
+        q.screen = Mock()
+        q.d.op = Mock()
+        with self.assertRaisesRegex(device.QAError, "lost input"):
+            q.record("test", Mock(side_effect=device.QAError("lost input")))
+        q.d.op.assert_called_with("record_stop", timeout=120)
+
     def test_two_empty_frames_cannot_satisfy_last_match(self):
         q = q_with(Seeder(0))
         q.d.clock.owe(5)
