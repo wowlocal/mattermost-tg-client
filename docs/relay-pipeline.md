@@ -74,6 +74,11 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
   move in finer steps and the app answers them differently). Any other 2.x
   input starts `axe hid-broker`, and the simulator then has no hardware keyboard until it is booted again: the soft
   keyboard comes up and Cmd-V (`paste`) does nothing. Screenshots stay on `simctl` (`axe screenshot` has other colours).
+- A long-running simulator can take over four seconds just to receive a press from AXe 2.3. After two consecutive
+  presses take at least two seconds beyond their hold time, or AXe reports `inputFailed`, future short taps on
+  that lane use one contact in an AXe 1.8 batch. The failed press still fails the attempt. The runner never sends it
+  again. The `spent` field separates `tap` and `tap+batch`. To compare routes, set `RELAY_QA_TAP_MODE=single`
+  or `RELAY_QA_TAP_MODE=batch` for one run. The default is `auto`. Holds longer than 250 ms keep the single-press route.
 - Waits. An input no longer sleeps; it leaves a debt that the next assertion, absence check, count, named shot or blind
   input waits out, so the first look at a result is no earlier than it was (`Clock` in `device.py`). A toast is looked for
   at once after `q.at_once()`. Only the lookup

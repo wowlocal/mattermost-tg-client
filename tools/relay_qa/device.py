@@ -45,6 +45,9 @@ BUNDLE = "org.relaychat.Relay"
 # What the old runner spent between an input's return and its first look, besides `settle` (measured 2026-12-27, iPhone Air:
 # 0.6 s for the forward's new connection, ~1.2 s for AXe's new session before it read the tree).
 LOOK_DELAY = 2.0
+# A warm AXe 2.3 press takes ~0.3 s. After many hours on one simulator its touch-down alone
+# can take over four seconds. A single short press in a 1.8 batch took ~1.1 s on the same host.
+SLOW_PRESS = 2.0
 INPUTS = {"tap", "touch", "taps", "swipe", "drag", "type", "paste", "key", "keyseq", "button", "openurl", "launch",
           "terminate", "appearance", "content_size", "language", "remote"}
 _sleep = time.sleep
@@ -149,6 +152,10 @@ class Device:
         self._conn = None
         self._used = 0.0
         self._conn_lock = threading.RLock()
+        self._slow_presses = 0
+        self._tap_mode = os.environ.get("RELAY_QA_TAP_MODE", "auto") if platform == "ios" else "single"
+        if self._tap_mode not in ("auto", "single", "batch"):
+            raise ValueError("RELAY_QA_TAP_MODE must be auto, single or batch")
 
     def _exchange(self, body, timeout):
         try:
@@ -190,7 +197,13 @@ class Device:
                 self.clock.pay()
             if self.on_input:
                 self.on_input(name)
-        body = json.dumps(dict(kw, op=name, udid=self.udid)).encode("utf-8")
+        # Choose the route before sending anything. Keep the more accurate hold timing for long presses.
+        # A one-point batch is exactly one contact. Existing bursts, drags and Android keep their own paths.
+        hold = float(kw.get("hold", 0.12)) if name == "tap" else 0
+        batch = (name == "tap" and 0 < hold <= 0.25 and self._tap_mode == "batch"
+                 and not kw.keys() - {"x", "y", "hold"})
+        request = dict(op="taps", points=[[kw["x"], kw["y"]]], hold=hold) if batch else dict(kw, op=name)
+        body = json.dumps(dict(request, udid=self.udid)).encode("utf-8")
         t0 = time.time()
         with self._conn_lock:
             if self._conn is not None and time.time() - self._used > 20:
@@ -199,8 +212,14 @@ class Device:
                     self._exchange(b'{"op": "health"}', 5)
                 except Exception:  # noqa: BLE001 - closed; the op below opens a new one
                     pass
+            started = time.monotonic()
             out = self._exchange(body, timeout)
-        spent(name + ("+png" if kw.get("png") else "") + ("+crop" if kw.get("crop") else ""), t0)
+            if name == "tap" and self._tap_mode == "auto":
+                slow = time.monotonic() - started - hold >= SLOW_PRESS
+                self._slow_presses = self._slow_presses + 1 if slow else 0
+                if self._slow_presses >= 2 or (not out.get("ok") and "inputFailed" in str(out.get("error"))):
+                    self._tap_mode = "batch"  # future short taps on this lane only, never replay the one just sent
+        spent(name + ("+batch" if batch else "") + ("+png" if kw.get("png") else "") + ("+crop" if kw.get("crop") else ""), t0)
         if is_input:
             self.clock.owe()
         if not out.get("ok"):
