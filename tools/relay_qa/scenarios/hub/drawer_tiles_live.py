@@ -26,6 +26,24 @@ def drawer_state(q):
     return ((q.setup("nav", do="state").get("extra") or {}).get("drawer")) or {}
 
 
+def visible_fixtures(q):
+    """Wait for the visible fixtures at this scroll position. Never scroll past a stale tile."""
+    deadline = time.time() + 15.0
+    while True:
+        time.sleep(2.0)
+        state = drawer_state(q)
+        tiles = [t for t in state.get("tiles", []) if str(t.get("key", "")).startswith("widget:")]
+        fixtures = [t for t in tiles if t["key"].startswith("widget:drawer-")]
+        still = [t["key"] for t in fixtures if not t.get("live")]
+        if (tiles and not still) or time.time() > deadline:
+            break
+    live = {w.get("key", "").rsplit(":", 1)[0] for w in state.get("liveWidgets", []) if w.get("shown")}
+    q.log("tiles on screen: %s" % json.dumps([(t.get("key"), t.get("live")) for t in tiles]))
+    q.log("live pages: %s" % sorted(live))
+    q.check(not still, "widget tiles on screen still show a picture: %s" % still)
+    return {t["key"] for t in fixtures}
+
+
 def run(q):
     q.seed("drawer_apps")
     q.seed("wait", seconds=3.0)
@@ -34,20 +52,14 @@ def run(q):
     for _ in range(3):
         q.swipe("up", distance=0.35)
         time.sleep(1.5)
-    # The sheet settles, the pages load and show (each within a few seconds).
-    deadline = time.time() + 15.0
-    while True:
-        time.sleep(2.0)
-        state = drawer_state(q)
-        tiles = [t for t in state.get("tiles", []) if str(t.get("key", "")).startswith("widget:")]
-        if all(t.get("live") for t in tiles if "drawer-" in t.get("key", "")) or time.time() > deadline:
+    # Other scenarios add their own apps. Three fixed swipes can overshoot the fixture rows.
+    # Move back by one row at a time and require four distinct fixtures together, never a sum across screens.
+    fixtures = visible_fixtures(q)
+    for _ in range(4):
+        if len(fixtures) >= 4:
             break
-    live = {w.get("key", "").rsplit(":", 1)[0] for w in state.get("liveWidgets", []) if w.get("shown")}
-    q.log("tiles on screen: %s" % json.dumps([(t.get("key"), t.get("live")) for t in tiles]))
-    q.log("live pages: %s" % sorted(live))
+        q.swipe("down", at=(0.5, 0.4), distance=0.19)
+        fixtures = visible_fixtures(q)
     q.shot("drawer-full-live")
-    fixtures = [t for t in tiles if "drawer-" in t.get("key", "")]
     q.check(len(fixtures) >= 4, "fewer than four fixture widget tiles on screen (%d)" % len(fixtures))
-    still = [t.get("key") for t in fixtures if not t.get("live")]
-    q.check(not still, "widget tiles on screen still show a picture: %s" % still)
     q.swipe("down", at=(0.5, 0.11), distance=0.7)

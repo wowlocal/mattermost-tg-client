@@ -16,6 +16,41 @@ def scenario(name):
 
 
 class Replay(unittest.TestCase):
+    def test_drawer_requires_four_distinct_tiles_on_one_screen(self):
+        slide = scenario("hub/drawer_tiles_live")
+        q = Mock()
+        q.check.side_effect = lambda value, message: self.assertTrue(value, message)
+        fewer = {"a", "b", "c"}
+        with patch.object(slide.time, "sleep"), patch.object(slide, "visible_fixtures") as visible:
+            visible.side_effect = [fewer, {"d", "e", "f"}, fewer, fewer, fewer]
+            with self.assertRaisesRegex(AssertionError, "fewer than four"):
+                slide.run(q)
+            visible.side_effect = [fewer, {"a", "b", "c", "d"}]
+            slide.run(q)
+
+    def test_drawer_cannot_scroll_past_a_stale_tile(self):
+        drawer = scenario("hub/drawer_tiles_live")
+        q = Mock()
+        q.check.side_effect = lambda value, message: self.assertTrue(value, message)
+        q.setup.return_value = {"extra": {"drawer": {"tiles": [
+            {"key": "widget:drawer-reading-list-8/list", "live": False},
+            {"key": "widget:unrelated", "live": True}]}}}
+        with patch.object(drawer.time, "sleep"), patch.object(drawer.time, "time", side_effect=[0, 20]):
+            with self.assertRaisesRegex(AssertionError, "still show a picture"):
+                drawer.run(q)
+        self.assertEqual(q.swipe.call_args_list, [call("up", distance=0.35)] * 3)
+
+    def test_auto_night_toast_settles_before_finding_the_otter(self):
+        case = scenario("agent-control/toast_above_bar")
+        q = Mock()
+        steps = []
+        with patch.object(case, "hold"), patch.object(case, "to_root"), patch.object(case, "close_bar_if_any"), \
+                patch.object(case, "ui", return_value={"toast": True}), patch.object(case, "setting", return_value=False), \
+                patch.object(case.time, "sleep", side_effect=steps.append), patch.object(case, "open_sheet", side_effect=StopIteration):
+            with self.assertRaises(StopIteration):
+                case.run(q)
+        self.assertEqual(steps, [6.5])
+
     def test_watch_uses_the_specific_visible_task(self):
         helper = scenario("browser/otter_clear_of_browser_bars").watch_task
         q = Mock()
