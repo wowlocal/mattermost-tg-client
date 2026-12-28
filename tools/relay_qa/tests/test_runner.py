@@ -187,6 +187,30 @@ class Pace(unittest.TestCase):
 class Guard(unittest.TestCase):
     CALM = {"load": 2, "free": 70, "swap": 5, "swapout": 0, "booted": []}
 
+    def test_health_launch_waits_for_home_after_fast_input(self):
+        import health
+        import json
+
+        now = [100.0]
+        events = []
+        d = device.Device("test")
+        d.clock.fast_input = True
+
+        def exchange(body, timeout):
+            events.append((json.loads(body)["op"], now[0]))
+            return {"ok": True}
+
+        def advance(seconds):
+            now[0] += seconds
+
+        d._exchange = exchange
+        with patch.object(device.time, "time", lambda: now[0]), patch.object(device, "_sleep", advance), \
+                patch.object(health.time, "sleep", advance), patch.object(health, "ocr_problem", return_value=None), \
+                patch.object(health, "look", return_value=([], None)):
+            self.assertEqual(([], []), health.check(d, {}, "test"))
+        self.assertEqual([("button", 100), ("launch", 102)], events)
+        self.assertEqual(106, now[0])
+
     def test_only_a_refused_connection_means_no_shared_listener(self):
         private = Mock(agent="http://127.0.0.1:1111")
         for error in (TimeoutError(), ConnectionResetError(), device.QAError("busy")):

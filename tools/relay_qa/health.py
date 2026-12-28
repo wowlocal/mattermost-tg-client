@@ -81,6 +81,10 @@ def check(d, dc, name, log=print):
     for attempt in range(2):
         try:
             d.op("button", name="home")
+            # The Home animation can finish after a fast launch and send the new
+            # process to the background. Keep the full Home interval here even
+            # when the previous scenario used the low-latency input helper.
+            d.clock.pay()
             d.op("launch", args=[])
             time.sleep(4)
         except (QAError, OSError) as e:
