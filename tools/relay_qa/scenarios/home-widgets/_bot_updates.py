@@ -13,6 +13,7 @@ SHORT_WAIT = 420        # iOS may serve a due timeline some minutes late
 # the review's pass bar: «within 2 min while the app is alive, else at the next timeline (≤ 30 min)»; iOS suspends a
 # backgrounded Relay within seconds and widget push is P3, so both waits allow a whole timeline and log the delay
 REAL_WAIT = 1900
+REAL_TIMELINE = 30 * 60  # the visibility target, distinct from the test's timeout for collecting evidence
 FOREGROUND_LIMIT = 5.0
 
 
@@ -21,17 +22,35 @@ def stamps():
                                                                                   time.localtime(time.time() - 60))]
 
 
+def next_poll(elapsed, limit):
+    """Keep long waits cheap, with closer reads around the expected reload and the visibility deadline."""
+    interval = 3 if elapsed < 30 else 20
+    for boundary in ((120, REAL_TIMELINE) if limit == REAL_WAIT else (TIMELINE,)):
+        if boundary - 35 <= elapsed <= boundary:
+            interval = 1
+    return max(0, min(interval, limit - elapsed))
+
+
 def wait_widget(q, text, index, limit, what):
-    t0 = time.time()
+    t0 = time.monotonic()
+    observed = None
     to_page(q, 2)
-    while time.time() - t0 < limit:         # a slow poll for the long waits (a timeline is up to 30 min)
+    while time.monotonic() - t0 < limit:
         if any(t.label.strip() == text for t in widget_text(q, w=widget_at(q, index))):
+            observed = time.monotonic() - t0
             break
-        time.sleep(3 if time.time() - t0 < 30 else 20)
+        time.sleep(next_poll(time.monotonic() - t0, limit))
     widget_sees(q, text, index=index, timeout=5, exact=True, probe=False)
-    took = time.time() - t0
-    q.log("DELAY %s: %.0f s" % (what, took))
-    return took
+    if observed is None:
+        observed = time.monotonic() - t0
+    q.log("DELAY %s: %.2f s to the first positive read" % (what, observed))
+    if limit == REAL_WAIT:
+        part = what + " within 30 min"
+        if observed <= REAL_TIMELINE:
+            q.covered(part)
+        else:
+            q.not_covered(part, "the first positive read at %.2f s cannot prove the 30 min deadline" % observed)
+    return observed
 
 
 def set_timeline(q, seconds):

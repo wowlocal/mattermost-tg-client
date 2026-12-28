@@ -16,6 +16,25 @@ def scenario(name):
 
 
 class Replay(unittest.TestCase):
+    def test_widget_checks_near_the_deadline_without_turning_grace_into_a_pass(self):
+        helper = scenario("home-widgets/_bot_updates")
+        for elapsed, seconds in ((0, 3), (55, 20), (117, 1), (1610, 20), (1790, 1), (1899, 1), (1901, 0)):
+            self.assertEqual(seconds, helper.next_poll(elapsed, helper.REAL_WAIT))
+        self.assertEqual(1, helper.next_poll(52, helper.SHORT_WAIT))
+        for first in (1799.6, 1800.0, 1810.0):
+            q = Mock()
+            now = [0.0]
+            def read(*args, **kw):
+                now[0] = first
+                return [SimpleNamespace(label="67%")]
+            with patch.object(helper, "to_page"), patch.object(helper, "widget_at"), \
+                    patch.object(helper, "widget_text", side_effect=read), \
+                    patch.object(helper, "widget_sees", side_effect=lambda *a, **k: now.__setitem__(0, first + 2)), \
+                    patch.object(helper.time, "monotonic", lambda: now[0]):
+                self.assertEqual(first, helper.wait_widget(q, "67%", 0, helper.REAL_WAIT, "background"))
+            self.assertEqual(first > 1800, q.not_covered.called)
+            self.assertEqual(first <= 1800, q.covered.called)
+
     def test_widget_foreground_measurement_includes_all_time_from_update_to_visible(self):
         helper = scenario("home-widgets/_bot_updates")
         for elapsed in (4.85, 5.0, 5.12):

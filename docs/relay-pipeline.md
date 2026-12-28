@@ -119,6 +119,9 @@ credentials on the coordinator. Forwarding only the device port still leaves the
 - `home-widgets/bot-updates` uses 60-s widget timelines (DEBUG remote `home op=timeline`, absent from release builds);
   `home-widgets/bot-updates-real` waits for iOS's own (70 min). Run it once per release on one phone via
   `--suite release` or its exact name. It is included in `all` and excluded from routine area runs.
+  The foreground check starts its five-second timer before the update request. The two longer measurements
+  record the first positive reading and repeat the content check. A reading after 30 minutes still shows the
+  update, but leaves the timing requirement uncovered even if it is within the test's cleanup allowance.
 - Account setup and temporary probes are excluded from area runs and `all`. Select them by name.
 - Two consecutive phone scenarios can opt into `"start_at_chats": True`. After a clean scenario the next one
   uses the navigation setup command to return to Chats and checks the tab, drawer, menu, card and visible controls.
