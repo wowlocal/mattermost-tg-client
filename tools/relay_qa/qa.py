@@ -465,18 +465,28 @@ SHARED_AGENT = "http://127.0.0.1:8871"
 def lease_device(d, owner, op="lease", **kw):
     """Take (or release) a device on this checkout's agent and, when that is not the shared one, on the shared agent
     too: leases live in the agent's memory, so other runners look only there. The shared one first: it may refuse."""
-    agents = [d] if d.agent == SHARED_AGENT else [Device(d.udid, d.platform, SHARED_AGENT), d]
-    for i, a in enumerate(agents):
+    if d.agent == SHARED_AGENT:
+        d.op(op, owner=owner, **kw)
+        return
+    shared = Device(d.udid, d.platform, SHARED_AGENT)
+    held = False
+    try:
         try:
-            a.op(op, owner=owner, **kw)
-        except OSError:                 # no shared agent running: nobody else runs either
-            if a is d:
+            shared.op(op, owner=owner, **kw)
+            held = True
+        except ConnectionRefusedError:
+            pass                       # no listener on this host. A timeout or reset is not proof of that.
+        if op == "lease":
+            try:
+                d.op(op, owner=owner, **kw)
+            except (QAError, ConnectionRefusedError):
+                if held:
+                    shared.op("release", owner=owner)
                 raise
-        except QAError:
-            if op == "lease":
-                for held in agents[:i]:
-                    held.op("release", owner=owner)
-            raise
+    finally:
+        shared.close()
+        if op == "release":
+            d.op("release", owner=owner)
 
 
 def now_on_agent():
@@ -636,21 +646,21 @@ class Lane:
             self.lease()
 
     def open(self):
-        self.inst = self.installed()
-        if not self.inst:
-            raise BuildChanged("%s has no recorded install: use qa.py install first" % self.name)
         self.lease(ttl=HOST_WAIT + 1800)
         try:
+            self.inst = self.installed()
+            if not self.inst:
+                raise BuildChanged("%s has no recorded install: use qa.py install first" % self.name)
             if self.ios:
                 self.boot()
             else:
                 self.d.op("boot", timeout=400, avd=self.dc.get("avd", ""))
             self.d.op("prepare")
             apply_variant(self.d, self.variant, {})
+            self.lease()
         except BaseException:
             self.close()
             raise
-        self.lease()
 
     def boot(self):
         t0 = time.time()

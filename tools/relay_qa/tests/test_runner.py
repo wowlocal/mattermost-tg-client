@@ -141,6 +141,55 @@ class Pace(unittest.TestCase):
 class Guard(unittest.TestCase):
     CALM = {"load": 2, "free": 70, "swap": 5, "swapout": 0, "booted": []}
 
+    def test_only_a_refused_connection_means_no_shared_listener(self):
+        private = Mock(agent="http://127.0.0.1:1111")
+        for error in (TimeoutError(), ConnectionResetError(), device.QAError("busy")):
+            with patch.object(qa, "Device") as shared:
+                shared.return_value.op.side_effect = error
+                with self.assertRaises(type(error)):
+                    qa.lease_device(private, "qa")
+                private.op.assert_not_called()
+                shared.return_value.close.assert_called_once()
+        with patch.object(qa, "Device") as shared:
+            shared.return_value.op.side_effect = ConnectionRefusedError()
+            qa.lease_device(private, "qa")
+        private.op.assert_called_once_with("lease", owner="qa")
+
+    def test_shared_lease_is_returned_when_the_private_one_is_refused(self):
+        private = Mock(agent="http://127.0.0.1:1111")
+        private.op.side_effect = device.QAError("busy")
+        with patch.object(qa, "Device") as shared:
+            with self.assertRaises(device.QAError):
+                qa.lease_device(private, "qa")
+            shared.return_value.op.assert_called_with("release", owner="qa")
+
+    def test_private_lease_is_returned_even_when_shared_release_times_out(self):
+        private = Mock(agent="http://127.0.0.1:1111")
+        with patch.object(qa, "Device") as shared:
+            shared.return_value.op.side_effect = TimeoutError()
+            with self.assertRaises(TimeoutError):
+                qa.lease_device(private, "qa", "release")
+        private.op.assert_called_once_with("release", owner="qa")
+
+    def test_broken_connect_does_not_leave_a_dead_socket_or_replay_input(self):
+        d = device.Device("test")
+        with patch.object(device.http.client, "HTTPConnection") as make:
+            make.return_value.connect.side_effect = TimeoutError()
+            with self.assertRaises(TimeoutError):
+                d.op("tap", x=1, y=2)
+            self.assertIsNone(d._conn)
+            make.return_value.connect.assert_called_once()
+            make.return_value.request.assert_not_called()
+
+    def test_lane_holds_lease_when_checking_installed_build(self):
+        lane = qa.Lane({"device": "rc3-full"}, "run", "")
+        with patch.object(qa, "lease_device") as lease, patch.object(lane, "installed") as installed:
+            installed.side_effect = lambda: self.assertTrue(lane.leased)
+            with self.assertRaises(qa.BuildChanged):
+                lane.open()
+            lease.assert_called_with(lane.d, lane.owner, "release")
+            self.assertFalse(lane.leased)
+
     def test_waits_until_calm(self):
         now = [0.0]
         d = FakeDevice([dict(self.CALM, load=40), dict(self.CALM, swapout=90), self.CALM])

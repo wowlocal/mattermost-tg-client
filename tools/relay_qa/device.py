@@ -151,12 +151,11 @@ class Device:
         self._conn_lock = threading.RLock()
 
     def _exchange(self, body, timeout):
-        fresh = self._conn is None
-        if fresh:
-            self._conn = http.client.HTTPConnection(urllib.parse.urlparse(self.agent).netloc, timeout=timeout)
-            self._conn.connect()
-        self._conn.sock.settimeout(timeout)
         try:
+            if self._conn is None:
+                self._conn = http.client.HTTPConnection(urllib.parse.urlparse(self.agent).netloc, timeout=timeout)
+                self._conn.connect()
+            self._conn.sock.settimeout(timeout)
             self._conn.request("POST", "/op", body=body, headers={"Content-Type": "application/json"})
             r = self._conn.getresponse()
             data = r.read()

@@ -5,6 +5,7 @@ import sys
 import threading
 import time
 import unittest
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import fleet  # noqa: E402
@@ -57,6 +58,21 @@ def drive(q, names, behave, sha=lambda n: "b1", opens=lambda n: True):
 
 
 class Dispatch(unittest.TestCase):
+    def test_a_failed_health_repair_cannot_drop_the_original_failure(self):
+        import health
+        q = lanes.Queue([meta("x")], [lane("a"), lane("b")])
+        job = q.take("a")
+        result = {"status": "fail", "error": "value did not change"}
+        with patch.object(health, "check", side_effect=TimeoutError()):
+            problems = fleet.check_after(Mock(), result)
+        q.done(job, result)
+        q.lane_out("a", problems[0])
+        q.done(q.take("b"), {"status": "pass"})
+        verdict, = q.verdicts()
+        self.assertEqual("flaky", verdict["verdict"])
+        self.assertEqual("value did not change", verdict["attempts"][0]["error"])
+        self.assertIn("TimeoutError", verdict["attempts"][0]["lane_problems"][0])
+
     def verdicts(self, q):
         return {v["id"]: v["verdict"] for v in q.verdicts()}
 

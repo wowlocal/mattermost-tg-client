@@ -18,6 +18,18 @@ import lanes
 CHECK_EVERY = 10        # scenarios between two health checks of a lane without a failure
 
 
+def check_after(lane, result):
+    """Keep the completed attempt even if recovery of the device itself fails."""
+    import health
+    try:
+        problems, found = health.check(lane.d, lane.dc, lane.name)
+    except Exception as e:
+        problems, found = ["health check failed (%s)" % type(e).__name__], []
+    if result["status"] != "pass" and (found or problems):
+        result["lane_problems"] = found or problems
+    return problems
+
+
 def worker(pipe, variant, run_id, run_dir, scenario_ids):
     """A lane: opens it, checks it, then answers ("result", result, problems) to every ("run", id) until ("stop",)."""
     import health
@@ -50,9 +62,7 @@ def worker(pipe, variant, run_id, run_dir, scenario_ids):
             problems = []
             if r["status"] != "pass" or since >= CHECK_EVERY:
                 since = 0
-                problems, found = health.check(lane.d, lane.dc, lane.name)
-                if r["status"] != "pass" and (found or problems):
-                    r["lane_problems"] = found or problems     # beside the failure, never instead of it
+                problems = check_after(lane, r)
             pipe.send(("result", r, problems))
     except (EOFError, KeyboardInterrupt):
         pass
