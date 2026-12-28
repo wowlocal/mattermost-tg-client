@@ -1,4 +1,4 @@
-"""WIDG-001: a slowly moving finger on a slider passes the back gesture's 2 pt before the card's 4 pt.
+"""WIDG-002: a slowly moving finger on a slider passes the back gesture's 2 pt before the card's 4 pt.
 
 The ordinary swipe may cover 50 pt in its first move. Ask for small steps and check the visible value on
 each side of every drag. Stop at the first loss so a subsequent drag back to the same value cannot count twice.
@@ -18,7 +18,7 @@ META = {
     "spec": "docs/relay-inline-widgets.md",
     "flows": ["IW-F6"],
     "tags": ["widgets", "chat", "regression", "ipad"],
-    "bugs": ["WIDG-001"],
+    "bugs": ["WIDG-002"],
     "platforms": ["ios"],
 }
 

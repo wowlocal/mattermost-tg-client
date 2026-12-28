@@ -638,7 +638,7 @@ without a word (the card asked only the Apps tab for a host), and a drawer tile'
 - A tile that is not interactive opens its app on a tap, as its manifest says; a widget opens it as a card from the
   drawer whatever `open_mode` says, an icon follows `open_mode`.
 
-### Sideways drags on a chat card (WIDG-001, rc-4.1)
+### Sideways drags on a chat card (WIDG-001, WIDG-002)
 
 A slider, a carousel or anything else in a card that takes horizontal drags keeps them. Three of the chat's pans used to
 race the widget for the touch and won when the first move was longer than their 10 pt (a quick finger, a busy phone): the
@@ -650,7 +650,7 @@ already read as begun, so the widget is told that they only wait (`MessageWidget
 up, as it does when the chat really scrolls. So swipe to reply works from the rest of the card and bubble as always, and a vertical
 drag is always the chat's scroll.
 
-The navigation gesture also asks the clip view about the starting point at touch-down. A small movement to
+For WIDG-002 the navigation gesture also asks the clip view about the starting point at touch-down. A small movement to
 the right can cross the back pan's 2 pt threshold before the card decides the direction at 4 pt. Once that
 happens UIKit can stop delivering moves to the widget even though the back action never fires. The same
 horizontal claim limits navigation to the screen edge for that control. A drag on the title still navigates.

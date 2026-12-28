@@ -896,6 +896,14 @@
    "scenario": "calls/group-banner-otter",
    "bad": "9b752faf41",
    "stage_should_have_caught": "1 (the spec names «the call screen», the walk knew only the private one)"
+  },
+  "WIDG-002": {
+   "title": "The back gesture takes small rightward moves before a chat card's slider starts dragging",
+   "found_by": "qa (fine gesture comparison)",
+   "platform": "ios",
+   "scenario": "widgets/card-fine-drags",
+   "bad": "9b752faf41",
+   "stage_should_have_caught": "3 (the ordinary swipe passed the 2 pt and 4 pt thresholds in one move)"
   }
  },
  "quarantine": {
