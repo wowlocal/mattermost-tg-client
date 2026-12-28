@@ -1,6 +1,6 @@
 """HOME-F4 — the bot updates a placed card: Relay in the foreground, then in the background, then terminated → the
 bot's relay_home_widget_update(current=…) → the widget shows the new step; the footer time is the update's. The pass
-bars (review, «Flows changed»): foreground within 5 s of going Home; background (update, then Home) within 2 min;
+bars (review, «Flows changed»): foreground within 5 s of the update request; background (update, then Home) within 2 min;
 terminated at the next timeline — every delay is logged.
 The extension asks for its next timeline after TIMELINE seconds here (DEBUG remote `home op=timeline`), not 30 min: the
 same code fetches and draws, only the wait is shorter. iOS's own 30-min timelines are bot-updates-real's, run once per

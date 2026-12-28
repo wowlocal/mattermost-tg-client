@@ -13,6 +13,7 @@ SHORT_WAIT = 420        # iOS may serve a due timeline some minutes late
 # the review's pass bar: «within 2 min while the app is alive, else at the next timeline (≤ 30 min)»; iOS suspends a
 # backgrounded Relay within seconds and widget push is P3, so both waits allow a whole timeline and log the delay
 REAL_WAIT = 1900
+FOREGROUND_LIMIT = 5.0
 
 
 def stamps():
@@ -39,6 +40,29 @@ def set_timeline(q, seconds):
     q.check(got == seconds, "this build has the short widget timelines (home op=timeline): %r" % got)
 
 
+def foreground_update(q):
+    """HOME-F4: time the update itself. Waiting for page dots before the first read used to take over 5 s."""
+    medium = widget_at(q, 0)  # its frame on the page we are about to leave, already verified at 0%
+    q.launch()
+    q.see(id="relay-tabbar-accessory", timeout=10)
+    started = time.monotonic()
+    q.seed("home_update", slug="parcel", fields={"current": 1})
+    st = stamps()
+    time.sleep(2.0)           # the original foreground interval
+    q.at_once()
+    q.home()
+    q.at_once()               # a positive, timed observation of the known widget on the returning page
+    time.sleep(0.6)
+    remaining = max(0, FOREGROUND_LIMIT - (time.monotonic() - started))
+    widget_sees(q, "33%", w=medium, timeout=remaining, exact=True, probe=False)
+    took = time.monotonic() - started
+    q.log("DELAY foreground request to visible 33%%: %.2f s" % took)
+    q.check(took <= FOREGROUND_LIMIT, "the foreground update is visible within 5 s (%.2f s)" % took)
+    # Confirm the same value against the widget's current position, independently of the timed crop.
+    widget_sees(q, "33%", index=0, timeout=5, exact=True, probe=False)
+    return st
+
+
 def updates(q, timeline, limit):
     fields = dict(PARCEL, current=0)
     start(q, [("parcel", "Посылка DHL", "progress", fields, "📦")])
@@ -60,11 +84,7 @@ def updates(q, timeline, limit):
     widget_sees(q, "0%", index=0, exact=True, probe=False)
 
     q.flow_begin("HOME-F4", "the bot updates while Relay is in the foreground")
-    q.launch()
-    q.seed("home_update", slug="parcel", fields={"current": 1})
-    st = stamps()
-    time.sleep(2.0)
-    wait_widget(q, "33%", 0, 5, "foreground → Home")
+    st = foreground_update(q)
     to_page(q, SMALL[0], exact=True)
     widget_sees(q, "Сортировка", index=SMALL[1], timeout=5)
     widget_sees(q, st, index=0)

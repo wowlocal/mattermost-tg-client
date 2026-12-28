@@ -16,6 +16,32 @@ def scenario(name):
 
 
 class Replay(unittest.TestCase):
+    def test_widget_foreground_measurement_includes_all_time_from_update_to_visible(self):
+        helper = scenario("home-widgets/_bot_updates")
+        for elapsed in (4.85, 5.0, 5.12):
+            with self.subTest(elapsed=elapsed):
+                q = Mock()
+                q.check.side_effect = lambda value, message: self.assertTrue(value, message)
+                now = [0.0]
+                q.launch.side_effect = lambda: now.__setitem__(0, 18)
+                q.seed.side_effect = lambda *a, **k: now.__setitem__(0, 18.2)
+                def observe(*args, **kw):
+                    now[0] = 18 + elapsed
+                with patch.object(helper, "widget_at", return_value="medium"), \
+                        patch.object(helper.time, "monotonic", lambda: now[0]), \
+                        patch.object(helper.time, "sleep", lambda t: now.__setitem__(0, now[0] + t)), \
+                        patch.object(helper, "widget_sees", side_effect=observe) as read:
+                    if elapsed <= 5:
+                        helper.foreground_update(q)
+                        self.assertEqual(2, read.call_count)
+                        self.assertEqual(0, read.call_args_list[1].kwargs["index"])
+                    else:
+                        with self.assertRaisesRegex(AssertionError, "within 5 s"):
+                            helper.foreground_update(q)
+                    self.assertAlmostEqual(2.2, read.call_args_list[0].kwargs["timeout"])
+                    self.assertEqual("medium", read.call_args_list[0].kwargs["w"])
+                    q.home.assert_called_once()
+
     def test_drawer_requires_four_distinct_tiles_on_one_screen(self):
         slide = scenario("hub/drawer_tiles_live")
         q = Mock()
