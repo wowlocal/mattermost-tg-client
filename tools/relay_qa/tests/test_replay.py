@@ -16,6 +16,15 @@ def scenario(name):
 
 
 class Replay(unittest.TestCase):
+    def test_hub_pull_starts_below_the_folder_tabs(self):
+        helper = scenario("hub/card_menu_is_telegram").open_band
+        for width, x in ((402, 0.5), (1032, 0.18)):
+            q = Mock(screen_w=width)
+            q.wait_for.side_effect = [[], [], [], ["card"]]
+            helper(q)
+            self.assertEqual(q.swipe.call_args_list, [call("down", at=(x, 0.4), distance=0.48)] * 2)
+            q.see.assert_called_once_with(id="relay-hub-card-*", timeout=8)
+
     def test_identical_static_fixture_is_posted_again_without_editing_it(self):
         s = seed.Seeder("test", {"person": "qa-demo"})
         s._use_bot = Mock()

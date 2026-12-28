@@ -49,8 +49,14 @@ def open_band(q):
         q.see(id="relay-hub-inline-footer", timeout=1)
         return
     q.step("The band did not open from the hint: pull the chat list down instead")
-    anchor = q.find(("Archived Chats", "Архив"), type="GenericElement") or q.find(("Search", "Поиск"), exact=True)
-    q.swipe("down", at=anchor[0] if anchor else None, distance=0.42)
+    # After folding the band the tree may still list Archive or Search under the folder
+    # tabs. A pull starting there opened the folder menu instead of scrolling the chats.
+    q.screen()
+    start = (0.18 if q.screen_w >= 700 else 0.5, 0.4)
+    q.swipe("down", at=start, distance=0.48)
+    if not q.wait_for(id="relay-hub-card-*", timeout=2):
+        # A long list may have needed the first pull just to get back to the top.
+        q.swipe("down", at=start, distance=0.48)
     q.see(id="relay-hub-card-*", timeout=8)
 
 
