@@ -16,6 +16,36 @@ def scenario(name):
 
 
 class Replay(unittest.TestCase):
+    def test_slide_window_includes_a_stationary_blank_until_the_page_arrives(self):
+        slide = scenario("browser/bar_swipe_direct_slide")
+        samples = [(0.0, 0, 52, False), (0.1, 7, 45, False), (0.2, 40, 31, True),
+                   (0.8, 40, 31, True), (0.9, 52, 0, False)]
+        self.assertEqual(slide.switch_window(samples), (0.1, 0.8, [0.2, 0.8]))
+        self.assertEqual(slide.switch_window([(0.0, 0, 0, False)]), (None, None, []))
+
+    def test_slide_checks_the_actual_last_frame_before_passing(self):
+        slide = scenario("browser/bar_swipe_direct_slide")
+        q = Mock(screen_w=402, screen_h=874)
+        q.check.side_effect = lambda value, message: self.assertTrue(value, message)
+        frames = [(i / slide.FPS, str(i)) for i in range(31)]
+        q.record.return_value = frames
+        samples = [(t, 25 if i >= 9 else 0, 29 if i <= 16 else 0, False)
+                   for i, (t, _) in enumerate(frames)]
+        with patch.object(slide, "two_tabs"), patch.object(slide, "own_tabs"), patch.object(slide, "open_tabs"), \
+                patch.object(slide, "measure_pages", return_value=samples):
+            q.frame_texts.return_value = []
+            with self.assertRaisesRegex(AssertionError, "last recorded frame"):
+                slide.run(q)
+            q.frame_texts.side_effect = lambda path: [SimpleNamespace(label="MSI RTX 5070", cy=300)] if path == "30" else []
+            slide.run(q)
+            samples[12] = (12 / slide.FPS, 25, 29, True)
+            with self.assertRaisesRegex(AssertionError, "blank in 1"):
+                slide.run(q)
+            samples[12] = (12 / slide.FPS, 25, 29, False)
+            q.record.return_value = frames[:20]
+            with self.assertRaisesRegex(AssertionError, "settled page"):
+                slide.run(q)
+
     def test_hub_pull_starts_below_the_folder_tabs(self):
         helper = scenario("hub/card_menu_is_telegram").open_band
         for width, x in ((402, 0.5), (1032, 0.18)):
