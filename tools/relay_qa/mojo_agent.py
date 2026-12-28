@@ -39,6 +39,7 @@ AXE = os.environ.get("AXE") or os.path.join(ROOT, "axe", "bundled", "axe")
 # A 1.8 swipe defaults to 50 pt steps. Keep the existing gesture paths comparable and exercise small steps
 # explicitly in the card slider regression. A finer trace also changes the measured distance of a short bar swipe.
 AXE_SERVE = os.environ.get("AXE_SERVE") or os.path.join(ROOT, "axe2", "axe")
+TOUCH_TOOL = os.environ.get("RELAY_QA_TOUCH_TOOL", os.path.join(ROOT, "bin", "relay-touch"))
 # Named apart from the older agents' bin/relay-ocr, which knows no regions.
 OCR = os.path.join(ROOT, "bin", "relay-ocr-regions")
 OCR_SOURCE = os.path.join(ROOT, "relay-ocr-regions.swift")
@@ -51,6 +52,7 @@ KEPT = os.path.join(ROOT, "kept")   # pictures waiting to be fetched by the runn
 _locks = {}
 _records = {}
 _leases = {}   # udid -> (owner, expires): one runner per device; other owners get an error until it expires
+_contacts = {}  # udid -> one IDB input connection, no additional accessibility sessions
 
 
 def lock_for(udid):
@@ -202,6 +204,93 @@ def hid(udid, *args):
             _screens.pop(udid, None)
             if attempt or "rejectedBeforeInput" not in str(e):
                 raise
+
+
+class Contact:
+    """Portrait phone input on a leased simulator. The agent already owns its accessibility reader.
+
+    Starting a new automation session just to get orientation on every tap or swipe eventually
+    exhausts testmanagerd on some runtimes. Use the existing tree for orientation and let AXe 1.8's
+    IDB library deliver the same events. Each line is a complete gesture. Never retry a write.
+    """
+
+    def __init__(self, udid):
+        env = dict(os.environ, DEVELOPER_DIR=DEVELOPER_DIR, RELAY_QA_CONTACT_UDID=udid)
+        self.p = subprocess.Popen([TOUCH_TOOL, udid], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, env=env)
+        try:
+            self.expect("ready")
+        except Exception:
+            self.close()
+            raise
+
+    def expect(self, answer):
+        if not select.select([self.p.stdout], [], [], 30)[0]:
+            raise TimeoutError("no reply from the touch helper")
+        got = self.p.stdout.readline(160).decode("utf-8", "replace").strip()
+        if got != answer:
+            raise RuntimeError("touch helper: %s" % (got or "connection closed"))
+
+    def send(self, command):
+        message = json.dumps(command, allow_nan=False).encode("utf-8") + b"\n"
+        self.p.stdin.write(message)
+        self.p.stdin.flush()
+        self.expect("sent")
+
+    def close(self):
+        try:
+            self.p.stdin.close()
+        except OSError:
+            pass
+        try:
+            self.p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.p.terminate()
+            self.p.wait(timeout=5)
+        self.p.stdout.close()
+
+
+def drop_contact(udid):
+    helper = _contacts.pop(udid, None)
+    if helper:
+        helper.close()
+
+
+def phone_contact(udid, request):
+    """None means the existing route is required, before any input. The device lock covers this whole call."""
+    owner, until = _leases.get(udid, (None, 0))
+    if not owner or until <= time.time() or not os.access(TOUCH_TOOL, os.X_OK) or not has_serve():
+        return None
+    app = next((e for e in tree(udid) if e["type"] == "Application"), None)
+    if not app or not (0 < app["w"] < 700 and app["w"] < app["h"] and app["x"] == app["y"] == 0):
+        return None
+    kind = request["op"]
+    step = None
+    if kind == "swipe":
+        points = [[request["x1"], request["y1"]], [request["x2"], request["y2"]]]
+        step = float(request.get("max_step", 50))
+        hold = request.get("duration", 0.35)
+    elif kind == "taps":
+        points = request["points"]
+        hold = request.get("hold", 0.06)
+    else:
+        points = [[request["x"], request["y"]]]
+        hold = request.get("hold", 0.12)
+    command = dict(udid=udid, size=[app["w"], app["h"]], points=points,
+                   hold=hold, gap=request.get("gap", 0.15), step=step)
+    try:
+        if udid not in _contacts:
+            _contacts[udid] = Contact(udid)
+        if time.time() >= until:
+            raise RuntimeError("the simulator lease expired before input")
+        _contacts[udid].send(command)
+    except Exception:
+        drop_contact(udid)
+        raise
+    response = {"input_route": "idb"}
+    if step is not None and "max_step" in request:
+        response["max_step"] = step
+    return response
 
 
 # --- accessibility tree -------------------------------------------------------------------------------------------
@@ -724,7 +813,8 @@ def handle(a):
         import hashlib
         with open(os.path.abspath(__file__), "rb") as f:
             version = hashlib.sha256(f.read()).hexdigest()[:12]
-        return {"axe": os.path.exists(AXE), "root": ROOT, "pid": os.getpid(), "version": version, "time": time.time()}
+        return {"axe": os.path.exists(AXE), "touch_tool": os.access(TOUCH_TOOL, os.X_OK),
+                "root": ROOT, "pid": os.getpid(), "version": version, "time": time.time()}
     if op == "host":
         return host()
     if op == "lease":
@@ -732,11 +822,14 @@ def handle(a):
         held = _leases.get(udid)
         if held and held[0] != owner and held[1] > time.time() and not a.get("force"):
             raise RuntimeError("device %s is leased by %s for %.0f s more" % (udid, held[0], held[1] - time.time()))
+        if held and (held[0] != owner or held[1] <= time.time()):
+            drop_contact(udid)
         _leases[udid] = (owner, time.time() + ttl)
         return {"owner": owner}
     if op == "release":
         if _leases.get(udid, ("",))[0] == a.get("owner"):
             _leases.pop(udid, None)
+            drop_contact(udid)
         return {}
     if op == "quit":
         threading.Timer(0.3, lambda: os._exit(0)).start()
@@ -772,6 +865,10 @@ def handle(a):
         return {"installed": installed(udid)}
     if op == "tree":
         return {"elements": tree(udid)}
+    if op in ("tap", "touch", "taps", "swipe"):
+        result = phone_contact(udid, a)
+        if result is not None:
+            return result
     if op in ("tap", "touch"):
         hold = float(a.get("hold", 0.12))
         if has_serve():

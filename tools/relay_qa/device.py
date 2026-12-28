@@ -214,12 +214,13 @@ class Device:
                     pass
             started = time.monotonic()
             out = self._exchange(body, timeout)
-            if name == "tap" and self._tap_mode == "auto":
+            if name == "tap" and self._tap_mode == "auto" and out.get("input_route") != "idb":
                 slow = time.monotonic() - started - hold >= SLOW_PRESS
                 self._slow_presses = self._slow_presses + 1 if slow else 0
                 if self._slow_presses >= 2 or (not out.get("ok") and "inputFailed" in str(out.get("error"))):
                     self._tap_mode = "batch"  # future short taps on this lane only, never replay the one just sent
-        spent(name + ("+batch" if batch else "") + ("+png" if kw.get("png") else "") + ("+crop" if kw.get("crop") else ""), t0)
+        route = "+idb" if out.get("input_route") == "idb" else "+batch" if batch else ""
+        spent(name + route + ("+png" if kw.get("png") else "") + ("+crop" if kw.get("crop") else ""), t0)
         if is_input:
             self.clock.owe()
         if not out.get("ok"):

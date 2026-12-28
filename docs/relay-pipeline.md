@@ -143,6 +143,35 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
   `relay/qa-fixes`) into run evidence, one result per checklist row; `docs/relay-qa-checklist.md` is the QA agent's
   exploration checklist for the browser.
 
+#### Optional input helper for long runs on a portrait phone
+
+On a long-lived simulator a new accessibility connection per gesture can exhaust the simulator's
+`testmanagerd`. The lane can still read its existing AXe session while new connections fail. The optional
+`RelayTouch.swift` helper keeps one input connection for the lease. The agent checks the current foreground
+frame through its existing reader before each gesture. It sends taps, holds, bursts and swipes through the
+FBSimulatorControl framework bundled with AXe 1.8. The swipe generator keeps its default step or an explicitly
+requested fine step. An ambiguous delivery ends the attempt without repeating the gesture.
+
+The helper is a host executable. It is absent from Relay and its extensions. On Mojo it needs the installed AXe
+1.8 frameworks under `~/relay-builds/relay-qa/axe/bundled/Frameworks` and the matching headers from
+[IDB at the AXe 1.8 revision](https://github.com/cameroncooke/idb/tree/604c51013438f0c3603b720a05a44b7c5b8f286d/PrivateHeaders).
+Use a private destination for evaluation. This example assumes that checkout is at `~/relay-builds/idb-604c510`
+on the worker.
+
+```sh
+~/.local/bin/mojo-run -C "$PWD" --jobs 5 -- /bin/bash -c '
+  export IDB_CHECKOUT_DIR="$HOME/relay-builds/idb-604c510"
+  exec "$HOME/.local/bin/tyto-agent" lease run build --task "Relay simulator input" --wait 120s -- \
+    /bin/bash tools/relay_qa/build-touch.sh "$HOME/relay-builds/relay-qa/bin/relay-touch-test"
+'
+```
+
+Set `RELAY_QA_TOUCH_TOOL` in the worker agent's environment to the executable's absolute path. With no override
+the agent looks for `~/relay-builds/relay-qa/bin/relay-touch`. A missing executable keeps the AXe routes.
+The helper needs a live simulator lease and AXe's persistent reader. The health reply includes `touch_tool`
+and the run's `spent` field identifies actual helper calls as `tap+idb`, `swipe+idb` and `taps+idb`.
+Check both the input timings and the observed results on known good and bad builds before changing a shared agent.
+
 ### 4. UI/UX review and Telegram parity
 
 - `qa.py run --matrix ux`: small/light/EN, large/dark/RU, large/light/RU at AX-XL (plus iPad when the feature has it).
