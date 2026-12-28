@@ -36,6 +36,8 @@ AXE = os.environ.get("AXE") or os.path.join(ROOT, "axe", "bundled", "axe")
 # takes the one-off path of AXE. Only reads and touches, and touches only with `--input-mode selected`: any
 # other 2.x input starts `axe hid-broker`, and from then on the simulator has no hardware keyboard until it is booted
 # again (the soft keyboard comes up, Cmd-V does nothing). Typing, keys, buttons, batches and swipes stay on 1.8.0.
+# A 1.8 swipe defaults to 50 pt steps. Keep the existing gesture paths comparable and exercise small steps
+# explicitly in the card slider regression. A finer trace also changes the measured distance of a short bar swipe.
 AXE_SERVE = os.environ.get("AXE_SERVE") or os.path.join(ROOT, "axe2", "axe")
 # Named apart from the older agents' bin/relay-ocr, which knows no regions.
 OCR = os.path.join(ROOT, "bin", "relay-ocr-regions")
@@ -802,8 +804,6 @@ def handle(a):
         with ThreadPoolExecutor(max_workers=2) as pool:
             return {"elements": list(pool.map(lambda p: point(udid, p[0], p[1]), a["points"]))}
     if op == "swipe":
-        # Always AXe 1.8.0: it moves in 50 pt jumps, 2.x in a sample every 20 ms, and the app answers them differently
-        # (2026-12-27: browser/collapsed-bar-swipe-keeps-tab and the slider of widgets/card-drags failed with 2.x only).
         axe("swipe", "--start-x", a["x1"], "--start-y", a["y1"], "--end-x", a["x2"], "--end-y", a["y2"],
             "--duration", a.get("duration", 0.35), "--udid", udid)
         return {}

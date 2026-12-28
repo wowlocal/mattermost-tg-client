@@ -22,12 +22,12 @@ Ops (each returns the plugin's JSON answer):
                                  create the app if needed and publish a version ({path: text})
   ui action args timeout         agent control: the bot's `ui_*` command to the person's device, and its answer
   wait seconds                   let the server's event reach the device
+  cloud_status                   whether the server offers the person the cloud browser: {"available", "active", ...}
   agent_command action url args timeout_ms task title
                                  the dev bot sends a browser command to the person (the plugin's /v2/commands) and
                                  returns at once with its {"id"}: the bot's turn, e.g. asking to open a page
   agent_result id wait           the command's view once it ends (or `wait` seconds pass): {"state", "result"|"error"}
   agent_cancel id                the bot cancels its command
-  cloud_status                   whether the server offers the person the cloud browser: {"available", "active", ...}
 
 The network conditioner (`q.net("offline" | "slow" | "pass")`): devices.json `net_port` names a port on the mini that
 forwards to mmdev and is shared to Mojo; the device's account is logged in through it (`qa.py net login`). The mode
@@ -557,6 +557,15 @@ class Seeder:
         return {"ms": int(time.time() * 1000)}
 
     # --- the bot's browser commands (docs/relay-consent-alert.md) ------------------------------------------------
+    def op_cloud_status(self):
+        """Check the person's cloud eligibility before making a browser request."""
+        status, body = self._request("GET", PLUGIN + "/v2/cloud/settings", self._person())
+        if status != 200:
+            raise SeedError("cloud_status: HTTP %s" % status)
+        return {"ok": True, "active": bool(body.get("active")), "available": bool(body.get("available")),
+                "allowed": bool(body.get("allowed")), "enabled": bool(body.get("enabled")),
+                "reachable": bool(body.get("reachable"))}
+
     def op_agent_command(self, action="open", url=None, args=None, timeout_ms=90000, task=None, title=None, id=None):
         self._use_bot()
         user, channel = self._target
@@ -587,15 +596,6 @@ class Seeder:
     def op_agent_cancel(self, id):
         status, view = self._request("POST", PLUGIN + "/v2/commands/%s/cancel" % id, self._bot_token())
         return dict(view, http=status)
-
-    def op_cloud_status(self):
-        """Whether the dev server offers this person the cloud browser (GET /v2/cloud/settings, as Relay asks it)."""
-        status, body = self._request("GET", PLUGIN + "/v2/cloud/settings", self._person())
-        if status != 200:
-            raise SeedError("cloud_status: HTTP %s %s" % (status, body))
-        return {"ok": True, "active": bool(body.get("active")), "available": bool(body.get("available")),
-                "allowed": bool(body.get("allowed")), "enabled": bool(body.get("enabled")),
-                "reachable": bool(body.get("reachable"))}
 
     def op_wait(self, seconds=2.0):
         time.sleep(float(seconds))
