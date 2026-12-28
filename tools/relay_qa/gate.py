@@ -178,6 +178,17 @@ def parts_missing(by_id):
     return out
 
 
+def carryable(scenarios, results, inherited):
+    """A later check of a carried result supersedes it, including a failure, missing part or missing environment."""
+    by_id = {}
+    for (sid, _), r in latest_by_scenario(results).items():
+        by_id.setdefault(sid, []).append(r)
+    passed = {sid for sid, rs in by_id.items() if all(good(r) for r in rs)} - set(parts_missing(by_id))
+    passed.update(sid for sid, c in inherited.items() if sid not in by_id and sid in scenarios
+                  and c.get("sha256") == scenarios[sid]["sha256"])
+    return passed - {r["id"] for r in results if r.get("crashes")}
+
+
 def helper_areas(files, areas):
     """Areas whose scenarios import a changed shared helper (tools/relay_qa/scenarios/<dir>/_name.py)."""
     names = {os.path.splitext(os.path.basename(f))[0] for f in files
@@ -286,6 +297,7 @@ def main():
     # a part its lane could not run (scoreboard's offline step without a net_port) needs a pass that ran it
     partial = parts_missing(by_id)
     crashed = [r for r in results if r.get("crashes")]
+    complete = passing - set(partial) - {r["id"] for r in crashed}
     if not results:
         reasons.append("runs: no QA runs recorded for this commit's build (qa.py install --commit %s; qa.py run)"
                        % commit[:10])
@@ -298,7 +310,10 @@ def main():
     def require(ids, why):
         for sid in sorted(ids):
             if sid in quarantine:
-                notes.append("карантин: %s (%s, до %s)" % (sid, quarantine[sid].get("reason"), quarantine[sid]["until"]))
+                actual = failing[sid]["status"] if sid in failing else (
+                    "partial" if sid in partial else "pass" if sid in complete else "not-run")
+                notes.append("Карантин %s до %s. Результат %s. %s" %
+                             (sid, quarantine[sid]["until"], actual, quarantine[sid].get("reason")))
                 continue
             if sid in passing and sid not in partial:
                 continue
@@ -319,7 +334,7 @@ def main():
 
     def in_areas(sid, hit):
         m = scenarios[sid]
-        return any(sid.startswith(a + "/") or a in m["tags"] for a in hit)
+        return not qa.is_helper(m) and any(sid.startswith(a + "/") or a in m["tags"] for a in hit)
 
     # --carry-from: an ancestor that passed the gate. Its passing regression results count for the areas this
     # release did not touch, so a release re-runs only what its diff can break (owner, 2026-12-21: «не нужно каждый
@@ -340,34 +355,28 @@ def main():
         else:
             carried = c0
             carry_hit, carry_files = changed_areas(c0, commit, areas)
-    unmapped, carry_ok, carried_rec = [], set(), {}
+    unmapped, carry_ok, carried_rec, c_fresh = [], set(), {}, []
     if carried:
         unmapped = [f for f in carry_files if (SHARED_FULL.match(f) or
                     not any(fnmatch.fnmatch(f, g) for gs in areas.values() for g in gs))
                     and not any(fnmatch.fnmatch(f, g) for g in NO_AREA_OK)]
     if carried and not unmapped:
-        c_latest = latest_by_scenario(fresh(runs_for(carried)))
-        c_by_id = {}
-        for (sid, _), r in c_latest.items():
-            c_by_id.setdefault(sid, []).append(r)
         c_fresh = fresh(runs_for(carried))
-        c_crashed = {r["id"] for r in c_fresh if r.get("crashes")}
-        c_pass = {sid for sid, rs in c_by_id.items() if all(good(r) for r in rs)} - c_crashed - set(parts_missing(c_by_id))
-        # passes C0 itself carried (a chain C0 <- C1 <- C2): still valid while the scenario is unchanged
-        c_pass |= {sid for sid, c in (g0.get("carried") or {}).items()
-                   if sid in scenarios and c.get("sha256") == scenarios[sid]["sha256"]} - c_crashed
+        c_pass = carryable(scenarios, c_fresh, g0.get("carried") or {})
         known = {sid for sid in regression if in_areas(sid, set(areas))}
         rerun = {sid for sid in regression if sid not in known or in_areas(sid, carry_hit)}
         kept = regression - rerun
         require(rerun, "regression")
-        carry_ok = {sid for sid in scenarios if sid in c_pass and sid not in failing and not in_areas(sid, carry_hit)
+        carry_ok = {sid for sid in scenarios if sid in c_pass and sid not in failing and sid not in partial
+                    and not in_areas(sid, carry_hit)
                     and in_areas(sid, set(areas))}
         # untouched areas: a pass here or at the carried commit; a failure here still blocks
-        require({sid for sid in kept if sid in failing or sid not in c_pass}, "regression (carried)")
+        require(kept - carry_ok, "regression (carried)")
         carried_rec = {sid: {"from": (g0.get("carried") or {}).get(sid, {}).get("from", carried),
                              "sha256": scenarios[sid]["sha256"]} for sid in carry_ok if sid not in passing}
-        notes.append("регрессия: %d сценариев перепроверено (области %s), %d перенесено с %s без изменений в их областях"
-                     % (len(rerun), ", ".join(sorted(carry_hit)) or "—", len(kept & (c_pass | passing)), carried[:10]))
+        notes.append("Регрессия в областях %s. Повторно пройдено %d сценариев, перенесено с %s ещё %d."
+                     % (", ".join(sorted(carry_hit)) or "—", len(rerun & complete), carried[:10],
+                        len(kept.intersection(carried_rec))))
     else:
         if unmapped:
             notes.append("регрессия целиком: файлы вне областей areas.json: %s" % ", ".join(unmapped[:8]))
@@ -377,7 +386,7 @@ def main():
         hit, files = changed_areas(args.base, commit, areas)
         rel_areas |= hit
         notes.append("изменено с %s: %d файлов, области: %s" % (args.base[:10], len(files), ", ".join(sorted(hit)) or "—"))
-    area_scen = {sid for sid, m in scenarios.items() if any(sid.startswith(a + "/") or a in m["tags"] for a in rel_areas)}
+    area_scen = {sid for sid in scenarios if in_areas(sid, rel_areas)}
     require(area_scen, "area")
 
     # 3. Spec flows and control coverage (T1/T2).
@@ -389,9 +398,9 @@ def main():
         if not args.spec:
             reasons.append("spec: %s needs --spec docs/<feature>.md (its acceptance flows are the QA script)" % args.tier)
         flow_runs = {}
-        pool = list(latest.values()) + (list(latest_by_scenario(fresh(runs_for(carried))).values()) if carried else [])
+        pool = list(latest.values()) + [r for r in latest_by_scenario(c_fresh).values() if r["id"] in carried_rec]
         for s in pool:
-            if good(s) and not s.get("not_covered"):
+            if good(s) and not s.get("not_covered") and (s["id"] in complete or s["id"] in carried_rec):
                 for fl in s.get("flows", []):
                     flow_runs.setdefault(fl, []).append(s["id"])
         for spec in args.spec:
@@ -508,8 +517,9 @@ def main():
         tested.append("Дерево доступности: все состояния совпадают с утверждёнными (%d)" % len(needed))
     # 6. Device smoke for client builds.
     if args.platform in ("ios", "android") and args.platform not in args.allow_pending:
-        ds = [s for s in results if "smoke" in s.get("tags", []) and s.get("device_kind") == "device" and good(s)]
-        sim = [s for s in results if "smoke" in s.get("tags", []) and good(s)]
+        sim = [s for s in latest.values() if s["id"] in complete and "smoke" in s.get("tags", [])
+               and good(s) and not s.get("not_covered")]
+        ds = [s for s in sim if s.get("device_kind") == "device"]
         if ds:
             tested.append("Смоук на тестовом устройстве: %d сценариев" % len(ds))
         elif args.simulator_smoke_ok and sim:
@@ -523,8 +533,8 @@ def main():
                                         s["variant"].get("lang"), "/" + s["variant"]["size"]
                                         if s["variant"].get("size", "default") != "default" else "")
                        for s in results})
-        tested.insert(0, "Сценарии реальными нажатиями (AXe, Mojo): прогонов — %d, прошедших сценариев — %d; "
-                      "устройства: %s" % (len(results), len(passing), "; ".join(devs)))
+        tested.insert(0, "На %s зарегистрировано %d попыток. Полностью пройдено %d сценариев." %
+                      (", ".join(devs), len(results), len(complete)))
     fixed = [b for b in bugs if b.get("status") == "fixed" and is_ancestor(b.get("fixed_in"), commit)
              and not is_ancestor(b.get("fixed_in"), args.base or "0" * 40) and b.get("platform", "ios") == args.platform]
 

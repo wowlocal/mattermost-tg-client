@@ -375,16 +375,18 @@ def load_scenario(path):
     return mod, meta
 
 
+def is_helper(meta):
+    """Setup changes the lane's account or settings. Only an explicit request may select one."""
+    return bool({"lane-setup", "tmp"}.intersection(meta["tags"]))
+
+
 def select(names, suite):
     all_ = [load_scenario(p) for p in scenario_files()]
-
-    def helper(meta):
-        return "lane-setup" in meta["tags"] or "tmp" in meta["tags"]
 
     def area(meta, name):
         # A folder also holds lane setup (including login/logout) and the one real widget
         # timeline check per release. Neither belongs in a routine area regression.
-        return not helper(meta) and "release" not in meta["tags"] and meta["id"].startswith(name + "/")
+        return not is_helper(meta) and "release" not in meta["tags"] and meta["id"].startswith(name + "/")
 
     if names:
         chosen = []
@@ -395,11 +397,11 @@ def select(names, suite):
             chosen += hit
         return chosen
     if suite == "all":
-        return [s for s in all_ if not helper(s[1])]
+        return [s for s in all_ if not is_helper(s[1])]
 
     def within(meta, one):              # a comma joins suites: smoke,regression,area:home-widgets
         if one.startswith("area:"):
-            return area(meta, one[5:]) or (not helper(meta) and one[5:] in meta["tags"])
+            return area(meta, one[5:]) or (not is_helper(meta) and "release" not in meta["tags"] and one[5:] in meta["tags"])
         return one in meta["tags"]
     return [s for s in all_ if any(within(s[1], one) for one in suite.split(","))]
 
