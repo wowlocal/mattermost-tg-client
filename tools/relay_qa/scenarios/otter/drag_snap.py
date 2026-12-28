@@ -9,7 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _otter_common import (H, OTTER, agent_button, composer, drag_to, expect, expect_above, open_chat, otter, reset,  # noqa: E402
                            to_root)
 
-META = {"id": "otter/drag-snap", "title": "Drag the otter to a corner: it snaps there, above the tab bar and the composer, and stays",
+META = {"start_at_chats": True,
+        "id": "otter/drag-snap", "title": "Drag the otter to a corner: it snaps there, above the tab bar and the composer, and stays",
         "spec": "docs/relay-otter.md", "flows": ["OTTER-F2"], "tags": ["otter", "smoke", "ipad"], "surfaces": [OTTER]}
 
 

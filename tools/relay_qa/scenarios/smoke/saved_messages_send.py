@@ -2,6 +2,7 @@
 import time
 
 META = {
+    "start_at_chats": True,
     "id": "smoke/saved-messages-send",
     "title": "Send a message in Saved Messages",
     "flows": ["SMOKE-F2"],

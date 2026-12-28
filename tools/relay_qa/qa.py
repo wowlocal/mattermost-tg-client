@@ -500,7 +500,29 @@ def scenario_sleep(q, sleep, seconds):
     sleep(seconds)
 
 
-def run_one(mod, meta, d, variant, out_dir, dc=None):
+def can_reset(meta, dc):
+    """Only opt-in phone scenarios with no launch-dependent setup can share a running app."""
+    return (meta.get("start_at_chats") is True and meta.get("relaunch", True) and
+            not meta.get("seed") and not meta.get("launch_args") and not is_helper(meta) and
+            dc.get("platform", "ios") == "ios" and dc.get("size") in ("default", "small", "large")
+            and os.environ.get("RELAY_QA_COLD_START") != "1")
+
+
+def reset_to_chats(q):
+    """Setup only. Confirm both the navigation state and the controls on screen before reusing Relay."""
+    result = q.setup("nav", do="tab", name="chats")
+    state = result.get("extra") or {}
+    if not (result.get("ok") and state.get("selectedTab") == "chats"
+            and (state.get("drawer") or {}).get("phase") == "closed"
+            and (state.get("launcher") or {}).get("menuUp") is False
+            and (state.get("card") or {}).get("up") is False):
+        return False
+    ids = {e.id for e in q.screen() if e.id}
+    return "relay-tabbar-accessory" in ids and ids.isdisjoint(
+        {"relay-agent-sheet", "relay-browser-address", "relay-tab-overview", "inputView"})
+
+
+def run_one(mod, meta, d, variant, out_dir, dc=None, reuse=False):
     q = Q(d, out_dir, variant)
     waited = d.clock.waited
     SPENT.clear()
@@ -509,13 +531,18 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
     started = time.time()
     since = d.op("health").get("time", time.time())
     status, error = "pass", ""
+    warm = False
     try:
         if dc and dc.get("net_port") and q.seeder:
             q.seeder.net("pass")  # a scenario that failed while offline leaves no dead network behind
         for step in meta.get("seed", []):
             q.seed(**step)
         if meta.get("relaunch", True):
-            q.launch(args=meta.get("launch_args"))
+            if reuse and can_reset(meta, dc or {}):
+                warm = reset_to_chats(q)
+                q.log("RESET to Chats verified" if warm else "RESET not confirmed, launching Relay")
+            if not warm:
+                q.launch(args=meta.get("launch_args"))
         sync_telegram_settings(q, variant, dc)
         synced_sets = settings_sets(q)
         real_sleep = time.sleep
@@ -574,7 +601,7 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
         "id": meta["id"], "file": meta["file"], "sha256": meta["sha256"], "spec": meta.get("spec"),
         "flows": meta["flows"], "tags": meta["tags"], "bugs": meta["bugs"], "surfaces": meta.get("surfaces", []),
         "status": status, "error": error, "duration": round(time.time() - started, 1),
-        "timing_id": meta.get("timing_id", meta["id"]),
+        "timing_id": meta.get("timing_id", meta["id"]), "warm_start": warm,
         "real_inputs": q.real_inputs, "assertions": q.assertions, "setup_calls": len(q.setup_calls),
         "seed_calls": len(q.seed_calls),
         "shots": shots, "failure_picture": q.failure_picture, "crashes": crashes,
@@ -632,6 +659,7 @@ class Lane:
         self.inst = None
         self.swap_before = None
         self.attempts = {}
+        self.can_reuse = False
 
     def facts(self):
         """What lanes.py places scenarios by."""
@@ -689,7 +717,7 @@ class Lane:
                 raise HostBusy("%s could not be booted: %s" % (self.name, out.get("busy")))
             time.sleep(15)
 
-    def run(self, mod, meta):
+    def run(self, mod, meta, retry=False):
         if self.ios:
             self.host_waited += wait_for_host(self.d, False, self.dc["udid"], self.log, self.swap_before)
         # A retry on the same lane used to replace the first attempt's PNGs and trees while
@@ -699,7 +727,9 @@ class Lane:
         out = os.path.join(self.run_dir, "shots", meta["id"])
         if n > 1:
             out = os.path.join(out, "attempt-%d" % n)
-        r = run_one(mod, meta, self.d, self.variant, out, self.dc)
+        reuse, self.can_reuse = self.can_reuse and n == 1 and not retry, False
+        r = run_one(mod, meta, self.d, self.variant, out, self.dc, reuse=reuse)
+        self.can_reuse = can_reset(meta, self.dc) and r["status"] == "pass" and not r.get("not_covered")
         now = self.installed()
         if not now or now.get("sha256") != self.inst["sha256"]:
             self.close()                # free for whoever installed (a 30-min lease was left behind, rc-1)

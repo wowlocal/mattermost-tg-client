@@ -301,6 +301,47 @@ class Parts(unittest.TestCase):
         self.assertEqual(["net"], metas["home-widgets/scoreboard"]["wants"])
 
 
+class WarmStart(unittest.TestCase):
+    def test_only_opted_in_phone_runs(self):
+        meta = dict(id="sample", start_at_chats=True, tags=["smoke"])
+        phone = dict(size="small")
+        with patch.dict(os.environ, RELAY_QA_COLD_START="0"):
+            self.assertTrue(qa.can_reset(meta, phone))
+            for overrides in (dict(relaunch=False), dict(start_at_chats=False), dict(seed=["step"]),
+                              dict(launch_args=["a"]), dict(tags=["lane-setup"])):
+                self.assertFalse(qa.can_reset(dict(meta, **overrides), phone))
+            self.assertFalse(qa.can_reset(meta, dict(size="ipad")))
+            self.assertFalse(qa.can_reset(meta, dict(phone, platform="android")))
+        with patch.dict(os.environ, RELAY_QA_COLD_START="1"):
+            self.assertFalse(qa.can_reset(meta, phone))
+
+    def test_reset_requires_clean_state_and_no_modal(self):
+        q = Mock()
+        state = dict(selectedTab="chats", drawer={"phase": "closed"}, launcher={"menuUp": False}, card={"up": False})
+        q.setup.return_value = dict(ok=True, extra=state)
+        q.screen.return_value = [Mock(id="relay-tabbar-accessory")]
+        self.assertTrue(qa.reset_to_chats(q))
+        q.setup.assert_called_once_with("nav", do="tab", name="chats")
+        for key in state:
+            q.setup.return_value = dict(ok=True, extra={k: v for k, v in state.items() if k != key})
+            self.assertFalse(qa.reset_to_chats(q))
+        q.setup.return_value = dict(ok=True, extra=state)
+        for ids in ([], ["relay-tabbar-accessory", "relay-agent-sheet"],
+                    ["relay-browser-address"], ["relay-tabbar-accessory", "inputView"]):
+            q.screen.return_value = [Mock(id=i) for i in ids]
+            self.assertFalse(qa.reset_to_chats(q))
+
+    def test_retries_and_failures_force_a_fresh_launch(self):
+        lane = qa.Lane({"device": "rc3-full"}, "run", "evidence")
+        lane.inst = dict(commit="x", sha256="build")
+        with patch.object(qa, "wait_for_host", return_value=0), patch.object(lane, "lease"), \
+                patch.object(qa, "can_reset", return_value=True), patch.object(lane, "installed", return_value=lane.inst), \
+                patch.object(qa, "run_one", side_effect=[dict(status=v) for v in ("pass", "pass", "pass", "fail", "pass")]) as run:
+            for name in ("first", "second", "retry-on-this-lane", "other", "after-failure"):
+                lane.run(None, {"id": name}, retry=name.startswith("retry"))
+        self.assertEqual([False, True, False, True, False], [c.kwargs["reuse"] for c in run.call_args_list])
+
+
 class Evidence(unittest.TestCase):
     def test_a_missing_capture_cannot_give_a_clean_queue_verdict(self):
         with tempfile.TemporaryDirectory() as out:

@@ -118,6 +118,10 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
   `home-widgets/bot-updates-real` waits for iOS's own (70 min). Run it once per release on one phone via
   `--suite release` or its exact name. It is included in `all` and excluded from routine area runs.
 - Account setup and temporary probes are excluded from area runs and `all`. Select them by name.
+- Two consecutive phone scenarios can opt into `"start_at_chats": True`. After a clean scenario the next one
+  uses the navigation setup command to return to Chats and checks the tab, drawer, menu, card and visible controls.
+  An unconfirmed reset requires a fresh launch. First attempts on a new lane, retries, launch arguments and explicit
+  seed steps keep their normal launch. Results include `warm_start`. Set `RELAY_QA_COLD_START=1` for a cold comparison.
 - On a QA account without model access, `scripted_dm` enables a pair of scripted exchanges for CHAT-003.
   The first establishes a forum, the second checks that a flat reply clears it. This exercises the client
   without relying on a model response.

@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _qa_common import close_bar_if_any, expect, hold, screen, setting, to_root, ui  # noqa: E402
 
 META = {
+    "start_at_chats": True,
     "id": "agent-control/toast-opens-row",
     "title": "Tap on the change toast opens the setting's row; Back returns",
     "spec": "docs/relay-agent-control.md",

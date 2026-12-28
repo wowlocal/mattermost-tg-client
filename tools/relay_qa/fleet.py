@@ -56,7 +56,7 @@ def worker(pipe, variant, run_id, run_dir, scenario_ids):
             if msg[0] == "stop":
                 break
             print("  " + msg[1])
-            r = lane.run(*mods[msg[1]])
+            r = lane.run(*mods[msg[1]], retry=msg[2])
             print("  -> " + qa.say(r))
             since += 1
             problems = []
@@ -111,7 +111,7 @@ def run_queue(queue, names, start, log, on_result=lambda r: None, same_build=Tru
                 job = queue.take(name)
                 if job:
                     idle.discard(name)
-                    pipes[name].send(("run", job.id))
+                    pipes[name].send(("run", job.id, bool(job.attempts or job.lost)))
             live = {n: p for n, p in pipes.items() if n not in queue.out}
             busy = [n for n in live if n not in idle]
             if not busy:
