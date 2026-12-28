@@ -79,9 +79,9 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
   that lane use one contact in an AXe 1.8 batch. The failed press still fails the attempt. The runner never sends it
   again. The `spent` field separates `tap` and `tap+batch`. To compare routes, set `RELAY_QA_TAP_MODE=single`
   or `RELAY_QA_TAP_MODE=batch` for one run. The default is `auto`. Holds longer than 250 ms keep the single-press route.
-- Waits. An input no longer sleeps; it leaves a debt that the next assertion, absence check, count, named shot or blind
-  input waits out, so the first look at a result is no earlier than it was (`Clock` in `device.py`). A toast is looked for
-  at once after `q.at_once()`. Only the lookup
+- Waits. Every assertion, absence check, count, named shot and raw read keeps the old observation window
+  (`Clock` in `device.py`). With IDB a following key, swipe, burst or launch waits for the specified settle and any
+  explicit sleep. Reading server state adds no new delay. A toast is looked for at once after `q.at_once()`. Only the lookup
   of a control to tap may come sooner: it must be new on screen and stand still. Later looks after the same input do
   come sooner than before. Text the full picture does not give is read again from a crop or in strips.
 - Text is recognized on the device's host (agent op `read`, `tools/relay-ocr.swift` with regions): only the words come

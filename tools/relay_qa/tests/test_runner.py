@@ -79,6 +79,52 @@ class Strips(unittest.TestCase):
 
 
 class Pace(unittest.TestCase):
+    def test_explicit_focus_wait_is_preserved_even_if_the_last_observation_is_paid(self):
+        now = [100.0]
+        c = device.Clock(2)
+        with patch.object(device.time, "time", lambda: now[0]), \
+                patch.object(device, "_sleep", lambda t: now.__setitem__(0, now[0] + t)):
+            c.slept(1.2)
+            c.pay(settle_only=True)
+            self.assertAlmostEqual(101.2, now[0])
+            c.owe(0.8)
+            c.slept(1.2)
+            c.pay(settle_only=True)
+            self.assertAlmostEqual(103.2, now[0])
+            c.pay()
+            self.assertAlmostEqual(105.2, now[0])
+
+    def test_idb_keys_wait_for_settle_and_look_keeps_the_whole_window(self):
+        now = [100.0]
+        d = device.Device("test")
+        d._exchange = Mock(side_effect=[dict(ok=True, input_route="idb"), dict(ok=True),
+                                       dict(ok=True, elements=[])])
+        with patch.object(device.time, "time", lambda: now[0]), \
+                patch.object(device, "_sleep", lambda t: now.__setitem__(0, now[0] + t)):
+            d.op("tap", x=1, y=2)
+            d.clock.owe(0.8)
+            d.op("key", name="return")
+            self.assertAlmostEqual(100.8, now[0])
+            d.clock.owe(0.5)
+            d.elements()
+            self.assertAlmostEqual(103.3, now[0])
+
+    def test_read_only_server_check_cannot_clear_a_pending_observation(self):
+        q = q_with(Seeder(0))
+        q.d.clock = device.Clock(2)
+        q.d.clock.fast_input = True
+        now = [100.0]
+        with patch.object(device.time, "time", lambda: now[0]), \
+                patch.object(device, "_sleep", lambda t: now.__setitem__(0, now[0] + t)):
+            q.d.clock.owe(1.0)
+            now[0] = 102
+            q.seed("home_person_list")
+            q.d.clock.pay()
+            self.assertEqual(103, now[0])
+            q.seed("home_update")
+            q.d.clock.pay()
+            self.assertEqual(105, now[0])
+
     def test_motion_records_the_whole_settle_after_finger_up(self):
         q = q_with(Seeder(0))
         q.d.clock = device.Clock(2.0)

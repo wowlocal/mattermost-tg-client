@@ -18,9 +18,9 @@ Element lookups wait (default 8 s) and fail with a screenshot and the accessibil
 Pace. The runner used to sleep a fixed `settle` after every input and then spend ~2 s more reaching the simulator, so
 its first look at the result came `settle` + ~2 s after the finger lifted. Reading is fast now, and a look taken too
 early can miss an error that shows late, or pass on the screen that was there before. So an input leaves a debt
-(`Clock`): an assertion, an absence check, a count, a raw read, a named shot and the next blind input wait until that same
-moment. Only the lookup of a control to tap may go early: when the control was not on screen before the input and
-stands still. A scenario's own `time.sleep` counts on top, as before.
+(`Clock`): an assertion, an absence check, a count, a raw read and a named shot wait until that same moment.
+A control to tap may be found early when it is new and stands still. With IDB a following key, swipe or launch
+waits out the requested settle and any explicit sleep, without simulating an accessibility read before it.
 """
 import base64
 import hashlib
@@ -75,18 +75,22 @@ class Clock:
 
     def __init__(self, look_delay=LOOK_DELAY):
         self.look_delay = look_delay
-        self.look_at = 0.0
+        self.look_at = self.settle_at = 0.0
+        self.fast_input = False
         self.waited = 0.0
 
     def owe(self, settle=0.0):
-        self.look_at = time.time() + settle + self.look_delay
+        self.settle_at = time.time() + settle
+        self.look_at = self.settle_at + self.look_delay
 
     def slept(self, seconds):
         """A scenario's own sleep: it comes before the look, not instead of what is owed."""
-        self.look_at = max(self.look_at, time.time()) + seconds
+        now = time.time()
+        self.settle_at = max(self.settle_at, now) + seconds
+        self.look_at = max(self.look_at, now) + seconds
 
     def pay(self, settle_only=False):
-        left = self.look_at - time.time() - (self.look_delay if settle_only else 0.0)
+        left = (self.settle_at if settle_only else self.look_at) - time.time()
         if left > 0:
             self.waited += left
             _sleep(left)
@@ -191,10 +195,10 @@ class Device:
             self.renew_lease()
         is_input = name in INPUTS
         if is_input:
-            if name == "remote":
-                self.clock.pay(settle_only=True)
-            elif not early:
-                self.clock.pay()
+            if not early:
+                # A key or another blind event needs the requested settle. There is no AX read to simulate here.
+                following = name in ("type", "paste", "key", "keyseq", "launch", "terminate", "button", "swipe", "taps")
+                self.clock.pay(settle_only=name == "remote" or (following and self.clock.fast_input))
             if self.on_input:
                 self.on_input(name)
         # Choose the route before sending anything. Keep the more accurate hold timing for long presses.
@@ -219,6 +223,8 @@ class Device:
                 self._slow_presses = self._slow_presses + 1 if slow else 0
                 if self._slow_presses >= 2 or (not out.get("ok") and "inputFailed" in str(out.get("error"))):
                     self._tap_mode = "batch"  # future short taps on this lane only, never replay the one just sent
+        if name in ("tap", "touch", "swipe", "taps") and out.get("ok"):
+            self.clock.fast_input = out.get("input_route") == "idb"
         route = "+idb" if out.get("input_route") == "idb" else "+batch" if batch else ""
         spent(name + route + ("+png" if kw.get("png") else "") + ("+crop" if kw.get("crop") else ""), t0)
         if is_input:
@@ -423,8 +429,9 @@ class Q:
                 self._before = None    # unknown: nothing counts as new
             else:
                 self._before = self._tree
-        elif self._fleeting and self._tree_at <= self._input_at:
-            self._before = None        # no time for a read of the tree; nothing counts as new
+        elif self._tree_at <= self._input_at and (self._fleeting or (
+                self.d.clock.fast_input and name in ("key", "keyseq", "paste", "type", "button"))):
+            self._before = None        # no current tree: no early tap based on an unknown previous screen
         else:
             if self._tree_at <= self._input_at:
                 self._read()
@@ -436,7 +443,7 @@ class Q:
         """What comes next lives for seconds only (a toast and its action): the look for it, and the input it leads to,
         do not wait out what the last input owes. For finding what appears; never before an absence check."""
         self._fleeting = True
-        self.d.clock.look_at = 0.0
+        self.d.clock.look_at = self.d.clock.settle_at = 0.0
 
     def _settle(self, seconds):
         """After an input: what used to be a sleep is owed by the next look instead."""
@@ -739,7 +746,11 @@ class Q:
     def swipe(self, direction, at=None, distance=0.45, settle=0.8):
         """Swipe the screen (or from an element's centre, or a point `(x, y)` as screen fractions) up/down/left/right;
         `back` is an edge swipe right."""
-        self.screen()
+        if self.d.clock.fast_input:
+            self.d.clock.pay(settle_only=True)
+            self._read()
+        else:
+            self.screen()
         w, h = self.screen_w, self.screen_h
         if direction == "back":
             x1, y1, x2, y2 = 2, h * 0.5, w * 0.7, h * 0.5
@@ -813,7 +824,10 @@ class Q:
             raise QAError("seed %s: the device has no person in devices.json (nothing to seed for)" % op)
         self._outside()
         out = self._seed_online(op, kw)
-        self.d.clock.owe()
+        readonly = op in ("home_list", "home_person_list", "hub_list", "dm_posts", "server_time", "cloud_status") or (
+            op == "ui" and kw.get("action") in ("ui_screen", "ui_settings_get"))
+        if not self.d.clock.fast_input or not readonly:
+            self.d.clock.owe()
         self.seed_calls.append(dict(kw, op=op))
         self.log("SEED %s %s -> ok=%s" % (op, json.dumps(kw, ensure_ascii=False)[:120], out.get("ok", True)))
         return out
