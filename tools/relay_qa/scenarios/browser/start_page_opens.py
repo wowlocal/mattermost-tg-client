@@ -9,11 +9,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _common import go, open_browser  # noqa: E402
 
 META = {
+    "start_at_chats": True,
     "id": "browser/start-page-opens",
     "title": "The start page opens without a keyboard; a typed address loads",
     "spec": "docs/relay-browser-tabs-spec.md",
     "flows": ["TABS-F1", "START-F1"],
-    "tags": ["browser", "smoke"],
+    "tags": ["browser", "smoke", "ipad"],
 }
 
 

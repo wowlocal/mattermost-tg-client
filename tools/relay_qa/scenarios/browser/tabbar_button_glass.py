@@ -21,7 +21,7 @@ META = {
     "title": "The tab bar's browser button is a glass circle like the Apps circle, not a bare grey glyph",
     "spec": "docs/relay-browser-tabs-spec.md",
     "flows": ["TABS-F9"],
-    "tags": ["browser", "regression"],
+    "tags": ["browser", "regression", "ipad"],
     "bugs": ["BROW-082"],
     "surfaces": ["relay-browser-entry-tabbar"],
 }

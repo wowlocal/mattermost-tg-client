@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _otter_common import H, OTTER, expect, otter, reset, to_root  # noqa: E402
 
 META = {"id": "otter/tuck", "title": "Fling the otter off the edge: it tucks; a tap brings it back",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F4"], "tags": ["otter"], "surfaces": [OTTER]}
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F4"], "tags": ["otter", "ipad"], "surfaces": [OTTER]}
 
 
 def run(q):

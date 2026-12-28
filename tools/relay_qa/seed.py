@@ -15,12 +15,14 @@ Ops (each returns the plugin's JSON answer):
   hub_mute muted=bool            the person mutes or unmutes the bot (as the person, as Relay's menu does)
   bot_post message [props] / bot_edit id message / bot_typing
                                  the dev bot posts, edits (a streamed answer) or types in its DM with the person
+  scripted_turn threaded=bool   two fixture posts in a QA DM outside the bot's allow-list (scripted_dm lanes)
   widget_template name data caption
                                  the dev bot posts a template widget (an inline Telegram-format card) in its DM
   app_push slug name files icon color
                                  create the app if needed and publish a version ({path: text})
   ui action args timeout         agent control: the bot's `ui_*` command to the person's device, and its answer
   wait seconds                   let the server's event reach the device
+  cloud_status                   whether the server offers the person the cloud browser: {"available", "active", ...}
   agent_command action url args timeout_ms task title
                                  the dev bot sends a browser command to the person (the plugin's /v2/commands) and
                                  returns at once with its {"id"}: the bot's turn, e.g. asking to open a page
@@ -264,12 +266,14 @@ class Seeder:
                                        "message": p.get("message", ""), "props": p.get("props") or {},
                                        "create_at": p.get("create_at")} for p in posts]}
 
-    def op_bot_post(self, message, props=None):
+    def op_bot_post(self, message, props=None, root_id=None):
         """The dev bot posts `message` in its DM with the person (the floating otter's «speaking»); {"id"}. `props`: the
         post's props (e.g. `relay_progress`, the progress block Hermes' plugin sets on its turn's post)."""
         self._use_bot()
         _, channel = self._target
         post = {"channel_id": channel, "message": message}
+        if root_id:
+            post["root_id"] = root_id
         if props:
             post["props"] = props
         status, body = self._request("POST", "/api/v4/posts", self._bot_token(), post)
@@ -277,18 +281,49 @@ class Seeder:
             raise SeedError("bot_post: HTTP %s %s" % (status, body))
         return {"ok": True, "id": body.get("id")}
 
+    def op_scripted_turn(self, threaded):
+        """A pair of posts in a QA DM that no live model answers. The test scripts both sides."""
+        if not self.cfg.get("scripted_dm") or not (self.person or "").startswith("qa-"):
+            raise SeedError("scripted turns require a dedicated QA account outside the dev bot's allow-list")
+        self._use_bot()
+        _, channel = self._target
+        root = self.op_person_post(channel=channel, message="QA topic " + uuid.uuid4().hex[:8])
+        # Let the client's subscription to that root precede the reply.
+        time.sleep(1.0)
+        self.op_bot_post("QA answer " + uuid.uuid4().hex[:8], root_id=root["id"] if threaded else None)
+        return {"ok": True, "channel": channel}
+
     def op_widget_template(self, name, data, caption, **kw):
         """The dev bot posts a template widget (Telegram-format inline card; relay_widget_template, as Hermes runs it)
         in its DM with the person: {"ok", "post_id"} (no snapshot, no phone report)."""
         self._use_bot()
         from relay_browser import widget_templates
-        out = widget_templates.relay_widget_template(dict(kw, name=name, data=data, caption=caption, snapshot=False))
-        if isinstance(out, dict):
-            out = out.get("text_summary") or "{}"
-        out = json.loads(out)
-        if not out.get("ok"):
-            raise SeedError("widget_template %s: %s" % (name, json.dumps(out, ensure_ascii=False)[:300]))
-        return {"ok": True, "post_id": out.get("post_id")}
+        def receipt(result):
+            if isinstance(result, dict) and "text_summary" in result:
+                result = result["text_summary"]
+            out = json.loads(result) if isinstance(result, str) else result
+            if not out.get("ok") or not out.get("post_id"):
+                raise SeedError("widget_template %s: no post (%s)" % (name, out.get("error")))
+            return out
+
+        out = receipt(widget_templates.relay_widget_template(dict(kw, name=name, data=data, caption=caption, snapshot=False)))
+        if out.get("already_posted"):
+            # The template tool coalesces identical static cards for ten minutes. A test needs
+            # its own newly posted fixture, even when a previous test used the same calculator.
+            # Post the exact render via the widget API without changing the tool's cache or caption.
+            from relay_browser import widgets
+            if kw:
+                raise SeedError("the template tool reused a previous post with custom options")
+            built = widget_templates.build(name, data, caption)
+            if not built.get("ok"):
+                raise SeedError("could not render the repeated %s fixture" % name)
+            fields = ("html", "caption", "public_data", "chat_data", "allow_queries", "queries")
+            post = {k: built[k] for k in fields if k in built}
+            repeat = receipt(widgets.relay_widget_post(dict(post, snapshot=False, _report=False)))
+            if repeat.get("already_posted") or repeat["post_id"] == out["post_id"]:
+                raise SeedError("the repeated %s fixture has no new post" % name)
+            out = repeat
+        return {"ok": True, "post_id": out["post_id"]}
 
     def op_bot_edit(self, id, message):
         """The dev bot edits its post (Hermes streams an answer by editing it)."""
@@ -530,6 +565,15 @@ class Seeder:
         return {"ms": int(time.time() * 1000)}
 
     # --- the bot's browser commands (docs/relay-consent-alert.md) ------------------------------------------------
+    def op_cloud_status(self):
+        """Check the person's cloud eligibility before making a browser request."""
+        status, body = self._request("GET", PLUGIN + "/v2/cloud/settings", self._person())
+        if status != 200:
+            raise SeedError("cloud_status: HTTP %s" % status)
+        return {"ok": True, "active": bool(body.get("active")), "available": bool(body.get("available")),
+                "allowed": bool(body.get("allowed")), "enabled": bool(body.get("enabled")),
+                "reachable": bool(body.get("reachable"))}
+
     def op_agent_command(self, action="open", url=None, args=None, timeout_ms=90000, task=None, title=None, id=None):
         self._use_bot()
         user, channel = self._target

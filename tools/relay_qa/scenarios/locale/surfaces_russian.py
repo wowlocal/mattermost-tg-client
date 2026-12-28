@@ -4,7 +4,7 @@ META = {
     "id": "locale/surfaces-russian",
     "title": "Chat list, chat, message menu, Settings, Apps and browser in Russian",
     "flows": ["RU-F1", "RU-F5"],
-    "tags": ["locale"],
+    "tags": ["locale", "ipad"],
 }
 
 ENGLISH_CHROME = ["Chats", "Settings", "Edit", "Search", "Message", "Reply", "Copy", "Forward", "Delete", "Select",

@@ -15,7 +15,7 @@ META = {
     "title": "Ask the agent about a message from its context menu",
     "spec": "docs/relay-agent-control.md",
     "flows": ["AC-ANY-F7"],
-    "tags": ["agent-control", "sheet"],
+    "tags": ["agent-control", "sheet", "ipad"],
     "surfaces": ["relay-agent-sheet"],
 }
 

@@ -13,7 +13,7 @@ META = {
     "title": "Needs you: «Изм.»/Edit, the back button's counter and the titles are whole",
     "spec": "docs/relay-agent-status-strip.md",
     "flows": ["STRIP-F5"],
-    "tags": ["browser", "strip", "regression"],
+    "tags": ["browser", "strip", "regression", "ipad"],
     "bugs": ["BROW-053"],
     "surfaces": ["relay-agent-status-bar"],
 }

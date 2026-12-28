@@ -12,7 +12,7 @@ META = {
     "title": "Each Hub card opens its link; the band keeps its cards",
     "spec": "docs/relay-hub-apps-qa.md",
     "flows": ["HUB-F2"],
-    "tags": ["hub", "regression"],
+    "tags": ["hub", "regression", "ipad"],
     "bugs": [],
     "surfaces": ["relay-hub-card-"],
 }

@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _qa_common import BOT, close_bar_if_any, expect, hold, screen, to_root, ui  # noqa: E402
 
 META = {
+    "start_at_chats": True,
     "id": "agent-control/nav-settings-row",
     "title": "Navigate to a setting from the DM: its row in view; Back returns",
     "spec": "docs/relay-agent-control.md",

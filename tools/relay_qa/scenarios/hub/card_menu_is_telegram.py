@@ -5,6 +5,7 @@ preview, which drew the card offset over its neighbour. Telegram lifts the item 
 (the chat list's own long press is the reference). Seed: at least one Hub card for the account.
 """
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,10 +16,16 @@ META = {
     "title": "A Hub card's long press is Telegram's context menu",
     "spec": "docs/relay-hub-apps-qa.md",
     "flows": ["HUB-F3"],
-    "tags": ["hub", "regression", "parity"],
+    "tags": ["hub", "regression", "parity", "ipad"],
     "bugs": ["HUB-004"],
     "surfaces": ["relay-hub-card-"],
 }
+
+
+def back_label(text):
+    # Vision sometimes reads Telegram's leading chevron as "<" or "+". A chat preview behind the
+    # menu containing e.g. "backlog" is never the Back row (HUB-004 on the original broken build).
+    return re.fullmatch(r"[^\w]*(?:Back|Назад)\s*", text, re.IGNORECASE) is not None
 
 
 def run(q):
@@ -33,13 +40,13 @@ def run(q):
     q.see(("Open Chat with", "Открыть чат с"), ocr="only")
     q.shot("card-menu")
     q.step("Hide for Now pushes its options with Back (Telegram's submenu), Back returns")
-    if q.find(("Hide for Now", "Скрыть на время"), ocr="only"):
-        q.tap_text(("Hide for Now", "Скрыть на время"))
-        q.see(("1 Hour", "На 1 час"), ocr="only")
-        q.see(("Back", "Назад"), ocr="only")
-        q.shot("hide-for-now-submenu")
-        q.tap_text(("Back", "Назад"))
-        q.see(("Remove", "Удалить"), ocr="only")
+    q.tap_text(("Hide for Now", "Скрыть на время"))
+    hour = q.see(("1 Hour", "На 1 час"), ocr="only")
+    back = q.see(("Back", "Назад"), ocr="only", above=hour.y)
+    q.check(back_label(back.label), "the submenu has its own Back row above the durations")
+    q.shot("hide-for-now-submenu")
+    q.tap_xy(back.cx, back.cy, "the submenu's Back row")
+    q.see(("Remove", "Удалить"), ocr="only")
     q.step("A tap outside closes the menu and the card is back in place")
     # Below the menu: a tap on the status bar's strip (the old 6 % point) does not reach the menu's dimmed layer on
     # the iPhone Air (its status bar is taller), in Telegram as here.

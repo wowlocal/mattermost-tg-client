@@ -6,11 +6,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _strip_common import chat_list, seed, strip, tap_strip  # noqa: E402
 
 META = {
+    "start_at_chats": True,
     "id": "strip/tap-opens-task",
     "title": "A tap on the strip opens the task list; closing it leaves the strip as it was",
     "spec": "docs/relay-agent-status-strip.md",
     "flows": ["STRIP-F3"],
-    "tags": ["browser", "strip", "smoke"],
+    "tags": ["browser", "strip", "smoke", "ipad"],
     "surfaces": ["relay-agent-status-bar"],
 }
 

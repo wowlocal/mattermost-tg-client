@@ -24,25 +24,30 @@ def run(q):
     hold(q, False)
     to_root(q, "chats")
     close_bar_if_any(q)
-    ui(q, "ui_settings_set", id="appearance.auto_night", value="off")
-    if setting(q, "appearance.night_mode"):
+    auto = ui(q, "ui_settings_set", id="appearance.auto_night", value="off")
+    night = setting(q, "appearance.night_mode")
+    if night:
         ui(q, "ui_settings_set", id="appearance.night_mode", value=False)
+    if night or auto.get("toast"):
+        # Either baseline change can lift the otter. If the toast expires during the tap, the otter moves
+        # down and a chat can open underneath the sheet. The toast under test is triggered separately below.
         time.sleep(6.5)
     open_sheet(q)
     minimize_sheet(q)
     expect(q, bool(bar_title(q)), "the sheet did not minimize")
-    tabs_before = [t for t in q.d.texts() if t.label in (q.L("Settings", "Настройки"), q.L("Chats", "Чаты"))
+    titles = {q.L("Settings", "Настройки"), q.L("Chats", "Чаты")}
+    tabs_before = [t for t in q.d.texts() if t.label in titles
                    and t.cy > H(q) - 200]
-    expect(q, len(tabs_before) >= 2, "the tab bar's titles are not readable before the toast")
+    expect(q, {t.label for t in tabs_before} == titles, "the tab bar's titles are not readable before the toast")
     hold(q)
     out = ui(q, "ui_settings_set", id="appearance.night_mode", value=True)
     expect(q, out.get("toast") is True, "no toast: %s" % out)
     toast = q.see(q.L("Night Mode → On", "Ночной режим → Вкл"), timeout=6)
     q.shot("toast-with-bar")
-    tabs_after = [t for t in q.d.texts() if t.label in (q.L("Settings", "Настройки"), q.L("Chats", "Чаты"))
+    tabs_after = [t for t in q.d.texts() if t.label in titles
                   and t.cy > H(q) - 200]
     hold(q, False)
     q.tap_text(q.L("Undo", "Отменить"))
     time.sleep(1.0)
-    expect(q, len(tabs_after) >= 2 and toast.cy < min(t.cy for t in tabs_after) - 30,
+    expect(q, {t.label for t in tabs_after} == titles and toast.cy < min(t.cy for t in tabs_after) - 30,
            "the toast covers the tab bar (tab titles readable: %d, toast at y=%.0f)" % (len(tabs_after), toast.cy))

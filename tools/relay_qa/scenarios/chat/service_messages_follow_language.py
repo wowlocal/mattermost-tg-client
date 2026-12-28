@@ -20,7 +20,7 @@ META = {
     "title": "Join/leave service messages switch to Russian with Telegram's language",
     "spec": "docs/relay-ru-locale.md",
     "flows": [],
-    "tags": ["chat", "regression", "l10n"],
+    "tags": ["chat", "regression", "l10n", "ipad"],
     "bugs": ["CHAT-028"],
 }
 

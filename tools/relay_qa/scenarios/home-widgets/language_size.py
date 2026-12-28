@@ -14,7 +14,7 @@ META = {
     "title": "Widget words follow Relay's language (EN/RU); AX-XL text stays inside the widget",
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F16"],
-    "tags": ["home-widgets"],
+    "tags": ["home-widgets", "ipad"],  # check text bounds at the iPad's widget size too
 }
 
 ENGLISH_ONLY = ("Updated", "Choose", "Unlock", "deleted", "removed")

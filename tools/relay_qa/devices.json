@@ -7,6 +7,7 @@
     "root": "~/relay-builds/relay-qa"
   },
   "axe_local": "~/relay-builds/axe/pkg/package/bundled",
+  "axe2_local": "~/relay-builds/axe2",
   "share_ports": [
     8065,
     8895,
@@ -329,6 +330,7 @@
       "model": "iPhone 17 Pro (Relay Agent Browser iPhone)",
       "size": "large",
       "person": "qa-rc3-full",
+      "scripted_dm": true,
       "net_port": 18081,
       "note": "rc-3 full-suite QA lane (relay/qa-rc3-full), the rc-qa/bui-iphone simulator; qa-rc3-full through the conditioner 127.0.0.1:18081 (q.net)"
     },

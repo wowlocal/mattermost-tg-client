@@ -13,7 +13,7 @@ META = {
     "title": "Widget taps open the bot's chat or Relay's browser, from a terminated app; back is the chat list",
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F8"],
-    "tags": ["home-widgets"],
+    "tags": ["home-widgets", "ipad"],
 }
 
 CHAT = ("chatcard", "Чат с ботом", "stat", {"value": "5", "caption": "новых задач"}, "💬")

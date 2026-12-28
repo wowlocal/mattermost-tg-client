@@ -12,7 +12,7 @@ META = {
     "title": "The bar's ‹, address, ⧉ and ⋯ are labelled buttons",
     "spec": "docs/relay-qa-checklist.md",
     "flows": [],
-    "tags": ["browser", "regression", "a11y"],
+    "tags": ["browser", "regression", "a11y", "ipad"],
     "bugs": ["BROW-011"],
     "surfaces": ["relay-browser-"],
 }

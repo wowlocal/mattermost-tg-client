@@ -12,7 +12,7 @@ META = {
     "title": "iPad: ‹ and › between two pages, ✕ closes the browser",
     "spec": "docs/relay-qa-checklist.md",
     "flows": ["N5"],
-    "tags": ["browser"],
+    "tags": ["browser", "ipad"],
     "bugs": [],
     "surfaces": ["relay-browser-back", "relay-browser-forward", "relay-browser-close"],
 }

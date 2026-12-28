@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _otter_common import (H, OTTER, composer, expect, expect_above, open_chat, otter, place, reset, to_root)  # noqa: E402
 
 META = {"id": "otter/keyboard", "title": "The keyboard pushes the otter up; it never covers the composer",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F3"], "tags": ["otter"], "surfaces": [OTTER]}
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F3"], "tags": ["otter", "ipad"], "surfaces": [OTTER]}
 
 
 def run(q):

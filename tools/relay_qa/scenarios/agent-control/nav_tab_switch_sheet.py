@@ -15,7 +15,7 @@ META = {
     "title": "A tab-switching jump from the sheet keeps the sheet (bar) and offers «Вернуться»",
     "spec": "docs/relay-agent-control.md",
     "flows": ["AC-NAV-F10", "AC-ANY-F5"],
-    "tags": ["agent-control", "navigation", "sheet", "regression"],
+    "tags": ["agent-control", "navigation", "sheet", "regression", "ipad"],
     "bugs": ["AGEN-012"],
     "surfaces": ["relay-agent-sheet", "relay-agent-back-toast"],
 }

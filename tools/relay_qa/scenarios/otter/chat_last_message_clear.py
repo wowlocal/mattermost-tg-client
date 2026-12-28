@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _otter_common import H, OTTER, drag_to, expect, open_chat, otter, otter_state, place, reset, to_root  # noqa: E402
 
 META = {"id": "otter/chat-last-message-clear", "title": "In a chat the otter moves to the top; the newest message rests on the composer",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F1"], "tags": ["otter", "chat", "regression"],
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F1"], "tags": ["otter", "chat", "regression", "ipad"],
         "bugs": ["OTTE-011", "OTTE-014"], "surfaces": [OTTER]}
 
 
@@ -54,18 +54,21 @@ def run(q):
     time.sleep(2.0)
     st = otter_state(q)
     q.log("in the chat: saved %s, shown %s, visit %s, chat top %s, insets %s" % (st.get("corner"), st.get("shownCorner"), st.get("visit"), st.get("chatTop"), st.get("chatInsets")))
-    expect(q, st.get("corner") == "br", "the saved corner changed in the chat (%s)" % st.get("corner"))
-    expect(q, st.get("shownCorner") == "tr", "in the chat the otter is not in the top right (%s)" % st.get("shownCorner"))
-    expect(q, not st.get("chatInsets"), "the chat still gets room under its newest message (%s)" % st.get("chatInsets"))
     o = otter(q)
     m = newest(q, token)
     expect(q, m is not None, "the newest message is not on screen")
     chat_top = float(st.get("chatTop") or 0.0)
     q.log("otter %.0f,%.0f %.0fx%.0f; chat history top %.0f; newest message %.0f..%.0f" % (o.x, o.y, o.w, o.h, chat_top, m.y, m.y + m.h))
+    # Check the person's view first. The broken build predates shownCorner, so checking the
+    # debug field first stopped the replay before it measured the actual obstruction (OTTE-011).
+    area = overlap(o, m)
+    expect(q, area == 0.0, "the otter covers the newest message (%.0f pt²)" % area)
+    expect(q, st.get("corner") == "br", "the saved corner changed in the chat (%s)" % st.get("corner"))
+    expect(q, st.get("shownCorner") == "tr", "in the chat the otter is not in the top right (%s)" % st.get("shownCorner"))
+    expect(q, not st.get("chatInsets"), "the chat still gets room under its newest message (%s)" % st.get("chatInsets"))
     q.shot("otter-top-in-chat")
     expect(q, o.y < q.screen_h * 0.4, "the otter is not at the top of the chat (y %.0f)" % o.y)
     expect(q, chat_top <= 0.0 or o.y >= chat_top - 1.0, "the otter covers the chat's header (its top %.0f, the history's %.0f)" % (o.y, chat_top))
-    expect(q, overlap(o, m) == 0.0, "the otter covers the newest message")
     top = composer_top(q)
     if top is not None:
         gap = top - (m.y + m.h)

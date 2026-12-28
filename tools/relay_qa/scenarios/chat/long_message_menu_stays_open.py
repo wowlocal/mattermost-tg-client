@@ -14,7 +14,7 @@ META = {
     "title": "A 4096-character message's context menu stays open after dragging it to read the start",
     "spec": "docs/relay-qa-checklist.md",
     "flows": ["N7"],
-    "tags": ["chat", "regression"],
+    "tags": ["chat", "regression", "ipad"],
     "bugs": ["CHAT-029"],
 }
 

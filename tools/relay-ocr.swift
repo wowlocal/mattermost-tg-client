@@ -1,6 +1,8 @@
 // Text on a simulator screenshot, with its position in screen points (Phase 4E).
 //
-//   relay-ocr <screenshot.png> <scale>
+//   relay-ocr <screenshot.png> <scale> [x,y,w,h ...]
+//
+// With regions (pixels): one array per region, each read as its own picture, frames in points of the whole screenshot.
 //
 // Prints one JSON array: [{"text": "...", "x": .., "y": .., "w": .., "h": ..}], frames in points (pixels / scale),
 // origin top left. tools/relay-axe.py compiles this once (`xcrun swiftc -O`) and uses it for what AXe's accessibility
@@ -15,9 +17,10 @@ guard args.count >= 3, let scale = Double(args[2]), let image = NSImage(contents
     FileHandle.standardError.write("usage: relay-ocr <png> <scale>\n".data(using: .utf8)!)
     exit(2)
 }
-let width = Double(cgImage.width)
-let height = Double(cgImage.height)
 
+func read(_ image: CGImage, dx: Double, dy: Double) throws -> [[String: Any]] {
+let width = Double(image.width)
+let height = Double(image.height)
 let request = VNRecognizeTextRequest()
 request.recognitionLevel = .accurate
 request.usesLanguageCorrection = false
@@ -32,7 +35,7 @@ if ProcessInfo.processInfo.environment["RELAY_OCR_ANE"] != "1",
         }
     }
 }
-let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+let handler = VNImageRequestHandler(cgImage: image, options: [:])
 try handler.perform([request])
 
 var out: [[String: Any]] = []
@@ -41,11 +44,35 @@ for observation in request.results ?? [] {
     let box = observation.boundingBox  // normalized, origin bottom left
     out.append([
         "text": candidate.string,
-        "x": box.minX * width / scale,
-        "y": (1.0 - box.maxY) * height / scale,
+        "x": (dx + box.minX * width) / scale,
+        "y": (dy + (1.0 - box.maxY) * height) / scale,
         "w": box.width * width / scale,
         "h": box.height * height / scale,
     ])
 }
-let data = try JSONSerialization.data(withJSONObject: out, options: [])
+return out
+}
+
+let regions = args.dropFirst(3).map { $0.split(separator: ",").compactMap { Double($0) } }
+let result: Any
+if regions.isEmpty {
+    result = try read(cgImage, dx: 0, dy: 0)
+} else {
+    var lists = [[[String: Any]]?](repeating: nil, count: regions.count)
+    let lock = NSLock()
+    DispatchQueue.concurrentPerform(iterations: regions.count) { i in
+        let r = regions[i]
+        guard r.count == 4, let part = cgImage.cropping(to: CGRect(x: r[0], y: r[1], width: r[2], height: r[3])) else { return }
+        let list = try? read(part, dx: r[0], dy: r[1])
+        lock.lock()
+        lists[i] = list
+        lock.unlock()
+    }
+    guard !lists.contains(where: { $0 == nil }) else {
+        FileHandle.standardError.write("relay-ocr: a region could not be read\n".data(using: .utf8)!)
+        exit(3)
+    }
+    result = lists.map { $0! }
+}
+let data = try JSONSerialization.data(withJSONObject: result, options: [])
 FileHandle.standardOutput.write(data)

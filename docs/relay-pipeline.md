@@ -55,19 +55,83 @@ Example written for the dry run: `docs/relay-browser-tabs-spec.md`.
 
 ### 2. Implementation
 
-As today, plus testability. `tools/relay_qa/unit.sh <worktree>` runs RelayBrowserKit on Mojo (`mojo-run`), the Hermes
-plugin's unittest suite and the Go plugin tests (Docker) and writes `evidence/<commit>/unit.json`; it refuses a dirty
-tree. The lead's own scripts stay useful smoke but do not count as QA.
+`tools/relay_qa/unit.sh <worktree>` writes `evidence/<commit>/unit.json` and checks the working tree. Its Swift
+package commands use `mojo-run`. Its Python and Docker commands run on the invoking host. Keep those on a worker.
+On the coordination Mac, select only suites that dispatch all test work to the worker, for example
+`tools/relay_qa/unit.sh "$PWD" --suites browserkit,homewidgetkit`. This subset alone cannot satisfy the release gate.
 
 ### 3. Black-box QA: the runner `tools/relay_qa/`
 
-```
-qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (Mojo, session mojo-build-jobs)
-  scenarios, bot/API steps (tokens stay on the mini)          AXe, simctl, Vision OCR, debug remote, adb
-```
+The machine that invokes `qa.py run` or `qa.py queue` executes the scenarios, processes the recordings and
+writes evidence. Run them on a worker. For the one-phone measurements the coordinator on the mini handled
+fixture requests over a private Rex connection. Mojo ran the scenarios, the device agent and OCR. The stock
+`seed.py` expects local fixture access. Use the private fixture connection for worker runs and keep all
+credentials on the coordinator. Forwarding only the device port still leaves the test process on the caller.
 
 - `qa.py up` starts or refreshes the Mojo agent (restarts it when its source changed), the forward, and checks that
   mmdev 8065 and the fixtures 8895/8893 are shared to Mojo.
+- Speed (2026-12-27). The agent reads the tree and hit tests through one `axe serve` process per simulator (AXe 2.3.0,
+  `relay-qa/axe2`, put there by `qa.py up` from `axe2_local`): 0.4 s a tree instead of 1.6 s. **Touches go
+  through AXe 2.x only with `--input-mode selected`; typing, keys, buttons, batches and swipes stay on 1.8.0** (2.x swipes
+  move in finer steps and the app answers them differently). Any other 2.x
+  input starts `axe hid-broker`, and the simulator then has no hardware keyboard until it is booted again: the soft
+  keyboard comes up and Cmd-V (`paste`) does nothing. Screenshots stay on `simctl` (`axe screenshot` has other colours).
+- A long-running simulator can take over four seconds just to receive a press from AXe 2.3. After two consecutive
+  presses take at least two seconds beyond their hold time, or AXe reports `inputFailed`, future short taps on
+  that lane use one contact in an AXe 1.8 batch. The failed press still fails the attempt. The runner never sends it
+  again. The `spent` field separates `tap` and `tap+batch`. To compare routes, set `RELAY_QA_TAP_MODE=single`
+  or `RELAY_QA_TAP_MODE=batch` for one run. The default is `auto`. Holds longer than 250 ms keep the single-press route.
+- Waits. Every assertion, absence check, count, named shot and raw read keeps the old observation window
+  (`Clock` in `device.py`). With IDB a following key, swipe, burst or launch waits for the specified settle and any
+  explicit sleep. Reading server state adds no new delay. A toast is looked for at once after `q.at_once()`. Only the lookup
+  of a control to tap may come sooner: it must be new on screen and stand still. Later looks after the same input do
+  come sooner than before. Text the full picture does not give is read again from a crop or in strips.
+- Text is recognized on the device's host (agent op `read`, `tools/relay-ocr.swift` with regions): only the words come
+  over, not a 1-3 MB picture. `RELAY_QA_LOCAL_OCR` still reads on the runner's Mac, for when the host's Vision is wedged;
+  not on the mini (it is for coordination only). Each result has `spent`: how often and how long every op ran.
+- A second agent on another port (`RELAY_QA_AGENT_PORT`) leases each device on the shared 8871 agent too.
+  Installation holds the same lease until extension registration finishes. Device operations renew a lease
+  halfway through its lifetime, including polling during the long widget waits.
+- `qa.py queue --lanes a,b,c [--suite smoke,regression,area:home-widgets] [--ipad all] [--plan]` runs a suite over
+  several lanes from one queue (`lanes.py`, `fleet.py`): each scenario once on a phone and, if it is tagged `ipad`, once
+  on an iPad, longest first. **A failure runs once more on another lane and both results are kept:** failed twice is
+  FAIL, mixed is FLAKY. Exit 0 only when everything is a clean pass; `report.txt` lists the rest: FAIL, FLAKY, NOT-RUN
+  (no lane could take it), PARTIAL (a part not covered) and warnings. The gate stays as strict as before: a flaky
+  scenario blocks until a later run passes on the lane it failed on. A same-lane retry keeps separate pictures and
+  trees under `attempt-2/`. Lanes must hold one build and have different people.
+- Queue durations are estimates from the last eight passing timings per device kind. Set `RELAY_QA_HISTORY` to
+  use a separate directory of runs. A scenario can supply `estimate_seconds` until it has measurements, and a
+  separate `timing_id` when its wait policy changes. Old 30-minute widget waits inform the release run only.
+- Lane health (`health.py`): text recognition reads a known picture, no iOS question over the app, Relay reaches its
+  chat list, its person is online. Checked at the start, after each failure and every 10 scenarios; a lane that stays
+  unfit after one repair is taken out and its work goes to the others. The failure before it still counts.
+- The device host: a run starts or boots a simulator only at load < 10, ≥ 20 % memory free, < 20 GB of swap in use and
+  < 5 MB/s going to swap, and waits otherwise (up to 90 min). Between scenarios the limits are load 24, 10 %, 25 MB/s and
+  4 GB of swap growth since the start. One simulator boots at a time (a lock on the host). `RELAY_QA_START_LOAD`,
+  `RELAY_QA_START_SWAP`, `RELAY_QA_MAX_LOAD`, `RELAY_QA_MAX_SIMS` (1: only while no other simulator is up) change them.
+- `ipad` tag: the scenario depends on the iPad's layout. A suite runs only those on an iPad; `--ipad all` runs every one.
+- `q.warn(text)`: passed, but must be read (Relay slow to connect after a launch). `q.not_covered(part, why)` /
+  `q.covered(part)`: a part only some lanes can run (scoreboard's offline step needs a `net_port`). The gate refuses a
+  scenario with a part that no passing result on the build covered. `"wants": ["net"]` sends it to such a lane.
+- `q.unavailable(reason)` records NOT-RUN if the entire scenario lacks a prerequisite. This prevents a clean run.
+  A development server with no cloud service for the account produces NOT-RUN for cloud-first. When it offers the
+  service, the test still requires execution in the cloud. A task executed on the phone fails that check.
+- `home-widgets/bot-updates` uses 60-s widget timelines (DEBUG remote `home op=timeline`, absent from release builds);
+  `home-widgets/bot-updates-real` waits for iOS's own (70 min). Run it once per release on one phone via
+  `--suite release` or its exact name. It is included in `all` and excluded from routine area runs.
+  The foreground check starts its five-second timer before the update request. The two longer measurements
+  record the first positive reading and repeat the content check. A reading after 30 minutes still shows the
+  update, but leaves the timing requirement uncovered even if it is within the test's cleanup allowance.
+- Account setup and temporary probes are excluded from area runs and `all`. Select them by name.
+- Two consecutive phone scenarios can opt into `"start_at_chats": True`. After a clean scenario the next one
+  uses the navigation setup command to return to Chats and checks the tab, drawer, menu, card and visible controls.
+  An unconfirmed reset requires a fresh launch. First attempts on a new lane, retries, launch arguments and explicit
+  seed steps keep their normal launch. Results include `warm_start`. Set `RELAY_QA_COLD_START=1` for a cold comparison.
+- On a QA account without model access, `scripted_dm` enables a pair of scripted exchanges for CHAT-003.
+  The first establishes a forum, the second checks that a flat reply clears it. This exercises the client
+  without relying on a model response.
+- Run the Python tests on the worker with
+  `~/.local/bin/mojo-run -C "$PWD" --jobs 2 -- python3 -m unittest discover -s tools/relay_qa/tests`.
 - `qa.py install --ipa X --commit C -d qa-1` archives the IPA by commit (`~/relay-builds/qa/ipa/`), copies it to Mojo
   and installs it keeping the login (whole-`.app` copy); records commit + SHA-256 on the device.
 - `qa.py run [ids] --suite smoke|regression|area:<a>|all --matrix default|ux -d <dev>` runs scenarios, writes
@@ -88,6 +152,35 @@ qa.py (mini)  ──HTTP 127.0.0.1:8871 via Rex forward──>  mojo_agent.py (M
 - `qa.py import-smoke report.json --commit C` turns a `tools/relay_qa_smoke.py` report (the checklist smoke from
   `relay/qa-fixes`) into run evidence, one result per checklist row; `docs/relay-qa-checklist.md` is the QA agent's
   exploration checklist for the browser.
+
+#### Optional input helper for long runs on a portrait phone
+
+On a long-lived simulator a new accessibility connection per gesture can exhaust the simulator's
+`testmanagerd`. The lane can still read its existing AXe session while new connections fail. The optional
+`RelayTouch.swift` helper keeps one input connection for the lease. The agent checks the current foreground
+frame through its existing reader before each gesture. It sends taps, holds, bursts and swipes through the
+FBSimulatorControl framework bundled with AXe 1.8. The swipe generator keeps its default step or an explicitly
+requested fine step. An ambiguous delivery ends the attempt without repeating the gesture.
+
+The helper is a host executable. It is absent from Relay and its extensions. On Mojo it needs the installed AXe
+1.8 frameworks under `~/relay-builds/relay-qa/axe/bundled/Frameworks` and the matching headers from
+[IDB at the AXe 1.8 revision](https://github.com/cameroncooke/idb/tree/604c51013438f0c3603b720a05a44b7c5b8f286d/PrivateHeaders).
+Use a private destination for evaluation. This example assumes that checkout is at `~/relay-builds/idb-604c510`
+on the worker.
+
+```sh
+~/.local/bin/mojo-run -C "$PWD" --jobs 5 -- /bin/bash -c '
+  export IDB_CHECKOUT_DIR="$HOME/relay-builds/idb-604c510"
+  exec "$HOME/.local/bin/tyto-agent" lease run build --task "Relay simulator input" --wait 120s -- \
+    /bin/bash tools/relay_qa/build-touch.sh "$HOME/relay-builds/relay-qa/bin/relay-touch-test"
+'
+```
+
+Set `RELAY_QA_TOUCH_TOOL` in the worker agent's environment to the executable's absolute path. With no override
+the agent looks for `~/relay-builds/relay-qa/bin/relay-touch`. A missing executable keeps the AXe routes.
+The helper needs a live simulator lease and AXe's persistent reader. The health reply includes `touch_tool`
+and the run's `spent` field identifies actual helper calls as `tap+idb`, `swipe+idb` and `taps+idb`.
+Check both the input timings and the observed results on known good and bad builds before changing a shared agent.
 
 ### 4. UI/UX review and Telegram parity
 

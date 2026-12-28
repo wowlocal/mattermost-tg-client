@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Relay QA runner (docs/relay-pipeline.md). Runs on the mini; the device side runs on Mojo (mojo_agent.py).
+"""Relay QA runner (docs/relay-pipeline.md). Run scenarios on a worker. The device side is mojo_agent.py on Mojo.
 
   qa.py up                                   # Mojo agent + forwards (8871 to Mojo; mmdev 8065, fixtures 8895/8893 back)
   qa.py sims                                 # the configured devices and their state
@@ -34,7 +34,8 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-from device import Device, Q, QAError  # noqa: E402
+from device import SPENT, Device, NotRunnable, Q, QAError  # noqa: E402
+import lanes  # noqa: E402
 import seed  # noqa: E402
 
 QA_HOME = os.path.expanduser(os.environ.get("RELAY_QA_HOME", "~/relay-builds/qa"))
@@ -126,7 +127,7 @@ def cmd_up(args):
     m = cfg["mojo"]
     session = m["session"]
     root = m["root"]
-    local_version = hashlib.sha256(open(os.path.join(HERE, "mojo_agent.py"), "rb").read()).hexdigest()[:12]
+    local_version = sha256_file(os.path.join(HERE, "mojo_agent.py"))[:12]
     # 1. The local end of the agent's forward (a Rex pane on the mini, survives this process).
     if not port_open(m["port"]):
         subprocess.run(["rex", "run", "-s", m["local_session"], "--focus=false", "--label",
@@ -150,8 +151,9 @@ def cmd_up(args):
         # 2. Files: the agent, the OCR source, AXe (once).
         mojo_sh("mkdir -p %s/bin %s/axe %s/ipa" % (root, root, root))
         has_axe = mojo_sh("test -x %s/axe/bundled/axe" % root) == 0
-        for local, remote in ((os.path.join(HERE, "mojo_agent.py"), root + "/"),
-                              (os.path.join(REPO, "tools", "relay-ocr.swift"), root + "/")):
+        # Another port's agent never replaces the shared one's file (it is copied under its own name below).
+        shared = [(os.path.join(HERE, "mojo_agent.py"), root + "/")] if m["port"] == 8871 else []
+        for local, remote in shared + [(os.path.join(REPO, "tools", "relay-ocr.swift"), root + "/relay-ocr-regions.swift")]:
             r = rex("cp", "-s", session, local, ":" + remote)
             if r.returncode:
                 sys.exit("rex cp %s failed: %s" % (local, r.stderr))
@@ -160,6 +162,16 @@ def cmd_up(args):
             r = rex("cp", "-s", session, "-r", axe_dir + "/", ":" + root + "/axe")
             if r.returncode:
                 sys.exit("rex cp axe failed: %s" % r.stderr)
+        # AXe 2.x beside 1.8.0 (mojo_agent.py, AXE_SERVE): the official release unpacked in `axe2_local` on the mini.
+        axe2 = os.path.expanduser(cfg.get("axe2_local") or "")
+        if axe2 and mojo_sh("test -x %s/axe2/axe" % root) != 0:
+            if not os.path.exists(os.path.join(axe2, "axe")):
+                print("note: no AXe 2.x in %s: the agent takes the slow one-off path" % axe2)
+            else:
+                mojo_sh("mkdir -p %s/axe2" % root)
+                r = rex("cp", "-s", session, "-r", axe2 + "/", ":" + root + "/axe2")
+                if r.returncode:
+                    sys.exit("rex cp axe2 failed: %s" % r.stderr)
         # 3. Start it in a pane of the Mojo session.
         agent_file = "mojo_agent.py" if m["port"] == 8871 else "mojo_agent_%d.py" % m["port"]
         if agent_file != "mojo_agent.py":
@@ -238,14 +250,14 @@ def cmd_sims(args):
                                          ("commit %s" % inst["commit"][:10]) if inst else "-"))
 
 
-MOJO_BUILDS = 10
+MOJO_BUILDS = int(os.environ.get("RELAY_QA_MOJO_BUILDS", "10"))
 
 
 def archive_ipa(ipa, commit):
     """~/relay-builds/qa/ipa/<commit>.ipa, or .apk for an Android build (adb install refuses another extension)."""
     os.makedirs(IPAS, exist_ok=True)
     dest = os.path.join(IPAS, "%s%s" % (commit, ".apk" if ipa.endswith(".apk") else ".ipa"))
-    if os.path.abspath(ipa) != dest:
+    if not (os.path.exists(dest) and os.path.samefile(ipa, dest)):      # the archive may be a link
         shutil.copyfile(ipa, dest)
     return dest
 
@@ -275,13 +287,26 @@ def cmd_install(args):
     mojo_sh("touch %s; cd %s/ipa && ls -t | grep -E '^[0-9a-z-]+[.](ipa|apk)$' | tail -n +%d | while read f; do rm -f -- \"$f\"; done"
             % (remote, m["root"], MOJO_BUILDS + 1))
     for name in args.device:
-        d = dev(name)
-        d.op("boot", timeout=400, avd=device_cfg(name).get("avd", ""))
-        rec = d.op("install", ipa=remote, commit=commit,
-                   keep_data=not args.fresh, timeout=900)
-        if device_cfg(name).get("platform", "ios") == "ios" and not args.fresh:
-            register_extensions(device_cfg(name)["udid"], remote)
+        rec = install_on_lane(name, remote, commit, args.fresh)
         print("%s: installed %s (sha256 %s)" % (name, commit[:10], rec["sha256"][:12]))
+
+
+def install_on_lane(name, ipa, commit, fresh):
+    """Keep the device leased through extension registration as well as the bundle copy."""
+    lane = Lane({"device": name}, "install", "")
+    try:
+        if lane.ios:
+            lane.lease(ttl=HOST_WAIT + 1800)
+            lane.boot()
+            lane.lease(ttl=2100)  # two operations with 900 s timeouts
+        else:
+            lane.d.op("boot", timeout=400, avd=lane.dc.get("avd", ""))
+        rec = lane.d.op("install", ipa=ipa, commit=commit, keep_data=not fresh, timeout=900)
+        if lane.ios and not fresh:
+            register_extensions(lane.dc["udid"], ipa)
+        return rec
+    finally:
+        lane.close()
 
 
 REGISTER_SCRIPT = """
@@ -307,7 +332,9 @@ def register_extensions(udid, remote_ipa):
     of the same bundle registers them (the data container stays). installd may keep an older binary for the same build
     number (CLAUDE.md), so the binaries are compared afterwards and the copy made again when they differ."""
     rc = mojo_sh(REGISTER_SCRIPT % {"udid": udid, "ipa": remote_ipa}, timeout=900)
-    print("  extensions registered (simctl install, binaries checked): %s" % ("ok" if rc == 0 else "exit %d" % rc))
+    if rc:
+        raise QAError("extension registration failed on %s (exit %d)" % (udid[:8], rc))
+    print("  extensions registered (simctl install, binaries checked): ok")
 
 
 # --- running scenarios ----------------------------------------------------------------------------------------------
@@ -322,7 +349,8 @@ def scenario_files():
 
 
 def load_scenario(path):
-    src = open(path).read()
+    with open(path) as f:
+        src = f.read()
     for pattern in FORBIDDEN:
         if re.search(pattern, src):
             raise SystemExit("scenario %s uses %r: scenarios may only use the q API (setup through q.setup)"
@@ -339,27 +367,43 @@ def load_scenario(path):
     meta.setdefault("flows", [])
     meta.setdefault("bugs", [])
     meta.setdefault("platforms", ["ios"])
+    # `q.net(...)` works only on a lane behind the conditioner. A scenario that can do without says so part by part
+    # (q.can("net") / q.not_covered) and names the lanes it would rather have: META "wants": ["net"].
+    meta.setdefault("needs", ["net"] if "q.net(" in src and "net" not in meta.get("wants", []) else [])
     meta["file"] = os.path.relpath(path, REPO)
     meta["sha256"] = hashlib.sha256(src.encode("utf-8")).hexdigest()
     return mod, meta
 
 
+def is_helper(meta):
+    """Setup changes the lane's account or settings. Only an explicit request may select one."""
+    return bool({"lane-setup", "tmp"}.intersection(meta["tags"]))
+
+
 def select(names, suite):
     all_ = [load_scenario(p) for p in scenario_files()]
+
+    def area(meta, name):
+        # A folder also holds lane setup (including login/logout) and the one real widget
+        # timeline check per release. Neither belongs in a routine area regression.
+        return not is_helper(meta) and "release" not in meta["tags"] and meta["id"].startswith(name + "/")
+
     if names:
         chosen = []
         for n in names:
-            hit = [s for s in all_ if s[1]["id"] == n or s[1]["file"].endswith(n) or s[1]["id"].startswith(n + "/")]
+            hit = [s for s in all_ if s[1]["id"] == n or s[1]["file"].endswith(n) or area(s[1], n)]
             if not hit:
                 sys.exit("no scenario %r" % n)
             chosen += hit
         return chosen
     if suite == "all":
-        return all_
-    if suite.startswith("area:"):
-        area = suite[5:]
-        return [s for s in all_ if s[1]["id"].startswith(area + "/") or area in s[1]["tags"]]
-    return [s for s in all_ if suite in s[1]["tags"]]
+        return [s for s in all_ if not is_helper(s[1])]
+
+    def within(meta, one):              # a comma joins suites: smoke,regression,area:home-widgets
+        if one.startswith("area:"):
+            return area(meta, one[5:]) or (not is_helper(meta) and "release" not in meta["tags"] and one[5:] in meta["tags"])
+        return one in meta["tags"]
+    return [s for s in all_ if any(within(s[1], one) for one in suite.split(","))]
 
 
 def apply_variant(d, variant, current):
@@ -415,29 +459,99 @@ def settings_sets(q):
     return sum(1 for c in q.seed_calls if c.get("op") == "ui" and c.get("action") == "ui_settings_set")
 
 
+SHARED_AGENT = "http://127.0.0.1:8871"
+
+
+def lease_device(d, owner, op="lease", **kw):
+    """Take (or release) a device on this checkout's agent and, when that is not the shared one, on the shared agent
+    too: leases live in the agent's memory, so other runners look only there. The shared one first: it may refuse."""
+    if d.agent == SHARED_AGENT:
+        d.op(op, owner=owner, **kw)
+        return
+    shared = Device(d.udid, d.platform, SHARED_AGENT)
+    held = False
+    try:
+        try:
+            shared.op(op, owner=owner, **kw)
+            held = True
+        except ConnectionRefusedError:
+            pass                       # no listener on this host. A timeout or reset is not proof of that.
+        if op == "lease":
+            try:
+                d.op(op, owner=owner, **kw)
+            except (QAError, ConnectionRefusedError):
+                if held:
+                    shared.op("release", owner=owner)
+                raise
+    finally:
+        shared.close()
+        if op == "release":
+            d.op("release", owner=owner)
+
+
 def now_on_agent():
     return Device("-").op("health").get("time") or time.time()
 
 
-def run_one(mod, meta, d, variant, out_dir, dc=None):
+def scenario_sleep(q, sleep, seconds):
+    # Reserve the interval before sleeping. Doing it afterwards adds the same time a second
+    # time whenever the previous settle has already elapsed (particularly expensive in polls).
+    q.slept(seconds)
+    sleep(seconds)
+
+
+def can_reset(meta, dc):
+    """Only opt-in phone scenarios with no launch-dependent setup can share a running app."""
+    return (meta.get("start_at_chats") is True and meta.get("relaunch", True) and
+            not meta.get("seed") and not meta.get("launch_args") and not is_helper(meta) and
+            dc.get("platform", "ios") == "ios" and dc.get("size") in ("default", "small", "large")
+            and os.environ.get("RELAY_QA_COLD_START") != "1")
+
+
+def reset_to_chats(q):
+    """Setup only. Confirm both the navigation state and the controls on screen before reusing Relay."""
+    result = q.setup("nav", do="tab", name="chats")
+    state = result.get("extra") or {}
+    if not (result.get("ok") and state.get("selectedTab") == "chats"
+            and (state.get("drawer") or {}).get("phase") == "closed"
+            and (state.get("launcher") or {}).get("menuUp") is False
+            and (state.get("card") or {}).get("up") is False):
+        return False
+    ids = {e.id for e in q.screen() if e.id}
+    return "relay-tabbar-accessory" in ids and ids.isdisjoint(
+        {"relay-agent-sheet", "relay-browser-address", "relay-tab-overview", "inputView"})
+
+
+def run_one(mod, meta, d, variant, out_dir, dc=None, reuse=False):
     q = Q(d, out_dir, variant)
+    waited = d.clock.waited
+    SPENT.clear()
     if dc and dc.get("person"):
         q.seeder = seed.Seeder(variant.get("device", "?"), dc)
     started = time.time()
     since = d.op("health").get("time", time.time())
     status, error = "pass", ""
+    warm = False
     try:
         if dc and dc.get("net_port") and q.seeder:
             q.seeder.net("pass")  # a scenario that failed while offline leaves no dead network behind
         for step in meta.get("seed", []):
             q.seed(**step)
         if meta.get("relaunch", True):
-            q.launch(args=meta.get("launch_args"))
+            if reuse and can_reset(meta, dc or {}):
+                warm = reset_to_chats(q)
+                q.log("RESET to Chats verified" if warm else "RESET not confirmed, launching Relay")
+            if not warm:
+                q.launch(args=meta.get("launch_args"))
         sync_telegram_settings(q, variant, dc)
         synced_sets = settings_sets(q)
+        real_sleep = time.sleep
         try:
+            # A scenario's own sleep comes on top of what the runner owes after an input (device.py, «Pace»).
+            time.sleep = lambda s: scenario_sleep(q, real_sleep, s)
             mod.run(q)
         finally:
+            time.sleep = real_sleep
             # A scenario that set Telegram's settings itself (night mode, auto-night, language) leaves them as it
             # chose: the next scenario of a telegram_lang variant syncs again (review).
             if settings_sets(q) > synced_sets:
@@ -446,8 +560,13 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
             status, error = "fail", "the scenario did no real input (taps, typing, swipes): it tests nothing a person does"
         elif q.assertions == 0:
             status, error = "fail", "the scenario asserted nothing"
+    except NotRunnable as e:
+        status, error = "not-run", str(e)
     except QAError as e:
         status, error = "fail", str(e)
+        # A device error (e.g. ambiguous touch delivery) bypasses q.fail. Capture what was on screen
+        # before the health check relaunches the app. A failed read must not replace the input error.
+        q.save_failure()
     except Exception as e:  # noqa: BLE001
         status, error = "error", "%s: %s\n%s" % (type(e).__name__, e, traceback.format_exc(limit=4))
         try:
@@ -457,29 +576,246 @@ def run_one(mod, meta, d, variant, out_dir, dc=None):
     if dc and dc.get("net_port") and q.seeder:
         try:
             q.seeder.net("pass")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:
+            message = "could not restore the test network (%s)" % type(e).__name__
+            q.warn(message)
+            if status == "pass":
+                status, error = "error", message
     crashes = []
     try:
         time.sleep(2.5)  # ReportCrash writes the report a few seconds after the crash
         crashes = d.op("crashes", since=since)["crashes"]
-    except Exception:  # noqa: BLE001
-        pass
-    if crashes and status == "pass":
+    except Exception as e:
+        message = "could not check for crashes (%s)" % type(e).__name__
+        q.warn(message)
+        if status == "pass":
+            status, error = "error", message
+    if crashes and status in ("pass", "not-run"):
         status, error = "fail", "the app crashed: %s" % ", ".join(c["name"] for c in crashes)
     shots = []
     for s in q.shots:
-        shots.append({"state": s["state"], "path": s["path"], "sha256": sha256_file(s["path"])
-                      if os.path.exists(s["path"]) else ""})
+        # an iOS picture may still be on its way (device.py Pictures); write_results checks that it came
+        shots.append({"state": s["state"], "path": s["path"], "sha256": s.get("sha256") or (
+            sha256_file(s["path"]) if os.path.exists(s["path"]) else "")})
     return {
         "id": meta["id"], "file": meta["file"], "sha256": meta["sha256"], "spec": meta.get("spec"),
         "flows": meta["flows"], "tags": meta["tags"], "bugs": meta["bugs"], "surfaces": meta.get("surfaces", []),
         "status": status, "error": error, "duration": round(time.time() - started, 1),
+        "timing_id": meta.get("timing_id", meta["id"]), "warm_start": warm,
         "real_inputs": q.real_inputs, "assertions": q.assertions, "setup_calls": len(q.setup_calls),
         "seed_calls": len(q.seed_calls),
-        "shots": shots, "crashes": crashes, "seen_ids": sorted(q.seen_ids), "tapped_ids": sorted(q.tapped_ids),
-        "log": q.log_lines,
+        "shots": shots, "failure_picture": q.failure_picture, "crashes": crashes,
+        "seen_ids": sorted(q.seen_ids), "tapped_ids": sorted(q.tapped_ids),
+        "spent": {k: [n, round(t, 1)] for k, (n, t) in sorted(SPENT.items(), key=lambda x: -x[1][1])},
+        "warnings": q.warnings, "covered": q.covered_parts, "not_covered": q.not_covered_parts,
+        "log": q.log_lines, "waited": round(d.clock.waited - waited, 1),
     }
+
+
+# Limits for the device host (lanes.py LIMITS); RELAY_QA_MAX_SIMS=1 lets a run start only while no other simulator is up.
+HOST_LIMITS = dict(lanes.LIMITS, **{k: type(lanes.LIMITS[k])(os.environ[e]) for k, e in (
+    ("start_load", "RELAY_QA_START_LOAD"), ("load", "RELAY_QA_MAX_LOAD"), ("start_free", "RELAY_QA_START_FREE"),
+    ("free", "RELAY_QA_MIN_FREE"), ("start_swap", "RELAY_QA_START_SWAP"), ("sims", "RELAY_QA_MAX_SIMS")) if os.environ.get(e)})
+HOST_WAIT = float(os.environ.get("RELAY_QA_HOST_WAIT", "5400"))
+
+
+class HostBusy(Exception):
+    pass
+
+
+class BuildChanged(Exception):
+    pass
+
+
+def wait_for_host(d, starting, udid=None, log=print, swap_before=None, sleep=time.sleep, clock=time.time):
+    """Returns once the device host may get more work, with the seconds waited; HostBusy after HOST_WAIT."""
+    t0, said = clock(), None
+    while True:
+        why = lanes.host_busy(d.op("host"), HOST_LIMITS, starting, udid, swap_before)
+        if why is None:
+            if said:
+                log("  (the host is free again after %.0f s)" % (clock() - t0))
+            return clock() - t0
+        if clock() - t0 > HOST_WAIT:
+            raise HostBusy("the device host stayed busy for %.0f min: %s" % (HOST_WAIT / 60, why))
+        if said is None:
+            log("  (waiting for the device host: %s)" % why)
+            said = why
+        sleep(15)
+
+
+class Lane:
+    """One leased device, booted and set to its variant, that runs scenarios one after another (`run`, `queue`)."""
+
+    def __init__(self, variant, run_id, run_dir, log=print):
+        self.variant, self.run_id, self.run_dir, self.log = variant, run_id, run_dir, log
+        self.dc = device_cfg(variant["device"])
+        self.name = variant["device"]
+        self.ios = self.dc.get("platform", "ios") != "android"
+        self.d = Device(self.dc["udid"], self.dc.get("platform", "ios"))
+        self.owner = "%s:%d:%s" % (socket.gethostname(), os.getpid(), run_id)
+        self.leased = False
+        self.host_waited = 0.0
+        self.inst = None
+        self.swap_before = None
+        self.attempts = {}
+        self.can_reuse = False
+
+    def facts(self):
+        """What lanes.py places scenarios by."""
+        return {"name": self.name, "udid": self.dc["udid"], "platform": self.dc.get("platform", "ios"),
+                "kind": lanes.lane_kind(self.dc), "size": self.dc.get("size"), "person": self.dc.get("person"),
+                "lang": self.variant.get("lang"), "net": bool(self.dc.get("net_port") and self.dc.get("person"))}
+
+    def installed(self):
+        return self.d.op("installed")["installed"]
+
+    def lease(self, ttl=1800):
+        if self.ios:                    # the agent has no lease for emulators yet
+            lease_device(self.d, self.owner, ttl=ttl)
+            self.leased = True
+            self.renew_at = time.monotonic() + ttl / 2
+            self.d.renew_lease = self.renew_if_due
+
+    def renew_if_due(self):
+        # Long widget scenarios keep polling even when the app is terminated. Renew during that
+        # polling too: waiting until the scenario ends would leave the device free after 30 minutes.
+        if self.leased and time.monotonic() >= self.renew_at:
+            self.lease()
+
+    def open(self):
+        self.lease(ttl=HOST_WAIT + 1800)
+        try:
+            self.inst = self.installed()
+            if not self.inst:
+                raise BuildChanged("%s has no recorded install: use qa.py install first" % self.name)
+            if self.ios:
+                self.boot()
+            else:
+                self.d.op("boot", timeout=400, avd=self.dc.get("avd", ""))
+            self.d.op("prepare")
+            apply_variant(self.d, self.variant, {})
+            self.lease()
+        except BaseException:
+            self.close()
+            raise
+
+    def boot(self):
+        t0 = time.time()
+        while True:
+            host = self.d.op("host")
+            up = self.dc["udid"] in host.get("booted", [])
+            if self.swap_before is None:
+                self.swap_before = host.get("swap")
+            # Opening a lane starts work even if its device was left booted. The less restrictive
+            # limits are only for continuing a run, not for admitting another one.
+            self.host_waited += wait_for_host(self.d, True, self.dc["udid"], self.log)
+            out = self.d.op("boot", timeout=900, limits=None if up else HOST_LIMITS)
+            if out.get("booted"):
+                return
+            if time.time() - t0 > HOST_WAIT:
+                raise HostBusy("%s could not be booted: %s" % (self.name, out.get("busy")))
+            time.sleep(15)
+
+    def run(self, mod, meta, retry=False):
+        if self.ios:
+            self.host_waited += wait_for_host(self.d, False, self.dc["udid"], self.log, self.swap_before)
+        # A retry on the same lane used to replace the first attempt's PNGs and trees while
+        # the report still referred to both. Keep the original paths for first attempts.
+        n = self.attempts.get(meta["id"], 0) + 1
+        self.attempts[meta["id"]] = n
+        out = os.path.join(self.run_dir, "shots", meta["id"])
+        if n > 1:
+            out = os.path.join(out, "attempt-%d" % n)
+        reuse, self.can_reuse = self.can_reuse and n == 1 and not retry, False
+        r = run_one(mod, meta, self.d, self.variant, out, self.dc, reuse=reuse)
+        self.can_reuse = can_reset(meta, self.dc) and r["status"] == "pass" and not r.get("not_covered")
+        now = self.installed()
+        if not now or now.get("sha256") != self.inst["sha256"]:
+            self.close()                # free for whoever installed (a 30-min lease was left behind, rc-1)
+            raise BuildChanged("the build on %s changed during the run (someone installed %s): results discarded"
+                               % (self.name, (now or {}).get("commit")))
+        self.lease()
+        r.update({"variant": self.variant, "device": {"name": self.name, "udid": self.dc["udid"],
+                                                      "model": self.dc.get("model")},
+                  "device_kind": self.dc.get("kind", "simulator"),
+                  "commit": self.inst["commit"], "ipa_sha256": self.inst["sha256"], "retried": False})
+        return r
+
+    def close(self):
+        if self.leased:
+            self.leased = False
+            self.d.renew_lease = None
+            try:
+                lease_device(self.d, self.owner, "release")
+            except Exception:  # noqa: BLE001
+                pass
+        for e in self.d.pictures.finish():
+            self.log("(could not fetch %s)" % e)
+
+
+def new_run(label):
+    run_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + ("-" + label if label else "")
+    while True:                # two runs started in one second with one label must not write into one folder
+        try:
+            os.makedirs(os.path.join(RUNS, run_id))
+            return run_id, os.path.join(RUNS, run_id)
+        except FileExistsError:
+            run_id += "+"
+
+
+def keep(run_dir, r):
+    # Written at once: results.json comes at the end, and a run cut off by its host lost everything (2026-12-27).
+    with open(os.path.join(run_dir, "results.partial.jsonl"), "a") as f:
+        f.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+
+def check_pictures(results):
+    """Run after the picture threads have finished and before computing the queue verdicts."""
+    for r in results:
+        if r.get("failure_picture") and not os.path.isfile(r["failure_picture"]):
+            r["failure_picture"] = None
+            r.setdefault("warnings", []).append("the failure picture did not arrive")
+        for s in r["shots"]:
+            tree = os.path.splitext(s["path"])[0] + ".tree.json"
+            if not s.get("sha256") or not os.path.isfile(s["path"]) or not os.path.getsize(s["path"]):
+                s["sha256"] = ""
+                missing = "picture"
+            elif not os.path.isfile(tree) or not os.path.getsize(tree):
+                missing = "accessibility tree"
+            else:
+                continue
+            message = "the %s for %s did not arrive" % (missing, s["state"])
+            r.setdefault("warnings", []).append(message)
+            r.setdefault("not_covered", {})["evidence/" + s["state"]] = message
+
+
+def write_results(run_id, run_dir, results, **about):
+    summary = dict({"run_id": run_id, "started": run_id[:15], "host": socket.gethostname(),
+                    "finished": datetime.datetime.now().isoformat(timespec="seconds"),
+                    "passed": sum(r["status"] == "pass" and not r.get("not_covered") for r in results),
+                    "total": len(results)}, **about)
+    with open(os.path.join(run_dir, "results.json"), "w") as f:
+        json.dump(dict(summary, scenarios=results), f, ensure_ascii=False, indent=1)
+    by_commit = {}
+    for r in results:
+        by_commit.setdefault(r["commit"], []).append(r)
+    for commit, rs in by_commit.items():
+        edir = os.path.join(EVIDENCE, commit, "runs")
+        os.makedirs(edir, exist_ok=True)
+        with open(os.path.join(edir, run_id + ".json"), "w") as f:
+            json.dump(dict(summary, commit=commit, run_dir=run_dir, scenarios=rs), f, ensure_ascii=False, indent=1)
+    return summary
+
+
+def say(r):
+    """A result in one line, with what must not be missed under it."""
+    line = "%s%s" % (r["status"].upper(), (": " + r["error"].splitlines()[0]) if r["error"] else "")
+    for part, why in (r.get("not_covered") or {}).items():
+        line += "\n     NOT COVERED %s: %s" % (part, why)
+    for w in r.get("warnings") or []:
+        line += "\n     WARNING %s" % w
+    return line
 
 
 def cmd_run(args):
@@ -491,90 +827,62 @@ def cmd_run(args):
     if args.device:
         variants = [dict(v, device=args.device[0]) for v in variants[:1]] if args.matrix == "default" else \
             [v for v in variants if v["device"] in args.device]
-    run_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + ("-" + args.label if args.label else "")
-    run_dir = os.path.join(RUNS, run_id)
-    os.makedirs(run_dir, exist_ok=True)
-    results = []
-    by_commit = {}
+    run_id, run_dir = new_run(args.label)
+    results, waited = [], 0.0
+    current = []
+
+    def _release(signum, frame):       # a run stopped with SIGTERM/^C releases its lease too (rc-1: 30-min locks)
+        for lane in current:
+            lane.close()
+        sys.exit(128 + signum)
+    signal.signal(signal.SIGTERM, _release)
+    signal.signal(signal.SIGINT, _release)
     for variant in variants:
-        dc = device_cfg(variant["device"])
-        d = Device(dc["udid"], dc.get("platform", "ios"))
-        inst = d.op("installed")["installed"]
-        if not inst:
-            sys.exit("%s has no recorded install: use qa.py install first" % variant["device"])
-        owner = "%s:%d:%s" % (socket.gethostname(), os.getpid(), run_id)
-        lease = dc.get("platform", "ios") != "android"   # the agent has no lease for emulators yet
-        if lease:
-            d.op("lease", owner=owner, ttl=1800)
-            # A run stopped with SIGTERM/^C releases its lease too (rc-1: killed runs left 30-min locks).
-            def _release(signum, frame, d=d, owner=owner):
-                try:
-                    d.op("release", owner=owner)
-                finally:
-                    sys.exit(128 + signum)
-            signal.signal(signal.SIGTERM, _release)
-            signal.signal(signal.SIGINT, _release)
-        d.op("boot", timeout=400, avd=dc.get("avd", ""))
-        d.op("prepare")
-        current = {}
-        apply_variant(d, variant, current)
-        vname = "%s.%s.%s%s" % (variant["device"], variant.get("appearance", "light"), variant.get("lang", "ru"),
-                                "." + variant["size"] if variant.get("size", "default") != "default" else "")
-        print("== %s on %s (commit %s)" % (vname, dc["udid"][:8], inst["commit"][:10]))
-        for mod, meta in chosen:
-            if dc.get("platform", "ios") not in meta["platforms"]:
-                continue
-            # META "run_on": a lane-limited scenario ({"size": ["ipad"]}, {"device": ["rc-fresh"]}, {"lang": ["en"]}) is not run, nor
-            # recorded, elsewhere (rc-2: an iPhone run of an iPad-only scenario failed the gate's every-variant rule).
-            # {"person": [...]}: only where the device's person is one of them (rc-4: a scenario with the real dev bot
-            # needs a person on its Hermes allow-list; elsewhere the bot never answers and the run says nothing).
-            run_on = meta.get("run_on") or {}
-            if ("size" in run_on and dc.get("size") not in run_on["size"]) or \
-                    ("device" in run_on and variant["device"] not in run_on["device"]) or \
-                    ("lang" in run_on and variant.get("lang") not in run_on["lang"]) or \
-                    ("person" in run_on and dc.get("person") not in run_on["person"]):
-                print("  %s: skipped on %s (run_on %s)" % (meta["id"], variant["device"], json.dumps(run_on)))
-                continue
-            attempts = 2 if args.retry else 1
-            for attempt in range(attempts):
-                print("  %s%s" % (meta["id"], " (retry)" if attempt else ""))
-                r = run_one(mod, meta, d, variant, os.path.join(run_dir, "shots", meta["id"]), dc)
-                if r["status"] == "pass" or attempt == attempts - 1:
-                    break
-            now = d.op("installed")["installed"]
-            if not now or now.get("sha256") != inst["sha256"]:
-                if lease:  # leave the device free for whoever installed (a 30-min lease was left behind, rc-1)
-                    d.op("release", owner=owner)
-                sys.exit("the build on %s changed during the run (someone installed %s): results discarded"
-                         % (variant["device"], (now or {}).get("commit")))
-            if lease:
-                d.op("lease", owner=owner, ttl=1800)
-            r.update({"variant": variant, "device": {"name": variant["device"], "udid": dc["udid"],
-                                                     "model": dc.get("model")},
-                      "device_kind": dc.get("kind", "simulator"),
-                      "commit": inst["commit"], "ipa_sha256": inst["sha256"], "retried": attempt > 0})
-            print("  -> %s%s" % (r["status"].upper(), (": " + r["error"].splitlines()[0]) if r["error"] else ""))
-            results.append(r)
-            by_commit.setdefault(inst["commit"], []).append(r)
-    for variant in variants:
+        lane = Lane(variant, run_id, run_dir)
+        current[:] = [lane]
         try:
-            Device(device_cfg(variant["device"])["udid"]).op("release", owner="%s:%d:%s" % (socket.gethostname(),
-                                                                                         os.getpid(), run_id))
-        except Exception:  # noqa: BLE001
-            pass
-    summary = {"run_id": run_id, "suite": args.suite if not args.scenarios else "explicit", "matrix": args.matrix,
-               "started": run_id[:15], "finished": datetime.datetime.now().isoformat(timespec="seconds"),
-               "host": socket.gethostname(), "env": cfg.get("env", {}),
-               "passed": sum(r["status"] == "pass" for r in results), "total": len(results)}
-    with open(os.path.join(run_dir, "results.json"), "w") as f:
-        json.dump(dict(summary, scenarios=results), f, ensure_ascii=False, indent=1)
-    for commit, rs in by_commit.items():
-        edir = os.path.join(EVIDENCE, commit, "runs")
-        os.makedirs(edir, exist_ok=True)
-        with open(os.path.join(edir, run_id + ".json"), "w") as f:
-            json.dump(dict(summary, commit=commit, run_dir=run_dir, scenarios=rs), f, ensure_ascii=False, indent=1)
+            lane.open()
+            vname = "%s.%s.%s%s" % (variant["device"], variant.get("appearance", "light"), variant.get("lang", "ru"),
+                                    "." + variant["size"] if variant.get("size", "default") != "default" else "")
+            print("== %s on %s (commit %s)" % (vname, lane.dc["udid"][:8], lane.inst["commit"][:10]))
+            facts = lane.facts()
+            for mod, meta in chosen:
+                # META "run_on": a lane-limited scenario ({"size": ["ipad"]}, {"device": ["rc-fresh"]}, {"lang": ["en"]})
+                # is not run, nor recorded, elsewhere (rc-2: an iPhone run of an iPad-only scenario failed the gate's
+                # every-variant rule). {"person": [...]}: only where the device's person is one of them (rc-4: a
+                # scenario with the real dev bot needs a person on its Hermes allow-list; elsewhere the bot never
+                # answers and the run says nothing). META "needs" (lanes.py): what the lane must have.
+                why = lanes.unfit(meta, facts)
+                if why == "platform":
+                    continue
+                if why is None and facts["kind"] == "ipad" and not args.scenarios and args.ipad != "all" \
+                        and not lanes.for_ipad(meta):
+                    why = "not an iPad scenario; --ipad all runs it"
+                if why:
+                    print("  %s: skipped on %s (%s)" % (meta["id"], variant["device"], why))
+                    continue
+                attempts = 2 if args.retry else 1
+                for attempt in range(attempts):
+                    print("  %s%s" % (meta["id"], " (retry)" if attempt else ""))
+                    r = lane.run(mod, meta)
+                    r["retried"] = attempt > 0
+                    print("  -> " + say(r))
+                    results.append(r)
+                    keep(run_dir, r)
+                    if r["status"] == "pass":
+                        if attempt:
+                            print("  FLAKY %s: passed only on retry" % meta["id"])
+                        break
+        except (BuildChanged, HostBusy) as e:
+            sys.exit(str(e))
+        finally:
+            waited += lane.host_waited
+            lane.close()
+    check_pictures(results)
+    summary = write_results(run_id, run_dir, results, suite=args.suite if not args.scenarios else "explicit",
+                            matrix=args.matrix, env=cfg.get("env", {}), host_waited=round(waited))
     print("%d/%d passed; %s" % (summary["passed"], summary["total"], run_dir))
-    return 0 if summary["passed"] == summary["total"] else 1
+    return 0 if results and summary["passed"] == summary["total"] and not any(r["not_covered"] for r in results) else 1
 
 
 # --- interactive (the QA agent explores with these) -----------------------------------------------------------------
@@ -763,7 +1071,19 @@ def main():
     p.add_argument("--matrix", default="default")
     p.add_argument("-d", "--device", action="append", default=[])
     p.add_argument("--label", default="")
-    p.add_argument("--retry", action="store_true", help="one retry for a failed scenario (marked retried)")
+    p.add_argument("--retry", action="store_true", help="one retry for a failed scenario (both results are kept)")
+    p.add_argument("--ipad", choices=["layout", "all"], default="layout",
+                   help="what a suite runs on an iPad: the scenarios tagged `ipad` (default) or all")
+    p = sub.add_parser("queue", help="a suite over several lanes: shared queue, health checks, retry on another lane")
+    p.add_argument("scenarios", nargs="*")
+    p.add_argument("--suite", default="smoke,regression", help="as for run; a comma joins suites")
+    p.add_argument("--lanes", required=True, help="devices.json names, comma-separated")
+    p.add_argument("--lang", default="ru")
+    p.add_argument("--appearance", default="light")
+    p.add_argument("--telegram-lang", default="ru")
+    p.add_argument("--label", default="queue")
+    p.add_argument("--ipad", choices=["layout", "all"], default="layout")
+    p.add_argument("--plan", action="store_true", help="print the jobs and the expected time, touch no device")
     for name in ("tree", "ocr", "shot", "tap", "tap-id", "tap-text", "long-press", "type", "key", "swipe", "home",
                  "launch", "url", "appearance", "lang", "size", "setup", "crashes"):
         p = sub.add_parser(name)
@@ -838,6 +1158,9 @@ def main():
         return cmd_install(args)
     if args.cmd == "run":
         return cmd_run(args)
+    if args.cmd == "queue":
+        import fleet
+        return fleet.cmd_queue(args)
     if args.cmd == "record":
         return cmd_record(args)
     if args.cmd == "bug":

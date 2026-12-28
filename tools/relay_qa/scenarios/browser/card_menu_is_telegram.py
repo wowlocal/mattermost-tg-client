@@ -12,7 +12,7 @@ META = {
     "title": "A start page tile's long press is Telegram's context menu",
     "spec": "docs/relay-qa-checklist.md",
     "flows": [],
-    "tags": ["browser", "regression", "parity"],
+    "tags": ["browser", "regression", "parity", "ipad"],
     "bugs": ["BROW-012"],
     "surfaces": ["relay-start-"],
 }

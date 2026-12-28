@@ -14,7 +14,7 @@ META = {
     "title": "iPad: the address field (working) and the split view's bars (needs you) are not covered",
     "spec": "docs/relay-agent-status-strip.md",
     "flows": ["STRIP-F5"],
-    "tags": ["browser", "strip", "regression"],
+    "tags": ["browser", "strip", "regression", "ipad"],
     "bugs": ["BROW-045"],
     "surfaces": ["relay-agent-status-bar"],
 }

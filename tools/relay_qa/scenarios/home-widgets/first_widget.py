@@ -15,7 +15,7 @@ META = {
     "title": "First widget: chat button → sheet → gallery → Edit Widget → the card",
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F1"],
-    "tags": ["home-widgets", "smoke"],
+    "tags": ["home-widgets", "smoke", "ipad"],
     "surfaces": ["relay-home-sheet"],
 }
 

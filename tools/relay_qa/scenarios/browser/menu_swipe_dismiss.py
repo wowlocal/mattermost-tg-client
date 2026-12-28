@@ -16,7 +16,7 @@ META = {
     "title": "Swiping the ⋯ menu away leaves no ghost layer",
     "spec": "docs/relay-qa-checklist.md",
     "flows": ["N7"],
-    "tags": ["browser", "regression"],
+    "tags": ["browser", "regression", "ipad"],
     "bugs": ["BROW-055"],
     "surfaces": ["relay-browser-menu"],
 }

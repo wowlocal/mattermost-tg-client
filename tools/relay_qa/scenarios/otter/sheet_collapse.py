@@ -10,7 +10,7 @@ from _otter_common import (BOT, H, OTTER, close_sheet, composer, expect, otter, 
                            settings_page, to_root)  # noqa: E402
 
 META = {"id": "otter/sheet-collapse", "title": "The otter opens the agent's sheet; the sheet collapses back into it",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F5"], "tags": ["otter", "agent-control", "smoke", "regression"],
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F5"], "tags": ["otter", "agent-control", "smoke", "regression", "ipad"],
         "bugs": ["OTTE-004"], "surfaces": [OTTER, "relay-agent-sheet"]}
 
 DRAFT = "привет выдра"

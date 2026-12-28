@@ -15,7 +15,7 @@ META = {
     "title": "«+» opens a new tab and keeps the current one",
     "spec": "docs/relay-browser-tabs-spec.md",
     "flows": ["TABS-F2"],
-    "tags": ["browser", "regression", "smoke"],
+    "tags": ["browser", "regression", "smoke", "ipad"],
     "bugs": ["BROW-001"],
     "surfaces": ["relay-tab-"],
 }

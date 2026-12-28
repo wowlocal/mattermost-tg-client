@@ -14,7 +14,7 @@ META = {
     "title": "Edit Widget lists the home cards with their bot; choosing another changes the widget only",
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F2", "HOME-F18"],
-    "tags": ["home-widgets"],
+    "tags": ["home-widgets", "ipad"],  # second widget placement and the icon-only tab bar
 }
 
 CARDS = [

@@ -19,7 +19,7 @@ META = {
     "title": "Typing suggestions: one row per page",
     "spec": "docs/relay-browser-v2.md",
     "flows": ["N9"],
-    "tags": ["browser", "regression"],
+    "tags": ["browser", "regression", "ipad"],
     "bugs": ["BROW-064"],
     "surfaces": ["relay-browser-address", "relay-typing-site"],
 }

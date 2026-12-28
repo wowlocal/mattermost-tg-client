@@ -15,7 +15,7 @@ META = {
     "title": "A chat card's slider and carousel keep their sideways drags (10 of 10); swipe to reply works beside them",
     "spec": "docs/relay-inline-widgets.md",
     "flows": ["IW-F6"],
-    "tags": ["widgets", "chat", "regression"],
+    "tags": ["widgets", "chat", "regression", "ipad"],
     "bugs": ["WIDG-001"],
     "platforms": ["ios"],
     "run_on": {"size": ["default", "small", "large", "ipad"]},

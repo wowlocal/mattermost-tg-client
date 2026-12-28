@@ -10,12 +10,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _otter_common import (H, OTTER, agent_button, expect, menu_open, open_chat, otter, otter_state, reset, to_root)  # noqa: E402
 
 META = {"id": "otter/hide-restore", "title": "Hide the otter; it stays hidden; Settings and the agent button bring it back; one agent entry at a time",
-        "spec": "docs/relay-otter.md", "flows": ["OTTER-F8"], "tags": ["otter", "regression"], "surfaces": [OTTER, "relay-browser-entry-tabbar"]}
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F8"], "tags": ["otter", "regression", "ipad"], "surfaces": [OTTER, "relay-browser-entry-tabbar"]}
 
 
-def hide(q):
+def hide(q, toast=False):
     menu_open(q)
     q.tap_text(q.L("Hide Otter", "Скрыть выдру"))
+    if toast:   # it lives 5 s: looked for first, the absence after it
+        q.at_once()
+        q.see(q.L("Otter hidden", "Выдра спряталась"), ocr="only", timeout=4)
+        q.shot("hidden-toast")
     time.sleep(1.2)
     q.not_see(id=OTTER, timeout=3)
 
@@ -26,9 +30,7 @@ def run(q):
     H(q)
     before = otter(q)
     q.flow_begin("OTTER-F8", "hide, stays hidden, back from Settings and from the agent button")
-    hide(q)
-    q.see(q.L("Otter hidden", "Выдра спряталась"), ocr="only", timeout=4)
-    q.shot("hidden-toast")
+    hide(q, toast=True)
     # This device's own value (the person's other devices have their own: the setting is per device).
     expect(q, otter_state(q).get("enabled") is False, "the setting is not off after «Скрыть выдру»")
     time.sleep(5.5)  # the toast goes
@@ -39,7 +41,13 @@ def run(q):
     time.sleep(4.0)
     q.not_see(id=OTTER, timeout=2)
     to_root(q, "settings")
-    q.tap(q.L("Agent Progress", "Ход работы агентов"))
+    row = q.L("Agent Progress", "Ход работы агентов")
+    for _ in range(4):   # below the first screen on an iPhone 17 Pro once the person has an agent (its own rows above)
+        rows = q.find(row)
+        if rows and rows[0].cy < q.screen_h - 160:
+            break
+        q.swipe("up", distance=0.25)
+    q.tap(row)
     time.sleep(1.4)
     # The «Агент» row is at the end of the page (Settings › Ход работы агентов › Агент): scrolled into view first.
     agent = q.L("Agent", "Агент")

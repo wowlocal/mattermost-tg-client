@@ -17,7 +17,7 @@ META = {
     "title": "Five templates × three sizes, light and dark: titles whole, values readable, «через N мин» counts down",
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F3"],
-    "tags": ["home-widgets"],
+    "tags": ["home-widgets", "ipad"],
     "bugs": ["HOME-009"],
 }
 

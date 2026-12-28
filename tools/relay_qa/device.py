@@ -14,22 +14,132 @@ A scenario is a Python file with `META` and `run(q)` (see scenarios/README in do
     q.net("offline")                          # the device's network (netcond.py): pass | offline | slow
 
 Element lookups wait (default 8 s) and fail with a screenshot and the accessibility tree saved beside it.
+
+Pace. The runner used to sleep a fixed `settle` after every input and then spend ~2 s more reaching the simulator, so
+its first look at the result came `settle` + ~2 s after the finger lifted. Reading is fast now, and a look taken too
+early can miss an error that shows late, or pass on the screen that was there before. So an input leaves a debt
+(`Clock`): an assertion, an absence check, a count, a raw read and a named shot wait until that same moment.
+A control to tap may be found early when it is new and stands still. With IDB a following key, swipe or launch
+waits out the requested settle and any explicit sleep, without simulating an accessibility read before it.
 """
 import base64
+import hashlib
+import http.client
+import io
+import queue
 import tempfile
 import subprocess
 import json
 import os
 import re
+import struct
+import threading
 import time
-import urllib.request
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 AGENT = os.environ.get("RELAY_QA_AGENT") or "http://127.0.0.1:%s" % os.environ.get("RELAY_QA_AGENT_PORT", "8871")
 BUNDLE = "org.relaychat.Relay"
 
 
+# What the old runner spent between an input's return and its first look, besides `settle` (measured 2026-12-27, iPhone Air:
+# 0.6 s for the forward's new connection, ~1.2 s for AXe's new session before it read the tree).
+LOOK_DELAY = 2.0
+# A warm AXe 2.3 press takes ~0.3 s. After many hours on one simulator its touch-down alone
+# can take over four seconds. A single short press in a 1.8 batch took ~1.1 s on the same host.
+SLOW_PRESS = 2.0
+INPUTS = {"tap", "touch", "taps", "swipe", "drag", "type", "paste", "key", "keyseq", "button", "openurl", "launch",
+          "terminate", "appearance", "content_size", "language", "remote"}
+_sleep = time.sleep
+
+
 class QAError(AssertionError):
     pass
+
+
+class NotRunnable(QAError):
+    """The device or its test environment lacks an explicit prerequisite."""
+
+
+SPENT = {}          # {what: [times, seconds]} of this process: every op, text recognition, cropping, waits
+
+
+def spent(what, since):
+    n = SPENT.setdefault(what, [0, 0.0])
+    n[0] += 1
+    n[1] += time.time() - since
+
+
+class Clock:
+    """When the next look or blind input may happen (see «Pace» above)."""
+
+    def __init__(self, look_delay=LOOK_DELAY):
+        self.look_delay = look_delay
+        self.look_at = self.settle_at = 0.0
+        self.fast_input = False
+        self.waited = 0.0
+
+    def owe(self, settle=0.0):
+        self.settle_at = time.time() + settle
+        self.look_at = self.settle_at + self.look_delay
+
+    def slept(self, seconds):
+        """A scenario's own sleep: it comes before the look, not instead of what is owed."""
+        now = time.time()
+        self.settle_at = max(self.settle_at, now) + seconds
+        self.look_at = max(self.look_at, now) + seconds
+
+    def pay(self, settle_only=False):
+        left = (self.settle_at if settle_only else self.look_at) - time.time()
+        if left > 0:
+            self.waited += left
+            _sleep(left)
+
+
+class Pictures:
+    """Brings kept pictures over while the lane goes on, also through the next scenarios: the forward takes 1-20 s for
+    one (2026-12-27). qa.py's write_results says which never arrived."""
+
+    def __init__(self, agent):
+        self.agent, self.queue, self.thread, self.errors = agent, queue.Queue(), None, []
+
+    def fetch(self, name, sha256, path):
+        if self.thread is None:
+            self.thread = threading.Thread(target=self._work, daemon=True)
+            self.thread.start()
+        self.queue.put((name, sha256, path))
+
+    def _work(self):
+        side = Device("-", agent=self.agent)
+        while True:
+            job = self.queue.get()
+            if job is None:
+                side.close()
+                return
+            for attempt in range(2):
+                try:
+                    raw = side.op("kept", name=job[0])["raw"]
+                    if hashlib.sha256(raw).hexdigest() != job[1]:
+                        raise IOError("the picture arrived damaged")
+                    with open(job[2] + ".part", "wb") as f:
+                        f.write(raw)
+                    os.replace(job[2] + ".part", job[2])
+                    break
+                except Exception as e:  # noqa: BLE001
+                    side.close()
+                    if attempt:
+                        self.errors.append("%s: %s" % (os.path.basename(job[2]), e))
+
+    def finish(self, timeout=240):
+        """Waits for what is still on its way; what could not be fetched."""
+        if self.thread is not None:
+            self.queue.put(None)
+            self.thread.join(timeout)
+            if self.thread.is_alive():
+                self.errors.append("pictures still on their way after %d s" % timeout)
+            self.thread = None
+        errors, self.errors = self.errors, []
+        return errors
 
 
 class Device:
@@ -39,71 +149,217 @@ class Device:
         self.udid = udid
         self.platform = platform
         self.agent = agent
+        self.clock = Clock(LOOK_DELAY if platform == "ios" else 0.0)
+        self.pictures = Pictures(agent)
+        self.on_input = None           # Q's hook: called before an input is sent
+        self.renew_lease = None
+        self._conn = None
+        self._used = 0.0
+        self._conn_lock = threading.RLock()
+        self._slow_presses = 0
+        self._tap_mode = os.environ.get("RELAY_QA_TAP_MODE", "auto") if platform == "ios" else "single"
+        if self._tap_mode not in ("auto", "single", "batch"):
+            raise ValueError("RELAY_QA_TAP_MODE must be auto, single or batch")
 
-    def op(self, _op, timeout=180, **kw):
+    def _exchange(self, body, timeout):
+        try:
+            if self._conn is None:
+                self._conn = http.client.HTTPConnection(urllib.parse.urlparse(self.agent).netloc, timeout=timeout)
+                self._conn.connect()
+            self._conn.sock.settimeout(timeout)
+            self._conn.request("POST", "/op", body=body, headers={"Content-Type": "application/json"})
+            r = self._conn.getresponse()
+            data = r.read()
+        except Exception:
+            self.close()
+            raise
+        if r.will_close:               # an agent without keep-alive
+            self.close()
+        self._used = time.time()
+        n = r.getheader("X-Json-Length")
+        out = json.loads(data[:int(n)] if n else data)
+        if n:
+            out["raw"] = data[int(n):]
+        return out
+
+    def close(self):
+        if self._conn is not None:
+            self._conn.close()
+            self._conn = None
+
+    def op(self, _op, timeout=180, early=False, **kw):
+        """One op on the agent, over one kept-open connection (a new one through the forward costs 0.6 s). An input waits
+        for what is owed (Clock), unless `early`."""
         name = _op
-        body = json.dumps(dict(kw, op=name, udid=self.udid)).encode("utf-8")
-        req = urllib.request.Request(self.agent + "/op", data=body, headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            out = json.loads(r.read())
+        if self.renew_lease and name not in ("lease", "release"):
+            self.renew_lease()
+        is_input = name in INPUTS
+        if is_input:
+            if not early:
+                # A key or another blind event needs the requested settle. There is no AX read to simulate here.
+                following = name in ("type", "paste", "key", "keyseq", "launch", "terminate", "button", "swipe", "taps")
+                self.clock.pay(settle_only=name == "remote" or (following and self.clock.fast_input))
+            if self.on_input:
+                self.on_input(name)
+        # Choose the route before sending anything. Keep the more accurate hold timing for long presses.
+        # A one-point batch is exactly one contact. Existing bursts, drags and Android keep their own paths.
+        hold = float(kw.get("hold", 0.12)) if name == "tap" else 0
+        batch = (name == "tap" and 0 < hold <= 0.25 and self._tap_mode == "batch"
+                 and not kw.keys() - {"x", "y", "hold"})
+        request = dict(op="taps", points=[[kw["x"], kw["y"]]], hold=hold) if batch else dict(kw, op=name)
+        body = json.dumps(dict(request, udid=self.udid)).encode("utf-8")
+        t0 = time.time()
+        with self._conn_lock:
+            if self._conn is not None and time.time() - self._used > 20:
+                # Never find out with an input that an idle connection died: it would be unclear whether it arrived.
+                try:
+                    self._exchange(b'{"op": "health"}', 5)
+                except Exception:  # noqa: BLE001 - closed; the op below opens a new one
+                    pass
+            started = time.monotonic()
+            out = self._exchange(body, timeout)
+            if name == "tap" and self._tap_mode == "auto" and out.get("input_route") != "idb":
+                slow = time.monotonic() - started - hold >= SLOW_PRESS
+                self._slow_presses = self._slow_presses + 1 if slow else 0
+                if self._slow_presses >= 2 or (not out.get("ok") and "inputFailed" in str(out.get("error"))):
+                    self._tap_mode = "batch"  # future short taps on this lane only, never replay the one just sent
+        if name in ("tap", "touch", "swipe", "taps") and out.get("ok"):
+            self.clock.fast_input = out.get("input_route") == "idb"
+        route = "+idb" if out.get("input_route") == "idb" else "+batch" if batch else ""
+        spent(name + route + ("+png" if kw.get("png") else "") + ("+crop" if kw.get("crop") else ""), t0)
+        if is_input:
+            self.clock.owe()
         if not out.get("ok"):
             raise QAError("device %s: %s failed: %s" % (self.udid[:8], name, out.get("error")))
         return out
 
+    def look(self, png=False, tree=True, crop=None, width=None):
+        """The tree (`elements`) and, with `png`, the picture (`raw`) in one call, now (the caller has paid)."""
+        if self.platform != "ios":
+            out = self.op("tree") if tree else {}
+            if png:
+                out["raw"] = base64.b64decode(self.op("shot")["png"])
+                out["width_px"], out["height_px"] = struct.unpack(">II", out["raw"][16:24])
+                if crop:
+                    scale = out["width_px"] / float(width)
+                    out["raw"], out["crop_px"] = crop_png(out["raw"], [v * scale for v in crop])
+            return out
+        return self.op("look", png=png, tree=tree, crop=crop, width=width)
+
     def elements(self):
+        self.clock.pay()
         return [El(e) for e in self.op("tree")["elements"]]
 
     def texts(self):
+        self.clock.pay()
         local = os.environ.get("RELAY_QA_LOCAL_OCR")
         if local:
             return self._texts_here(local)
-        return [El(e) for e in self.op("ocr")["texts"]]
+        return self.read()[0] if self.platform == "ios" else [El(e) for e in self.op("ocr")["texts"]]
+
+    def read(self, regions=None, width=None, again=False):
+        """The words on the screen, recognized on the device's host now (the caller has paid): one list for the whole
+        screen, or one per region (x, y, w, h in points). `again`: on the picture of the last read."""
+        out = self.op("read", regions=regions, width=width, again=again)
+        self.read_height, self.read_boxes = out["height"], out["boxes"]
+        return [[El(e) for e in one] for one in out["lists"]]
+
+    def strips(self, height=300.0, overlap=60.0):
+        """The last read's picture once more, in strips (ocr_strips says why)."""
+        tops = strip_tops(self.read_height, height, overlap)
+        lists = self.read([[0, top, 1e6, height] for top in tops], again=True)
+        return [t for one, (_, dy, _, h) in zip(lists, self.read_boxes)
+                for t in inside_strip(one, dy, dy + h, self.read_height)]
 
     def _texts_here(self, binary):
         """OCR on this Mac (RELAY_QA_LOCAL_OCR=<relay-ocr built from tools/relay-ocr.swift>): the screenshot comes over,
         the text is read here. For when the device host's Vision is wedged (rc-1, 2026-12-15: Mojo's
         ANECompilerService spun for hours and every relay-ocr there hung or failed with e5rtError 13)."""
-        png = self.png()
-        app = next((e for e in self.elements() if e.type == "Application"), None)
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "s.png")
-            with open(path, "wb") as f:
-                f.write(png)
-            width_px = int(subprocess.check_output(["sips", "-g", "pixelWidth", path], text=True).split()[-1])
-            width_pt = (app.w if app and app.w else width_px / 3.0)
-            out = subprocess.check_output([binary, path, str(width_px / width_pt)], text=True, timeout=60)
-        return [El({"type": "Text", "label": t["text"], "value": "", "x": t["x"], "y": t["y"], "w": t["w"], "h": t["h"]})
-                for t in json.loads(out)]
+        got = self.look(png=True)
+        return ocr_png(binary, got["raw"], points_scale(got))
 
     def texts_in(self, x, y, w, h):
         """OCR of one region (points), read on this Mac from a crop of the screenshot. Vision on the whole screen joins
         a row of two widgets into one line and garbles the right one (rc-2: «Чат с ботом» → «worog eh», «67%» →
-        «%L9»); cropped, it reads them. The binary is tools/relay-ocr.swift, compiled here once."""
-        binary = os.environ.get("RELAY_QA_LOCAL_OCR") or os.path.expanduser("~/relay-builds/qa/bin/relay-ocr")
-        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "relay-ocr.swift")
-        if not os.path.exists(binary) or os.path.getmtime(binary) < os.path.getmtime(source):
-            os.makedirs(os.path.dirname(binary), exist_ok=True)
-            subprocess.check_call(["xcrun", "swiftc", "-O", "-o", binary, source], timeout=300)
-        png = self.png()
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "s.png")
-            with open(path, "wb") as f:
-                f.write(png)
-            width_px = int(subprocess.check_output(["sips", "-g", "pixelWidth", path], text=True).split()[-1])
-            height_px = int(subprocess.check_output(["sips", "-g", "pixelHeight", path], text=True).split()[-1])
-            app = next((e for e in self.elements() if e.type == "Application"), None)
-            scale = width_px / (app.w if app and app.w else width_px / 3.0)
-            px, py = max(0, int(x * scale)), max(0, int(y * scale))
-            pw, ph = min(width_px - px, int(w * scale)), min(height_px - py, int(h * scale))
-            crop = os.path.join(tmp, "c.png")
-            subprocess.check_output(["sips", "-c", str(ph), str(pw), "--cropOffset", str(py), str(px), path,
-                                     "--out", crop])
-            out = subprocess.check_output([binary, crop, str(scale)], text=True, timeout=60)
-        return [El({"type": "Text", "label": t["text"], "value": "", "x": x + t["x"], "y": y + t["y"], "w": t["w"],
-                    "h": t["h"]}) for t in json.loads(out)]
+        «%L9»); cropped, it reads them."""
+        self.clock.pay()
+        binary = os.environ.get("RELAY_QA_LOCAL_OCR")
+        if not binary:
+            return self.read([[max(0, x), max(0, y), w, h]])[0]
+        app = next((e for e in self.look()["elements"] if e["type"] == "Application"), None)
+        width = (app or {}).get("w") or None
+        if width is None:
+            got = self.look(png=True, tree=False)
+            width = got["width_px"] / 3.0
+        got = self.look(png=True, tree=False, crop=[max(0, x), max(0, y), w, h], width=width)
+        scale = got["width_px"] / float(width)
+        return ocr_png(binary, got["raw"], scale, got["crop_px"][0] / scale, got["crop_px"][1] / scale)
 
     def png(self):
-        return base64.b64decode(self.op("shot")["png"])
+        self.clock.pay()
+        return self.look(png=True, tree=False)["raw"]
+
+
+def crop_png(png, box):
+    """A part of a PNG; `box` = x, y, w, h in pixels. Returns (png, the box used)."""
+    from PIL import Image
+    t0 = time.time()
+    im = Image.open(io.BytesIO(png))
+    x0, y0 = min(im.width - 1, max(0, int(box[0]))), min(im.height - 1, max(0, int(box[1])))
+    x1, y1 = min(im.width, max(x0 + 1, int(box[0] + box[2]))), min(im.height, max(y0 + 1, int(box[1] + box[3])))
+    out = io.BytesIO()
+    im.crop((x0, y0, x1, y1)).save(out, "PNG", compress_level=1)
+    spent("(cropping)", t0)
+    return out.getvalue(), [x0, y0, x1 - x0, y1 - y0]
+
+
+def points_scale(got):
+    app = next((e for e in got.get("elements", []) if e["type"] == "Application"), None)
+    return got["width_px"] / ((app or {}).get("w") or got["width_px"] / 3.0)
+
+
+def ocr_png(binary, png, scale, dx=0.0, dy=0.0):
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "s.png")
+        with open(path, "wb") as f:
+            f.write(png)
+        t0 = time.time()
+        out = subprocess.check_output([binary, path, str(scale)], text=True, timeout=60)
+        spent("(recognition)", t0)
+    return [El({"type": "Text", "label": t["text"], "value": "", "x": dx + t["x"], "y": dy + t["y"], "w": t["w"],
+                "h": t["h"]}) for t in json.loads(out)]
+
+
+def strip_tops(screen, height, overlap):
+    tops, y = [], 0.0
+    while True:
+        tops.append(y)
+        if y + height >= screen:
+            return tops
+        y += height - overlap
+
+
+def inside_strip(texts, top, bottom, screen):
+    """Without the lines a strip's edge cuts: the next strip holds them whole."""
+    return [t for t in texts if (top <= 0 or t.y > top + 3) and (bottom >= screen - 1 or t.y + t.h < bottom - 3)]
+
+
+def ocr_strips(binary, png, scale, height=300.0, overlap=60.0):
+    """The screen read in strips. Vision on a whole iPhone Air screenshot takes the top for text upside down («Избранное» →
+    «аоннedgeИ», smoke/saved-messages-send failed on every build); on a strip of the same picture it reads it. A line
+    cut by a strip's edge is left out: the next strip holds it whole."""
+    t0 = time.time()
+    h_pt = struct.unpack(">II", png[16:24])[1] / scale
+    tops = strip_tops(h_pt, height, overlap)
+
+    def one(top):
+        part, box = crop_png(png, [0, top * scale, 1e6, height * scale])
+        dy, bottom = box[1] / scale, (box[1] + box[3]) / scale
+        return inside_strip(ocr_png(binary, part, scale, 0.0, dy), dy, bottom, h_pt)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        out = [t for part in pool.map(one, tops) for t in part]
+    spent("(strips, all of it)", t0)
+    return out
 
 
 class El:
@@ -147,7 +403,69 @@ class Q:
         self.flow = None
         self.seeder = None            # seed.Seeder for the device (the runner sets it when devices.json names a person)
         self.seed_calls = []
+        self.warnings = []            # what passed but must be read in the results (not only in the log)
+        self.covered_parts = []       # parts only some lanes can run: run here, or why not
+        self.not_covered_parts = {}
+        self._tree = None             # the last tree read, and when
+        self._tree_at = 0.0
+        self._before = None           # the tree before the last input: a control to tap that it lacks is new
+        self._input_at = 0.0
+        self._launched_at = 0.0
+        self._fleeting = False        # see at_once
+        self._picture_sha = {}        # path -> sha256 of a picture still on its way from the device host
+        self.failure_picture = None
+        device.on_input = self._input
         os.makedirs(out_dir, exist_ok=True)
+
+    # --- pace -------------------------------------------------------------------------------------------------
+    def _input(self, name):
+        """Before an input goes out: remember the screen it acts on."""
+        if self.d.platform != "ios":
+            return
+        if name in ("launch", "terminate"):
+            self._before = []          # the app starts over: nothing on screen is from before
+        elif name == "remote":         # a setup or seed call: often a poll, not worth a read of the tree
+            if self._tree_at <= self._input_at:
+                self._before = None    # unknown: nothing counts as new
+            else:
+                self._before = self._tree
+        elif self._tree_at <= self._input_at and (self._fleeting or (
+                self.d.clock.fast_input and name in ("key", "keyseq", "paste", "type", "button"))):
+            self._before = None        # no current tree: no early tap based on an unknown previous screen
+        else:
+            if self._tree_at <= self._input_at:
+                self._read()
+            self._before = self._tree
+        self._fleeting = False
+        self._input_at = time.time()
+
+    def at_once(self):
+        """What comes next lives for seconds only (a toast and its action): the look for it, and the input it leads to,
+        do not wait out what the last input owes. For finding what appears; never before an absence check."""
+        self._fleeting = True
+        self.d.clock.look_at = self.d.clock.settle_at = 0.0
+
+    def _settle(self, seconds):
+        """After an input: what used to be a sleep is owed by the next look instead."""
+        if self.d.platform == "ios":
+            self.d.clock.owe(seconds)
+        else:
+            _sleep(seconds)
+
+    def _rest(self, seconds):
+        """The runner's own wait before a look or an input."""
+        if self.d.platform == "ios":
+            self.d.clock.slept(seconds)
+        else:
+            _sleep(seconds)
+
+    def slept(self, seconds):
+        """The scenario slept (qa.py hooks `time.sleep` while one runs)."""
+        self.d.clock.slept(seconds)
+
+    def _slack(self, ocr):
+        """Each look took 2 s (4-6 s with OCR) and was not counted, so a short timeout meant one or two long looks."""
+        return 0.0 if self.d.platform != "ios" else 4.0 if ocr else 2.0
 
     # --- logging ----------------------------------------------------------------------------------------------
     def log(self, line):
@@ -172,7 +490,12 @@ class Q:
 
     # --- finding ----------------------------------------------------------------------------------------------
     def screen(self):
-        els = self.d.elements()
+        self.d.clock.pay()
+        return self._read()
+
+    def _read(self):
+        els = [El(e) for e in self.d.look()["elements"]]
+        self._tree, self._tree_at = els, time.time()
         app = next((e for e in els if e.type == "Application"), None)
         self.screen_w = app.w if app else 402.0
         self.screen_h = app.h if app else 874.0
@@ -184,14 +507,25 @@ class Q:
     def find(self, label=None, exact=False, type=None, value=None, below=None, above=None, ocr=False, id=None):
         """Elements on screen whose label (or value) contains `label`, or whose accessibilityIdentifier is `id` (a
         trailing `*` matches a prefix). With ocr=True, recognized text too (labels only)."""
-        if isinstance(label, (list, tuple)):  # any of several texts (e.g. both languages while one is untranslated)
-            out = []
-            for one in label:
-                out += self.find(one, exact=exact, type=type, value=value, below=below, above=above, ocr=ocr, id=id)
-            return out
+        self.d.clock.pay()
+        return self._find(label, exact=exact, type=type, value=value, below=below, above=above, ocr=ocr, id=id)
+
+    def _find(self, label=None, ocr=False, els=None, confirm=False, **kw):
+        """`find` without waiting for what is owed. `confirm`: any one match will do (`see`), so with ocr="only" a text the
+        tree has is looked for on that part of the picture first."""
+        labels = list(label) if isinstance(label, (list, tuple)) else [label]
+        found = []
+        if ocr != "only":
+            els = self._read() if els is None else els
+            for one in labels:
+                found += self._match(els, one, **kw)
+        if found or not ocr or label is None or kw.get("id") is not None:
+            return found
+        return self._find_text(labels, els, confirm, ocr, **kw)
+
+    def _match(self, els, label=None, exact=False, type=None, value=None, below=None, above=None, id=None):
         want = _norm(label)
         found = []
-        els = [] if ocr == "only" else self.screen()
         for e in els:
             if e.type == "Application" or e.w <= 0 or e.h <= 0:
                 continue
@@ -225,8 +559,14 @@ class Q:
             if above is not None and e.cy > above:
                 continue
             found.append(e)
-        if not found and ocr and label is not None and id is None:
-            for e in self.d.texts():
+        return found
+
+    @staticmethod
+    def _match_texts(texts, labels, exact=False, below=None, above=None, **_):
+        found = []
+        for one in labels:
+            want = _norm(one)
+            for e in texts:
                 t = _norm(e.label)
                 if (t == want) if exact else (want in t):
                     if below is not None and e.cy < below or above is not None and e.cy > above:
@@ -234,37 +574,109 @@ class Q:
                     found.append(e)
         return found
 
+    def _find_text(self, labels, els, confirm, ocr, **kw):
+        """Recognized text on the picture: the whole screen as before; when that has no match, in strips."""
+        binary = os.environ.get("RELAY_QA_LOCAL_OCR")
+        if self.d.platform != "ios":
+            return self._match_texts([El(e) for e in self.d.op("ocr")["texts"]], labels, **kw)
+        width = getattr(self, "screen_w", None)
+        if ocr == "only" and confirm:
+            els = self._read() if els is None else els
+            place = {k: v for k, v in kw.items() if k in ("exact", "below", "above")}
+            for e in [c for one in labels for c in self._match(els, one, **place)][:2]:
+                if e.h > 200:
+                    continue
+                box = [max(0, e.x - 12), max(0, e.y - 14), e.w + 24, e.h + 28]
+                if not binary:
+                    hit = self._match_texts(self.d.read([box], width=width)[0], labels, **kw)
+                    if hit:
+                        return hit
+                    continue
+                got = self.d.look(png=True, tree=False, crop=box, width=self.screen_w)
+                scale = got["width_px"] / float(self.screen_w)
+                hit = self._match_texts(ocr_png(binary, got["raw"], scale, got["crop_px"][0] / scale,
+                                                got["crop_px"][1] / scale), labels, **kw)
+                if hit:
+                    return hit
+        if not binary:
+            return (self._match_texts(self.d.read(width=width)[0], labels, **kw)
+                    or self._match_texts(self.d.strips(), labels, **kw))
+        got = self.d.look(png=True, tree=not hasattr(self, "screen_w"))
+        scale = got["width_px"] / float(self.screen_w) if hasattr(self, "screen_w") else points_scale(got)
+        return (self._match_texts(ocr_png(binary, got["raw"], scale), labels, **kw)
+                or self._match_texts(ocr_strips(binary, got["raw"], scale), labels, **kw))
+
     def wait_for(self, label=None, timeout=8.0, **kw):
-        deadline = time.time() + timeout
+        return self._wait_for(label, timeout, **kw)
+
+    def _wait_for(self, label=None, timeout=8.0, **kw):
+        self.d.clock.pay()
+        deadline = time.time() + timeout + self._slack(kw.get("ocr"))
         while True:
-            found = self.find(label, **kw)
+            found = self._find(label, **kw)
             if found:
                 return found
             if time.time() > deadline:
                 return []
-            time.sleep(0.4)
+            _sleep(0.3)
+
+    def _wait_to_tap(self, label, index, timeout, **kw):
+        """The control to tap: at once when it is new since the last input and stands still in two looks, else as
+        `wait_for`. Returns (matches, early)."""
+        ocr = kw.pop("ocr", False)
+        if self.d.platform == "ios":
+            labels = list(label) if isinstance(label, (list, tuple)) else [label]
+            tree_kw = {k: v for k, v in kw.items() if not (ocr == "only" and k == "type")}
+            last = None
+            while self._before is not None and self.d.clock.look_at - time.time() > 0.3:
+                els = self._read()
+                now = [e for one in labels for e in self._match(els, one, **tree_kw)]
+                old = [e for one in labels for e in self._match(self._before, one, **tree_kw)]
+                if old:
+                    break
+                frame = [(e.x, e.y, e.w, e.h) for e in now]
+                # index=-1 means the last matching control. Two empty frames are not a stable
+                # target, and a tree hit does not guarantee its label is visible to OCR yet.
+                if -len(now) <= index < len(now) and frame == last:
+                    if ocr != "only":
+                        return now, True
+                    found = self._find(label, ocr=ocr, **kw)
+                    if -len(found) <= index < len(found):
+                        return found, True
+                    break
+                last = frame
+                _sleep(0.1)
+        return self._wait_for(label, timeout, ocr=ocr, **kw), False
+
+    def save_failure(self):
+        """One read after a failure, even for an uncertain input. Never touch the control again."""
+        if self.failure_picture is None:
+            self.failure_picture = self._save("fail-%d" % (len(self.shots) + 1))
 
     def fail(self, message):
-        tag = "fail-%d" % (len(self.shots) + 1)
-        self._save(tag)
+        self.save_failure()
         self.log("FAIL " + message)
         raise QAError(message)
+
+    def unavailable(self, reason):
+        self.log("NOT RUN " + reason)
+        raise NotRunnable(reason)
 
     # --- acting -----------------------------------------------------------------------------------------------
     def tap(self, label=None, index=0, timeout=8.0, hold=0.12, settle=0.8, **kw):
         """Touch an element by label (`q.tap("Готово")`) or, better across languages, by identifier
         (`q.tap(id="relay-tab-overview-new")`)."""
-        found = self.wait_for(label, timeout=timeout, **kw)
+        found, early = self._wait_to_tap(label, index, timeout, **kw)
         what = label if label is not None else "id=" + str(kw.get("id"))
-        if len(found) <= index:
+        if not -len(found) <= index < len(found):
             self.fail('no element "%s" to tap (%d found)' % (what, len(found)))
         e = found[index]
-        self.d.op("tap", x=e.cx, y=e.cy, hold=hold)
+        self.d.op("tap", x=e.cx, y=e.cy, hold=hold, early=early)
         self.real_inputs += 1
         if getattr(e, "id", ""):
             self.tapped_ids.add(e.id)
         self.log("TAP %r%s" % (e, (" #" + e.id) if getattr(e, "id", "") else ""))
-        time.sleep(settle)
+        self._settle(settle)
         return e
 
     def tap_text(self, text, index=0, timeout=8.0, settle=0.8, **kw):
@@ -286,14 +698,14 @@ class Q:
             self.log("DRAG sample step %g pt" % max_step)
         self.real_inputs += 1
         self.log("DRAG %.0f,%.0f -> %.0f,%.0f in %.2fs (%s)" % (x1, y1, x2, y2, duration, why))
-        time.sleep(settle)
+        self._settle(settle)
 
     def tap_xy(self, x, y, why, settle=0.8):
         """A raw point: only for things with no label and no text (say why; a missing label is itself a bug)."""
         self.d.op("tap", x=x, y=y)
         self.real_inputs += 1
         self.log("TAP-XY %.0f,%.0f (%s)" % (x, y, why))
-        time.sleep(settle)
+        self._settle(settle)
 
     def quick_taps(self, points, why, gap=0.15, hold=0.06, settle=0.8):
         """A person's double (or triple) tap: every touch in one HID session, `gap` s apart plus AXe's own ~0.7 s
@@ -301,15 +713,15 @@ class Q:
         self.d.op("taps", points=[tuple(p) for p in points], gap=gap, hold=hold)
         self.real_inputs += len(points)
         self.log("QUICK-TAPS %s, gap %.2f s (%s)" % (" ".join("%.0f,%.0f" % tuple(p) for p in points), gap, why))
-        time.sleep(settle)
+        self._settle(settle)
 
     def type(self, text, settle=0.4, focus_wait=1.2, secret=False):
         # a just-focused field drops the first characters while the keyboard comes up (REGRESSION.md, driving tips)
-        time.sleep(focus_wait)
+        self._rest(focus_wait)
         self.d.op("type", text=text)
         self.real_inputs += 1
         self.log("TYPE %s" % ("(secret, %d characters)" % len(text) if secret else repr(text)))
-        time.sleep(settle)
+        self._settle(settle)
 
     def person_login(self):
         """(server, username, password) of the device's person, for a scenario that logs in through the app's own
@@ -323,13 +735,13 @@ class Q:
         self.d.op("paste", text=text)
         self.real_inputs += 1
         self.log("PASTE %r" % text)
-        time.sleep(settle)
+        self._settle(settle)
 
     def key(self, name, settle=0.5):
         self.d.op("key", name=name)
         self.real_inputs += 1
         self.log("KEY " + name)
-        time.sleep(settle)
+        self._settle(settle)
 
     def clear(self, count=60):
         for code in ("76", "42"):
@@ -339,7 +751,11 @@ class Q:
     def swipe(self, direction, at=None, distance=0.45, settle=0.8):
         """Swipe the screen (or from an element's centre, or a point `(x, y)` as screen fractions) up/down/left/right;
         `back` is an edge swipe right."""
-        self.screen()
+        if self.d.clock.fast_input:
+            self.d.clock.pay(settle_only=True)
+            self._read()
+        else:
+            self.screen()
         w, h = self.screen_w, self.screen_h
         if direction == "back":
             x1, y1, x2, y2 = 2, h * 0.5, w * 0.7, h * 0.5
@@ -357,7 +773,7 @@ class Q:
         self.d.op("swipe", x1=x1, y1=y1, x2=x2, y2=y2)
         self.real_inputs += 1
         self.log("SWIPE %s" % direction)
-        time.sleep(settle)
+        self._settle(settle)
 
     def back(self):
         """The navigation bar's back button, else an edge swipe."""
@@ -376,7 +792,7 @@ class Q:
                 self.d.op("swipe", x1=x0 + 3, y1=self.screen_h * 0.5, x2=x0 + (self.screen_w - x0) * 0.7, y2=self.screen_h * 0.5)
                 self.real_inputs += 1
                 self.log("SWIPE back (detail column at x=%d)" % x0)
-                time.sleep(0.8)
+                self._settle(0.8)
                 return
         self.swipe("back")
 
@@ -384,17 +800,18 @@ class Q:
         self.d.op("button", name="home")
         self.real_inputs += 1
         self.log("HOME")
-        time.sleep(1.0)
+        self._settle(1.0)
 
     def launch(self, args=None, settle=4.0):
         self.d.op("launch", args=args or [])
         self.log("LAUNCH")
-        time.sleep(settle)
+        self._launched_at = time.time()
+        self._settle(settle)
 
     def open_url(self, url, settle=2.0):
         self.d.op("openurl", url=url)
         self.log("OPENURL " + url)
-        time.sleep(settle)
+        self._settle(settle)
 
     def setup(self, action, timeout=20.0, **kw):
         """The debug remote, for SETUP only (seed a task, a background tab). Never for the action under test."""
@@ -410,22 +827,75 @@ class Q:
         person's action under test."""
         if self.seeder is None:
             raise QAError("seed %s: the device has no person in devices.json (nothing to seed for)" % op)
-        out = self.seeder.op(op, **kw)
+        self._outside()
+        out = self._seed_online(op, kw)
+        readonly = op in ("home_list", "home_person_list", "hub_list", "dm_posts", "server_time", "cloud_status") or (
+            op == "ui" and kw.get("action") in ("ui_screen", "ui_settings_get"))
+        if not self.d.clock.fast_input or not readonly:
+            self.d.clock.owe()
         self.seed_calls.append(dict(kw, op=op))
         self.log("SEED %s %s -> ok=%s" % (op, json.dumps(kw, ensure_ascii=False)[:120], out.get("ok", True)))
         return out
+
+    def _outside(self):
+        """The bot, the server or the network is about to act: what was slept before it still comes before it."""
+        self.d.clock.pay(settle_only=True)
+        if self.d.platform == "ios":
+            self._input("remote")
+
+    def warn(self, text):
+        """Not a failure, but not to be missed: in the result's `warnings`, the run's output and the queue's report."""
+        self.warnings.append(text)
+        self.log("WARNING " + text)
+
+    def can(self, need):
+        """Whether this lane can do what a part of a scenario needs: "net" (its account is behind the conditioner)."""
+        assert need == "net", need
+        return bool(self.seeder and self.seeder.cfg.get("net_port"))
+
+    def covered(self, part):
+        self.covered_parts.append(part)
+
+    def not_covered(self, part, why):
+        """The rest of the scenario passed, this part did not run: the result says so, and neither the queue nor the
+        gate takes it for a pass until another lane's passing result covers the part."""
+        self.not_covered_parts[part] = why
+        self.log("NOT COVERED %s: %s" % (part, why))
+
+    def _seed_online(self, op, kw):
+        """A bot's command right after a launch: the server refuses it (409 «no Relay client online») until the app has
+        reconnected, which took 4-10 s now and then. Sent again for up to 30 s after the launch; later than that it
+        fails as before. The old runner failed at the first refusal, so any connection slower than that is a warning."""
+        refused = 0
+        while True:
+            try:
+                out = self.seeder.op(op, **kw)
+                if refused:
+                    self.warn("slow connection: Relay took %.0f s after the launch to come online (refused %d time(s); the "
+                              "old runner asked once, ~4 s after the launch, and would have failed)"
+                              % (time.time() - self._launched_at, refused))
+                return out
+            except AssertionError as e:      # seed.SeedError
+                since = time.time() - self._launched_at
+                if "no Relay client online" not in str(e) or since > 30:
+                    raise
+                refused += 1
+                self.log("(%.0f s after the launch Relay is not online yet: the bot's command again)" % since)
+                _sleep(1.0)
 
     def net(self, mode):
         """The device's network through the runner's conditioner: pass | offline | slow (devices.json net_port)."""
         if self.seeder is None:
             raise QAError("net %s: the device has no person/net_port in devices.json" % mode)
+        self._outside()
         self.seeder.net(mode)
+        self.d.clock.owe()
         self.log("NET %s" % mode)
 
     # --- asserting --------------------------------------------------------------------------------------------
     def see(self, label=None, timeout=8.0, **kw):
         kw.setdefault("ocr", label is not None and "id" not in kw)
-        found = self.wait_for(label, timeout=timeout, **kw)
+        found = self._wait_for(label, timeout=timeout, confirm=True, **kw)
         if not found:
             self.fail('expected to see "%s"' % (label if label is not None else "id=%s" % kw.get("id"),))
         self.assertions += 1
@@ -436,23 +906,25 @@ class Q:
         """Absent from the tree and (for text) from the screen. Waits `timeout` and passes only if it stays absent
         for a moment, so an error that appears late is still caught within the window."""
         kw.setdefault("ocr", label is not None and "id" not in kw)
-        time.sleep(min(1.0, timeout / 2))
-        deadline = time.time() + timeout
+        self._rest(min(1.0, timeout / 2))
+        self.d.clock.pay()
+        deadline = time.time() + timeout + self._slack(kw.get("ocr"))
         while True:
-            found = self.find(label, **kw)
+            found = self._find(label, confirm=True, **kw)
             if not found:
                 self.assertions += 1
                 self.log("NOT-SEE %r" % (label if label is not None else kw.get("id"),))
                 return
             if time.time() > deadline:
                 self.fail('did not expect to see "%s": %r' % (label if label is not None else kw.get("id"), found[0]))
-            time.sleep(0.4)
+            _sleep(0.3)
 
     def count(self, label=None, **kw):
         return len(self.find(label, **kw))
 
     def expect_count(self, label=None, n=0, timeout=5.0, **kw):
-        deadline = time.time() + timeout
+        self.d.clock.pay()
+        deadline = time.time() + timeout + self._slack(kw.get("ocr"))
         while True:
             c = self.count(label, **kw)
             if c == n:
@@ -461,7 +933,7 @@ class Q:
                 return
             if time.time() > deadline:
                 self.fail('expected %d × "%s", saw %d' % (n, label if label is not None else kw.get("id"), c))
-            time.sleep(0.5)
+            _sleep(0.3)
 
     def check(self, ok, message):
         if not ok:
@@ -538,7 +1010,7 @@ class Q:
         if e.id:
             self.tapped_ids.add(e.id)
         self.log("TAP (widget) %r%s" % (e, (" #" + e.id) if e.id else ""))
-        time.sleep(settle)
+        self._settle(settle)
         return e
 
     def widget_taps(self, w, id, count=3, gap=0.15, els=None, settle=0.6):
@@ -552,7 +1024,7 @@ class Q:
         self.real_inputs += count
         self.tapped_ids.add(e.id)
         self.log("TAP×%d (widget, %.2f s apart) %r #%s" % (count, gap, e, e.id))
-        time.sleep(settle)
+        self._settle(settle)
         return e
 
     # --- inventory: assert deltas, not just screens ---------------------------------------------------------
@@ -571,19 +1043,24 @@ class Q:
     # --- motion -------------------------------------------------------------------------------------------------
     def record(self, name, action, fps=30):
         """The screen recorded (simctl recordVideo on the device host) while `action()` runs the real input, as frames:
-        a list of (seconds from the first frame, png path) under `<run>/<name>-frames/`, the mp4 beside them. For what
+        a list of (seconds from the first frame, png path) under `<name>.<variant>-frames/`, the mp4 beside them. For what
         only shows during an animation (rc-3 AGEN-016: two titles for a few frames of a minimize)."""
         self.screen()
         self.d.op("record_start")
         try:
             action()
+            # The last input's settle used to happen inside action(). A fast local connection
+            # can otherwise stop the recording on finger-up, before the page even starts moving.
+            self.d.clock.pay(settle_only=True)
         finally:
             out = self.d.op("record_stop", timeout=120)
-        mp4 = os.path.join(self.out, "%s.%s.mp4" % (name, self._variant_suffix()))
-        with open(mp4, "wb") as f:
+        # Phone and tablet jobs can share self.out. Keep the decoded frames just
+        # as isolated as the movies, including the tail of the longer recording.
+        base = os.path.join(self.out, "%s.%s" % (name, self._variant_suffix()))
+        mp4, frames_dir = base + ".mp4", base + "-frames"
+        os.makedirs(frames_dir)
+        with open(mp4, "xb") as f:
             f.write(base64.b64decode(out["mp4"]))
-        frames_dir = os.path.join(self.out, "%s-frames" % name)
-        os.makedirs(frames_dir, exist_ok=True)
         ffmpeg = next((p for p in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg") if os.path.exists(p)), "ffmpeg")
         subprocess.check_call([ffmpeg, "-loglevel", "error", "-y", "-i", mp4, "-vf", "fps=%d" % fps,
                                os.path.join(frames_dir, "%04d.png")], timeout=120)
@@ -609,14 +1086,15 @@ class Q:
         return out
 
     def frame_texts(self, path):
-        """Text on a recorded frame (or any screenshot file), in screen points, read on this Mac (tools/relay-ocr)."""
-        binary = os.environ.get("RELAY_QA_LOCAL_OCR") or os.path.expanduser("~/relay-builds/qa/bin/relay-ocr")
-        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "relay-ocr.swift")
-        if not os.path.exists(binary) or os.path.getmtime(binary) < os.path.getmtime(source):
-            os.makedirs(os.path.dirname(binary), exist_ok=True)
-            subprocess.check_call(["xcrun", "swiftc", "-O", "-o", binary, source], timeout=300)
+        """Text on a recorded frame (or any screenshot file), in screen points."""
         if not hasattr(self, "screen_w"):
             self.screen()
+        binary = os.environ.get("RELAY_QA_LOCAL_OCR")
+        if not binary:
+            with open(path, "rb") as f:
+                sent = base64.b64encode(f.read()).decode("ascii")
+            lists = Device("-", agent=self.d.agent).op("read", png=sent, width=self.screen_w)["lists"]
+            return [El(e) for e in lists[0]]
         width_px = int(subprocess.check_output(["sips", "-g", "pixelWidth", path], text=True).split()[-1])
         out = subprocess.check_output([binary, path, str(width_px / float(self.screen_w))], text=True, timeout=60)
         return [El({"type": "Text", "label": t["text"], "value": "", "x": t["x"], "y": t["y"], "w": t["w"], "h": t["h"]})
@@ -633,17 +1111,24 @@ class Q:
     def _save(self, state):
         base = os.path.join(self.out, "%s.%s" % (state, self._variant_suffix()))
         try:
-            with open(base + ".png", "wb") as f:
-                f.write(self.d.png())
+            if self.d.platform == "ios":
+                got = self.d.op("look", png=True, keep=True)
+                self.d.pictures.fetch(got["kept"], got["sha256"], base + ".png")
+                self._picture_sha[base + ".png"] = got["sha256"]
+            else:
+                got = self.d.look(png=True)
+                with open(base + ".png", "wb") as f:
+                    f.write(got["raw"])
             with open(base + ".tree.json", "w") as f:
-                json.dump([e.d for e in self.d.elements()], f, ensure_ascii=False, indent=0)
+                json.dump(got["elements"], f, ensure_ascii=False, indent=0)
         except Exception as e:  # noqa: BLE001 - evidence is best effort on a failure path
             self.log("(could not save %s: %s)" % (state, e))
         return base + ".png"
 
     def shot(self, state, settle=0.6):
-        time.sleep(settle)
+        self._rest(settle)
+        self.d.clock.pay()
         path = self._save(state)
-        self.shots.append({"state": state, "path": path})
+        self.shots.append({"state": state, "path": path, "sha256": self._picture_sha.get(path)})
         self.log("SHOT " + state)
         return path

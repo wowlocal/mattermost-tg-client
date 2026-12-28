@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _common import open_tabs, own_tabs, swipe_bar, two_tabs  # noqa: E402
 
 META = {
+    "start_at_chats": True,
     "id": "browser/bar-swipe-previous-tab",
     "title": "Swipe right on the address bar: the tab before",
     "spec": "docs/relay-browser-ui-v4.md",

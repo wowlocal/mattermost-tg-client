@@ -30,6 +30,7 @@ def flow(q):
     menu_open(q)
     q.tap_text(q.L("Hide Otter", "Скрыть выдру"))
     # The toast lives 5 s: one OCR reading finds it and its action, and the action is tapped from that reading.
+    q.at_once()
     title, word = q.L("Otter hidden", "Выдра спряталась"), q.L("Undo", "Вернуть")
     texts, toast = [], None
     deadline = time.time() + 6
