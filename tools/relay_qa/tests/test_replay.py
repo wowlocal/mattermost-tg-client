@@ -16,6 +16,22 @@ def scenario(name):
 
 
 class Replay(unittest.TestCase):
+    def test_watch_uses_the_specific_visible_task(self):
+        helper = scenario("browser/otter_clear_of_browser_bars").watch_task
+        q = Mock()
+        q.check.side_effect = lambda value, message: self.assertTrue(value, message)
+        other = SimpleNamespace(id="relay-start-task-open-bot/previous")
+        target = SimpleNamespace(id="relay-start-task-open-bot/qa-otter-bars")
+        q.wait_for.return_value = [other, target]
+        helper(q, "qa-otter-bars")
+        q.wait_for.assert_called_once_with(id="relay-start-task-open-*", timeout=20)
+        q.tap.assert_called_once_with(id=target.id)
+        q.tap.reset_mock()
+        q.wait_for.return_value = [other]
+        with self.assertRaises(AssertionError):
+            helper(q, "qa-otter-bars")
+        q.tap.assert_not_called()
+
     def test_slide_window_includes_a_stationary_blank_until_the_page_arrives(self):
         slide = scenario("browser/bar_swipe_direct_slide")
         samples = [(0.0, 0, 52, False), (0.1, 7, 45, False), (0.2, 40, 31, True),

@@ -14,7 +14,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _common import open_browser, open_tabs  # noqa: E402
-from _consent_common import ALLOW, TITLE, ask, reset  # noqa: E402
+from _consent_common import ALLOW, TITLE, ask, reset, watch_task  # noqa: E402
 
 META = {
     "id": "browser/otter-clear-of-browser-bars",
@@ -71,11 +71,7 @@ def run(q):
     if q.wait_for(TITLE, ocr="only", timeout=30):
         time.sleep(0.8)
         q.tap_text(ALLOW, exact=True)
-    watch = q.wait_for(id="relay-start-task-open-", timeout=20) or []
-    watch = [e for e in q.screen() if (e.id or "").startswith("relay-start-task-open-")]
-    q.check(bool(watch), "the start page offers «Смотреть» for the agent's page")
-    q.tap_xy(watch[0].cx, watch[0].cy, "«Смотреть» (the agent's page)")
-    q.tapped_ids.add(watch[0].id)
+    watch_task(q, "qa-otter-bars")
     q.see(id="relay-agent-browser-bar", timeout=15)
     q.shot("agent-page-with-otter")
     clear_of(q, "relay-agent-browser-take-over", "«Взять управление»")

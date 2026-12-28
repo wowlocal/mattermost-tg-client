@@ -43,6 +43,14 @@ def ask(q, url=URL, timeout_ms=90000, **kw):
     return out["id"]
 
 
+def watch_task(q, task):
+    """The button identifier ends in /<task>. An exact lookup of the prefix waited the entire timeout."""
+    buttons = q.wait_for(id="relay-start-task-open-*", timeout=20)
+    target = [e for e in buttons if e.id.endswith("/" + task)]
+    q.check(len(target) == 1, "the start page offers «Смотреть» for task %s" % task)
+    q.tap(id=target[0].id)
+
+
 def outcome(q, cid, wait=30.0):
     """The bot's view of its command: "ok", an error code ("denied", "timeout", …) or "pending"."""
     view = q.seed("agent_result", id=cid, wait=wait)

@@ -7,7 +7,7 @@ side is real input: Telegram's permission alert, «Смотреть» on the sta
 import time
 
 from _common import open_browser
-from _consent_common import ALLOW, TITLE, ask, expect_outcome, reset
+from _consent_common import ALLOW, TITLE, ask, expect_outcome, reset, watch_task
 
 TASK = "qa-sheet-drag"
 # The long fixture's first and last articles (http://127.0.0.1:8895/long.html).
@@ -35,11 +35,7 @@ def watch_agent_page_scrolled(q):
     if q.wait_for(TITLE, ocr="only", timeout=30):
         time.sleep(0.8)
         q.tap_text(ALLOW, exact=True)
-    q.wait_for(id="relay-start-task-open-", timeout=20)
-    watch = [e for e in q.screen() if (e.id or "").startswith("relay-start-task-open-")]
-    q.check(bool(watch), "the start page offers «Смотреть» for the agent's page")
-    q.tap_xy(watch[0].cx, watch[0].cy, "«Смотреть» (the agent's page)")
-    q.tapped_ids.add(watch[0].id)
+    watch_task(q, TASK)
     q.see(id=AGENT_BAR, timeout=15)
     q.see(FIRST, ocr="only", exact=True, timeout=10)
     q.step("The agent scrolls its page to the bottom (the bot's turn)")
