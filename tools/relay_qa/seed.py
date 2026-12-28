@@ -290,13 +290,32 @@ class Seeder:
         in its DM with the person: {"ok", "post_id"} (no snapshot, no phone report)."""
         self._use_bot()
         from relay_browser import widget_templates
-        out = widget_templates.relay_widget_template(dict(kw, name=name, data=data, caption=caption, snapshot=False))
-        if isinstance(out, dict):
-            out = out.get("text_summary") or "{}"
-        out = json.loads(out)
-        if not out.get("ok"):
-            raise SeedError("widget_template %s: %s" % (name, json.dumps(out, ensure_ascii=False)[:300]))
-        return {"ok": True, "post_id": out.get("post_id")}
+        def receipt(result):
+            if isinstance(result, dict) and "text_summary" in result:
+                result = result["text_summary"]
+            out = json.loads(result) if isinstance(result, str) else result
+            if not out.get("ok") or not out.get("post_id"):
+                raise SeedError("widget_template %s: no post (%s)" % (name, out.get("error")))
+            return out
+
+        out = receipt(widget_templates.relay_widget_template(dict(kw, name=name, data=data, caption=caption, snapshot=False)))
+        if out.get("already_posted"):
+            # The template tool coalesces identical static cards for ten minutes. A test needs
+            # its own newly posted fixture, even when a previous test used the same calculator.
+            # Post the exact render via the widget API without changing the tool's cache or caption.
+            from relay_browser import widgets
+            if kw:
+                raise SeedError("the template tool reused a previous post with custom options")
+            built = widget_templates.build(name, data, caption)
+            if not built.get("ok"):
+                raise SeedError("could not render the repeated %s fixture" % name)
+            fields = ("html", "caption", "public_data", "chat_data", "allow_queries", "queries")
+            post = {k: built[k] for k in fields if k in built}
+            repeat = receipt(widgets.relay_widget_post(dict(post, snapshot=False, _report=False)))
+            if repeat.get("already_posted") or repeat["post_id"] == out["post_id"]:
+                raise SeedError("the repeated %s fixture has no new post" % name)
+            out = repeat
+        return {"ok": True, "post_id": out["post_id"]}
 
     def op_bot_edit(self, id, message):
         """The dev bot edits its post (Hermes streams an answer by editing it)."""

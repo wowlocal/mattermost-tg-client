@@ -1,7 +1,9 @@
 """Replays must reach the broken state, even on a different test account."""
+import json
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -14,6 +16,31 @@ def scenario(name):
 
 
 class Replay(unittest.TestCase):
+    def test_identical_static_fixture_is_posted_again_without_editing_it(self):
+        s = seed.Seeder("test", {"person": "qa-demo"})
+        s._use_bot = Mock()
+        templates, widgets = Mock(), Mock()
+        templates.relay_widget_template.return_value = json.dumps(dict(ok=True, post_id="old", already_posted=True))
+        templates.build.return_value = dict(ok=True, html="calculator", caption="card", public_data={"value": 4})
+        widgets.relay_widget_post.return_value = {"text_summary": json.dumps(dict(ok=True, post_id="fresh"))}
+        plugin = SimpleNamespace(widget_templates=templates, widgets=widgets)
+        with patch.dict(sys.modules, {"relay_browser": plugin}):
+            self.assertEqual("fresh", s.op_widget_template("calculator", {}, "card")["post_id"])
+            widgets.relay_widget_post.assert_called_once_with(dict(html="calculator", caption="card",
+                                                                    public_data={"value": 4}, snapshot=False,
+                                                                    _report=False))
+            widgets.relay_widget_post.return_value = {"ok": True, "post_id": "old"}
+            self.assertRaises(seed.SeedError, s.op_widget_template, "calculator", {}, "card")
+
+    def test_new_fixture_is_only_posted_once(self):
+        s = seed.Seeder("test", {"person": "qa-demo"})
+        s._use_bot = Mock()
+        templates, widgets = Mock(), Mock()
+        templates.relay_widget_template.return_value = json.dumps(dict(ok=True, post_id="fresh"))
+        with patch.dict(sys.modules, {"relay_browser": SimpleNamespace(widget_templates=templates, widgets=widgets)}):
+            self.assertEqual("fresh", s.op_widget_template("calculator", {}, "card")["post_id"])
+            widgets.relay_widget_post.assert_not_called()
+
     def test_submenu_back_is_a_row_not_a_chat_preview(self):
         back = scenario("hub/card_menu_is_telegram").back_label
         for label in ("Back", "‹ Back", "< Назад", "+ Назад"):
