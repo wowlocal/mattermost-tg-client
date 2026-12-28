@@ -413,6 +413,29 @@ class WarmStart(unittest.TestCase):
 
 
 class Evidence(unittest.TestCase):
+    def test_motion_frames_stay_with_their_own_variant(self):
+        # Two lanes share a scenario directory. A shorter second clip must neither
+        # overwrite the first clip's frames nor inherit its tail.
+        def decode(args, timeout):
+            with open(args[args.index("-i") + 1], "rb") as f:
+                clip = f.read()
+            for i, byte in enumerate(clip, 1):
+                with open(args[-1] % i, "wb") as f:
+                    f.write(bytes([byte]))
+
+        with tempfile.TemporaryDirectory() as out, patch.object(device.subprocess, "check_call", side_effect=decode):
+            clips = []
+            for lane, encoded in (("one", "YWJj"), ("two", "ZA==")):
+                q = device.Q(FakeDevice(), out, {"device": lane}, log=lambda s: None)
+                q.screen = Mock()
+                q.d.op = Mock(side_effect=[{}, {"mp4": encoded}])
+                clips.append(q.record("swipe", lambda: None))
+            self.assertEqual([3, 1], [len(clip) for clip in clips])
+            for clip, expected in zip(clips, (b"abc", b"d")):
+                for (_, path), byte in zip(clip, expected):
+                    with open(path, "rb") as f:
+                        self.assertEqual(bytes([byte]), f.read())
+
     def test_a_missing_capture_cannot_give_a_clean_queue_verdict(self):
         with tempfile.TemporaryDirectory() as out:
             path = os.path.join(out, "sample.png")

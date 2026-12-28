@@ -1038,7 +1038,7 @@ class Q:
     # --- motion -------------------------------------------------------------------------------------------------
     def record(self, name, action, fps=30):
         """The screen recorded (simctl recordVideo on the device host) while `action()` runs the real input, as frames:
-        a list of (seconds from the first frame, png path) under `<run>/<name>-frames/`, the mp4 beside them. For what
+        a list of (seconds from the first frame, png path) under `<name>.<variant>-frames/`, the mp4 beside them. For what
         only shows during an animation (rc-3 AGEN-016: two titles for a few frames of a minimize)."""
         self.screen()
         self.d.op("record_start")
@@ -1049,11 +1049,13 @@ class Q:
             self.d.clock.pay(settle_only=True)
         finally:
             out = self.d.op("record_stop", timeout=120)
-        mp4 = os.path.join(self.out, "%s.%s.mp4" % (name, self._variant_suffix()))
-        with open(mp4, "wb") as f:
+        # Phone and tablet jobs can share self.out. Keep the decoded frames just
+        # as isolated as the movies, including the tail of the longer recording.
+        base = os.path.join(self.out, "%s.%s" % (name, self._variant_suffix()))
+        mp4, frames_dir = base + ".mp4", base + "-frames"
+        os.makedirs(frames_dir)
+        with open(mp4, "xb") as f:
             f.write(base64.b64decode(out["mp4"]))
-        frames_dir = os.path.join(self.out, "%s-frames" % name)
-        os.makedirs(frames_dir, exist_ok=True)
         ffmpeg = next((p for p in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg") if os.path.exists(p)), "ffmpeg")
         subprocess.check_call([ffmpeg, "-loglevel", "error", "-y", "-i", mp4, "-vf", "fps=%d" % fps,
                                os.path.join(frames_dir, "%04d.png")], timeout=120)
