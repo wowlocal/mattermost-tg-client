@@ -6,6 +6,11 @@ services:
     image: ${RELAY_STANDARD_IMAGE:?select a verified release image}
     container_name: ${RELAY_STANDARD_CONTAINER:-relay-cloud-browser-prod}
     network_mode: bridge
+    # Colima's internal resolver can stop responding after a host restart
+    # while the local HTTP listener stays healthy. These are service-only.
+    dns:
+      - "${RELAY_STANDARD_DNS_PRIMARY:-8.8.8.8}"
+      - "${RELAY_STANDARD_DNS_SECONDARY:-1.1.1.1}"
     init: true
     restart: unless-stopped
     stop_grace_period: 60s
@@ -39,12 +44,14 @@ services:
         - python
         - -c
         - >-
-          import json, urllib.request;
+          import json, os, socket, urllib.parse, urllib.request;
           h=json.load(urllib.request.urlopen('http://127.0.0.1:8975/health',timeout=3));
-          assert h.get('ok') and (h['tier'], h['engine'])==('standard', 'webkit')
+          assert h.get('ok') and (h['tier'], h['engine'])==('standard', 'webkit');
+          host=urllib.parse.urlsplit(os.environ['RELAY_CLOUD_PLUGIN_URL']).hostname;
+          assert host and socket.getaddrinfo(host, None, family=socket.AF_INET)
       start_period: 20s
       interval: 15s
-      timeout: 5s
+      timeout: 10s
       retries: 3
     logging:
       driver: json-file

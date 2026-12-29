@@ -195,6 +195,13 @@ only the assigned Standard listener, disables agent identities and SSH configura
 and uses its pinned Ed25519 host key on both paths. A missing or invalid fallback port keeps the
 direct route. No service identity or browser data needs to be copied to the forwarding host.
 
+On the Standard Compose deployment, `RELAY_STANDARD_DNS_PRIMARY` and
+`RELAY_STANDARD_DNS_SECONDARY` select the container's resolvers. The defaults are 8.8.8.8 and
+1.1.1.1. Choose resolvers approved for the deployment. Docker's health check verifies that the
+worker can resolve the configured Mattermost host as well as answering locally. After host or VM
+updates, verify HTTPS from the worker to Mattermost and the reverse path from the plugin to
+the worker. An inbound health check alone cannot tell whether callbacks work.
+
 ### The tunnel's account and the stale listener
 
 The tunnel runs unattended, in the same login as the Reliable helper (which is not network-isolated), so its key must
