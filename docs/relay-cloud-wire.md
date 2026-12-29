@@ -7,6 +7,44 @@ domain (eTLD+1) of a page's host, lower case (`github.com`, `127.0.0.1.sslip.io`
 `*.sslip.io`, `*.nip.io`, `localtest.me` subdomains as their own site: the last 3 labels for `sslip.io`/`nip.io` hosts
 of an IP, e.g. `lab.127.0.0.1.sslip.io` → `127.0.0.1.sslip.io`; plain IP hosts are their own site).
 
+## Returning a tab for the agent to inspect
+
+Mattermost plugin 0.31.6, the matching cloud worker and Hermes plugin 0.38.7 use the existing
+mobile return protocol. The user's Done button requests a transfer. The app can finish it while
+the tab is minimized. A 200 commit receipt confirms staging. The app waits for the matching
+task, wait and snapshot on the cloud route before releasing the original page.
+
+On an ordinary watched hand-over, the bot can set `supports_return_review: true` on its v2
+command. The plugin binds that capability to this hand-over. It sends `review_task` (bot/task)
+on the worker's committed and need requests only for a matching device, active wait and fresh
+return. Background moves, other tabs in the same batch, action confirmations and older bots
+keep their existing verification path.
+
+The worker checks the transfer, storage, navigation and initial checkpoint first. A missing
+sign-out link alone can mean that an account menu closed. If the restored origin matches and
+there is no stronger contrary evidence, the worker can take ownership for read-only inspection.
+This does not establish a successful login. It never writes a site-wide refusal for a missing
+menu item. A visible sign-in screen keeps the page on the phone as `login_required`.
+
+The agent receives a completion event in the original conversation and calls
+`client_browser_snapshot` for exactly that task. A result with `return_review: inspect` carries
+an opaque `return_review_id`. The agent checks the account and task against its conversation.
+If they match, the agent sends that ID as `accept_return` on another snapshot. The worker
+rechecks the document, URL and login signals and returns a fresh observation. Only
+`return_review: accepted` ends inspection. The ID expires after two minutes or a new snapshot,
+and does not survive replacement of the page. Other commands return `return_review_required`
+during inspection, except for closing or handing the tab back. The normal permission and
+confirmation rules still apply. If the page is wrong or unclear, report that in chat and wait.
+
+A bot can poll `GET /v2/handovers/{id}?wait=20&after_return_epoch=0`. A failed attempt can return
+202 with `state: active`, `return_epoch` and `return_issue` (`login_required`, `refused` or
+`unavailable`). Hermes tells the original topic once, saves the epoch after delivery and continues
+polling with that cursor. This never ends the wait, approves an action or sends commands to
+the phone. Retry uses a new receipt. Allow here still requires the device's explicit local choice.
+
+Deploy the worker first, then the Mattermost plugin and the Hermes package with skill 0.21.6.
+The WebKit regression runs in an isolated worker with `python tests/test_return_review_webkit.py`.
+
 ## Retrying a browser task and returning it automatically
 
 In 0.31.0 an open offer that expired with `no_ack` before any device claimed it can be offered again for

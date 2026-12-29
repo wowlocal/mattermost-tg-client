@@ -259,11 +259,19 @@ func TestCloudFirstFailedStartPublishesOnce(t *testing.T) {
 // cloudHandOver: t1 runs in the cloud and hands over there (the service's result, then its give-back).
 func cloudHandOver(t *testing.T, p *Plugin, site string) (int64, string) {
 	t.Helper()
+	return cloudHandOverForAgent(t, p, site, false)
+}
+
+func cloudHandOverForAgent(t *testing.T, p *Plugin, site string, review bool) (int64, string) {
+	t.Helper()
 	cloudCmd(p, cid(1), "open", "t1", nav(site), 5000)
 	epoch := takeover(t, p, site)
 	svcAck(p, cid(1), "cloud:standard", epoch)
 	svcResult(p, cid(1), `{"ok":true,"url":"https://www.`+site+`/login"}`)
-	cloudCmd(p, cid(2), "hand_over", "t1", map[string]any{"reason": "Войдите в аккаунт"}, 5000)
+	b, _ := json.Marshal(map[string]any{"id": cid(2), "user_id": personID, "channel_id": channelID,
+		"action": "hand_over", "task": "t1", "task_title": "t1", "timeout_ms": 5000,
+		"args": map[string]any{"reason": "Войдите в аккаунт"}, "supports_return_review": review})
+	do(p, botID, "POST", "/v2/commands?wait=0", string(b))
 	p.cloud.wg.Wait()
 	svcAck(p, cid(2), "cloud:standard", epoch)
 	if v := svcResult(p, cid(2), `{"ok":true,"handover_id":"`+cid(2)+`","handover_kind":"hand_over"}`); v.code != 204 {

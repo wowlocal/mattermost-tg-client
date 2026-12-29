@@ -315,6 +315,11 @@ func (p *Plugin) afterRouteChange(old, cur *cloudRoute, failed string) {
 	if old.State == cur.State && old.Epoch == cur.Epoch {
 		return
 	}
+	// A refused return is not a completed hand-over. Let the original
+	// watcher tell the person in chat while the device retains control.
+	if cur.State == routePhone && cur.Failed != "" && cur.ReturnWait != "" && cur.RequireCloud {
+		p.wake(handOverKey(cur.ReturnWait))
+	}
 	for _, task := range old.Tasks {
 		if task.Choice != nil {
 			if h := p.activeTaskHandOver(old.User, task.Bot, task.Task); h != nil && h.ID == task.Choice.ID {
@@ -540,6 +545,17 @@ func (p *Plugin) committedBody(r *cloudRoute, need bool) map[string]any {
 	}
 	if r.ReturnSnapshot != "" {
 		body["return_snapshot"] = r.ReturnSnapshot
+		// Only the specific task returned by this device may ask its
+		// agent to inspect an ambiguous page. Never a concurrent tab,
+		// a background commit, or a request for transaction approval.
+		if r.Origin == reasonReturn && r.CloudFirst && r.RequireCloud && r.ReturnWait != "" {
+			h, _, err := p.readHandOver(r.ReturnWait)
+			if err == nil && h != nil && h.State == handOverActive && h.ID == r.ReturnWait &&
+				h.User == r.User && h.ReturnDevice == r.PhoneDevice && h.ReturnSite == r.Site &&
+				h.Kind == kindHandOver && h.ReturnReview && !h.Confirm && h.ChoiceSite == "" && r.taskIndex(h.Bot, h.Task) >= 0 {
+				body["review_task"] = key2(h.Bot, h.Task)
+			}
+		}
 	}
 	return body
 }

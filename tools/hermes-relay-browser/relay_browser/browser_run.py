@@ -339,6 +339,8 @@ def _run(args: dict, settings: tuple[str, str, str], task_id: str | None) -> dic
     visited = set()
     history = 0
     while True:
+        if result.get("return_review") == "inspect":
+            return finish(result, "needs_agent", "return_review_required")
         if not result.get("ok") or result.get("blockers") or result.get("taken_over") or result.get("person_had_page_s"):
             if just_added and result.get("error") in ("unknown", "action_failed", "timeout"):
                 result = command("snapshot", {"full": True})

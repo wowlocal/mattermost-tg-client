@@ -15,6 +15,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,6 +79,7 @@ func endNotice(h *handOverRecord) string {
 }
 
 type handOverRecord struct {
+	ReturnReview bool   `json:"supports_return_review,omitempty"`
 	OpenedDevice string `json:"opened_device,omitempty"`
 	LocalDevice  string `json:"local_device,omitempty"`
 	// Nonempty while a phone is returning a page. An absent page report, disconnection
@@ -156,7 +158,8 @@ func (p *Plugin) startHandOverFromResult(rec *commandRecord, result map[string]a
 	}
 	h := handOverRecord{ID: id, State: handOverActive, Kind: kind, Bot: rec.Bot, User: rec.User, Channel: rec.Channel,
 		Started: p.clock().UnixMilli(), TaskTitle: rec.TaskTitle, RootID: rec.RootID, Task: rec.Task,
-		Confirm: rec.Confirm && kind == kindHandOver && rec.Action == "hand_over", Lang: rec.Lang}
+		Confirm: rec.Confirm && kind == kindHandOver && rec.Action == "hand_over", Lang: rec.Lang,
+		ReturnReview: rec.ReturnReview && id == rec.ID && ok}
 	if liveChoice(rec, result) != nil {
 		h.ChoiceSite, h.ChoiceEpoch = rec.Site, rec.RouteEpoch
 	}
@@ -168,9 +171,31 @@ func (p *Plugin) startHandOverFromResult(rec *commandRecord, result map[string]a
 	p.appTaskHandOver(&h, result)
 }
 
+// Return problems are nonterminal. Expose a small, fixed vocabulary only to
+// the bot polling this exact wait. Never pass the page, receipt, site text
+// or raw worker error through to an agent as an instruction.
+func (p *Plugin) returnIssue(h *handOverRecord, after int64) (string, int64) {
+	if h.State != handOverActive || h.ReturnSite == "" || h.ReturnDevice == "" || h.ChoiceSite != "" {
+		return "", 0
+	}
+	rt, _, err := p.readRoute(h.User, h.ReturnSite)
+	if err != nil || rt == nil || !rt.RequireCloud || rt.Origin != reasonReturn || rt.State != routePhone ||
+		rt.ReturnWait != h.ID || rt.PhoneDevice != h.ReturnDevice || rt.Device != h.ReturnDevice ||
+		rt.ReturnSnapshot == "" || rt.Failed == "" || rt.Epoch <= after {
+		return "", 0
+	}
+	switch rt.Failed {
+	case "login_required", "refused":
+		return rt.Failed, rt.Epoch
+	default:
+		return "unavailable", rt.Epoch
+	}
+}
+
 // GET /v2/handovers/{id}?wait= (the bot): the hand-over's state, waiting up to ?wait= (at most 20 s) for it to end.
 func (p *Plugin) handleGetHandOver(w http.ResponseWriter, r *http.Request, actor, id string) {
 	end := time.Now().Add(p.waitParam(r, 0))
+	after, parseErr := strconv.ParseInt(r.URL.Query().Get("after_return_epoch"), 10, 64)
 	for {
 		woken := p.waker(handOverKey(id))
 		h, _, err := p.readHandOver(id)
@@ -181,6 +206,16 @@ func (p *Plugin) handleGetHandOver(w http.ResponseWriter, r *http.Request, actor
 		if h == nil || h.Bot != actor {
 			fail(w, http.StatusNotFound, "not_found", "hand-over unknown or expired")
 			return
+		}
+		if parseErr == nil && after >= 0 {
+			if issue, epoch := p.returnIssue(h, after); issue != "" {
+				writeJSON(w, http.StatusAccepted, struct {
+					*handOverRecord
+					Issue string `json:"return_issue"`
+					Epoch int64  `json:"return_epoch"`
+				}{h, issue, epoch})
+				return
+			}
 		}
 		left := time.Until(end)
 		if h.State != handOverActive || left <= 0 {

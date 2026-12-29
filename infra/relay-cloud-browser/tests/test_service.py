@@ -134,10 +134,10 @@ def start_service(engine, port, plugin_port, state):
     env = dict(os.environ)
     env["PYTHONUNBUFFERED"] = "1"
     env["RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS"] = "127.0.0.1"      # the fixture site is on loopback (netpolicy.py)
-    log = open(Path(state) / "service.log", "a")
-    return subprocess.Popen([sys.executable, str(SERVICE), "--tier", "reliable" if engine == "macwk" else "standard", "--engine", engine,
-                             "--port", str(port), "--plugin-url", f"http://127.0.0.1:{plugin_port}", "--secret-file", str(sf),
-                             "--state-dir", str(Path(state) / "st")], stdout=log, stderr=subprocess.STDOUT, env=env)
+    with open(Path(state) / "service.log", "a") as log:
+        return subprocess.Popen([sys.executable, str(SERVICE), "--tier", "reliable" if engine == "macwk" else "standard", "--engine", engine,
+                                 "--port", str(port), "--plugin-url", f"http://127.0.0.1:{plugin_port}", "--secret-file", str(sf),
+                                 "--state-dir", str(Path(state) / "st")], stdout=log, stderr=subprocess.STDOUT, env=env)
 
 
 async def wait_health(port, timeout=40):

@@ -131,10 +131,28 @@ func TestHandBackLocalDecisionSurvivesMissingReports(t *testing.T) {
 	}
 }
 
+func TestHandBackLegacyAgentCannotStartReview(t *testing.T) {
+	_, p, _ := cloudFirstSetup(t)
+	site := "example.com"
+	epoch, id := cloudHandOver(t, p, site)
+	svcRoute(p, site, epoch, routePhone, "", tierStandard, "")
+	p.cloud.wg.Wait()
+	pageReport(t, p, deviceA, []reportedPage{{Bot: botID, Task: "t1", Site: site}}, nil)
+	tasks := []routeTask{{Bot: botID, Task: "t1", Channel: channelID}}
+	if !p.protectReturn(personID, deviceA, site, id, tasks[0]) {
+		t.Fatal("fixture could not reserve the return")
+	}
+	r := &cloudRoute{User: personID, Site: site, PhoneDevice: deviceA, ReturnWait: id, ReturnSnapshot: "test-snapshot",
+		Tasks: tasks, Origin: reasonReturn, RequireCloud: true, CloudFirst: true}
+	if p.committedBody(r, true)["review_task"] != nil {
+		t.Fatal("old agent has no tool to review a page")
+	}
+}
+
 func TestHandBackReceiptFollowsOnlyMatchingWait(t *testing.T) {
 	_, p, svc := cloudFirstSetup(t)
 	site := "example.com"
-	epoch, id := cloudHandOver(t, p, site)
+	epoch, id := cloudHandOverForAgent(t, p, site, true)
 	svcRoute(p, site, epoch, routePhone, "", tierStandard, "")
 	p.cloud.wg.Wait()
 	pageReport(t, p, deviceA, []reportedPage{{Bot: botID, Task: "t1", Site: site}}, nil)
@@ -160,6 +178,73 @@ func TestHandBackReceiptFollowsOnlyMatchingWait(t *testing.T) {
 	}
 	if routeOf(t, p, site).ReturnSnapshot != "return-token-a" {
 		t.Fatal("late receipt replaced original")
+	}
+	for _, body := range []map[string]any{p.committedBody(r, true), svc.last("/v1/committed")} {
+		if body["review_task"] != key2(botID, "t1") {
+			t.Fatal("missing bound hand-over task")
+		}
+	}
+	for _, change := range []func(*cloudRoute){
+		func(r *cloudRoute) { r.ReturnSnapshot = "" },
+		func(r *cloudRoute) { r.ReturnWait = cid(9) },
+		func(r *cloudRoute) { r.PhoneDevice = deviceB },
+		func(r *cloudRoute) { r.Tasks = nil },
+		func(r *cloudRoute) { r.Origin = "hide" },
+		func(r *cloudRoute) { r.RequireCloud = false },
+	} {
+		other := r.clone()
+		change(other)
+		if p.committedBody(other, true)["review_task"] != nil {
+			t.Fatal("an unrelated return could request a page review")
+		}
+	}
+
+	// The watcher hears a failed return without finishing the hand-over.
+	// Retry and an explicit choice of the phone must remain possible.
+	woken := p.waker(handOverKey(id))
+	if v := svcRoute(p, site, r.Epoch, routePhone, deviceA, tierStandard, "login_required"); v.code != 200 {
+		t.Fatal(v.raw)
+	}
+	p.cloud.wg.Wait()
+	select {
+	case <-woken:
+	default:
+		t.Fatal("the outstanding poll did not wake")
+	}
+	poll := func(actor, suffix string) *responseView {
+		return decode(do(p, actor, "GET", "/v2/handovers/"+id+"?wait=0"+suffix, ""))
+	}
+	issue := poll(botID, "&after_return_epoch=0")
+	if issue.code != 202 || issue.body["state"] != handOverActive || issue.body["return_issue"] != "login_required" ||
+		fmt.Sprint(issue.body["return_epoch"]) != fmt.Sprint(r.Epoch+1) || strings.Contains(issue.raw, "return-token-a") {
+		t.Fatal(issue.raw)
+	}
+	if v := poll(personID, "&after_return_epoch=0"); v.code != 404 {
+		t.Fatal("another actor saw the return")
+	}
+	for _, suffix := range []string{"", "&after_return_epoch=-1", "&after_return_epoch=bad", fmt.Sprintf("&after_return_epoch=%d", r.Epoch+1)} {
+		if v := poll(botID, suffix); v.code != 202 || v.body["return_issue"] != nil {
+			t.Fatal("old client or repeated notice", v.raw)
+		}
+	}
+	if v := send("return-token-c"); v.code != 200 {
+		t.Fatal(v.raw)
+	}
+	p.cloud.wg.Wait()
+	if v := poll(botID, "&after_return_epoch=0"); v.code != 202 || v.body["return_issue"] != nil {
+		t.Fatal("a retry inherited the previous refusal", v.raw)
+	}
+	retry := routeOf(t, p, site)
+	if retry.ReturnSnapshot != "return-token-c" || retry.RefusedAt != 0 {
+		t.Fatal("retry could not continue without a site penalty")
+	}
+	if v := svcRoute(p, site, retry.Epoch, routePhone, deviceA, tierStandard, "unknown_private_detail"); v.code != 200 {
+		t.Fatal(v.raw)
+	}
+	p.cloud.wg.Wait()
+	if v := poll(botID, fmt.Sprintf("&after_return_epoch=%d", r.Epoch+1)); v.body["return_issue"] != "unavailable" ||
+		strings.Contains(v.raw, "unknown_private_detail") {
+		t.Fatal("unsafe or missing retry notice", v.raw)
 	}
 }
 

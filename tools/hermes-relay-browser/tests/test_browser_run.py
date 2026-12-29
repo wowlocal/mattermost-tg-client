@@ -7,6 +7,17 @@ from relay_browser import browser_run as run
 
 
 class DecisionBrowserTests(unittest.TestCase):
+    @patch.object(run, '_command_result')
+    @patch.object(run, '_decide')
+    def test_pending_return_never_enters_autonomous_actions(self, decide, command):
+        command.return_value = dict(ok=True, url="https://shop.example/account", return_review="inspect",
+                                    return_review_id="review", observation="Account")
+        result = run._run(dict(goal="Open cart", success=dict(visible_text=["Cart"])), ("", "", ""), None)
+        self.assertEqual(result["status"], "needs_agent")
+        self.assertEqual(result["return_review_id"], "review")
+        command.assert_called_once()
+        decide.assert_not_called()
+
     def test_generic_add_requires_a_unique_button_on_the_named_product(self):
         page = run._page('TITLE: Oat milk\nELEMENTS (3):\n[0]<button>В корзину</button>\n'
                          '[1]<button>В корзину</button>\n[2]<link href="/checkout">Checkout</link>')

@@ -50,7 +50,8 @@ const (
 )
 
 type commandRecord struct {
-	CloseAll bool `json:"close_all,omitempty"`
+	ReturnReview bool `json:"supports_return_review,omitempty"`
+	CloseAll     bool `json:"close_all,omitempty"`
 	// WebSocket delivery retries for an unclaimed page command. The device must
 	// still claim the same ID before acting. Neither deadline is extended.
 	Rebroadcasts int    `json:"rebroadcasts,omitempty"`
@@ -191,6 +192,7 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 		Task: cmd.in.Task, TaskTitle: cmd.in.TaskTitle, RootID: cmd.in.RootID, Needs: cmd.needs,
 	}
 	rec.Confirm, rec.Lang = confirmArgs(cmd.in.Action, cmd.in.Args)
+	rec.ReturnReview = cmd.in.ReturnReview && rec.Action == "hand_over" && !rec.Confirm
 	rec.Origin = cmd.origin
 	if rec.Action == "close" {
 		rec.CloseAll, _ = commandArgs(cmd.in.Args)["all"].(bool)

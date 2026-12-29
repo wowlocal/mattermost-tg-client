@@ -505,6 +505,7 @@ class Hold:
         # cloud-first (docs/relay-cloud-first.md)
         self.require_cloud = False
         self.return_snapshot = None
+        self.review_task = None
         self.cloud_first = False       # committed by the plugin's cloud-first start, return or away commit
         self.fresh = set()             # page keys opened for the first time: about:blank + cookies, the command navigates
         self.seed_until = 0.0          # a present device's cookies are awaited until then (a start)
@@ -808,19 +809,33 @@ class Cloud:
                     # the site's address is not one a cloud page may load: it will not continue here
                     failed, why = "refused", imp["blocked"]
                     break
-                chk = await H.check(es, pg.get("phoneSignature"))
+                # Only a fresh, complete, explicitly handed-back page can
+                # enter review. No warm shadow, neighbouring task, arbitrary
+                # new navigation or automatic recovery gets this exception.
+                if (h.cloud_first and h.require_cloud and h.return_snapshot and
+                        h.review_task == key and not imp.get("incomplete")):
+                    chk = await H.check(es, pg.get("phoneSignature"), review_origin=E.origin_of(url))
+                else:
+                    chk = await H.check(es, pg.get("phoneSignature"))
             except Exception as e:
                 # an engine error or crash is transient: the next hide may try again (never the 24-hour memory)
                 failed, why = "unavailable", f"{type(e).__name__}: {str(e)[:120]}"
                 break
             opened.append((key, es, imp))
             es = None
+            if chk.get("review") is not None:
+                imp["review"] = chk["review"]
+                continue
             if not chk.get("signedIn") and (h.require_cloud or chk.get("requiresSignIn") or pg.get("phoneSignature") is not None):
                 why = chk.get("detail")
                 # A login screen is about this session. Only a refusal of the cloud itself starts the site's
                 # 24-hour memory, which would also block the transfer of a signed-in tab.
-                failed = ("login_required" if why in (H.AUTH_SCREEN, H.APP_NOT_READY)
-                          else "refused")
+                failed = ("login_required" if why in (H.AUTH_SCREEN, H.APP_NOT_READY) or
+                          (h.require_cloud and return_reason(why) in ("sign_in", "api_auth_error")) else "refused")
+                if why == H.MISSING_SIGN_OUT:
+                    # The site has not rejected this browser. Never give a
+                    # missing menu item a site-wide 24-hour refusal.
+                    failed = "unavailable"
                 break
         if es is not None:
             await self.safe_close(es)
@@ -847,6 +862,8 @@ class Cloud:
         for key, es, imp in opened:
             h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": imp["partitions"], "fp": None,
                             "last": now(), "ck_keys": set(h.imported)}
+            if imp.get("review"):
+                h.pages[key]["review"] = imp["review"]
         h.takeover_slots = 0
         h.opening = []   # now owned by h.pages, including timeout cleanup
         # A device may close the local tab as soon as the plugin announces cloud. Stage every tab
@@ -858,6 +875,9 @@ class Cloud:
             if h.require_cloud:
                 if captured is None:
                     raise RuntimeError("no initial state")
+                review = h.pages[key].get("review")
+                if review and E.origin_of(captured["url"]) != review.origin:
+                    raise RuntimeError("origin changed before review")
                 installed.append((captured["url"], captured["cookies"]))
         if not self.compatible_cookies(installed, h.site, required=h.imported):
             raise RuntimeError("inconsistent site cookies after load")
@@ -876,6 +896,8 @@ class Cloud:
         h.state = "cloud"
         h.last_command = now()
         self.transfer_note(h.user, h.return_snapshot, "owner", "confirmed")
+        if any(page.get("review") for page in h.pages.values()):
+            self.transfer_note(h.user, h.return_snapshot, "review", "pending")
         self.note("takeover", user=h.user, site=h.site, reason=reason,
                   pages=len(h.pages), ms=int((now() - t0) * 1000),
                   since_hide_ms=int((now() - h.hide_at) * 1000) if h.hide_at else None,
@@ -1595,6 +1617,7 @@ class Cloud:
         h.cloud_first = bool(b.get("cloud_first"))
         h.require_cloud = bool(b.get("require_cloud"))
         h.return_snapshot = b.get("return_snapshot")
+        h.review_task = b.get("review_task")
         self.transfer_note(h.user, h.return_snapshot, "commit", "received")
         h.fresh = set(b.get("fresh") or [])
         wait = int(b.get("seed_wait_ms") or 0)
@@ -1905,6 +1928,9 @@ class Cloud:
             h.cancelled.discard(cid)
             await self.plugin.result(cid, {"ok": False, "error": "cancelled", "outcome": "the bot cancelled it", "runs_on": "cloud", "cloud_tier": self.tier})
             return
+        # A concurrent review might finish while the plugin acknowledges
+        # this command, or before the command acquires the page lock.
+        pending_review = h.pages.get(key, {}).get("review")
         st, r = await self.plugin.ack(cid, self.device_name, epoch)
         if st != 200:
             self.note("ack_refused", user=h.user, site=h.site, id=cid[:8], status=st, error=(r or {}).get("error"))
@@ -2012,6 +2038,7 @@ class Cloud:
                 await self.plugin.result(cid, {"ok": False, "error": "no_browser", "outcome": "the cloud holds no page of this task"})
             return
         h.preparing.pop(cid, None)
+        pending_review = pending_review or p.get("review")
         h.queued[cid] = key
         async with p["lock"]:
             if cid not in h.queued:
@@ -2038,6 +2065,10 @@ class Cloud:
             elif key in h.passkey:
                 # the page asked for a passkey before this command (on its own, or after the last result went out)
                 res, t0 = self.passkey_result(h, key), now()
+            elif pending_review and cmd.get("action") not in ("snapshot", "close", "hand_over"):
+                t0 = now()
+                res = {"ok": False, "error": "return_review_required",
+                       "outcome": "Nothing ran. Read this returned task with client_browser_snapshot before acting."}
             else:
                 p["running"] = cid
                 h.last_command = now()
@@ -2047,9 +2078,20 @@ class Cloud:
                     res = {"ok": False, "error": "unsupported", "outcome": f"{cmd.get('action')} runs on the person's phone, not in the cloud"}
                 elif hasattr(p["es"], "exec_command"):
                     try:
-                        res = await p["es"].exec_command(cmd, ev, timeout=max(5, (cmd.get("deadline", 0) / 1000 - now())))
+                        timeout = max(5, cmd.get("deadline", 0) / 1000 - now())
+                        if p.get("review") and cmd.get("action") == "snapshot":
+                            res = await asyncio.wait_for(p["review"].snapshot(p["es"], cmd, ev, timeout), timeout)
+                            if res.get("return_review") == "accepted" and not p.get("closing") and key not in h.passkey:
+                                p.pop("review")
+                                self.transfer_note(h.user, h.return_snapshot, "review", "accepted")
+                        else:
+                            res = await p["es"].exec_command(cmd, ev, timeout=timeout)
                     except Exception as e:
-                        res = {"ok": False, "error": "action_failed", "outcome": f"the cloud executor failed: {type(e).__name__}"}
+                        if p.get("review") and cmd.get("action") == "snapshot":
+                            res = {"ok": False, "error": "return_unverified",
+                                   "outcome": "The review could not finish. Tell the person in chat."}
+                        else:
+                            res = {"ok": False, "error": "action_failed", "outcome": f"the cloud executor failed: {type(e).__name__}"}
                 else:
                     res = {"ok": False, "error": "unsupported", "outcome": "this cloud tier does not run bot commands yet"}
                 if key not in h.passkey and cmd.get("action") not in ("snapshot", "status", "page_text", "close"):

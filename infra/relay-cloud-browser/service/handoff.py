@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import ipaddress
 import json
+import secrets
 import time
 from urllib.parse import urlparse
 
@@ -60,6 +61,11 @@ const html = ((document.title || '') + ' ' + (document.documentElement.outerHTML
 s.wall = ['cf-chl', 'challenge-platform', 'just a moment', 'captcha-delivery', 'px-captcha', 'press & hold', 'access denied', 'pardon our interruption', 'verify you are human'].find(m => html.includes(m)) || null;
 return s;
 """
+
+# GENERIC_SIGNALS is shared byte-for-byte with shipped mobile clients.
+# Document identity is ephemeral worker state, never part of a phone signature.
+REVIEW_SIGNALS = ("const sig = await (async () => {\n" + GENERIC_SIGNALS +
+                  "\n})(); return {...sig, documentStart: performance.timeOrigin};")
 
 
 def ms(a, b):
@@ -167,10 +173,9 @@ def telegram_app(host, path):
 
 def generic_verdict(phone_sig, cloud_sig):
     """Whether the cloud page is as signed in as the phone's. Every comparison uses a signal only when the phone
-    reported it: the devices send transfer.js's pageSignature() (passwordField, loginPath, path, host, title), not
-    the affordance and API signals the cloud computes (GENERIC_SIGNALS). Comparing a cloud-only signal against a
-    missing one read "absent" as "no" and refused signed-in pages whose links name the sign-in page (WordPress's
-    log-out link is wp-login.php?action=logout; an SPA's "Sign in" button hidden while signed in)."""
+    reported it. Older devices send just transfer.js's pageSignature(). Newer ones also send UI and API signals.
+    A missing phone signal used to count as "no". That rejected signed-in pages with links to wp-login.php
+    or a hidden "Sign in" button."""
     if not cloud_sig:
         return False, "no page"
     ps = phone_sig or {}
@@ -306,12 +311,70 @@ def fingerprint(state):
     return h.hexdigest()
 
 
-async def check(es, phone_sig=None):
+def reviewable(sig, origin, *, source=False):
+    """Only ambiguity about an account menu can be deferred. A positive
+    sign-out, challenge, or a failed API observation cannot be overruled by a model."""
+    return bool(isinstance(sig, dict) and origin and sig.get("host") == urlparse(origin).netloc and
+                sig.get("authGate") is False and sig.get("loginPath") is False and
+                sig.get("passwordField") is False and sig.get("signedOutText") is False and
+                not sig.get("wall") and sig.get("clientReady") is not False and
+                sig.get("lastAuth") != "denied" and (source or not sig.get("authFailures")))
+
+
+class ReturnReview:
+    """Read-only until the same task acknowledges its last observation.
+
+    Exists only on one live page, never in the shared jar or a checkpoint.
+    A challenge binds to the document, URL and observation that generated it.
+    It is not approval for any action on the user's behalf.
+    """
+    def __init__(self, origin):
+        self.origin = origin
+        self.pending = None
+
+    async def current(self, es):
+        sig = await es.eval(REVIEW_SIGNALS)
+        url = (await es.url()).get("url") or ""
+        if (E.origin_of(url) != self.origin or not reviewable(sig, self.origin)
+                or not sig.get("documentStart") or sig.get("path") != urlparse(url).path):
+            return None
+        return (url, sig["documentStart"])
+
+    async def snapshot(self, es, cmd, grant, timeout):
+        previous, self.pending = self.pending, None
+        args = cmd.get("args") or {}
+        if isinstance(args, str):
+            args = json.loads(args)
+        ack = args.get("accept_return") if isinstance(args, dict) else None
+        unavailable = {"ok": False, "error": "return_unverified",
+                       "outcome": "The returned page could not be verified. No action ran. Tell the person in chat."}
+        before = await self.current(es)
+        if not before:
+            return unavailable
+        result = await es.exec_command(cmd, grant, timeout=timeout)
+        if not result.get("ok"):
+            return result if result.get("error") == "page_frozen" else unavailable
+        # A redirect, late login screen or intervening reload invalidates
+        # the observation, even if the request was initially on the right site.
+        if (result.get("url") != before[0] or result.get("blockers") or
+                not (result.get("observation") or result.get("observation_data")) or
+                await self.current(es) != before):
+            return unavailable
+        if previous and ack == previous[0] and before == previous[1] and time.monotonic() < previous[2]:
+            result["return_review"] = "accepted"
+        else:
+            self.pending = (secrets.token_hex(12), before, time.monotonic() + 120)
+            result.update(return_review="inspect", return_review_id=self.pending[0])
+        return result
+
+
+async def check(es, phone_sig=None, *, review_origin=None):
     """The signed-in check: the lab's probe where known, else the generic detector against the phone's page."""
     u = await es.url()
     probe = probe_for(u.get("url") or "")
+    signals = REVIEW_SIGNALS if review_origin else GENERIC_SIGNALS
     try:
-        sig = await es.eval(GENERIC_SIGNALS)
+        sig = await es.eval(signals)
     except Exception:
         sig = None
     if probe:
@@ -328,13 +391,21 @@ async def check(es, phone_sig=None):
         # A late account menu can be the only missing signal on a signed-in SPA.
         # Re-read the same document. Never replay a navigation or weaken a verdict.
         for delay in (1.0, 0.8, 1.2, 1.4, 1.6):
+            if (why == MISSING_SIGN_OUT and review_origin and
+                    E.origin_of(u.get("url") or "") == review_origin and
+                    reviewable(phone_sig, review_origin, source=True) and reviewable(sig, review_origin) and
+                    sig.get("documentStart")):
+                # The worker may own this fully restored page for inspection.
+                # Do not advertise a verified login or wait for a closed menu.
+                return {"signedIn": False, "detail": why, "method": "generic detector",
+                        "review": ReturnReview(review_origin)}
             if ok or not sig or (delay != 1.0 and why not in (MISSING_SIGN_OUT, APP_NOT_READY, AUTH_SCREEN)):
                 break
             if (delay > 1.2 and why == MISSING_SIGN_OUT) or (delay > 1.0 and why == AUTH_SCREEN):
                 break
             await asyncio.sleep(delay)
             try:
-                sig = await es.eval(GENERIC_SIGNALS)
+                sig = await es.eval(signals)
                 ok, why = generic_verdict(phone_sig, sig)
             except Exception:
                 break

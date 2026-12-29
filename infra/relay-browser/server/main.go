@@ -397,6 +397,8 @@ type commandInput struct {
 	Args      json.RawMessage `json:"args"`
 	TimeoutMS int             `json:"timeout_ms"`
 	CloudOnly bool            `json:"cloud_only,omitempty"`
+	// Agent capability. Older bots cannot acknowledge a read-only return.
+	ReturnReview bool `json:"supports_return_review,omitempty"`
 	// Task, TaskTitle, RootID (v2, plugin 0.9.0, optional): the bot's task, its short label, and the thread the
 	// conversation is in (the plugin's notes for the command go there) (docs/relay-agent-tasks.md).
 	Task      string `json:"task"`
