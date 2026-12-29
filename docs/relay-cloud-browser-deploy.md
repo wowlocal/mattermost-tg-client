@@ -188,6 +188,13 @@ Set a new fallback before launch. A healthy connection stays up. Before a planne
 tabs and device waits. Afterwards check the private health endpoint from the plugin host and the
 authenticated WebSocket path from a client.
 
+The standalone Standard worker can use the same launcher with `--standard-only` under its
+existing tunnel service. Supply `RELAY_CLOUD_PROD_DIR`, `RELAY_TUNNEL_REMOTE_STANDARD`,
+`RELAY_TUNNEL_KEY` and `RELAY_TUNNEL_KNOWN_HOSTS` from that worker's deployment. It binds
+only the assigned Standard listener, disables agent identities and SSH configuration overrides,
+and uses its pinned Ed25519 host key on both paths. A missing or invalid fallback port keeps the
+direct route. No service identity or browser data needs to be copied to the forwarding host.
+
 ### The tunnel's account and the stale listener
 
 The tunnel runs unattended, in the same login as the Reliable helper (which is not network-isolated), so its key must

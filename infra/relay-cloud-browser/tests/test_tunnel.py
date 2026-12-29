@@ -10,7 +10,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "prod/tunnel.sh"
 
 
 class TunnelTests(unittest.TestCase):
-    def launch(self, *, port=None, config=None, primary=255, standby=0, disable=False):
+    def launch(self, *, port=None, config=None, primary=255, standby=0, disable=False, standard=False):
         with tempfile.TemporaryDirectory() as root:
             work = Path(root)
             if config is not None:
@@ -31,14 +31,24 @@ class TunnelTests(unittest.TestCase):
             }
             if port is not None:
                 env["RELAY_TUNNEL_FALLBACK_PORT"] = port
-            result = subprocess.run(["/bin/sh", str(SCRIPT)], env=env, capture_output=True, timeout=5)
+            args = ["/bin/sh", str(SCRIPT)]
+            if standard:
+                args.append("--standard-only")
+                env.update(RELAY_TUNNEL_REMOTE_STANDARD="18977", RELAY_TUNNEL_KNOWN_HOSTS="/test/known_hosts")
+            result = subprocess.run(args, env=env, capture_output=True, timeout=5)
             calls = (work / "calls").read_text().splitlines()
             for call in calls:
                 self.assertIn("-i /test/service ", call)
                 for opt in ("IdentitiesOnly", "BatchMode", "StrictHostKeyChecking", "ExitOnForwardFailure"):
                     self.assertIn("-o " + opt + "=yes", call)
-                self.assertEqual(call.count("-R "), 2)
-                for mapping in ("18975:127.0.0.1:8975", "18976:127.0.0.1:8976"):
+                if standard:
+                    self.assertIn("-F /dev/null -T", call)
+                    for option in ("IdentityAgent=none", "UpdateHostKeys=no", "UserKnownHostsFile=/test/known_hosts",
+                                   "HostKeyAlgorithms=ssh-ed25519"):
+                        self.assertIn("-o " + option, call)
+                mappings = ("18977:127.0.0.1:8975",) if standard else ("18975:127.0.0.1:8975", "18976:127.0.0.1:8976")
+                self.assertEqual(call.count("-R "), len(mappings))
+                for mapping in mappings:
                     self.assertIn("-R 127.0.0.1:" + mapping, call)
             self.assertTrue(calls[0].endswith("service@relay.example.invalid"))
             return result.returncode, calls
@@ -68,6 +78,22 @@ class TunnelTests(unittest.TestCase):
         code, calls = self.launch(config="21000", port="22000", standby=255)
         self.assertEqual((code, len(calls)), (255, 2))
         self.assertIn("-p 22000 ", calls[1])
+
+    def test_standard_keeps_one_listener_and_the_same_pin(self):
+        code, calls = self.launch(standard=True, config="21000\n")
+        self.assertEqual((code, len(calls)), (0, 2))
+        self.assertIn("HostKeyAlias=relay.example.invalid", calls[1])
+        self.assertTrue(calls[1].endswith("-p 21000 service@127.0.0.1"))
+        for port, primary, expected in ((None, 255, 255), ("invalid", 255, 255), ("21000", 0, 0)):
+            code, calls = self.launch(standard=True, config=port, primary=primary)
+            self.assertEqual((code, len(calls)), (expected, 1))
+
+    def test_standard_refuses_incomplete_settings_before_ssh(self):
+        with tempfile.TemporaryDirectory() as root:
+            result = subprocess.run(["/bin/sh", str(SCRIPT), "--standard-only"], env={"HOME": root, "PATH": root},
+                                    capture_output=True, timeout=5)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"missing service directory", result.stderr)
 
 
 if __name__ == "__main__":
